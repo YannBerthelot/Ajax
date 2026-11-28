@@ -4040,9 +4040,12 @@ need about 500 GB of memory.</p>
 <p>With one seed, the GPU wins by little where updates are light: 1.2 to 7
 times (PQN 12), and APO and PPO on CheetahRun run faster on the CPU. Agents
 with heavy updates gain 30 to 75 times already.</p>
-<p>Four CPU cores are full by 10 seeds: from 10 to 50, each agent's total stays
-about the same or falls a little (APO's doubles), so each seed runs about five
-times slower. The L40S still has room at 10 seeds for most agents: their total
+<p>On the CPU, JAX's one device trains every seed and uses only part of the four
+cores: 1.1 to 3.4 of them in the measurements of
+<a href="#every-cpu-core">Every CPU core</a>, which splits the seeds over one device per
+core. From 10 to 50 seeds, each agent's total stays about the same or falls a
+little (APO's doubles), so each seed runs about five times slower. The L40S
+still has room at 10 seeds for most agents: their total
 grows 2 to 4.6 times by 50 seeds, and their gain with it, SAC's from 15 to 44
 times and PPO's on CheetahRun from 0.68 to 3. TQC, CrossQ and TD-MPC2 fill the
 card by 10 seeds, so their total stays the same at 50. REDQ's total falls,

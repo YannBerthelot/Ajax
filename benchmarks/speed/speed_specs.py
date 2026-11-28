@@ -179,12 +179,11 @@ def physics(task: str, library: str) -> str:
     return "MJX" if library in ("Ajax", "Brax", "PureJaxRL") else "C MuJoCo"
 
 
-def mjx_impl(library: str, device: str) -> str:
+def mjx_impl(device: str) -> str:
     """MJX's implementation, the faster where it runs: MuJoCo Warp on the L40S
     (alone, it steps 50 HalfCheetahs 15 times faster than pure JAX does), pure
-    JAX on the CPU, where Warp does not run. PureJaxRL keeps pure JAX: MJX's
-    Warp step, called in its vmapped VecEnv, leaks a tracer."""
-    return "warp" if device == "gpu" and library != "PureJaxRL" else "jax"
+    JAX on the CPU, where Warp does not run."""
+    return "warp" if device == "gpu" else "jax"
 
 
 def gymnasium_id(task: str, library: str) -> str:

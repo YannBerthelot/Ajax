@@ -119,9 +119,7 @@ def environment(args, barrier: str, record: str) -> dict:
             "SPEED_BARRIER": barrier,
             "SPEED_RECORD": record,
             "SPEED_PROCESSES": str(args.seeds if args.mode == "processes" else 1),
-            "SPEED_MJX": specs.mjx_impl(
-                args.library, "cpu" if args.gpu is None else "gpu"
-            ),
+            "SPEED_MJX": specs.mjx_impl("cpu" if args.gpu is None else "gpu"),
         }
     )
     if args.library == "CleanRL":

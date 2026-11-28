@@ -78,10 +78,9 @@ Environment steps per second over every seed together, from a stretch of trainin
 - **HalfCheetah**: Ajax, Brax and PureJaxRL step gymnasium-mjx's
   HalfCheetah-v5 on MJX: its MuJoCo Warp implementation on the GPU, about
   fifteen times faster there with 50 environments, and its pure-JAX one on
-  the CPU, where Warp does not run. PureJaxRL steps pure JAX on the GPU too:
-  MJX's Warp step fails inside its vectorised environment. SB3, SBX and
-  CleanRL step C MuJoCo through Gymnasium; CleanRL's scripts need
-  Gymnasium 0.29, so they step HalfCheetah-v4, the same model.
+  the CPU, where Warp does not run. SB3, SBX and CleanRL step C MuJoCo
+  through Gymnasium; CleanRL's scripts need Gymnasium 0.29, so they step
+  HalfCheetah-v4, the same model.
 - **CartPole**: Brax's PPO has no discrete actions, so it skips CartPole.
 - **What is timed**: environment steps per second over every seed, during a
   stretch of training once the updates run. Compilation, start-up and

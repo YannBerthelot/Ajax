@@ -48,12 +48,31 @@ def _mjx_wrapper(base):
     the MJX task Ajax and Brax train on, instead of a Brax environment. Brax's
     AutoResetWrapper, which PureJaxRL's uses, restarts an episode from its
     first state; Playground's state keeps the physics in ``data``, so the
-    restart is written here."""
+    restart is written here. MuJoCo Warp keeps its contact buffer and
+    counters for the whole batch of envs: those arrays belong to no env and
+    pass through, as in Ajax's FreshAutoResetWrapper (restored per env, they
+    become batched, and Warp's vmap rule leaks a tracer)."""
     import gymnasium_mjx
     import gymnasium_mjx.playground
     from brax.envs.wrappers.training import EpisodeWrapper, Wrapper
 
     class FirstStateReset(Wrapper):
+        def __init__(self, env):
+            super().__init__(env)
+            # The arrays a batched reset leaves without the batch axis.
+            key = jax.random.PRNGKey(0)
+            one = jax.eval_shape(env.reset, key).data
+            two = jax.eval_shape(jax.vmap(env.reset), jax.random.split(key, 2)).data
+            self.shared = {
+                path
+                for (path, a), (_, b) in zip(
+                    jax.tree_util.tree_leaves_with_path(one),
+                    jax.tree_util.tree_leaves_with_path(two),
+                    strict=True,
+                )
+                if a.shape == b.shape
+            }
+
         def reset(self, rng):
             state = self.env.reset(rng)
             state.info["first_data"], state.info["first_obs"] = state.data, state.obs
@@ -69,7 +88,12 @@ def _mjx_wrapper(base):
             def pick(first, now):
                 return jnp.where(state.done.astype(bool), first, now)
 
-            data = jax.tree.map(pick, state.info["first_data"], state.data)
+            def pick_per_env(path, first, now):
+                return now if path in self.shared else pick(first, now)
+
+            data = jax.tree_util.tree_map_with_path(
+                pick_per_env, state.info["first_data"], state.data
+            )
             return state.replace(
                 data=data, obs=pick(state.info["first_obs"], state.obs)
             )

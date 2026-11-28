@@ -426,26 +426,55 @@ come on the same ticks and states as in one scan. Each chunk length compiles
 once: one or two lengths, two when `log_frequency` is not a multiple of an
 iteration's steps.
 
-With `on_progress` (train's progress bar) each chunk reports from inside its
-program (`perf_utils.reporting_chunk`), about a hundred times a call. The
-chunk stays one scan of its ticks; a tick that ends a piece inside it, of one
-length per chunk (the divisor of its length nearest a hundredth of the call,
-or the whole chunk when it has none near, as a prime length), calls
-`on_progress` from a host callback under a cond, in its loop turn: in order,
-and up to a tick early, as the cond reads the tick's count alone. The chunk's
-end is reported by a small program of its own that takes a leaf of the state
-the chunk returns, so it runs once the chunk has trained. Inside the chunk
-that report would read no tick and came first, at the chunk's start, even
-behind an optimisation barrier over the state (SAC on bob's CPU, and on CI's
-aarch64 runner for chunks of two ticks). The chunks, their lengths and the
-evaluations stay those of a run without it, and on CPU so do the bits.
-Cutting the chunks finer instead would report as well, but MuJoCo Warp
-captures its CUDA graphs again each time a program runs (two of about 65 ms
-on SAC Hopper): with a hundred chunks a call, SAC on Hopper trained about 20%
-slower. Scanning the pieces one by one inside a chunk, with the callback or a
-barrier between them, changed SAC's and TD3's bits on CPU, and a barrier on
-every tick AVG's. A host callback inside the training step,
-reporting every step, cost 38-63% of the training speed on MuJoCo Warp. APG, which evaluates inside its one training program and returns every
+With `on_progress` (train's progress bar) each chunk reports about a hundred
+times a call (`perf_utils.reporting_chunk`), after each piece of its ticks:
+pieces of one length per chunk, the divisor of its length nearest a
+hundredth of the call, or the whole chunk when it has none near (a prime
+length). A small program after each report point takes a leaf of the state
+the training returns, so it reports once that has trained. Where the pieces
+train depends on the backend, as each makes the other way slow:
+
+- **On CPU each piece is a program of its own**: a loop over its ticks, and
+  the chunk's last tick apart, keeping the aux the evaluation reads, as the
+  chunk does. On CPU a program that calls the host runs synchronously when
+  nothing is queued before it: its call returns once it has run. Chunks that
+  reported from inside their programs so kept Python from preparing the
+  next programs while one trained, which cost the bench's runs 9-36% of
+  their execution. A piece's report program queues behind the piece, and
+  Python goes on dispatching.
+- **On accelerators the chunk stays one scan of its ticks**, and a tick that
+  ends a piece calls the host under a cond, in its loop turn: in order, and
+  up to a tick early, as the cond reads the tick's count alone. Pieces as
+  programs of their own cost MuJoCo Warp its CUDA graphs, which it captures
+  again each time a program runs (two of about 65 ms on SAC Hopper): with a
+  hundred programs a call, SAC on Hopper trained about 20% slower. The
+  chunk's end is reported by the small program after it: inside the chunk
+  that report would read no tick and came first, at the chunk's start, even
+  behind an optimisation barrier over the state (SAC on bob's CPU, and on
+  CI's aarch64 runner for chunks of two ticks). On a GPU too, the call that
+  runs a chunk with reports returns once the chunk has trained, so Python
+  dispatches the evaluation after the chunk instead of while it trains: on
+  bob about 20 ms an evaluation once all is compiled, more before, and
+  hardly more with more reports. SAC on gymnax's Pendulum (20,000 steps, 10
+  seeds) executes 14% slower, SAC on MuJoCo Warp's Hopper 1%.
+
+`build_chunked_train(reports_inside=...)` picks one; by default the backend
+does. Under the seed vmap the members, at the same tick, share each call to
+the host (a `custom_vmap` rule): JAX's own rule calls the host once per
+member, on a GPU each time a sync of the device (SAC on Pendulum at 50
+seeds: 5,000 calls a call, 17% slower). Either way the ticks, their order
+and the evaluations stay those of a run without reports. On CPU so do the
+bits, for every bench agent at one seed and for eight of nine at three:
+AVG's at three seeds round differently once a chunk is cut into programs,
+however it is cut (four ways were tried), and not with a report program
+between whole chunks. On a GPU, SAC's, AVG's, PPO's and DQN's stayed too,
+at one seed and at three. Scanning the pieces one by one inside a chunk
+changed more bits: with a barrier between them SAC's, TD3's and four more
+agents', with each report reading the count its piece carried AVG's at three
+seeds; a barrier on every tick changed AVG's. A host callback inside the
+training step, reporting every step, cost 38-63% of the training speed on
+MuJoCo Warp.
+APG, which evaluates inside its one training program and returns every
 iteration's output, has no chunks to report: its lines keep the time left.
 
 With `LoggingConfig(evaluation_device=...)` the evaluation program keeps its

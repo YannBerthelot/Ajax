@@ -163,6 +163,7 @@ def build_chunked_train(
     carry_out: Callable[[Any, Any], Any],
     resume_transform: Callable[[Any, Any], Any] | None = None,
     progress: Optional[Callable[[float, Any], None]] = None,
+    reports_inside: Optional[bool] = None,
 ) -> Callable:
     """:func:`build_resumable_train`'s train with the evaluations between
     chunks of ticks, as Brax trains: the ticks up to the next one that
@@ -186,9 +187,12 @@ def build_chunked_train(
     ``progress(done, index)``, when given, is called in the training process
     as training goes on, about :data:`PROGRESS_REPORTS` times a call, with
     the fraction of the call's ticks done (1.0 after the last) and the
-    member's ``index``: each chunk reports from inside its program
-    (:func:`reporting_chunk`), so the chunks and the evaluations stay those
-    of the run without it.
+    member's ``index`` (:func:`reporting_chunk`). With ``reports_inside``
+    each chunk reports from inside its program, else between pieces of it,
+    each trained as a program of its own: by default inside on accelerators
+    and between on CPU, where a program that calls the host runs
+    synchronously. Either way the ticks and the evaluations stay those of
+    the run without reports.
 
     The train function has build_resumable_train's signature but ``shared``,
     and returns ``(agent_state, out)``. It is a Python loop over jitted
@@ -221,8 +225,12 @@ def build_chunked_train(
     # which without donation is a copy of all of it, replay included
     # (DreamerV3's replay in host memory ran out of its 64 GB pool there).
     log = jax.jit(log_fn, donate_argnums=(0, 2))
+    if reports_inside is None:
+        reports_inside = jax.default_backend() != "cpu"
     reporting = (
-        None if progress is None else reporting_chunk(tick_fn, progress, num_updates)
+        None
+        if progress is None
+        else reporting_chunk(tick_fn, progress, num_updates, reports_inside)
     )
 
     def train(
@@ -264,45 +272,67 @@ def reporting_chunk(
     tick_fn: Callable[[Any, Any, Any], Tuple[Any, Any]],
     progress: Callable[[float, Any], None],
     num_updates: int,
+    inside: bool,
 ) -> Callable:
-    """build_chunked_train's chunk as ``chunk(agent_state, index, first_tick,
-    length, call_first)``, calling ``progress(done / num_updates, index)`` in
-    the training process each time a piece of its ticks has trained, with
-    ``done`` the call's ticks so far (from ``call_first``, its first tick).
-    The pieces are of one length, the divisor of the chunk's length nearest
-    the call's ticks / :data:`PROGRESS_REPORTS`, so about that many reports a
-    call; a chunk with no divisor near (a prime length) reports at its end.
-    Under the seed vmap it calls ``progress`` once per member.
+    """build_chunked_train's chunk as ``reporting(agent_state, index,
+    first_tick, length, call_first)``, calling ``progress(done / num_updates,
+    index)`` in the training process each time a piece of its ticks has
+    trained, with ``done`` the call's ticks so far (from ``call_first``, its
+    first tick). The pieces are of one length, the divisor of the chunk's
+    length nearest the call's ticks / :data:`PROGRESS_REPORTS`, so about that
+    many reports a call; a chunk with no divisor near (a prime length)
+    reports at its end. Under the seed vmap the members share each call to
+    the host, then ``progress`` is called once per member.
 
-    The chunk is one scan of its ticks, as without reports, and a tick that
-    ends a piece inside it reports under a cond: in a loop's turn, so in
-    order, and up to a tick early (the cond reads the tick's count alone).
-    The chunk's end is reported by a program of its own that takes a leaf of
-    the state the chunk returns, so it runs once the chunk has trained: inside
-    the chunk that report would read no tick, and came first, at the chunk's
-    start, even behind an optimisation barrier over the state. More, shorter
-    chunks would report as well, but MuJoCo Warp captures its CUDA graphs
-    anew each time a program runs (two of about 65 ms on SAC Hopper): a
-    hundred chunks a call made SAC on Hopper about 20% slower. Pieces scanned
-    one by one inside the chunk, with a barrier or a callback between them,
-    changed SAC's and TD3's bits on CPU, and a barrier on every tick AVG's;
-    the cond does not."""
+    ``inside``: the chunk stays one scan of its ticks, as without reports,
+    and a tick that ends a piece calls the host under a cond, in that tick's
+    loop turn, so in order and up to a tick early. Otherwise each piece is a
+    program of its own. A small program after the chunk, or after each
+    piece, takes a leaf of the state that returns, so it reports once that
+    has trained. Why the two ways, and not barriers or a call per member:
+    "Evaluation and logging" in docs/developer/architecture.md."""
 
     def reported(done: Any, index: Any) -> None:
-        progress(int(done) / num_updates, None if index is None else int(index))
+        members = [None] if index is None else np.ravel(index).tolist()
+        for member in members:
+            progress(int(done) / num_updates, member)
 
-    @partial(jax.jit, static_argnames=("length",), donate_argnums=(0,))
-    def chunk(
-        agent_state: Any, index: Any, first_tick: Any, length: int, call_first: Any
+    @jax.custom_batching.custom_vmap
+    def report(done: Any, index: Any) -> None:
+        jax.debug.callback(reported, done, index)
+
+    @report.def_vmap
+    def report_members(axis_size: int, in_batched: Any, done: Any, index: Any) -> Any:
+        # The members a vmap trains side by side are at the same tick: one call
+        # to the host for all of them, where JAX makes one per member, each a
+        # sync of the device.
+        del axis_size, in_batched
+        jax.debug.callback(reported, done, index)
+        return None, None
+
+    @partial(jax.jit, keep_unused=True)
+    def report_after(after: Any, done: Any, index: Any) -> None:
+        del after  # an input only: the program waits for it
+        report(done, index)
+
+    def reported_after(agent_state: Any, done: int, index: Any) -> None:
+        report_after(min(jax.tree.leaves(agent_state), key=np.size), done, index)
+
+    @partial(jax.jit, static_argnames=("length", "piece"), donate_argnums=(0,))
+    def reporting_scan(
+        agent_state: Any,
+        index: Any,
+        first_tick: Any,
+        length: int,
+        piece: int,
+        call_first: Any,
     ) -> Any:
-        piece = nearest_divisor(length, num_updates / PROGRESS_REPORTS)
-
         def reporting_tick(state: Any, tick: Any) -> Tuple[Any, Any]:
             state, aux = tick_fn(state, index, tick)
             trained = tick - first_tick + 1
             jax.lax.cond(
                 (trained % piece == 0) & (trained < length),
-                lambda done: jax.debug.callback(reported, done, index),
+                lambda done: report(done, index),
                 lambda _: None,
                 tick - call_first + 1,
             )
@@ -311,17 +341,42 @@ def reporting_chunk(
         ticks = first_tick + jnp.arange(length)
         return final_aux_scan(reporting_tick, agent_state, length, ticks)
 
-    @partial(jax.jit, keep_unused=True)
-    def report_end(after: Any, done: Any, index: Any) -> None:
-        del after  # an input only: the program waits for it
-        jax.debug.callback(reported, done, index)
+    # Between the pieces: the chunk's ticks but its last run in a loop, one
+    # program for pieces of any length, and its last tick apart, keeping its
+    # aux, as the chunk without reports does (final_aux_scan). The pieces
+    # compute no aux: only the evaluation after the chunk reads it.
+    tick_dtype = jnp.arange(0).dtype  # the chunk's ticks' (first_tick + arange)
+
+    @partial(jax.jit, donate_argnums=(0,))
+    def train_ticks(agent_state: Any, index: Any, first_tick: Any, end: Any) -> Any:
+        def trained(tick: Any, state: Any) -> Any:
+            return tick_fn(state, index, tick)[0]
+
+        bounds = (jnp.asarray(first_tick, tick_dtype), jnp.asarray(end, tick_dtype))
+        return jax.lax.fori_loop(*bounds, trained, agent_state)
+
+    @partial(jax.jit, donate_argnums=(0,))
+    def train_tick(agent_state: Any, index: Any, tick: Any) -> Any:
+        return tick_fn(agent_state, index, jnp.asarray(tick, tick_dtype))
 
     def reporting(
         agent_state: Any, index: Any, first_tick: int, length: int, call_first: int
     ) -> Any:
-        agent_state, aux = chunk(agent_state, index, first_tick, length, call_first)
-        smallest = min(jax.tree.leaves(agent_state), key=np.size)
-        report_end(smallest, first_tick + length - call_first, index)
+        piece = nearest_divisor(length, num_updates / PROGRESS_REPORTS)
+        if inside:
+            agent_state, aux = reporting_scan(
+                agent_state, index, first_tick, length, piece, call_first
+            )
+            reported_after(agent_state, first_tick + length - call_first, index)
+            return agent_state, aux
+        last = first_tick + length - 1
+        for start in range(first_tick, last + 1, piece):
+            end = start + piece
+            if start < min(end, last):
+                agent_state = train_ticks(agent_state, index, start, min(end, last))
+            if end > last:
+                agent_state, aux = train_tick(agent_state, index, last)
+            reported_after(agent_state, end - call_first, index)
         return agent_state, aux
 
     return reporting

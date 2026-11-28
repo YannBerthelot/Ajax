@@ -65,7 +65,7 @@ class LoggingConfig:
     on_progress: a function called in the training process as training goes
         on, on_progress(done, index): the fraction of the call's training
         that member index has done, 1.0 at its end, about a hundred times a
-        call, from inside the training programs
+        call, from the training's programs
         (ajax.perf_utils.build_chunked_train); train's own bar uses it
         (ajax.logging.progress.ProgressBar).
     """

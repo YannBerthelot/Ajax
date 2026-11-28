@@ -299,13 +299,19 @@ def test_builders_without_a_shared_input_are_unchanged():
 # is ten times the tick, so every expected value below is worked out by hand.
 
 
-def make_chunked_toy(num_updates, every=3, progress=None):
+def make_chunked_toy(
+    num_updates, every=3, progress=None, reports_inside=None, on_tick=None
+):
+    """``on_tick``: called in the host with each tick, as the tick runs."""
+
     def init_fn(key, index):
         del key, index
         return {"sum": jnp.zeros((), jnp.int32)}
 
     def tick_fn(state, index, tick):
         del index
+        if on_tick is not None:
+            jax.debug.callback(on_tick, tick)
         return {"sum": state["sum"] + tick}, 10 * tick
 
     def log_fn(state, aux, out, index, tick):
@@ -326,6 +332,7 @@ def make_chunked_toy(num_updates, every=3, progress=None):
         num_updates=num_updates,
         carry_out=carry_out,
         progress=progress,
+        reports_inside=reports_inside,
     )
 
 
@@ -347,19 +354,31 @@ def test_chunks_evaluate_after_each_due_tick_on_that_ticks_state():
 
 # Contract of ``progress`` (build_chunked_train's and reporting_chunk's
 # docstrings): it is called per member each time a piece of a chunk has
-# trained, with the fraction of the call's ticks done, 1.0 after the last. A
+# trained, with the fraction of the call's ticks done, 1.0 after the last,
+# once the piece has trained (up to a tick early from inside the chunk). A
 # chunk's pieces are of one length, the divisor of its length nearest the
 # call's ticks / PROGRESS_REPORTS (100), at least a quarter of that, or the
 # whole chunk without one; the ticks, evaluations and states are those of the
-# run without it.
+# run without it. Both ways of reporting keep it: from inside the chunk's
+# program (reports_inside=True) or between its pieces (False).
+REPORT_WAYS = pytest.mark.parametrize(
+    "reports_inside", [True, False], ids=["inside", "between"]
+)
 
 
-def test_a_run_reporting_progress_runs_and_evaluates_as_one_without_it():
+@REPORT_WAYS
+def test_a_run_reporting_progress_runs_and_evaluates_as_one_without_it(
+    reports_inside,
+):
     """Catches reporting ticks that skip or repeat a tick, or an evaluation
     moved off its tick: the rows and sums would differ from the run without
     progress (test_chunks_evaluate_after_each_due_tick_...)."""
     reports = []
-    train = make_chunked_toy(8, progress=lambda *report: reports.append(report))
+    train = make_chunked_toy(
+        8,
+        progress=lambda *report: reports.append(report),
+        reports_inside=reports_inside,
+    )
     state, (rows, count) = jax.vmap(train)(
         jax.random.split(jax.random.PRNGKey(0), 2), jnp.arange(2)
     )
@@ -375,11 +394,16 @@ def test_a_run_reporting_progress_runs_and_evaluates_as_one_without_it():
         assert done == [tick / 8 for tick in range(1, 9)]
 
 
-def test_a_resumed_run_reports_the_fraction_of_its_own_call():
+@REPORT_WAYS
+def test_a_resumed_run_reports_the_fraction_of_its_own_call(reports_inside):
     """Catches a fraction counted from tick 0 on a resume: after ticks 4..8
     of a call resumed at tick 4, it would pass 1 before the call ends."""
     reports = []
-    train = make_chunked_toy(5, progress=lambda *report: reports.append(report))
+    train = make_chunked_toy(
+        5,
+        progress=lambda *report: reports.append(report),
+        reports_inside=reports_inside,
+    )
     train(
         jax.random.PRNGKey(0),
         initial_state={"sum": jnp.int32(6)},
@@ -406,18 +430,54 @@ def test_a_resumed_run_reports_the_fraction_of_its_own_call():
         (970, 97, [97 * k for k in range(1, 11)]),
     ],
 )
-def test_a_chunk_reports_after_each_piece_of_its_ticks(num_updates, every, done):
+@REPORT_WAYS
+def test_a_chunk_reports_after_each_piece_of_its_ticks(
+    num_updates, every, done, reports_inside
+):
     """Catches reports at the chunks' ends only (the bar would wait for each
     evaluation), pieces of a tick in a chunk with no divisor near a hundredth
     of the call (a report per tick), reports at the pieces' first ticks
     instead of their last, and a tick skipped or repeated (the sum would
     differ)."""
     reports = []
-    train = make_chunked_toy(num_updates, every, lambda *r: reports.append(r))
+    train = make_chunked_toy(
+        num_updates, every, lambda *r: reports.append(r), reports_inside
+    )
     state, _ = train(jax.random.PRNGKey(0))
     jax.effects_barrier()
     assert reports == [(ticks / num_updates, None) for ticks in done]
     assert state["sum"] == num_updates * (num_updates - 1) // 2  # 0+1+...
+
+
+@REPORT_WAYS
+def test_a_report_comes_once_the_ticks_it_counts_have_trained(reports_inside):
+    """Catches a report that runs ahead of the training it counts: one that
+    waits on nothing the training computes can run as soon as its program
+    starts (the chunk's end reported inside the chunk, behind an
+    optimisation barrier over its state, came before the chunk's ticks).
+    Each tick tells the host it ran. A report of ``done`` ticks between the
+    pieces comes after all of them; from inside the chunk it shares its
+    last tick's loop turn, so it may come before that tick's own message,
+    never before the one of the tick before."""
+    events = []
+    train = make_chunked_toy(
+        40,
+        every=20,
+        progress=lambda done, index: events.append(("report", round(done * 40))),
+        reports_inside=reports_inside,
+        on_tick=lambda tick: events.append(("tick", int(tick))),
+    )
+    train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
+    early = 1 if reports_inside else 0
+    ticks_heard, reported = set(), []
+    for kind, value in events:
+        if kind == "tick":
+            ticks_heard.add(value)
+        else:
+            assert set(range(value - early)) <= ticks_heard
+            reported.append(value)
+    assert reported == list(range(1, 41))  # 40 ticks: a report after each
 
 
 def test_a_resumed_chunked_run_evaluates_on_absolute_ticks():

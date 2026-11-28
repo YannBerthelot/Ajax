@@ -266,9 +266,15 @@ jax.config.update("jax_num_cpu_devices", 4)
 from ajax import PPO
 ```
 
-A run of one seed, a Gymnasium environment and a run with an
-`evaluation_device` stay on the default device, and `devices=` still chooses
-the devices. The run config records how many devices trained (`devices`).
+A run of one seed, a Gymnasium environment, a run with an `evaluation_device`
+and one with `runs_at_once` stay on the default device, and `devices=` still
+chooses the devices. The run config records how many devices trained
+(`devices`).
+
+Without the setting, a CPU run whose seeds could split says how to split
+them, once for each line that calls `train`, with the number of cores the
+process can use (fewer under `taskset`). A chosen count, `JAX_NUM_CPU_DEVICES=1`
+included, leaves the note out.
 
 Environment steps per second over all seeds, on four cores of an AMD EPYC
 9454 in one core complex, with the [comparison's](#against-other-libraries)

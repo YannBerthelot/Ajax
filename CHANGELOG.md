@@ -27,7 +27,10 @@ PyPI as `ajax-rl`.
   and 14 times as fast with 50, DQN on CartPole-v1 1.8 to 1.9 times, SAC on
   Pendulum-v1 1.2 times. One seed, a Gymnasium environment and an
   `evaluation_device` keep a run on one device. The run config records how
-  many devices trained (`devices`).
+  many devices trained (`devices`). Without the setting, a CPU run whose
+  seeds could split says once how to split them, with the number of cores
+  the process can use; a chosen count (`JAX_NUM_CPU_DEVICES=1` included)
+  leaves the note out.
 
   *Upgrading:* a process that already showed several CPU devices now splits
   its CPU runs, which changes their results by rounding;

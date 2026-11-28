@@ -12,7 +12,10 @@ Contract (docs/guide/performance.md, ``ActorCritic.train``):
     CPU device JAX shows (JAX_NUM_CPU_DEVICES, set before JAX starts); one
     member, a GPU run, a Gymnasium environment or an evaluation_device keep
     it on the default device; the run config records how many devices
-    trained.
+    trained;
+  - members that may split but share JAX's one CPU device, in a process
+    that can use several cores, hear once how to split them
+    (JAX_NUM_CPU_DEVICES set to the core count), unless a count was chosen.
 
 CI has one device, so the split is over that device twice: what each slice
 receives and how the results are gathered do not depend on the devices being
@@ -25,13 +28,21 @@ import pathlib
 import subprocess
 import sys
 from types import SimpleNamespace
+from typing import Any
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from ajax.agents.devices import cpu_devices_to_split, member_slices, train_on_devices
+from ajax.agents.devices import (
+    cpu_device_count_chosen,
+    cpu_devices_to_split,
+    cpu_split_hint,
+    member_slices,
+    train_on_devices,
+    usable_cores,
+)
 from ajax.agents.PPO.PPO import PPO
 from ajax.agents.SAC.SAC import SAC
 from ajax.agents.TDMPC2.TDMPC2 import TDMPC2
@@ -239,6 +250,74 @@ def test_a_cpu_run_of_several_members_splits_over_every_cpu_device(
         n_members, in_python, logging_config, backend, cpu_devices
     )
     assert got == expected
+
+
+#: A call the hint is for: three seeds of a CPU run on JAX's one CPU device,
+#: in a process that can use four cores, with no count chosen.
+SHARING_ONE_CPU_DEVICE: dict[str, Any] = {
+    "n_members": 3,
+    "in_python": False,
+    "logging_config": None,
+    "backend": "cpu",
+    "cpu_devices": THREE_CPUS[:1],
+    "runs_at_once": None,
+    "usable_cores": 4,
+    "count_chosen": False,
+}
+
+
+def test_seeds_sharing_one_cpu_device_hear_the_setting_that_splits_them():
+    """The bug: a hint naming no count, or another than the cores this
+    process can use, so following it leaves cores idle."""
+    hint = cpu_split_hint(**SHARING_ONE_CPU_DEVICE)
+    assert hint is not None
+    assert "Set JAX_NUM_CPU_DEVICES=4 before Python starts" in hint
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"usable_cores": 1},
+        {"count_chosen": True},
+        {"cpu_devices": THREE_CPUS},
+        {"n_members": 1},
+        {"backend": "gpu", "cpu_devices": []},
+        {"in_python": True},
+        {"logging_config": SimpleNamespace(evaluation_device="cpu:0")},
+        {"runs_at_once": 2},
+    ],
+    ids=[
+        "one-core",
+        "count-chosen",
+        "already-split",
+        "one-member",
+        "gpu-run",
+        "python-env",
+        "evaluation-device",
+        "runs-at-once",
+    ],
+)
+def test_a_call_the_setting_would_not_split_gets_no_hint(change):
+    """The bugs: a hint where following it changes nothing (one core, members
+    already split, one member, a GPU run, an environment stepping in Python,
+    an evaluation_device, runs_at_once), or one that nags whoever chose one
+    device (JAX_NUM_CPU_DEVICES=1)."""
+    assert cpu_split_hint(**dict(SHARING_ONE_CPU_DEVICE, **change)) is None
+
+
+@pytest.mark.skipif(
+    jax.default_backend() != "cpu"
+    or len(jax.devices("cpu")) != 1
+    or usable_cores() < 2
+    or cpu_device_count_chosen(),
+    reason="the hint is for JAX's one CPU device, with cores to spare",
+)
+def test_train_passes_the_hint_on_for_seeds_sharing_one_cpu_device():
+    """The bug: train leaving the hint unsaid, so a CPU user never hears
+    that JAX_NUM_CPU_DEVICES splits the seeds over the cores."""
+    agent = PPO("Pendulum-v1", n_envs=2, n_steps=8, n_epochs=1)
+    with pytest.warns(UserWarning, match="Set JAX_NUM_CPU_DEVICES="):
+        agent.train(seed=[0, 1], n_timesteps=16, logging_config=None)
 
 
 #: Three seeds of tiny_ppo in a process whose JAX shows two CPU devices:

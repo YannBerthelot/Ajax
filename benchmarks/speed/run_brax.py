@@ -79,7 +79,7 @@ def environment(task: str) -> tuple:
             stepped = super().step(state, action)
             return stepped.replace(metrics={**state.metrics, **stepped.metrics})
 
-    env = KeepMetrics(gymnasium_mjx.make(task, physics="jax"))
+    env = KeepMetrics(gymnasium_mjx.make(task, physics=os.environ["SPEED_MJX"]))
     return env, 1000, wrapper.wrap_for_brax_training
 
 

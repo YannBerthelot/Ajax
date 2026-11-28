@@ -268,7 +268,8 @@ def sentence(speeds: dict) -> str:
         "Ajax's speed over the fastest other library on each task, each library"
         " on its faster device (four CPU cores or one NVIDIA L40S): "
         + "; ".join(parts)
-        + ". On HalfCheetah, Ajax, Brax and PureJaxRL step MJX, the others C MuJoCo"
+        + ". On HalfCheetah, Ajax, Brax and PureJaxRL step MJX (MuJoCo Warp on the"
+        " GPU), the others C MuJoCo"
         f" ([figure and settings]({PAGE_URL}))."
     )
 

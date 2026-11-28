@@ -11,6 +11,7 @@ compile). Prints one JSON line. Imports nothing from Ajax.
 """
 
 import json
+import os
 import pathlib
 import sys
 import time
@@ -75,7 +76,7 @@ def _mjx_wrapper(base):
 
     class MjxGymnaxWrapper(base):
         def __init__(self, env_name, backend=None):  # noqa: ARG002
-            task = gymnasium_mjx.make(env_name, physics="jax")
+            task = gymnasium_mjx.make(env_name, physics=os.environ["SPEED_MJX"])
             env = gymnasium_mjx.playground.PlaygroundTask(task)
             env = FirstStateReset(EpisodeWrapper(env, 1000, 1))
             self._env = env

@@ -119,6 +119,9 @@ def environment(args, barrier: str, record: str) -> dict:
             "SPEED_BARRIER": barrier,
             "SPEED_RECORD": record,
             "SPEED_PROCESSES": str(args.seeds if args.mode == "processes" else 1),
+            "SPEED_MJX": specs.mjx_impl(
+                args.library, "cpu" if args.gpu is None else "gpu"
+            ),
         }
     )
     if args.library == "CleanRL":
@@ -357,11 +360,14 @@ def main() -> int:
         total = len(of) * sum(d for _, d in seen)
         return round(sum(b for b, _ in seen) / total, 3) if total else None
 
+    physics = specs.physics(args.task, args.library)
+    if physics == "MJX":
+        physics += ", " + environment(args, "", "")["SPEED_MJX"]
     entry = {
         "algorithm": args.algorithm,
         "task": args.task,
         "library": args.library,
-        "physics": specs.physics(args.task, args.library),
+        "physics": physics,
         "seeds": args.seeds,
         "device": "gpu" if args.gpu is not None else "cpu",
         "how": args.mode,

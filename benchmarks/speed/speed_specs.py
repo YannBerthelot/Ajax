@@ -179,6 +179,14 @@ def physics(task: str, library: str) -> str:
     return "MJX" if library in ("Ajax", "Brax", "PureJaxRL") else "C MuJoCo"
 
 
+def mjx_impl(library: str, device: str) -> str:
+    """MJX's implementation, the faster where it runs: MuJoCo Warp on the L40S
+    (alone, it steps 50 HalfCheetahs 15 times faster than pure JAX does), pure
+    JAX on the CPU, where Warp does not run. PureJaxRL keeps pure JAX: MJX's
+    Warp step, called in its vmapped VecEnv, leaks a tracer."""
+    return "warp" if device == "gpu" and library != "PureJaxRL" else "jax"
+
+
 def gymnasium_id(task: str, library: str) -> str:
     return GYMNASIUM_IDS.get(library, {}).get(task, task)
 
@@ -199,7 +207,9 @@ WARMUP = {
 #: (algorithm, task, "python" | "compiled", seeds, device) -> the timed
 #: stretch, in steps per seed: about a minute for the slowest library of its
 #: kind on four of bob's cores, half a minute on its L40S, from a
-#: calibration pass of shorter stretches.
+#: calibration pass of shorter stretches. HalfCheetah's GPU stretches are
+#: six times their pure-JAX calibration: MuJoCo Warp steps it about seven
+#: times faster.
 SEGMENTS = {
     ("SAC", "Pendulum-v1", "python", 1, "cpu"): 8_000,
     ("SAC", "Pendulum-v1", "python", 10, "cpu"): 2_000,
@@ -235,16 +245,16 @@ SEGMENTS = {
     ("PQN", "CartPole-v1", "compiled", 10, "cpu"): 428_032,
     ("SAC", "Pendulum-v1", "compiled", 1, "gpu"): 93_000,
     ("SAC", "Pendulum-v1", "compiled", 10, "gpu"): 68_000,
-    ("SAC", "HalfCheetah-v5", "compiled", 1, "gpu"): 5_000,
-    ("SAC", "HalfCheetah-v5", "compiled", 10, "gpu"): 3_000,
+    ("SAC", "HalfCheetah-v5", "compiled", 1, "gpu"): 30_000,
+    ("SAC", "HalfCheetah-v5", "compiled", 10, "gpu"): 18_000,
     ("TD3", "Pendulum-v1", "compiled", 1, "gpu"): 109_000,
     ("TD3", "Pendulum-v1", "compiled", 10, "gpu"): 82_000,
-    ("TD3", "HalfCheetah-v5", "compiled", 1, "gpu"): 5_000,
-    ("TD3", "HalfCheetah-v5", "compiled", 10, "gpu"): 3_000,
+    ("TD3", "HalfCheetah-v5", "compiled", 1, "gpu"): 30_000,
+    ("TD3", "HalfCheetah-v5", "compiled", 10, "gpu"): 18_000,
     ("PPO", "CartPole-v1", "compiled", 1, "gpu"): 2_278_400,
     ("PPO", "CartPole-v1", "compiled", 10, "gpu"): 1_980_928,
-    ("PPO", "HalfCheetah-v5", "compiled", 1, "gpu"): 6_144,
-    ("PPO", "HalfCheetah-v5", "compiled", 10, "gpu"): 8_192,
+    ("PPO", "HalfCheetah-v5", "compiled", 1, "gpu"): 36_864,
+    ("PPO", "HalfCheetah-v5", "compiled", 10, "gpu"): 49_152,
     ("DQN", "CartPole-v1", "compiled", 1, "gpu"): 400_000,
     ("DQN", "CartPole-v1", "compiled", 10, "gpu"): 471_000,
     ("PQN", "CartPole-v1", "compiled", 1, "gpu"): 6_449_152,

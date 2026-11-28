@@ -14,6 +14,7 @@ as the other libraries' timings leave out their set-up. No evaluation runs
 """
 
 import json
+import os
 import pathlib
 import sys
 import time
@@ -120,9 +121,13 @@ def main() -> None:
     s = settings(algorithm, task)
     # The fewest steps a call can take: a rollout, or one update's steps.
     unit = s["n_envs"] * s.get("n_steps", s.get("train_frequency", 1))
-    agent = getattr(ajax, algorithm)(
-        AJAX_IDS.get(task, task), **keywords(algorithm, task)
-    )
+    env = AJAX_IDS.get(task, task)
+    if env.startswith("mujoco:") and os.environ["SPEED_MJX"] == "warp":
+        # Warp is chosen by building the env (docs/guide/environments.md).
+        from ajax.environments.create import build_env_from_id
+
+        env, _ = build_env_from_id(env, n_envs=s["n_envs"], physics="warp")
+    agent = getattr(ajax, algorithm)(env, **keywords(algorithm, task))
     seed = 0 if n_seeds == 1 else list(range(n_seeds))
     run = {"total_timesteps": warmup + segment, "logging_config": None}
     spans = compile_spans()

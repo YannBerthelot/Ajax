@@ -59,7 +59,11 @@ On HalfCheetah, SB3, SBX and CleanRL step C MuJoCo through Gymnasium
 HalfCheetah-v4, the same model). Ajax, Brax and PureJaxRL step
 [gymnasium-mjx](https://github.com/YannBerthelot/gymnasium-mjx)'s
 HalfCheetah-v5 on MJX, MuJoCo in JAX: the same task, so the three train on the
-same physics code. On a CPU, C MuJoCo steps one environment faster than MJX.
+same physics code. On the GPU, MJX runs its MuJoCo Warp implementation
+(`speed_specs.mjx_impl`; not for PureJaxRL, whose vmapped VecEnv makes
+MJX's Warp step leak a tracer): stepped alone, 50 HalfCheetahs ran at 30,344 steps
+per second on Warp and 2,078 on pure JAX. On a CPU, C MuJoCo steps one
+environment faster than MJX.
 
 ## Versions
 

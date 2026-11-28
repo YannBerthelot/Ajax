@@ -6,6 +6,14 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **`train(runs_at_once=...)`** trains a run's seeds (or a sweep's runs) in
+  consecutive groups of that many, one group after another, each seed as it
+  would with all of them at once, but for rounding. On a GPU a group can fit
+  a cache that all the seeds overflow: REDQ's GPU speed fell from 563 env
+  steps per second at 10 seeds to 360 at 50 because its ten critics
+  outgrow an NVIDIA L40S's 96 MB L2 cache past about 12 seeds, and its 50
+  seeds ran 1.7 times as fast 5 at a time. The printed progress gives a
+  line per group. `None`, the default, trains every seed at once as before.
 - **Docs: speeds on one GPU.** The performance page's timing table adds one
   NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
   the dated comparison of 2026-11-06. The benchmark's score-against-time

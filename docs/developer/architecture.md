@@ -41,7 +41,7 @@ src/ajax/
 │   ├── diagnostics.py   KL, explained variance, policy std
 │   ├── recurrent.py     replay buffers and R2D2-style sequence replay for memory=, and PPO's networks with or without memory
 │   ├── cloning.py       the behaviour-cloning loss and fit that CloningPretrain runs
-│   ├── presets.py, sweep.py, devices.py   per-task presets; train(sweep=); train(devices=)
+│   ├── presets.py, sweep.py, devices.py   per-task presets; train(sweep=); train(devices=), train(runs_at_once=)
 │   └── <AGENT>/         one package per agent (below)
 ├── extensions/          Extension, ExtensionStack, the capabilities and the shipped extensions
 ├── environments/

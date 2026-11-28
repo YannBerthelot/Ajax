@@ -193,6 +193,33 @@ seeds made the time per seed and step worse for several method and
 environment pairs, by up to 81%. Measure your own configuration before
 settling on a seed count.
 
+## Seeds in groups
+
+On a GPU, a set of seeds can fit a cache that more seeds overflow. A
+critic ensemble keeps one set of weights per seed and per critic, so its
+updates run as fast as their data arrives: from an NVIDIA L40S's 96 MB L2
+cache while it fits, and two to three times slower from the card's memory
+once it does not. REDQ's ten critics overflow that cache past about 12
+seeds, so its env steps per second fell from 563 at 10 seeds to 360 at 50.
+`train(runs_at_once=...)` trains the seeds (or a sweep's runs) in
+consecutive groups of that many, one group after another:
+
+```python
+from ajax import PPO
+
+agent = PPO("Pendulum-v1", n_envs=2, n_steps=8)
+state, out = agent.train(seed=range(6), n_timesteps=64, runs_at_once=3)
+```
+
+With 50 seeds on the L40S (CheetahRun on MJX's JAX physics), REDQ ran 1.5
+times as fast 10 at a time and 1.7 times as fast 5 at a time as all at
+once. Each seed trains as it does with all of them at once, but for
+rounding. The printed progress gives a line per group. The best size
+depends on the agent and the card, and an agent whose seeds all fit, such
+as SAC, only loses: measure before you choose it. A last, smaller group is
+another program to compile. It takes no `devices`, and a CPU run in groups
+stays on one device.
+
 ## Seeds over several devices
 
 Once one device is busy, `train(devices=...)` splits the seeds (or a

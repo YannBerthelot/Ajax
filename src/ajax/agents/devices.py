@@ -1,6 +1,7 @@
 """Training a run's members (its seeds, or a sweep's configurations over the
-seeds) on several devices: each device trains a slice of the members, as one
-device would train them all (``ActorCritic.train(devices=...)``)."""
+seeds) on several devices, each device training a slice of them as one
+device would train them all (``ActorCritic.train(devices=...)``), or in
+groups, one group after another (``ActorCritic.train(runs_at_once=...)``)."""
 
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -40,18 +41,21 @@ def cpu_devices_to_split(
     logging_config: Any,
     backend: str,
     cpu_devices: Sequence[Any],
+    runs_at_once: Optional[int] = None,
 ) -> Optional[list]:
     """The devices a call given none splits its members over: every CPU
     device, for a run of several members on the CPU (the backend), when JAX
     shows several (asked for before it starts, with JAX_NUM_CPU_DEVICES) and
     nothing keeps the members on one (an environment stepping in Python, an
-    evaluation_device); else None, the default device for all.
+    evaluation_device, runs_at_once); else None, the default device for all.
 
     XLA runs most of a small program on one core of a CPU device: one
     device per core lets a call use them all."""
     if backend != "cpu" or len(cpu_devices) < 2 or n_members < 2:
         return None
     if in_python or getattr(logging_config, "evaluation_device", None) is not None:
+        return None
+    if runs_at_once is not None:
         return None
     return list(cpu_devices)
 
@@ -103,11 +107,74 @@ def train_on_devices(
             for rows, device in zip(slices, devices, strict=False)
         ]
         results = [future.result() for future in futures]
-    # Leaf by leaf, into the first result's structure: each call builds its
-    # own networks and optimisers, which a state carries as static fields
-    # that do not compare equal between calls.
-    gathered = [
-        jax.tree.leaves(jax.device_put(result, devices[0])) for result in results
+    return joined([jax.device_put(result, devices[0]) for result in results])
+
+
+def checked_runs_at_once(
+    runs_at_once: Optional[int], devices: Optional[list], in_python: bool
+) -> Optional[int]:
+    """``train``'s ``runs_at_once``, refusing a count below 1, ``devices``
+    and an environment that steps in Python."""
+    if runs_at_once is None:
+        return None
+    if isinstance(runs_at_once, bool) or not isinstance(runs_at_once, int):
+        raise ValueError(f"runs_at_once={runs_at_once!r}: pass a whole number")
+    if runs_at_once < 1:
+        raise ValueError(f"runs_at_once={runs_at_once}: pass at least 1, or None")
+    if devices is not None:
+        raise ValueError(
+            "runs_at_once takes no devices: each device trains its slice of the"
+            " runs at once."
+        )
+    if in_python:
+        raise ValueError(
+            "A Gymnasium environment steps in this process, one seed after"
+            " another: it takes no runs_at_once."
+        )
+    return runs_at_once
+
+
+def member_groups(n_members: int, size: int) -> list[slice]:
+    """Consecutive slices of ``n_members`` rows, ``size`` each, the last
+    smaller when ``size`` does not divide ``n_members``."""
+    return [
+        slice(start, min(start + size, n_members))
+        for start in range(0, n_members, size)
     ]
-    members = [jnp.concatenate(leaves) for leaves in zip(*gathered, strict=True)]
+
+
+def train_in_groups(train: Callable, batched: tuple, size: int) -> Any:
+    """``train(*batched)``, ``size`` members at a time: each group of
+    consecutive rows trains at once, one group after another, and the
+    results come back in the members' order. A group can fit a GPU cache
+    that all the members overflow (docs/guide/performance.md, "Seeds in
+    groups"). ``batched``'s arrays are the call's: they are freed once the
+    groups are cut from them."""
+    n_members = int(jax.tree.leaves(batched)[0].shape[0])
+    if size >= n_members:
+        return train(*batched)
+
+    def rows_of(rows: slice) -> tuple:
+        return jax.tree.map(lambda leaf: leaf[rows], batched)
+
+    groups = [rows_of(rows) for rows in member_groups(n_members, size)]
+    # The training program takes over the arrays it is given (a resumed
+    # state is donated): kept, the whole would hold the state a second time
+    # beside its groups.
+    for leaf in jax.tree.leaves(batched):
+        if isinstance(leaf, jax.Array) and not leaf.is_deleted():
+            leaf.delete()
+    # Each group ends before the next starts: dispatched at once, the CPU
+    # would run them side by side.
+    return joined([jax.block_until_ready(train(*group)) for group in groups])
+
+
+def joined(results: list) -> Any:
+    """The results of consecutive slices of the members, as one result.
+
+    Leaf by leaf, into the first result's structure: each call builds its own
+    networks and optimisers, which a state carries as static fields that do
+    not compare equal between calls."""
+    columns = zip(*(jax.tree.leaves(result) for result in results), strict=True)
+    members = [jnp.concatenate(leaves) for leaves in columns]
     return jax.tree.unflatten(jax.tree.structure(results[0]), members)

@@ -2599,6 +2599,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.base.ActorCritic.use_devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        use_devices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.base.ActorCritic.set_compute_dtype" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5178,6 +5189,17 @@
     <span class="md-ellipsis">
       
         use_precision
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.base.ActorCritic.use_devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        use_devices
       
     </span>
   </a>
@@ -7868,6 +7890,28 @@ config, and return it: <code>"float32"</code> or <code>"bfloat16"</code>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.agents.base.ActorCritic.use_devices" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">use_devices</span>
+
+
+<a href="#ajax.agents.base.ActorCritic.use_devices" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">use_devices</span><span class="p">(</span><span class="n">devices</span><span class="p">,</span> <span class="n">n_members</span><span class="p">,</span> <span class="n">in_python</span><span class="p">,</span> <span class="n">logging_config</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>This call's devices: those given, else every CPU device of a CPU
+run that JAX shows as several (:func:<code>cpu_devices_to_split</code>), else
+None; the run config records how many train the members.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.agents.base.ActorCritic.set_compute_dtype" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">set_compute_dtype</span>
 
@@ -8136,7 +8180,12 @@ seed and sweep.</p>
 over, each training a slice of them at the same time; the
 results come back on the first. A member trains as it does
 on one device, but for rounding. <code>None</code>: the default
-device trains them all.</p>
+device trains them all, except on a CPU that JAX shows as
+several devices (<code>JAX_NUM_CPU_DEVICES</code>, set before JAX
+starts): several members then split over all of them, but
+for a Gymnasium environment or an <code>evaluation_device</code>.
+The run config records how many devices trained
+(<code>devices</code>).</p>
               </div>
             </td>
             <td>

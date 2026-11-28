@@ -3224,6 +3224,15 @@ PyPI as <code>ajax-rl</code>.</p>
 <p><em>Upgrading:</em> a process that already showed several CPU devices now splits
   its CPU runs, which changes their results by rounding;
   <code>devices=jax.devices("cpu")[:1]</code> keeps one device.
+- <strong><code>train(runs_at_once=...)</code></strong> trains a run's seeds (or a sweep's runs) in
+  consecutive groups of that many, one group after another, each seed as it
+  would with all of them at once, but for rounding. On a GPU a group can fit
+  a cache that all the seeds overflow: REDQ's GPU speed fell from 563 env
+  steps per second at 10 seeds to 360 at 50 because its ten critics
+  outgrow an NVIDIA L40S's 96 MB L2 cache past about 12 seeds, and its 50
+  seeds ran 1.7 times as fast 5 at a time. The printed progress gives a
+  line per group, and a CPU run in groups stays on one device. <code>None</code>, the
+  default, trains every seed at once as before.
 - <strong>Docs: speeds on one GPU.</strong> The performance page's timing table adds one
   NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
   the dated comparison of 2026-11-06. The benchmark's score-against-time

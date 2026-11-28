@@ -355,9 +355,10 @@ the throughput of one. `benchmarks/gpu_check.sh` compares four agents on CartPol
 the same machine's CPU, in `benchmarks/gpu/report.md`.
 
 The logging worker always runs on the CPU, so it never takes GPU memory.
-Playground runs MJX's pure-JAX physics on every device by default. On a GPU,
-MuJoCo Warp (`physics="warp"`, see [Environments](environments.md)) trained
-about five times faster on an L40S, with 10 seeds of one environment each:
+On an NVIDIA GPU, Playground and `"mujoco:"` tasks step MuJoCo Warp by default
+where it can run ([Environments](environments.md#mujoco-warp-on-a-gpu)). It
+trained about five times faster than MJX's pure-JAX physics (`physics="jax"`)
+on an L40S, with 10 seeds of one environment each:
 
 | Agent, task | Pure JAX | Pure JAX, command buffers | Warp |
 |---|---:|---:|---:|

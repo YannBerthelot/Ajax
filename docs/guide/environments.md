@@ -80,7 +80,7 @@ agent = SAC(env, n_envs=4)
 | `n_envs` | `1` | the copies to build |
 | `episode_length`, `action_repeat` | `None`, `1` | as the agent's arguments; `None` is 1,000 steps, or a `mujoco:` task's own time limit |
 | `fresh_reset` | `True` | Playground: a new initial state for every episode, as dm_control draws; `False` restarts each copy's episodes from one cached state |
-| `physics` | `"jax"` | Playground and `mujoco:`: MJX's pure-JAX physics, or `"warp"` ([below](#mujoco-warp-on-a-gpu)) |
+| `physics` | `"auto"` | Playground and `mujoco:`: MuJoCo Warp on an NVIDIA GPU where it can run, else MJX's pure-JAX physics; `"jax"` or `"warp"` to choose ([below](#mujoco-warp-on-a-gpu)) |
 | `episode_keys` | `True` | key each copy's resets by episode ([below](#episode-keys)) |
 | `differentiable_reset` | `False` | let `jax.grad` flow through the reset itself, to physics parameters say, at the cost of a reset every step; gradients flow through the actions, the policy and the environment state either way ([Differentiable simulation](differentiable-simulation.md)) |
 
@@ -117,20 +117,24 @@ action repeat it also accepts an `action_repeat` keyword.
 
 ### MuJoCo Warp on a GPU
 
-On an NVIDIA GPU, Playground tasks and the `"mujoco:"` tasks can run on
-MuJoCo Warp, Playground's own default, instead of MJX's pure-JAX physics.
-On an L40S, SAC and PPO trained about five times faster on it
-([Performance](performance.md)). Build the environment with
-`physics="warp"` and pass it to the agent with the same `n_envs`;
-evaluation runs on the same physics:
+On an NVIDIA GPU, Playground tasks and the `"mujoco:"` tasks run on MuJoCo
+Warp, Playground's own default, rather than MJX's pure-JAX physics. On an
+L40S, SAC and PPO trained about five times faster on it
+([Performance](performance.md)). Where Warp cannot run, they step pure JAX:
+on a CPU, on a MuJoCo before 3.13, without the warp package, and with
+`differentiable_reset=True`. Evaluation runs on the training's physics.
+
+To choose, build the environment with `physics="jax"` or `physics="warp"`
+and pass it to the agent with the same `n_envs`; `"warp"` raises, with the
+reason, where Warp cannot run:
 
 ```python
-# doc: skip (needs an NVIDIA GPU and the gymnasium-mjx extra)
+# doc: skip (needs the gymnasium-mjx extra)
 from ajax import SAC
 from ajax.environments.create import build_env_from_id
 
-env, _ = build_env_from_id("mujoco:Hopper-v5", n_envs=4, physics="warp")
-agent = SAC(env, n_envs=4)
+env, _ = build_env_from_id("mujoco:Hopper-v5", n_envs=4, physics="jax")
+agent = SAC(env, n_envs=4)  # pure JAX, on a GPU too
 ```
 
 - **It needs** an NVIDIA GPU and MuJoCo 3.13 or newer (the first whose Warp

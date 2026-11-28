@@ -7908,7 +7908,9 @@ config, and return it: <code>"float32"</code> or <code>"bfloat16"</code>
 
         <p>This call's devices: those given, else every CPU device of a CPU
 run that JAX shows as several (:func:<code>cpu_devices_to_split</code>), else
-None; the run config records how many train the members.</p>
+None. Members that share JAX's one CPU device hear how to split them
+(:func:<code>cpu_split_hint</code>), once per line that calls train. The run
+config records how many devices train the members.</p>
 
 
     </div>

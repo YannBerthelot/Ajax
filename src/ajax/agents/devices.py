@@ -35,6 +35,23 @@ def checked_devices(
     return devices
 
 
+def _members_may_split(
+    n_members: int,
+    in_python: bool,
+    logging_config: Any,
+    backend: str,
+    runs_at_once: Optional[int],
+) -> bool:
+    """Whether a call's members may split over CPU devices: several members
+    on the CPU (the backend), and nothing keeping them on one device (an
+    environment stepping in Python, an evaluation_device, runs_at_once)."""
+    if backend != "cpu" or n_members < 2 or in_python:
+        return False
+    if getattr(logging_config, "evaluation_device", None) is not None:
+        return False
+    return runs_at_once is None
+
+
 def cpu_devices_to_split(
     n_members: int,
     in_python: bool,
@@ -44,18 +61,18 @@ def cpu_devices_to_split(
     runs_at_once: Optional[int] = None,
 ) -> Optional[list]:
     """The devices a call given none splits its members over: every CPU
-    device, for a run of several members on the CPU (the backend), when JAX
-    shows several (asked for before it starts, with JAX_NUM_CPU_DEVICES) and
-    nothing keeps the members on one (an environment stepping in Python, an
-    evaluation_device, runs_at_once); else None, the default device for all.
+    device, when JAX shows several (asked for before it starts, with
+    JAX_NUM_CPU_DEVICES) and the members may split (several of them on the
+    CPU, nothing keeping them on one device); else None, the default device
+    for all.
 
     XLA runs most of a small program on one core of a CPU device: one
     device per core lets a call use them all."""
-    if backend != "cpu" or len(cpu_devices) < 2 or n_members < 2:
+    if len(cpu_devices) < 2:
         return None
-    if in_python or getattr(logging_config, "evaluation_device", None) is not None:
-        return None
-    if runs_at_once is not None:
+    if not _members_may_split(
+        n_members, in_python, logging_config, backend, runs_at_once
+    ):
         return None
     return list(cpu_devices)
 

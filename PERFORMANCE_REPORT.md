@@ -858,12 +858,10 @@ seeds made 91,866 and 166,467 steps a second (the run config said 4 devices).
 PPO on HalfCheetah is slower per seed at 50 seeds than at 10 on one device.
 MJX's step alone shows it (ms per seed and step, 1, 10, 13 or 50 copies of
 HalfCheetah, vmapped, random actions): 1.17, 0.60, 0.50 and 1.44 to 1.58.
-From about that batch size XLA's CPU backend (jaxlib 0.11.2) hands three
-reductions in the line search of MJX's constraint solver (f32[50, 70, 3]
-summed over 70 constraint rows) to YNNPACK: about 990 calls an env step at
-about 31 us each, where its own loop fusions take about 2 us at 13 seeds.
-`XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce` makes 50 seeds
-0.39 ms and leaves the smaller batches as they were. A vmapped while loop
+From 20 copies XLA's CPU backend hands small sums of MJX's constraint solver
+to YNNPACK, which runs them 3 to 4 times slower than its own loops
+([the next section](#xlas-ynnpack-sums-and-mjx-on-a-cpu-2026-11-28) has the
+cause, the flag and its cost elsewhere). A vmapped while loop
 also runs its batch's largest iteration count: the solver's mean is 1.7
 iterations a physics step, the batch runs 3.2 at 10 seeds and 3.9 at 50.
 Four devices hold 13 seeds each, below the YNNPACK switch, hence the 14-fold
@@ -880,8 +878,8 @@ XLA 91888df6, the commit of jaxlib 0.11.2), however little work each call
 does. MJX's constraint solver sums `f32[simulations, 70, 3]` over its 70
 constraint rows in its line search, about 990 times per environment step
 inside its while loops: from 20 simulations each sum holds 4,200 numbers or
-more. A CPU profile of the step at 50 simulations
-([Every CPU core](#every-cpu-core-2026-11-28)) put three such sums at about
+more. A CPU profile of the step at 50 simulations, taken for
+[Every CPU core](#every-cpu-core-2026-11-28), put three such sums at about
 31 us a call in YNNPACK, about 92 ms of a 145 ms step, where XLA's own loop
 fusion takes about 2 us at 13 simulations.
 

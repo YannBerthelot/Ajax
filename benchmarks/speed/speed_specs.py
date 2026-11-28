@@ -45,6 +45,10 @@ UNSUPPORTED = {("PPO", "CartPole-v1", "Brax")}
 ONE_PROGRAM = ("Ajax", "PureJaxRL", "purejaxql")
 #: The seed counts every cell is timed at.
 SEEDS = (1, 10, 50)
+#: A process-per-seed library is also timed with this many processes at
+#: once on the four cores, one per core: its ten or fifty seeds can run that
+#: many at a time, in rounds (2.5 rounds for ten, 12.5 for fifty).
+ROUND = 4
 
 #: CleanRL's script for each algorithm: its JAX version where its docs say
 #: that one is faster (TD3, DQN), else its only one.
@@ -256,14 +260,14 @@ def segment(
     fifth as many steps per seed; a GPU about triples its throughput from ten
     to fifty, so three fifths. A process-per-seed library on the GPU (one
     seed: its seeds would run one after another) takes the CPU's one-seed
-    stretch."""
+    stretch, and so do its four processes at once, each with a core."""
     kind = "python" if library in PYTHON_LOOP else "compiled"
     warmup = WARMUP.get(f"{algorithm}-{task}", 2_000)
     s = settings(algorithm, task)
     # A whole number of rollouts, two at least, on-policy; hundreds off it.
     unit = s["n_envs"] * s["n_steps"] if "n_steps" in s else 100
-    if device == "gpu" and kind == "python":
-        return warmup, SEGMENTS[(algorithm, task, kind, seeds, "cpu")]
+    if (device == "gpu" and kind == "python") or seeds == ROUND:
+        return warmup, SEGMENTS[(algorithm, task, kind, 1, "cpu")]
     if seeds == 50:
         base = SEGMENTS[(algorithm, task, kind, 10, device)]
         steps = base * (1 / 5 if device == "cpu" else 3 / 5)

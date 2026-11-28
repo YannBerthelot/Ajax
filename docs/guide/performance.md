@@ -17,10 +17,10 @@ The same algorithms, with the same settings, in Ajax and in
 [PureJaxRL](https://github.com/luchris429/purejaxrl),
 [Brax](https://github.com/google/brax) and
 [purejaxql](https://github.com/mttga/purejaxql), each run its own documented
-way: every library on the same four CPU cores, and Ajax and the JAX libraries
-on one NVIDIA L40S.
+way with 1, 10 and 50 seeds, on four cores of a CPU or on one NVIDIA L40S,
+whichever trains that library faster at that number of seeds.
 
-![Environment steps per second of each library, by algorithm family, on four CPU cores and on one L40S](performance-figures/speed-by-family.svg)
+![Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device](performance-figures/speed-by-family.svg)
 
 <!-- speed-by-family:start -->
 With 10 seeds on four CPU cores, against the fastest other library on each task, Ajax trains at:
@@ -69,15 +69,17 @@ With 10 seeds on one NVIDIA L40S, against the fastest JAX library on each task, 
 Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor and one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
 <!-- speed-by-family:end -->
 
-- **Ten seeds**: Ajax, PureJaxRL and purejaxql train them in one program.
-  SB3, SBX, CleanRL and Brax train one seed per process: ten processes at once
-  on the four cores, or one after another where that is faster (the table says
-  so), which runs at their one-seed speed. On the GPU, Brax's ten seeds would
-  run one after another, so its one-seed speed stands for them.
+- **Seeds and devices**: Ajax, PureJaxRL and purejaxql train every seed in
+  one program. SB3, SBX, CleanRL and Brax train one seed per process: on the
+  four cores, all the processes at once or four at a time, one per core (ten
+  seeds in 2.5 rounds of four, fifty in 12.5); on the GPU, one after another,
+  at their one-seed speed. Each library shows its fastest way at each number
+  of seeds, and the table names it.
 - **HalfCheetah**: Ajax, Brax and PureJaxRL step gymnasium-mjx's
   HalfCheetah-v5 on MJX, MuJoCo in JAX. SB3, SBX and CleanRL step C MuJoCo
   through Gymnasium; CleanRL's scripts need Gymnasium 0.29, so they step
   HalfCheetah-v4, the same model.
+- **CartPole**: Brax's PPO has no discrete actions, so it skips CartPole.
 - **What is timed**: environment steps per second over every seed, during a
   stretch of training once the updates run. Compilation, start-up and
   evaluations are left out. The machine is shared: each record notes how busy

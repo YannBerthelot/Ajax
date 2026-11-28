@@ -1,12 +1,12 @@
 """``benchmarks/speed/speed_figure.py``, which writes the speed comparison's
 tables and the README's sentence from its records.
 
-Contract (benchmarks/speed/README.md): a cell shows the latest record of its
+Contract (benchmarks/speed/README.md): at each seed count a library shows
+its fastest way to train that many seeds, from the latest record of each
 algorithm, task, library, seed count and device; a library that runs one
-process per seed shows ten seeds at the faster of its ten-process run and its
-one-seed speed (its seeds one after another); Ajax's factor is its speed over
-the fastest other library's in the same cell; a family's headline spans its
-ten-seed CPU cells' factors, lowest to highest.
+process per seed may train ten or fifty seeds one after another, at its
+one-seed speed; Ajax's factor is its speed over the fastest other library's
+at the same seed count; a family's headline spans its tasks' factors.
 """
 
 import json
@@ -45,7 +45,7 @@ def test_docs_and_readme_match_the_records():
     assert speed_figure.replace_block(readme, "speed-by-family", sentence) == readme
 
 
-def test_ten_processes_slower_than_one_seed_show_one_after_another(tmp_path):
+def test_seeds_one_after_another_when_faster_than_processes_at_once(tmp_path):
     """Catches crediting a process-per-seed library with its ten-process run
     when its seeds one after another (its one-seed speed) are faster, which
     would overstate Ajax's factor."""
@@ -58,9 +58,58 @@ def test_ten_processes_slower_than_one_seed_show_one_after_another(tmp_path):
             record("Ajax", 10, 400.0, "program"),
         ],
     )
-    row = speed_figure.read(path)[("SAC", "Pendulum-v1", 10, "cpu")]
-    assert row["SB3"] == (100.0, "one after another")
-    assert speed_figure.factor(row) == (4.0, "SB3")
+    speeds = speed_figure.read(path)
+    assert speeds[("SAC", "Pendulum-v1", "SB3", 10)] == (
+        100.0,
+        "cpu",
+        "one after another",
+    )
+    assert speed_figure.factor(speeds, "SAC", "Pendulum-v1", 10) == (4.0, "SB3")
+
+
+def test_four_at_a_time_stands_for_ten_and_fifty_seeds(tmp_path):
+    """Catches crediting a process-per-seed library with fifty processes
+    crowding four cores when running them four at a time, one per core, is
+    faster: 12.5 rounds of four take as long per seed as one round."""
+    path = tmp_path / "speed.jsonl"
+    write(
+        path,
+        [
+            record("SB3", 1, 100.0, "processes"),
+            record("SB3", 4, 380.0, "processes"),
+            record("SB3", 50, 250.0, "processes"),
+            record("Ajax", 50, 950.0, "program"),
+        ],
+    )
+    speeds = speed_figure.read(path)
+    assert speeds[("SAC", "Pendulum-v1", "SB3", 50)] == (380.0, "cpu", "four at a time")
+    assert speeds[("SAC", "Pendulum-v1", "SB3", 10)] == (380.0, "cpu", "four at a time")
+    assert ("SAC", "Pendulum-v1", "SB3", 4) not in speeds
+    assert speed_figure.factor(speeds, "SAC", "Pendulum-v1", 50) == (2.5, "SB3")
+
+
+def test_a_library_shows_its_faster_device(tmp_path):
+    """Catches showing a library on its slower device, at any seed count:
+    the GPU's one-seed speed of a process-per-seed library stands for its
+    seeds one after another there."""
+    path = tmp_path / "speed.jsonl"
+    write(
+        path,
+        [
+            record("Ajax", 10, 300.0, "program"),
+            record("Ajax", 10, 900.0, "program", device="gpu"),
+            record("SBX", 1, 50.0, "processes"),
+            record("SBX", 1, 70.0, "processes", device="gpu"),
+            record("SBX", 10, 60.0, "processes"),
+        ],
+    )
+    speeds = speed_figure.read(path)
+    assert speeds[("SAC", "Pendulum-v1", "Ajax", 10)] == (900.0, "gpu", "one program")
+    assert speeds[("SAC", "Pendulum-v1", "SBX", 10)] == (
+        70.0,
+        "gpu",
+        "one after another",
+    )
 
 
 def test_the_latest_record_of_a_cell_replaces_the_earlier(tmp_path):
@@ -74,12 +123,12 @@ def test_the_latest_record_of_a_cell_replaces_the_earlier(tmp_path):
             record("Ajax", 1, 300.0, "program"),
         ],
     )
-    row = speed_figure.read(path)[("SAC", "Pendulum-v1", 1, "cpu")]
-    assert speed_figure.factor(row) == (3.0, "SBX")
+    speeds = speed_figure.read(path)
+    assert speed_figure.factor(speeds, "SAC", "Pendulum-v1", 1) == (3.0, "SBX")
 
 
-def test_a_family_headline_spans_its_ten_seed_cpu_cells(tmp_path):
-    """Catches a headline drawn from one-seed or GPU cells, or from one task."""
+def test_a_family_headline_spans_its_tasks_at_one_seed_count(tmp_path):
+    """Catches a headline mixing seed counts, or drawn from one task only."""
     path = tmp_path / "speed.jsonl"
     write(
         path,
@@ -88,11 +137,10 @@ def test_a_family_headline_spans_its_ten_seed_cpu_cells(tmp_path):
             record("SBX", 10, 100.0, "processes"),
             record("Ajax", 10, 100.0, "program", algorithm="TD3"),
             record("SBX", 10, 200.0, "processes", algorithm="TD3"),
-            record("Ajax", 1, 1000.0, "program"),  # one seed: not in the headline
-            record("SBX", 1, 1.0, "processes"),
-            record("Ajax", 10, 9000.0, "program", device="gpu"),
-            record("Brax", 10, 1.0, "program", device="gpu"),
+            record("Ajax", 50, 9000.0, "program"),  # fifty seeds: its own headline
+            record("SBX", 50, 1.0, "processes"),
         ],
     )
-    heads = speed_figure.headlines(speed_figure.read(path))
-    assert heads == {"SAC and TD3": (0.5, 3.0)}
+    speeds = speed_figure.read(path)
+    assert speed_figure.headlines(speeds, 10) == {"SAC and TD3": (0.5, 3.0)}
+    assert speed_figure.headlines(speeds, 50) == {"SAC": (9000.0, 9000.0)}

@@ -239,11 +239,15 @@ def manifest(args) -> dict:
 def planned(device: str) -> list[str]:
     """Every cell of ``device`` with its seeds and stretch, as drive.py's
     arguments, most seeds first. On a GPU a process-per-seed library runs one
-    seed: ten or fifty would run one after another, at its one-seed speed."""
+    seed: ten or fifty would run one after another, at its one-seed speed. On
+    the CPU it also runs four at once, one per core (specs.ROUND)."""
     out = []
-    for seeds in sorted(specs.SEEDS, reverse=True):
+    for seeds in sorted((*specs.SEEDS, specs.ROUND), reverse=True):
         for algorithm, task, library in specs.cells():
-            if device == "gpu" and library not in specs.ONE_PROGRAM and seeds > 1:
+            one_program = library in specs.ONE_PROGRAM
+            if seeds == specs.ROUND and (one_program or device == "gpu"):
+                continue
+            if device == "gpu" and not one_program and seeds > 1:
                 continue
             warmup, segment = specs.segment(algorithm, task, library, seeds, device)
             out.append(

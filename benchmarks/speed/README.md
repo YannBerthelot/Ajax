@@ -28,20 +28,31 @@ timed stretch.
 
 ## Each library its own way
 
-| Library | Runs as | 10 seeds |
+| Library | Runs as | 10 and 50 seeds |
 |---|---|---|
 | Ajax | `train(seed=...)` | one program, the seeds vmapped |
 | PureJaxRL, purejaxql | `jax.jit(jax.vmap(make_train(config)))` | one program, the seeds vmapped |
-| SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv | ten processes at once, torch at one thread each |
-| CleanRL | its single-file scripts, unmodified (`../reference/vendor/cleanrl`): JAX versions for TD3 and DQN, which its docs call faster | ten processes at once, torch at one thread each |
-| Brax | `brax.training.agents.{sac,ppo}.train` | ten processes at once on the CPU; on a GPU, one after another: its one-seed speed |
+| SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv | on the CPU, all the processes at once or four at a time, torch at one thread each |
+| CleanRL | its single-file scripts, unmodified (`../reference/vendor/cleanrl`): JAX versions for TD3 and DQN, which its docs call faster | on the CPU, all the processes at once or four at a time, torch at one thread each |
+| Brax | `brax.training.agents.{sac,ppo}.train` | on the CPU, all the processes at once or four at a time |
+
+Four at a time is one process per core: the four-process run's speed stands
+for ten seeds (2.5 rounds of four) and fifty (12.5 rounds), so a library is
+not held back by fifty processes crowding four cores.
+
+Every library is timed at 1, 10 and 50 seeds on four CPU cores and on one
+L40S, and shows its faster device at each number of seeds. On the GPU, a
+library that runs one process per seed is timed with one: GPU 0 times one
+job at a time, so its ten or fifty seeds run one after another there, at its
+one-seed speed, which also stands for them on the CPU where one after another
+is faster. SB3, SBX and CleanRL run on the GPU from
+`envs/*-cuda`, twins of their CPU projects with torch's and JAX's CUDA
+builds.
 
 A single seed runs with each library's own threading. JAX's CPU thread pool
 takes the run's four cores in every process; torch's threads are set to one
-for ten processes. A library whose ten processes run slower together than one
-after another is shown at its one-after-another speed, its one-seed speed (the
-records keep both). On a GPU only Ajax and the JAX libraries are timed; SB3,
-SBX and CleanRL step their environments in Python on the CPU.
+for ten or fifty processes. GPU 0 times one job at a time: each holds
+`~/ajax-gpu/gpu0-gate.lock` for its whole run, once the card is quiet.
 
 On HalfCheetah, SB3, SBX and CleanRL step C MuJoCo through Gymnasium
 (CleanRL's scripts need Gymnasium 0.29's vector API, so they step

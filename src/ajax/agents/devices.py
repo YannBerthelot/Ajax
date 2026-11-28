@@ -35,6 +35,31 @@ def checked_devices(
     return devices
 
 
+def cpu_devices_to_split(
+    n_members: int,
+    in_python: bool,
+    logging_config: Any,
+    backend: str,
+    cpu_devices: Sequence[Any],
+    runs_at_once: Optional[int] = None,
+) -> Optional[list]:
+    """The devices a call given none splits its members over: every CPU
+    device, for a run of several members on the CPU (the backend), when JAX
+    shows several (asked for before it starts, with JAX_NUM_CPU_DEVICES) and
+    nothing keeps the members on one (an environment stepping in Python, an
+    evaluation_device, runs_at_once); else None, the default device for all.
+
+    XLA runs most of a small program on one core of a CPU device: one
+    device per core lets a call use them all."""
+    if backend != "cpu" or len(cpu_devices) < 2 or n_members < 2:
+        return None
+    if in_python or getattr(logging_config, "evaluation_device", None) is not None:
+        return None
+    if runs_at_once is not None:
+        return None
+    return list(cpu_devices)
+
+
 def member_slices(n_members: int, n_devices: int) -> list[slice]:
     """Consecutive slices of ``n_members`` rows, one per device, whose sizes
     differ by one at most, the larger first; fewer members than devices use

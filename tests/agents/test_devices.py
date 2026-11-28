@@ -7,19 +7,31 @@ Contract (docs/guide/performance.md, ``ActorCritic.train``):
     results come back in the members' order, on the first device;
   - a fresh run, a sweep and a resumed run all split;
   - a Gymnasium environment, an evaluation_device and an empty list are
-    refused.
+    refused;
+  - given no devices, a run of several members on the CPU splits over every
+    CPU device JAX shows (JAX_NUM_CPU_DEVICES, set before JAX starts); one
+    member, a GPU run, a Gymnasium environment or an evaluation_device keep
+    it on the default device; the run config records how many devices
+    trained.
 
 CI has one device, so the split is over that device twice: what each slice
 receives and how the results are gathered do not depend on the devices being
-distinct. Two real GPUs are checked by hand (the PR says where).
+distinct. Two real GPUs are checked by hand (the PR says where); two CPU
+devices are asked for in a process of their own.
 """
+
+import os
+import pathlib
+import subprocess
+import sys
+from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from ajax.agents.devices import member_slices, train_on_devices
+from ajax.agents.devices import cpu_devices_to_split, member_slices, train_on_devices
 from ajax.agents.PPO.PPO import PPO
 from ajax.agents.SAC.SAC import SAC
 from ajax.agents.TDMPC2.TDMPC2 import TDMPC2
@@ -28,6 +40,7 @@ from tests.agents.TDMPC2.test_TDMPC2 import PENDULUM_PARAMS, PENDULUM_S, TINY
 from tests.probing import readouts
 
 CPU = jax.devices("cpu")[0]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # A split run's slices and the whole run are separately compiled programs,
 # of different batch sizes: they may round apart (1.67e-6 seen between two
@@ -188,3 +201,76 @@ def test_devices_refuses_what_it_cannot_split():
     in_python = PPO("gymnasium:CartPole-v1", n_envs=1, n_steps=8, n_epochs=1)
     with pytest.raises(ValueError, match="takes no devices"):
         in_python.train(seed=0, n_timesteps=16, devices=[CPU], logging_config=None)
+
+
+#: Stand-ins for CPU devices: the rule only counts and returns them.
+THREE_CPUS = ["cpu:0", "cpu:1", "cpu:2"]
+
+
+@pytest.mark.parametrize(
+    "n_members, in_python, logging_config, backend, cpu_devices, expected",
+    [
+        (5, False, None, "cpu", THREE_CPUS, THREE_CPUS),
+        (5, False, "default", "cpu", THREE_CPUS, THREE_CPUS),
+        (5, False, None, "cpu", THREE_CPUS[:1], None),
+        (1, False, None, "cpu", THREE_CPUS, None),
+        (5, False, None, "gpu", THREE_CPUS, None),
+        (5, True, None, "cpu", THREE_CPUS, None),
+        (5, False, SimpleNamespace(evaluation_device="cpu:0"), "cpu", THREE_CPUS, None),
+    ],
+    ids=[
+        "several-cpu-devices",
+        "default-logging",
+        "one-cpu-device",
+        "one-member",
+        "gpu-run",
+        "python-env",
+        "evaluation-device",
+    ],
+)
+def test_a_cpu_run_of_several_members_splits_over_every_cpu_device(
+    n_members, in_python, logging_config, backend, cpu_devices, expected
+):
+    """The bugs: leaving the CPU devices a user asked for unused, or
+    splitting a run that must stay on one device: one member (nothing to
+    split), a GPU run (its members would move to the CPU), an environment
+    stepping in Python or an evaluation_device (both refuse devices)."""
+    got = cpu_devices_to_split(
+        n_members, in_python, logging_config, backend, cpu_devices
+    )
+    assert got == expected
+
+
+#: Three seeds of tiny_ppo in a process whose JAX shows two CPU devices:
+#: split as train chooses, then on one device given.
+TWO_CPU_DEVICES = """
+import jax
+from ajax.agents.PPO.PPO import PPO
+from tests.probing import readouts
+
+split, one = (PPO("Pendulum-v1", n_envs=2, n_steps=8, n_epochs=1) for _ in "ab")
+run = {"seed": [0, 1, 2], "n_timesteps": 32, "logging_config": None}
+split_state, _ = split.train(**run)
+one_state, _ = one.train(**run, devices=jax.devices("cpu")[:1])
+print(len(jax.devices("cpu")), split.config["devices"], one.config["devices"])
+print(readouts.differing_leaves(one_state, split_state, rtol=1e-4, atol=1e-4))
+"""
+
+
+def test_a_cpu_run_trains_on_every_cpu_device_jax_was_asked_for():
+    """JAX_NUM_CPU_DEVICES=2 before JAX starts: three seeds train split over
+    both devices without devices= (the run config says 2), as they train on
+    one but for rounding. The bug: train leaving the cores a user asked for
+    unused, one device training every seed."""
+    run = subprocess.run(
+        [sys.executable, "-c", TWO_CPU_DEVICES],
+        cwd=ROOT,
+        env={**os.environ, "JAX_NUM_CPU_DEVICES": "2", "JAX_PLATFORMS": "cpu"},
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert run.returncode == 0, run.stderr
+    counts, differing = run.stdout.strip().splitlines()[-2:]
+    assert counts == "2 2 1"
+    assert differing == "[]"

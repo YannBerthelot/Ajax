@@ -17,7 +17,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from ajax.agents.devices import member_groups, train_in_groups
+from ajax.agents.devices import cpu_devices_to_split, member_groups, train_in_groups
 from ajax.agents.PPO.PPO import PPO
 from ajax.logging.progress import RETURN, ProgressPrinter
 from tests.agents.test_devices import CPU, ROUNDING
@@ -146,6 +146,15 @@ def test_a_count_below_one_or_not_whole_is_refused(runs_at_once, words):
         tiny_ppo().train(
             seed=[0, 1], n_timesteps=16, runs_at_once=runs_at_once, logging_config=None
         )
+
+
+def test_a_cpu_run_in_groups_stays_on_one_device():
+    """The bug: a CPU that JAX shows as two devices also splitting the
+    groups over them, so the run config would record two devices for a run
+    that trains on one."""
+    two_cpus = [CPU, CPU]
+    assert cpu_devices_to_split(3, False, None, "cpu", two_cpus) == two_cpus
+    assert cpu_devices_to_split(3, False, None, "cpu", two_cpus, 2) is None
 
 
 def test_devices_and_a_gymnasium_environment_are_refused():

@@ -211,13 +211,14 @@ agent = PPO("Pendulum-v1", n_envs=2, n_steps=8)
 state, out = agent.train(seed=range(6), n_timesteps=64, runs_at_once=3)
 ```
 
-With 50 seeds on the L40S, REDQ ran 1.5 times as fast 10 at a time and 1.7
-times as fast 5 at a time as all at once. Each seed trains as it does with
-all of them at once, but for rounding. The printed progress gives a line
-per group. The best size depends on the agent and the card, and an agent
-whose seeds all fit, such as SAC, only loses: measure before you choose it.
-A last, smaller group is another program to compile. It takes no
-`devices`.
+With 50 seeds on the L40S (CheetahRun on MJX's JAX physics), REDQ ran 1.5
+times as fast 10 at a time and 1.7 times as fast 5 at a time as all at
+once. Each seed trains as it does with all of them at once, but for
+rounding. The printed progress gives a line per group. The best size
+depends on the agent and the card, and an agent whose seeds all fit, such
+as SAC, only loses: measure before you choose it. A last, smaller group is
+another program to compile. It takes no `devices`, and a CPU run in groups
+stays on one device.
 
 ## Seeds over several devices
 
@@ -241,6 +242,60 @@ too. A slice of another size is another program to compile: a number of
 seeds the devices divide compiles once per device at most. One run is
 never spread over devices: its environments and its updates stay on one.
 A Gymnasium environment and an `evaluation_device` take no `devices`.
+
+### Every CPU core
+
+JAX shows a CPU as one device, on which XLA runs a program's small
+operations one after another, on one core: in the measurements below a call
+used 1.1 to 3.4 of four cores, with 10 seeds as with 50. Asked before it
+starts, JAX shows one device per core, and `train` then splits the seeds over
+them without `devices=`:
+
+```bash
+JAX_NUM_CPU_DEVICES=4 python train.py
+```
+
+or, in Python, before anything imports Ajax (importing it starts JAX):
+
+```python
+# doc: skip
+import jax
+
+jax.config.update("jax_num_cpu_devices", 4)
+
+from ajax import PPO
+```
+
+A run of one seed, a Gymnasium environment and a run with an
+`evaluation_device` stay on the default device, and `devices=` still chooses
+the devices. The run config records how many devices trained (`devices`).
+
+Environment steps per second over all seeds, on four cores of an AMD EPYC
+9454 in one core complex, with the [comparison's](#against-other-libraries)
+settings and no evaluation (2026-11-28,
+[records](../../benchmarks/cpu_devices.jsonl)):
+
+| Agent | Task | Seeds | One device | Four devices |
+|---|---|---:|---:|---:|
+| PPO | HalfCheetah-v5 (MJX) | 10 | 1,912 | 4,818 |
+| PPO | HalfCheetah-v5 (MJX) | 50 | 598 | 8,641 |
+| DQN | CartPole-v1 | 10 | 87,915 | 156,134 |
+| DQN | CartPole-v1 | 50 | 86,300 | 160,573 |
+| SAC | Pendulum-v1 | 10 | 387 | 485 |
+| SAC | Pendulum-v1 | 50 | 330 | 401 |
+
+SAC gains least: on one device its 256-wide layers on batches of 256 already
+spread over the cores. Ten seeds split three, three, two and two, so two
+devices wait at the end of each step. PPO on HalfCheetah gains most at 50
+seeds, where one device is slow per seed: from about that batch size XLA's CPU
+backend hands three small reductions of MJX's constraint solver to YNNPACK,
+which takes about 15 times as long a call, and four devices hold 13 seeds
+each.
+
+Each device compiles its own program, so a first call compiles longer (PPO on
+HalfCheetah, 10 seeds: 78 s against 51 s, its first two rollouts included).
+Processes sharing the same cores share their time: give each process its own
+cores (`taskset`) and as many devices.
 
 ## bfloat16
 
@@ -381,9 +436,10 @@ the throughput of one. `benchmarks/gpu_check.sh` compares four agents on CartPol
 the same machine's CPU, in `benchmarks/gpu/report.md`.
 
 The logging worker always runs on the CPU, so it never takes GPU memory.
-Playground runs MJX's pure-JAX physics on every device by default. On a GPU,
-MuJoCo Warp (`physics="warp"`, see [Environments](environments.md)) trained
-about five times faster on an L40S, with 10 seeds of one environment each:
+On an NVIDIA GPU, Playground and `"mujoco:"` tasks step MuJoCo Warp by default
+where it can run ([Environments](environments.md#mujoco-warp-on-a-gpu)). It
+trained about five times faster than MJX's pure-JAX physics (`physics="jax"`)
+on an L40S, with 10 seeds of one environment each:
 
 | Agent, task | Pure JAX | Pure JAX, command buffers | Warp |
 |---|---:|---:|---:|

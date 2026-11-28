@@ -13,6 +13,7 @@ from gymnax import EnvParams
 from ajax.agents.devices import (
     checked_devices,
     checked_runs_at_once,
+    cpu_devices_to_split,
     train_in_groups,
     train_on_devices,
 )
@@ -867,6 +868,33 @@ class ActorCritic:
             config.update(precision=dtype)
         return dtype
 
+    def use_devices(
+        self,
+        devices: Optional[list],
+        n_members: int,
+        in_python: bool,
+        logging_config: Any,
+        runs_at_once: Optional[int] = None,
+    ) -> Optional[list]:
+        """This call's devices: those given, else every CPU device of a CPU
+        run that JAX shows as several (:func:`cpu_devices_to_split`), else
+        None; the run config records how many train the members."""
+        if devices is None:
+            backend = jax.default_backend()
+            cpu_devices = jax.devices("cpu") if backend == "cpu" else []
+            devices = cpu_devices_to_split(
+                n_members,
+                in_python,
+                logging_config,
+                backend,
+                cpu_devices,
+                runs_at_once,
+            )
+        config = getattr(self, "config", None)
+        if config is not None:
+            config.update(devices=min(n_members, len(devices)) if devices else 1)
+        return devices
+
     def set_compute_dtype(self, dtype: str) -> None:
         """Build the networks of the next call to compute in ``dtype``: the
         shared networks read it from :attr:`network_args`; an agent with
@@ -949,7 +977,13 @@ class ActorCritic:
                 over, each training a slice of them at the same time; the
                 results come back on the first. A member trains as it does
                 on one device, but for rounding. ``None``: the default
-                device trains them all.
+                device trains them all, except on a CPU that JAX shows as
+                several devices (``JAX_NUM_CPU_DEVICES``, set before JAX
+                starts): several members then split over all of them, but
+                for a Gymnasium environment, an ``evaluation_device`` or
+                ``runs_at_once``.
+                The run config records how many devices trained
+                (``devices``).
             precision: what the networks compute in (``ajax.precision``):
                 ``"float32"``; ``"bfloat16"``, mixed precision (parameters,
                 optimiser, heads, losses and targets stay float32); or
@@ -982,6 +1016,9 @@ class ActorCritic:
         self.use_precision(precision, devices)
         swept, pairs = self._plan_members(
             sweep, seeds, initial_state, in_python, logging_config
+        )
+        devices = self.use_devices(
+            devices, len(pairs), in_python, logging_config, runs_at_once
         )
         counters = (
             {}

@@ -6,6 +6,32 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **MuJoCo Warp is the default physics on an NVIDIA GPU.** Playground and
+  `"mujoco:"` tasks now step MuJoCo Warp on a GPU wherever it can run
+  (`physics="auto"`, the new default of `build_env_from_id`), and MJX's
+  pure-JAX physics elsewhere: on a CPU, on a MuJoCo before 3.13, without
+  the warp package, and with `differentiable_reset=True`. On an L40S, 50
+  HalfCheetah-v5 environments stepped 15 times faster on Warp. Runs on a
+  CPU do not change.
+
+  *Upgrading:* a GPU run of these tasks now steps other physics, so its
+  results differ from 0.6.0's; build the environment with
+  `physics="jax"` to keep pure JAX, and pass it to the agent. Warp's
+  contact buffer has a fixed room, so a very large batch of seeds and envs
+  can now stop with an error that names `physics="jax"`.
+- **Every CPU core.** With `JAX_NUM_CPU_DEVICES` set before JAX starts (or
+  `jax.config.update("jax_num_cpu_devices", n)` before importing Ajax), JAX
+  shows a CPU as several devices, and `train` splits a run's seeds over them
+  without `devices=`, as `devices=` splits them over GPUs. On four of bob's
+  cores, PPO on MJX HalfCheetah-v5 trains 2.5 times as fast with 10 seeds
+  and 14 times as fast with 50, DQN on CartPole-v1 1.8 to 1.9 times, SAC on
+  Pendulum-v1 1.2 times. One seed, a Gymnasium environment and an
+  `evaluation_device` keep a run on one device. The run config records how
+  many devices trained (`devices`).
+
+  *Upgrading:* a process that already showed several CPU devices now splits
+  its CPU runs, which changes their results by rounding;
+  `devices=jax.devices("cpu")[:1]` keeps one device.
 - **`train(runs_at_once=...)`** trains a run's seeds (or a sweep's runs) in
   consecutive groups of that many, one group after another, each seed as it
   would with all of them at once, but for rounding. On a GPU a group can fit
@@ -13,7 +39,8 @@ PyPI as `ajax-rl`.
   steps per second at 10 seeds to 360 at 50 because its ten critics
   outgrow an NVIDIA L40S's 96 MB L2 cache past about 12 seeds, and its 50
   seeds ran 1.7 times as fast 5 at a time. The printed progress gives a
-  line per group. `None`, the default, trains every seed at once as before.
+  line per group, and a CPU run in groups stays on one device. `None`, the
+  default, trains every seed at once as before.
 - **Docs: speeds on one GPU.** The performance page's timing table adds one
   NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
   the dated comparison of 2026-11-06. The benchmark's score-against-time

@@ -6,6 +6,19 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **MuJoCo Warp is the default physics on an NVIDIA GPU.** Playground and
+  `"mujoco:"` tasks now step MuJoCo Warp on a GPU wherever it can run
+  (`physics="auto"`, the new default of `build_env_from_id`), and MJX's
+  pure-JAX physics elsewhere: on a CPU, on a MuJoCo before 3.13, without
+  the warp package, and with `differentiable_reset=True`. On an L40S, 50
+  HalfCheetah-v5 environments stepped 15 times faster on Warp. Runs on a
+  CPU do not change.
+
+  *Upgrading:* a GPU run of these tasks now steps other physics, so its
+  results differ from 0.6.0's; build the environment with
+  `physics="jax"` to keep pure JAX, and pass it to the agent. Warp's
+  contact buffer has a fixed room, so a very large batch of seeds and envs
+  can now stop with an error that names `physics="jax"`.
 - **Docs: speeds on one GPU.** The performance page's timing table adds one
   NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
   the dated comparison of 2026-11-06. The benchmark's score-against-time

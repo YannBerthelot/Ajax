@@ -19,6 +19,19 @@ PyPI as `ajax-rl`.
   `physics="jax"` to keep pure JAX, and pass it to the agent. Warp's
   contact buffer has a fixed room, so a very large batch of seeds and envs
   can now stop with an error that names `physics="jax"`.
+- **Every CPU core.** With `JAX_NUM_CPU_DEVICES` set before JAX starts (or
+  `jax.config.update("jax_num_cpu_devices", n)` before importing Ajax), JAX
+  shows a CPU as several devices, and `train` splits a run's seeds over them
+  without `devices=`, as `devices=` splits them over GPUs. On four of bob's
+  cores, PPO on MJX HalfCheetah-v5 trains 2.5 times as fast with 10 seeds
+  and 14 times as fast with 50, DQN on CartPole-v1 1.8 to 1.9 times, SAC on
+  Pendulum-v1 1.2 times. One seed, a Gymnasium environment and an
+  `evaluation_device` keep a run on one device. The run config records how
+  many devices trained (`devices`).
+
+  *Upgrading:* a process that already showed several CPU devices now splits
+  its CPU runs, which changes their results by rounding;
+  `devices=jax.devices("cpu")[:1]` keeps one device.
 - **Docs: speeds on one GPU.** The performance page's timing table adds one
   NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
   the dated comparison of 2026-11-06. The benchmark's score-against-time

@@ -216,6 +216,60 @@ seeds the devices divide compiles once per device at most. One run is
 never spread over devices: its environments and its updates stay on one.
 A Gymnasium environment and an `evaluation_device` take no `devices`.
 
+### Every CPU core
+
+JAX shows a CPU as one device, on which XLA runs a program's small
+operations one after another, on one core: in the measurements below a call
+used 1.1 to 3.4 of four cores, with 10 seeds as with 50. Asked before it
+starts, JAX shows one device per core, and `train` then splits the seeds over
+them without `devices=`:
+
+```bash
+JAX_NUM_CPU_DEVICES=4 python train.py
+```
+
+or, in Python, before anything imports Ajax (importing it starts JAX):
+
+```python
+# doc: skip
+import jax
+
+jax.config.update("jax_num_cpu_devices", 4)
+
+from ajax import PPO
+```
+
+A run of one seed, a Gymnasium environment and a run with an
+`evaluation_device` stay on the default device, and `devices=` still chooses
+the devices. The run config records how many devices trained (`devices`).
+
+Environment steps per second over all seeds, on four cores of an AMD EPYC
+9454 in one core complex, with the [comparison's](#against-other-libraries)
+settings and no evaluation (2026-11-28,
+[records](../../benchmarks/cpu_devices.jsonl)):
+
+| Agent | Task | Seeds | One device | Four devices |
+|---|---|---:|---:|---:|
+| PPO | HalfCheetah-v5 (MJX) | 10 | 1,912 | 4,818 |
+| PPO | HalfCheetah-v5 (MJX) | 50 | 598 | 8,641 |
+| DQN | CartPole-v1 | 10 | 87,915 | 156,134 |
+| DQN | CartPole-v1 | 50 | 86,300 | 160,573 |
+| SAC | Pendulum-v1 | 10 | 387 | 485 |
+| SAC | Pendulum-v1 | 50 | 330 | 401 |
+
+SAC gains least: on one device its 256-wide layers on batches of 256 already
+spread over the cores. Ten seeds split three, three, two and two, so two
+devices wait at the end of each step. PPO on HalfCheetah gains most at 50
+seeds, where one device is slow per seed: from about that batch size XLA's CPU
+backend hands three small reductions of MJX's constraint solver to YNNPACK,
+which takes about 15 times as long a call, and four devices hold 13 seeds
+each.
+
+Each device compiles its own program, so a first call compiles longer (PPO on
+HalfCheetah, 10 seeds: 78 s against 51 s, its first two rollouts included).
+Processes sharing the same cores share their time: give each process its own
+cores (`taskset`) and as many devices.
+
 ## bfloat16
 
 `train(precision=...)` runs the networks' layers in bfloat16 (mixed

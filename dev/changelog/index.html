@@ -3199,22 +3199,35 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Docs: speeds on one GPU.</strong> The performance page's timing table adds one
+<li><strong>MuJoCo Warp is the default physics on an NVIDIA GPU.</strong> Playground and
+  <code>"mujoco:"</code> tasks now step MuJoCo Warp on a GPU wherever it can run
+  (<code>physics="auto"</code>, the new default of <code>build_env_from_id</code>), and MJX's
+  pure-JAX physics elsewhere: on a CPU, on a MuJoCo before 3.13, without
+  the warp package, and with <code>differentiable_reset=True</code>. On an L40S, 50
+  HalfCheetah-v5 environments stepped 15 times faster on Warp. Runs on a
+  CPU do not change.</li>
+</ul>
+<p><em>Upgrading:</em> a GPU run of these tasks now steps other physics, so its
+  results differ from 0.6.0's; build the environment with
+  <code>physics="jax"</code> to keep pure JAX, and pass it to the agent. Warp's
+  contact buffer has a fixed room, so a very large batch of seeds and envs
+  can now stop with an error that names <code>physics="jax"</code>.
+- <strong>Docs: speeds on one GPU.</strong> The performance page's timing table adds one
   NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
   the dated comparison of 2026-11-06. The benchmark's score-against-time
   figures count hours on that GPU, and the README's speed line gives the new
-  gains.</li>
-<li><strong>Docs: the GPU's gain by number of seeds.</strong> A figure and a table give
+  gains.
+- <strong>Docs: the GPU's gain by number of seeds.</strong> A figure and a table give
   each agent's gain at 1, 10 and 50 seeds trained together (DreamerV3 at 1
   and 10). Four CPU cores are full by 10 seeds; the L40S is not, so most
   gains grow with the seeds, SAC's from 15 to 44 times. The timing script
-  takes <code>--seeds</code>.</li>
-<li><strong>REINFORCE declares <code>reward_learning</code></strong>: it learns from the reward. The
+  takes <code>--seeds</code>.
+- <strong>REINFORCE declares <code>reward_learning</code></strong>: it learns from the reward. The
   expert modules that need it (<code>ExpertActionInput</code>, <code>ResidualPolicy</code>,
   <code>ExpertGains</code>, <code>OuterLoopReference</code>) are still refused on REINFORCE, now
   for the right reason: it takes no <code>expert_policy</code> yet (<code>NotWired</code>), not a
-  capability its algorithm lacks.</li>
-<li><strong>IQL stores its expert's actions</strong> (<code>stores_expert_actions</code>), as the
+  capability its algorithm lacks.
+- <strong>IQL stores its expert's actions</strong> (<code>stores_expert_actions</code>), as the
   other replay actor-critics do: a stateful expert, such as a PID, given as
   its <code>expert_policy</code> now works with <code>ImitationLoss</code>, <code>IBRL</code> and
   <code>LCBGatedBootstrap</code>, which read the actions collection stored from the
@@ -3222,23 +3235,22 @@ PyPI as <code>ajax-rl</code>.</p>
   keeps the environment's own observations and the expert flags, so its
   evaluations log <code>replay/expert_share</code>, and an extension calling an expert
   of its own reads the raw observations, not the normalised ones it was
-  given under <code>normalize_observations=True</code>.</li>
-<li><strong>A refusal names the phase that needs the missing capability.</strong> An
+  given under <code>normalize_observations=True</code>.
+- <strong>A refusal names the phase that needs the missing capability.</strong> An
   extension acting at <code>action</code> on PPO, APO or REINFORCE, which run the
   phase, is refused because the phase needs an off-policy update; the
   message now says so: <code>... which needs off_policy (...) for its action
-  phase</code>.</li>
-<li>The agents named in <code>ImitationLoss</code>'s, <code>ExpertValueMetrics</code>',
+  phase</code>.
+- The agents named in <code>ImitationLoss</code>'s, <code>ExpertValueMetrics</code>',
   <code>CloningPretrain</code>'s, <code>ExpertPrefill</code>'s and <code>PriorData</code>'s docstrings and
   error messages are those that run them: CrossQ, TQC, RVI-SAC, IQL, AVG
-  and DAgger were missing where they apply.</li>
-<li><strong>Docs: the PQN comparisons against purejaxql are version 4</strong>, a
+  and DAgger were missing where they apply.
+- <strong>Docs: the PQN comparisons against purejaxql are version 4</strong>, a
   correction of their text only. The initialisation is matched (Ajax's PQN
   has started as purejaxql's since before version 3 ran), and PQN-Asterix
   no longer says Ajax cannot build pqn_minatar.py's network: both sides
   keep pqn_gymnax.py's MLP, as its first version ran. Nothing was rerun;
-  the results page still reports version 3's run for PQN.</li>
-</ul>
+  the results page still reports version 3's run for PQN.</p>
 <h2 id="060">0.6.0<a class="headerlink" href="#060" title="Permanent link">&para;</a></h2>
 <p>What a user of 0.5.0 meets:</p>
 <ul>

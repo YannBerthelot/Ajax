@@ -3931,9 +3931,10 @@ levelling off near 8,000 steps per second from 64 seeds, and PPO reaching
 the throughput of one. <code>benchmarks/gpu_check.sh</code> compares four agents on CartPole and Pendulum with
 the same machine's CPU, in <code>benchmarks/gpu/report.md</code>.</p>
 <p>The logging worker always runs on the CPU, so it never takes GPU memory.
-Playground runs MJX's pure-JAX physics on every device by default. On a GPU,
-MuJoCo Warp (<code>physics="warp"</code>, see <a href="../environments/">Environments</a>) trained
-about five times faster on an L40S, with 10 seeds of one environment each:</p>
+On an NVIDIA GPU, Playground and <code>"mujoco:"</code> tasks step MuJoCo Warp by default
+where it can run (<a href="../environments/#mujoco-warp-on-a-gpu">Environments</a>). It
+trained about five times faster than MJX's pure-JAX physics (<code>physics="jax"</code>)
+on an L40S, with 10 seeds of one environment each:</p>
 <table>
 <thead>
 <tr>

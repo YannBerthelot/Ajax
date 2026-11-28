@@ -2661,6 +2661,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.environments.create.default_physics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        default_physics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.environments.create.build_env_from_id" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4022,6 +4033,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.environments.create.default_physics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        default_physics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.environments.create.build_env_from_id" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5239,6 +5261,35 @@ convex collisions, without which a run would go on with wrong physics.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.environments.create.default_physics" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">default_physics</span>
+
+
+<a href="#ajax.environments.create.default_physics" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">default_physics</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">on_gpu</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">mjx_version</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">warp_installed</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">differentiable_reset</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The physics <code>physics="auto"</code> runs: MuJoCo Warp wherever it can run, as
+it is much faster on a GPU (an L40S stepped 50 HalfCheetah-v5 environments
+15 times faster on it than on pure JAX), else MJX's pure JAX: on a CPU, on
+a MuJoCo before 3.13, without the warp package, and with gradients through
+the reset.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.environments.create.build_env_from_id" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">build_env_from_id</span>
 
@@ -5253,7 +5304,7 @@ convex collisions, without which a run would go on with wrong physics.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">action_repeat</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">differentiable_reset</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">episode_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">physics</span><span class="o">=</span><span class="s2">&quot;jax&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">physics</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">)</span>
 </code></pre></div>
 
@@ -5301,10 +5352,11 @@ before it (:func:<code>with_episode_keys</code>). False keeps each backend's own
 auto-reset, which reproduces runs from before episode keys.
 playground's cached auto-reset (<code>fresh_reset=False</code>) ignores it.</p>
 <p><code>physics</code> only concerns mujoco_playground envs, <code>"mujoco:"</code> ones
-included: <code>"jax"</code> (the default, on a CPU or a GPU) is MJX's pure-JAX
-implementation, so that a run's physics does not depend on the device;
-<code>"warp"</code> is MuJoCo Warp, Playground's own default, which needs an
-NVIDIA GPU and cannot be differentiated through, so it refuses
+included: <code>"auto"</code> (the default) is MuJoCo Warp on an NVIDIA GPU where
+it can run and MJX's pure JAX elsewhere (:func:<code>default_physics</code>);
+<code>"jax"</code> is MJX's pure-JAX implementation on any device; <code>"warp"</code> is
+MuJoCo Warp, Playground's own default, which needs an NVIDIA GPU and
+cannot be differentiated through, so it refuses
 <code>differentiable_reset=True</code>.</p>
 
 

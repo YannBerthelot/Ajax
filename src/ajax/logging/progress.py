@@ -7,6 +7,7 @@ logs."""
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 import threading
@@ -133,8 +134,8 @@ class ProgressBar:
     (``LoggingConfig.on_progress``: called with each member's fraction done)
     and appears once every member has reported once, so the compilation is
     not in its rate. ``together``: the members train side by side and the bar
-    stands at the slowest one; else one after another, and it counts all
-    their steps. ``make`` builds the tqdm bar."""
+    stands at the slowest one; else in turn (one after another, or in groups),
+    and it counts all their steps. ``make`` builds the tqdm bar."""
 
     def __init__(
         self,
@@ -202,13 +203,15 @@ class ProgressPrinter:
     and while it is drawn they leave it the time left.
 
     It is called in the training process with each member's metrics at each
-    evaluation (``LoggingConfig.on_evaluation``). ``together``: the members
-    train side by side, so an evaluation is one line, their mean return and
-    its range, printed once every member's has come; else (a Gymnasium
-    environment, one seed after another) each member's evaluation is a line
-    of its own. ``groups``: each member's group (a sweep's configuration);
-    with more than one, an evaluation's line is followed by one per group.
-    ``write`` and ``clock`` are the print and the timer.
+    evaluation (``LoggingConfig.on_evaluation``). The members train
+    ``runs_at_once`` at a time, consecutive members side by side, one set
+    after another: an evaluation is one line per set, its mean return and
+    range, printed once every member of the set has come, and labelled with
+    the set unless it holds every member. ``runs_at_once`` None: every
+    member at once when ``together``, else (a Gymnasium environment) one
+    after another. ``groups``: each member's group (a sweep's
+    configuration); a line over more than one group is followed by one per
+    group. ``write`` and ``clock`` are the print and the timer.
     """
 
     def __init__(
@@ -220,20 +223,25 @@ class ProgressPrinter:
         write: Callable[[str], None] = print,
         clock: Callable[[], float] = time.perf_counter,
         groups: Sequence[str] | None = None,
+        runs_at_once: Optional[int] = None,
         bar: Optional[ProgressBar] = None,
     ) -> None:
         self.title, self.labels = title, list(labels)
         self.groups = list(groups) if groups and len(set(groups)) > 1 else []
         self.end_timestep, self.together = int(end_timestep), together
+        if runs_at_once is None:
+            runs_at_once = len(self.labels) if together else 1
+        self.runs_at_once = runs_at_once
         self.write = write if bar is None else bar.write
         self.clock, self.bar = clock, bar
         self.started = clock()
-        self.waiting: dict[int, dict[int, float]] = {}
+        # The scores that have come, by the set's first member and the step.
+        self.waiting: dict[tuple[int, int], dict[int, float]] = {}
         self.lock = threading.Lock()
-        # Each run's first evaluation step and its last (step, elapsed); one
-        # run when the members train together, else one per member's label.
-        self.first_step: dict[Any, int] = {}
-        self.last_seen: dict[Any, tuple[int, float]] = {}
+        # Each set's first evaluation step and its last (step, elapsed), by
+        # the set's first member.
+        self.first_step: dict[int, int] = {}
+        self.last_seen: dict[int, tuple[int, float]] = {}
 
     def start(self) -> None:
         self.started = self.clock()
@@ -242,23 +250,22 @@ class ProgressPrinter:
             " (pass logging_config=None for a silent run with none)."
         )
 
-    def time_left(self, step: int, elapsed: float, label: Any) -> Optional[float]:
-        """The call's seconds left after run ``label``'s evaluation at
-        ``step``: None on its first evaluation and its last. Members trained
-        one after another add the runs still to come, each as long as this
-        one (its first evaluation comes one interval after its start)."""
-        first = self.first_step.setdefault(label, step)
-        previous = self.last_seen.get(label)
-        self.last_seen[label] = (step, elapsed)
+    def time_left(self, step: int, elapsed: float, members: range) -> Optional[float]:
+        """The call's seconds left after the evaluation at ``step`` of the
+        set of ``members``: None on its first evaluation and its last. The
+        sets still to come add as long each as this one (its first
+        evaluation comes one interval after its start)."""
+        first = self.first_step.setdefault(members.start, step)
+        previous = self.last_seen.get(members.start)
+        self.last_seen[members.start] = (step, elapsed)
         if previous is None or step >= self.end_timestep:
             return None
         previous_step, previous_elapsed = previous
         interval = step - previous_step
         seconds_per_step = (elapsed - previous_elapsed) / interval
         steps_left = self.end_timestep - step
-        if not self.together:
-            runs_after = len(self.labels) - 1 - self.labels.index(label)
-            steps_left += runs_after * (self.end_timestep - first + interval)
+        sets_after = math.ceil((len(self.labels) - members.stop) / self.runs_at_once)
+        steps_left += sets_after * (self.end_timestep - first + interval)
         return seconds_per_step * steps_left
 
     def __call__(self, metrics: Mapping[str, Any], index: Any) -> None:
@@ -266,33 +273,35 @@ class ProgressPrinter:
         score = float(np.asarray(metrics.get(RETURN, np.nan)))
         member = int(index)
         with self.lock:
-            if not self.together:
-                self.line(step, [score], self.labels[member])
-                return
-            scores = self.waiting.setdefault(step, {})
+            first = member - member % self.runs_at_once
+            members = range(first, min(first + self.runs_at_once, len(self.labels)))
+            scores = self.waiting.setdefault((first, step), {})
             scores[member] = score
-            if len(scores) == len(self.labels):
-                del self.waiting[step]
-                self.line(step, [scores[m] for m in sorted(scores)], None)
+            if len(scores) == len(members):
+                del self.waiting[(first, step)]
+                self.line(step, [scores[m] for m in members], members)
 
-    def line(self, step: int, scores: list, label: Any) -> None:
+    def line(self, step: int, scores: list, members: range) -> None:
         elapsed = self.clock() - self.started
         text = f"{step:>11,} / {self.end_timestep:,} steps | "
         text += summary(scores, "runs" if self.groups else "seeds")
-        if label is not None:
-            text += f" | {label}"
+        if not (self.together and len(members) == len(self.labels)):
+            text += f" | {self.labels[members.start]}"
+            if len(members) > 1:
+                text += f" to {self.labels[members.stop - 1]}"
         text += f" | {elapsed:.1f} s"
-        left = self.time_left(step, elapsed, label)
+        left = self.time_left(step, elapsed, members)
         # Under a second left is no estimate worth a word; a drawn bar gives
         # its own.
         bar_drawn = self.bar is not None and self.bar.drawn
         if left is not None and round(left) >= 1 and not bar_drawn:
             text += f", about {describe_duration(left)} left"
         self.write(text)
-        if len(self.groups) != len(scores):
+        groups = self.groups[members.start : members.stop]
+        if len(set(groups)) < 2:
             return
-        for group in dict.fromkeys(self.groups):
-            own = [s for s, g in zip(scores, self.groups, strict=True) if g == group]
+        for group in dict.fromkeys(groups):
+            own = [s for s, g in zip(scores, groups, strict=True) if g == group]
             self.write(f"{'':>14}{group}: {summary(own, 'seeds')}")
 
     def close(self, evaluations: Any = None) -> None:
@@ -353,6 +362,7 @@ def run_logging(
     together: bool,
     iteration_steps: int = 1,
     groups: Sequence[str] | None = None,
+    runs_at_once: Optional[int] = None,
 ) -> tuple[Any, Any]:
     """train's ``logging_config`` as the call runs it, and the printer to
     close at its end (None unless the default prints): a LoggingConfig or
@@ -361,7 +371,8 @@ def run_logging(
     above a :class:`ProgressBar` where one shows (:func:`draws_bars`), and
     no backend, or None for a call of
     no step (one that only builds the state). ``groups``: each member's
-    configuration in a sweep, for the printer."""
+    configuration in a sweep, and train's ``runs_at_once``, for the
+    printer."""
     if not isinstance(logging_config, str):
         frequency = getattr(logging_config, "log_frequency", None)
         if frequency is not None and 0 < end_timestep < frequency:
@@ -388,13 +399,18 @@ def run_logging(
     # Off a terminal, no bar: the training programs make no reports.
     bar = None
     if draws_bars():
-        bar = ProgressBar(agent_name, n_timesteps, len(seeds), together)
+        # Side by side, the bar stands at the slowest member; trained in turn
+        # (one after another, or in groups of runs_at_once), it adds up their
+        # steps, so it moves from the first group on.
+        all_at_once = runs_at_once is None or runs_at_once >= len(seeds)
+        bar = ProgressBar(agent_name, n_timesteps, len(seeds), together and all_at_once)
     printer = ProgressPrinter(
         run_title(agent_name, seeds, n_timesteps),
         [f"seed {seed}" for seed in seeds],
         end_timestep,
         together=together,
         groups=groups,
+        runs_at_once=runs_at_once,
         bar=bar,
     )
     printer.start()

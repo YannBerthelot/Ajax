@@ -32,6 +32,15 @@ PyPI as `ajax-rl`.
   *Upgrading:* a process that already showed several CPU devices now splits
   its CPU runs, which changes their results by rounding;
   `devices=jax.devices("cpu")[:1]` keeps one device.
+- **`train(runs_at_once=...)`** trains a run's seeds (or a sweep's runs) in
+  consecutive groups of that many, one group after another, each seed as it
+  would with all of them at once, but for rounding. On a GPU a group can fit
+  a cache that all the seeds overflow: REDQ's GPU speed fell from 563 env
+  steps per second at 10 seeds to 360 at 50 because its ten critics
+  outgrow an NVIDIA L40S's 96 MB L2 cache past about 12 seeds, and its 50
+  seeds ran 1.7 times as fast 5 at a time. The printed progress gives a
+  line per group, and a CPU run in groups stays on one device. `None`, the
+  default, trains every seed at once as before.
 - **Docs: speeds on one GPU.** The performance page's timing table adds one
   NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
   the dated comparison of 2026-11-06. The benchmark's score-against-time
@@ -39,9 +48,10 @@ PyPI as `ajax-rl`.
   gains.
 - **Docs: the GPU's gain by number of seeds.** A figure and a table give
   each agent's gain at 1, 10 and 50 seeds trained together (DreamerV3 at 1
-  and 10). Four CPU cores are full by 10 seeds; the L40S is not, so most
-  gains grow with the seeds, SAC's from 15 to 44 times. The timing script
-  takes `--seeds`.
+  and 10). On the CPU, where JAX's one device trains every seed, most
+  agents train about as many steps a second at 50 seeds as at 10; on the
+  L40S they train more, so most gains grow with the seeds, SAC's from 15 to
+  44 times. The timing script takes `--seeds`.
 - **REINFORCE declares `reward_learning`**: it learns from the reward. The
   expert modules that need it (`ExpertActionInput`, `ResidualPolicy`,
   `ExpertGains`, `OuterLoopReference`) are still refused on REINFORCE, now

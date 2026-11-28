@@ -1928,6 +1928,7 @@ class OwnReplayAgent(DeclaredAgent):
         sweep: Any = None,
         devices: Optional[Sequence[Any]] = None,
         precision: Optional[str] = None,
+        runs_at_once: Optional[int] = None,
         **kwargs: Any,
     ) -> tuple[Any, Any]:
         """ActorCritic.train, then check_run at the tick the call ended at:
@@ -1945,6 +1946,7 @@ class OwnReplayAgent(DeclaredAgent):
             sweep=sweep,
             devices=devices,
             precision=precision,
+            runs_at_once=runs_at_once,
             **kwargs,
         )
         self.check_run(state, self.call_end_tick)

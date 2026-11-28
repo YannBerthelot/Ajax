@@ -500,6 +500,21 @@ def test_members_trained_one_after_another_add_their_steps_on_the_bar():
     assert drawn_steps(terminal) == [(50, 200), (100, 200), (150, 200)]
 
 
+def test_seeds_trained_in_groups_add_their_steps_on_the_bar(monkeypatch):
+    """Catches a bar standing at the slowest member when train trains the
+    seeds in groups, one after another (runs_at_once): it would show nothing
+    until the last group starts, and end at one run's steps. Two seeds of 96
+    steps (6 rollouts of 16) one at a time: 192 in all, and the bar passes
+    some of the first seed's rollouts before the second starts."""
+    terminal = FakeTerminal()
+    monkeypatch.setattr("sys.stderr", terminal)
+    tiny_ppo().train(seed=[0, 1], n_timesteps=96, runs_at_once=1)
+    steps = [drawn for drawn, total in drawn_steps(terminal) if total == 192]
+    assert steps[-1] == 192
+    assert steps == sorted(steps)
+    assert any(0 < step < 96 for step in steps)
+
+
 def test_an_interrupted_run_closes_its_bar():
     """Catches a bar left open by an interrupted call: the traceback that
     follows would start on the bar's line."""

@@ -3,6 +3,7 @@ seeds) on several devices, each device training a slice of them as one
 device would train them all (``ActorCritic.train(devices=...)``), or in
 groups, one group after another (``ActorCritic.train(runs_at_once=...)``)."""
 
+import os
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Optional
@@ -75,6 +76,52 @@ def cpu_devices_to_split(
     ):
         return None
     return list(cpu_devices)
+
+
+def cpu_split_hint(
+    n_members: int,
+    in_python: bool,
+    logging_config: Any,
+    backend: str,
+    cpu_devices: Sequence[Any],
+    runs_at_once: Optional[int],
+    usable_cores: int,
+    count_chosen: bool,
+) -> Optional[str]:
+    """What a call given no devices says when its members may split but
+    share JAX's one CPU device, the process can use several cores, and
+    nobody chose that count (count_chosen: JAX_NUM_CPU_DEVICES=1 keeps one
+    device without the hint): how to ask JAX for one device per core. Else
+    None."""
+    if len(cpu_devices) != 1 or usable_cores < 2 or count_chosen:
+        return None
+    if not _members_may_split(
+        n_members, in_python, logging_config, backend, runs_at_once
+    ):
+        return None
+    return (
+        f"These seeds share one CPU device. Set JAX_NUM_CPU_DEVICES={usable_cores}"
+        f" before Python starts to split them over the {usable_cores} cores this"
+        ' process can use (performance guide: "Every CPU core").'
+    )
+
+
+def usable_cores() -> int:
+    """The cores this process can run on: its CPU affinity where the system
+    keeps one (Linux, where taskset sets it), else every core."""
+    affinity = getattr(os, "sched_getaffinity", None)
+    if affinity is None:
+        return os.cpu_count() or 1
+    return len(affinity(0))
+
+
+def cpu_device_count_chosen() -> bool:
+    """Whether JAX was told how many CPU devices to show: with
+    JAX_NUM_CPU_DEVICES (jax_num_cpu_devices) or XLA's
+    --xla_force_host_platform_device_count."""
+    if jax.config.jax_num_cpu_devices > 0:
+        return True
+    return "xla_force_host_platform_device_count" in os.environ.get("XLA_FLAGS", "")
 
 
 def member_slices(n_members: int, n_devices: int) -> list[slice]:

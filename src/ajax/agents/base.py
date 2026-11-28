@@ -13,9 +13,12 @@ from gymnax import EnvParams
 from ajax.agents.devices import (
     checked_devices,
     checked_runs_at_once,
+    cpu_device_count_chosen,
     cpu_devices_to_split,
+    cpu_split_hint,
     train_in_groups,
     train_on_devices,
+    usable_cores,
 )
 from ajax.agents.sweep import (
     Sweep,
@@ -878,7 +881,9 @@ class ActorCritic:
     ) -> Optional[list]:
         """This call's devices: those given, else every CPU device of a CPU
         run that JAX shows as several (:func:`cpu_devices_to_split`), else
-        None; the run config records how many train the members."""
+        None. Members that share JAX's one CPU device hear how to split them
+        (:func:`cpu_split_hint`), once per line that calls train. The run
+        config records how many devices train the members."""
         if devices is None:
             backend = jax.default_backend()
             cpu_devices = jax.devices("cpu") if backend == "cpu" else []
@@ -890,6 +895,18 @@ class ActorCritic:
                 cpu_devices,
                 runs_at_once,
             )
+            hint = cpu_split_hint(
+                n_members,
+                in_python,
+                logging_config,
+                backend,
+                cpu_devices,
+                runs_at_once,
+                usable_cores=usable_cores(),
+                count_chosen=cpu_device_count_chosen(),
+            )
+            if hint is not None:
+                warn_user(hint)
         config = getattr(self, "config", None)
         if config is not None:
             config.update(devices=min(n_members, len(devices)) if devices else 1)

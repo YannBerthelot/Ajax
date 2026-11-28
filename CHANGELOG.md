@@ -39,9 +39,10 @@ PyPI as `ajax-rl`.
   gains.
 - **Docs: the GPU's gain by number of seeds.** A figure and a table give
   each agent's gain at 1, 10 and 50 seeds trained together (DreamerV3 at 1
-  and 10). Four CPU cores are full by 10 seeds; the L40S is not, so most
-  gains grow with the seeds, SAC's from 15 to 44 times. The timing script
-  takes `--seeds`.
+  and 10). On the CPU, where JAX's one device trains every seed, most
+  agents train about as many steps a second at 50 seeds as at 10; on the
+  L40S they train more, so most gains grow with the seeds, SAC's from 15 to
+  44 times. The timing script takes `--seeds`.
 - **REINFORCE declares `reward_learning`**: it learns from the reward. The
   expert modules that need it (`ExpertActionInput`, `ResidualPolicy`,
   `ExpertGains`, `OuterLoopReference`) are still refused on REINFORCE, now

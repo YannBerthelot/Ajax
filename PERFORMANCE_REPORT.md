@@ -818,6 +818,57 @@ steps. The fit's loops carry the actor alone, not the replay they read. At
 `fit=OnlineFit()` the program is unchanged (the exact pins reproduce it bit
 for bit). DAgger's baseline rows are re-recorded from that run.
 
+## Every CPU core (2026-11-28)
+
+On a CPU, JAX shows one device and XLA runs a program's small operations on
+one core of it, so a call on four cores used 1.1 to 3.4 of them, as many with
+50 seeds as with 10. With JAX_NUM_CPU_DEVICES set before JAX starts, `train`
+splits the seeds over the CPU devices, one program per device, each in its
+own thread (`train(devices=...)`, which GPUs already used).
+
+`benchmarks/cpu_devices.py`, the speed comparison's settings
+(benchmarks/speed), no evaluation, four cores of bob's AMD EPYC 9454 in one
+core complex, 2026-11-28 (main 2a515e6c with `devices=jax.devices()`, the
+split this change makes by itself). Each timed call first runs once from a
+copy of the state, so it loads its programs from the compile cache: with
+several devices one thread compiles while another trains, and subtracting
+compile time from wall time then fails (it gave a negative speed).
+Environment steps per second over all seeds, and the cores used (CPU
+seconds per wall second):
+
+| Agent | Task | Seeds | One device | Four devices |
+| --- | --- | ---: | ---: | ---: |
+| PPO | HalfCheetah-v5 (MJX) | 10 | 1,912 (1.3 cores) | 4,818 (3.1) |
+| PPO | HalfCheetah-v5 (MJX) | 50 | 598 (1.1) | 8,641 (3.6) |
+| DQN | CartPole-v1 | 10 | 87,915 (2.6) | 156,134 (3.9) |
+| DQN | CartPole-v1 | 50 | 86,300 (2.3) | 160,573 (4.0) |
+| SAC | Pendulum-v1 | 10 | 387 (3.3) | 485 (4.0) |
+| SAC | Pendulum-v1 | 50 | 330 (3.4) | 401 (4.0) |
+
+The machine ran other jobs: one-device cells timed again an hour later
+moved by up to a third (SAC at 10 seeds: 291, then 387).
+SAC's 256-wide layers on batches of 256 already spread over the cores through
+Eigen. Ten seeds split three, three, two and two, so two devices wait at the
+end of each step (3.1 cores). Each device compiles its own program: the
+first call of PPO on HalfCheetah with 10 seeds took 78 s against 51 s, its
+first two rollouts included (DQN: 9 s against 3 s). Timed again with this
+change and JAX_NUM_CPU_DEVICES=4, train splitting by itself, DQN with 10
+seeds made 91,866 and 166,467 steps a second (the run config said 4 devices).
+
+PPO on HalfCheetah is slower per seed at 50 seeds than at 10 on one device.
+MJX's step alone shows it (ms per seed and step, 1, 10, 13 or 50 copies of
+HalfCheetah, vmapped, random actions): 1.17, 0.60, 0.50 and 1.44 to 1.58.
+From about that batch size XLA's CPU backend (jaxlib 0.11.2) hands three
+reductions in the line search of MJX's constraint solver (f32[50, 70, 3]
+summed over 70 constraint rows) to YNNPACK: about 990 calls an env step at
+about 31 us each, where its own loop fusions take about 2 us at 13 seeds.
+`XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce` makes 50 seeds
+0.39 ms and leaves the smaller batches as they were. A vmapped while loop
+also runs its batch's largest iteration count: the solver's mean is 1.7
+iterations a physics step, the batch runs 3.2 at 10 seeds and 3.9 at 50.
+Four devices hold 13 seeds each, below the YNNPACK switch, hence the 14-fold
+gain there.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

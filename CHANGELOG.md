@@ -32,6 +32,16 @@ PyPI as `ajax-rl`.
   *Upgrading:* a process that already showed several CPU devices now splits
   its CPU runs, which changes their results by rounding;
   `devices=jax.devices("cpu")[:1]` keeps one device.
+- **Docs: many MJX simulations at once on a CPU.** From about 20 MJX
+  simulations at once (the seeds times their environments), XLA's CPU
+  compiler hands the small sums of MJX's constraint solver to YNNPACK, which
+  runs them 3 to 4 times slower than XLA's own loops. The performance page
+  gives the flag that keeps them in XLA's loops,
+  `XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce`, and when to
+  set it: PPO on HalfCheetah with 50 seeds trained 3.6 times as fast with
+  it on one device, while the agents without MJX ran from 25% slower to 38%
+  faster. Ajax does not set it. Split over CPU devices (above), each device
+  counts its own simulations.
 - **`train(runs_at_once=...)`** trains a run's seeds (or a sweep's runs) in
   consecutive groups of that many, one group after another, each seed as it
   would with all of them at once, but for rounding. On a GPU a group can fit

@@ -495,6 +495,41 @@ memory unchanged. XLA already fused the two calls; the explicit
     manual fusion with a cache-wiped before/after bench before shipping
     it: round 5's cost more than it saved.
 
+### YNNPACK's sums: a compiler option per program, not shipped (2026-11-28)
+
+Attempted: compile Ajax's top-level programs (the builders of
+[perf_utils.py](src/ajax/perf_utils.py), the evaluator on its own device,
+`agent.evaluate`, TDMPC2MultiTask's programs) with
+`compiler_options={"xla_cpu_experimental_ynn_fusion_type":
+"LIBRARY_FUSION_TYPE_INDIVIDUAL_DOT,LIBRARY_FUSION_TYPE_INDIVIDUAL_CONVOLUTION"}`,
+XLA's default YNNPACK fusions less REDUCE, so that MJX's solver sums stay in
+XLA's loops without `XLA_FLAGS` ([PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md),
+2026-11-28). The per-program option takes these exact names only; `-reduce`
+is refused. Two things stopped it:
+
+- JAX takes compiler options on the top-level program only. A jit carrying
+  them raises `ValueError: compiler_options can only be passed to top-level
+  jax.jit` when traced into another trace: a `jax.jit` around it, or
+  `jax.eval_shape` or `jax.make_jaxpr` of a vmap of it (jax 0.10.2, 0.11.2
+  and 0.12.1). TDMPC2MultiTask jits the training scan inside its own
+  program, `test_perf_utils` jits it around a vmap, the exact pins take
+  `make_jaxpr` of it and the reward-scale probes `jax.eval_shape` of a whole
+  `train` call. Reaching `train`'s programs would take a `compiler_options`
+  argument through every family's `make_train`, the loop and the builders,
+  and a check in `train` that it is not being traced.
+- It is a trade-off, not a fix: without REDUCE, 14 of the 18 agents of the
+  bench ran slower at one seed, DQN by 16%, UDRL by 13% and TD-MPC2 by 11%,
+  and with 10 or 50 seeds the agents moved from -25% to +38% (YNNPACK sums
+  the rows of an `f32[1, 256, 256]` five times faster than XLA's loop).
+
+Reverted before any commit. The guide gives the flag for runs of 20 or more
+MJX simulations at once instead.
+
+14. **Compiler options belong to the outermost jit.** JAX raises when a
+    jit with `compiler_options` is traced into another trace (a jit,
+    `eval_shape`, `make_jaxpr`): give them where the program is dispatched,
+    never to a function others may trace or nest.
+
 ## Audit items still pending
 
 - AVG keeps its own running statistics (`RunningMoments` in

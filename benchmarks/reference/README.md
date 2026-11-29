@@ -20,6 +20,8 @@ libraries in a uv project with its lockfile. It runs on demand, not in CI.
 | APG | Brax's APG trainer, on gymnax Pendulum | Pendulum-v1 | 2,048,000 steps |
 | REINFORCE | Spinning Up's VPG (`vendor/`) | CartPole-v1 | 200,000 steps |
 | REINFORCE | Spinning Up's VPG | Pendulum-v1 | 200,000 steps |
+| PPO | Stable-Baselines3 with RL Zoo's settings, on Gymnasium | Hopper-v5, HalfCheetah-v5 | 1,024,000 steps |
+| SAC | Stable-Baselines3 with RL Zoo's settings, on Gymnasium | Hopper-v5, HalfCheetah-v5 | 1,000,000 steps |
 
 ## Two arms
 
@@ -62,6 +64,27 @@ hash, the libraries' versions, the platform, the resolved settings). A run
 reuses every recorded seed whose fingerprint (the hash of its settings and
 of the code it ran) still matches, so a reference is trained once and an
 Ajax arm again only after a change to Ajax.
+
+## MuJoCo: SB3 on Gymnasium, Ajax on gymnasium-mjx
+
+The four MuJoCo comparisons (`PPO-Hopper`, `PPO-HalfCheetah`, `SAC-Hopper`,
+`SAC-HalfCheetah`) do not share one environment: SB3 trains as RL Baselines3
+Zoo trains it, on Gymnasium's own env (C MuJoCo, CPU), with the Zoo's
+hyperparameters (commit and lines in each spec's `source`), and Ajax trains on
+gymnasium-mjx's port of that env (`mujoco:<id>`, MuJoCo Warp on a GPU).
+`refcmp_sb3_gymnasium.py` is the SB3 runner, `envs/sb3-gymnasium/` its pinned
+libraries. They run a fixed 50 seeds a side, each side in one batch, and the
+two one-sided tests at 5% judge the final returns against a margin of 5% of
+SB3's mean:
+
+```bash
+uv run python benchmarks/reference/refcmp_protocol.py fixed PPO-Hopper 50 reference --processes 50
+CUDA_VISIBLE_DEVICES=0 uv run --extra cuda python benchmarks/reference/refcmp_protocol.py fixed PPO-Hopper 50 matched --gpu
+uv run python benchmarks/reference/refcmp_publish.py mujoco
+```
+
+The last command writes [`docs/reproduction/mujoco.md`](../../docs/reproduction/mujoco.md):
+the tests, both sides' wall and CPU time, and the curves.
 
 The records in `results/*.jsonl` and `refcmp_report.py` are an earlier
 recording, made before the protocol, while SB3 still trained on

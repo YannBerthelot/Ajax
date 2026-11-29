@@ -927,3 +927,184 @@ COMPARISONS = {
         ),
     ),
 }
+
+#: RL Baselines3 Zoo's hyperparameters, DLR-RM/rl-baselines3-zoo@d802099 (2026-11-14). The Zoo
+#: has no v5 MuJoCo entries; its v4 ones run on v5, which keeps v4's dynamics, rewards and
+#: observations at the defaults. hyperparams/ppo.yml:421-441 (HalfCheetah-v4) and :459-479
+#: (Hopper-v4), policy_kwargs written out flat; ``normalize: true`` is VecNormalize on
+#: observations and rewards, clipped at 10, its return discounted by the agent's gamma
+#: (rl_zoo3/exp_manager.py:420-440).
+ZOO = "DLR-RM/rl-baselines3-zoo@d802099"
+ZOO_PPO = {
+    "Hopper-v5": {
+        "n_steps": 512,
+        "batch_size": 32,
+        "gamma": 0.999,
+        "learning_rate": 9.80828e-05,
+        "ent_coef": 0.00229519,
+        "clip_range": 0.2,
+        "n_epochs": 5,
+        "gae_lambda": 0.99,
+        "max_grad_norm": 0.7,
+        "vf_coef": 0.835671,
+    },
+    "HalfCheetah-v5": {
+        "n_steps": 512,
+        "batch_size": 64,
+        "gamma": 0.98,
+        "learning_rate": 2.0633e-05,
+        "ent_coef": 0.000401762,
+        "clip_range": 0.1,
+        "n_epochs": 20,
+        "gae_lambda": 0.92,
+        "max_grad_norm": 0.8,
+        "vf_coef": 0.58096,
+    },
+}
+ZOO_PPO_LINES = {"Hopper-v5": "459-479", "HalfCheetah-v5": "421-441"}
+#: hyperparams/sac.yml:198-207: SB3's defaults with 1e4 warm-up steps, written out.
+ZOO_SAC = {
+    "learning_rate": 3e-4,
+    "buffer_size": 1_000_000,
+    "learning_starts": 10_000,
+    "batch_size": 256,
+    "tau": 0.005,
+    "gamma": 0.99,
+    "train_freq": 1,
+    "gradient_steps": 1,
+    "ent_coef": "auto",
+    "target_entropy": "auto",
+    "net_arch": [256, 256],
+}
+MUJOCO_UNMATCHED = (
+    "physics: SB3 steps Gymnasium's own env on C MuJoCo, on the CPU; Ajax steps"
+    " gymnasium-mjx's port of it on MuJoCo Warp, on the GPU",
+)
+
+
+def mujoco_environment(task: str) -> str:
+    return (
+        f"Gymnasium's {task} (C MuJoCo, CPU) for SB3, as RL Zoo trains it;"
+        f" gymnasium-mjx's port of it for Ajax (mujoco:{task}, MuJoCo Warp on a"
+        " GPU), the same model, rewards, terminations and 1,000-step limit"
+    )
+
+
+def zoo_ppo(task: str) -> Comparison:
+    zoo = ZOO_PPO[task]
+    return Comparison(
+        renames={
+            "learning_rate": ("actor_learning_rate", "critic_learning_rate"),
+            "normalize": ("normalize_observations", "normalize_rewards"),
+        },
+        scale={"vf_coef": 2.0},  # Ajax's value loss is vf_coef * 0.5 * MSE
+        agent="PPO",
+        env_id=f"mujoco:{task}",
+        n_timesteps=2000 * 512,  # 2,000 rollouts of 512 steps, about Zoo's 1e6
+        eval_every=100 * 512,
+        solved=None,
+        relative_margin=0.05,
+        # 50 seeds a side, all trained in one batch: AdaStop replays them 5 per interim.
+        adastop=(5, 10, 0.05),
+        reference="sb3-gymnasium",
+        source=f"stable-baselines3's PPO, MlpPolicy, with RL Zoo's {task[:-3]}-v4"
+        f" hyperparameters ({ZOO} hyperparams/ppo.yml:{ZOO_PPO_LINES[task]})",
+        environment=mujoco_environment(task),
+        reference_config={
+            "env": f"gymnasium:{task}",
+            "normalize": True,
+            "n_envs": 1,
+            **zoo,
+            "log_std_init": -2.0,
+            "ortho_init": False,
+            "activation": "relu",
+            "net_arch": {"pi": [256, 256], "vf": [256, 256]},
+        },
+        matched={
+            "n_envs": 1,
+            "n_steps": zoo["n_steps"],
+            "num_minibatches": zoo["n_steps"] // zoo["batch_size"],
+            "n_epochs": zoo["n_epochs"],
+            "actor_learning_rate": zoo["learning_rate"],
+            "critic_learning_rate": zoo["learning_rate"],
+            "gamma": zoo["gamma"],
+            "gae_lambda": zoo["gae_lambda"],
+            "clip_range": zoo["clip_range"],
+            "ent_coef": zoo["ent_coef"],
+            "vf_coef": 2.0 * zoo["vf_coef"],
+            "max_grad_norm": zoo["max_grad_norm"],
+            "clip_value_loss": False,  # SB3's clip_range_vf=None
+            "normalize_advantage": True,
+            "adam_eps": 1e-5,  # SB3's PPO optimizer_kwargs
+            "actor_architecture": ("256", "relu", "256", "relu"),
+            "critic_architecture": ("256", "relu", "256", "relu"),
+            # ortho_init=False leaves SB3's layers as torch's nn.Linear starts them.
+            "encoder_kernel_init": "torch_linear",
+            "mean_kernel_init": "torch_linear",
+            "log_std_state_independent": True,
+            "log_std_init": -2.0,
+            "squash": False,
+            "normalize_observations": True,
+            "observation_clip": 10.0,
+            "normalize_rewards": True,
+        },
+        unmatched=(
+            *MUJOCO_UNMATCHED,
+            "Adam: Ajax's PPO steps TensorFlow 1's form (ppo2's), which adds"
+            " eps before the bias correction; SB3 steps the usual one",
+            "the value head's initialisation: orthogonal(1) and a zero bias in"
+            " Ajax, torch's nn.Linear in SB3 (ortho_init=False); PPO has no"
+            " option for it",
+        ),
+    )
+
+
+def zoo_sac(task: str) -> Comparison:
+    return Comparison(
+        renames={
+            "learning_rate": (
+                "actor_learning_rate",
+                "critic_learning_rate",
+                "alpha_learning_rate",
+            )
+        },
+        agent="SAC",
+        env_id=f"mujoco:{task}",
+        n_timesteps=1_000_000,
+        eval_every=50_000,
+        solved=None,
+        relative_margin=0.05,
+        adastop=(5, 10, 0.05),
+        reference="sb3-gymnasium",
+        source=f"stable-baselines3's SAC, MlpPolicy, with RL Zoo's {task[:-3]}-v4"
+        f" hyperparameters ({ZOO} hyperparams/sac.yml:198-207)",
+        environment=mujoco_environment(task),
+        reference_config={"env": f"gymnasium:{task}", "n_envs": 1, **ZOO_SAC},
+        matched={
+            "n_envs": 1,
+            "actor_learning_rate": 3e-4,
+            "critic_learning_rate": 3e-4,
+            "alpha_learning_rate": 3e-4,
+            "buffer_size": 1_000_000,
+            "learning_starts": 10_000,
+            "batch_size": 256,
+            "tau": 0.005,
+            "gamma": 0.99,
+            "alpha_init": 1.0,
+            "target_entropy_per_dim": -1.0,
+            "policy_update_start": 0,
+            "alpha_update_start": 0,
+            "actor_architecture": ("256", "relu", "256", "relu"),
+            "critic_architecture": ("256", "relu", "256", "relu"),
+        },
+        unmatched=(*MUJOCO_UNMATCHED, *COMPARISONS["SAC"].unmatched),
+    )
+
+
+COMPARISONS.update(
+    {
+        f"{agent}-{task.removesuffix('-v5')}": build(task)
+        for agent, build in (("PPO", zoo_ppo), ("SAC", zoo_sac))
+        for task in ("Hopper-v5", "HalfCheetah-v5")
+    }
+)

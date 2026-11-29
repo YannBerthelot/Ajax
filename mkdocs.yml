@@ -170,6 +170,7 @@ nav:
       - Protocol: reproduction/protocol.md
       - Specifications: reproduction/specs.md
       - Results: reproduction/results.md
+      - SB3 on MuJoCo: reproduction/mujoco.md
       - Expert guidance: reproduction/expert-guidance.md
       - Agent benchmark: reproduction/benchmark.md
   - Developer guide:

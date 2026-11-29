@@ -435,3 +435,157 @@ Not matched:
 - processes: vpg's command line runs 4 MPI processes of 1,000 steps each; the runner calls vpg() itself, one process of 4,000 steps, its defaults
 - evaluation: vpg has none; the runner's logger evaluates the deterministic policy (the most likely action, the Gaussian's mean) after every eval_every steps, as Ajax does
 - actions: Ajax clips its Gaussian sample to [-1, 1] and maps it onto the torque's [-2, 2], so its std counts twice in torque; vpg hands the raw sample to the env, which clips it at +-2
+
+## PPO-Hopper, version 1
+
+Ajax's PPO against stable-baselines3's PPO, MlpPolicy, with RL Zoo's Hopper-v4 hyperparameters (DLR-RM/rl-baselines3-zoo@d802099 hyperparams/ppo.yml:459-479).
+
+- Environment: Gymnasium's Hopper-v5 (C MuJoCo, CPU) for SB3, as RL Zoo trains it; gymnasium-mjx's port of it for Ajax (mujoco:Hopper-v5, MuJoCo Warp on a GPU), the same model, rewards, terminations and 1,000-step limit.
+- Budget: 1,024,000 steps per seed.
+- Evaluation: 10 episodes of the deterministic policy, every 51,200 steps; a seed's score is the last one's mean return.
+- AdaStop: n = 5, K = 10, alpha = 0.05.
+- Margin: ±5% of the reference's mean score.
+- Spec hash: `039008e6b953f1ea`.
+- Reproduce: `uv run python benchmarks/reference/refcmp_protocol.py run PPO-Hopper --cache DIR`
+
+| Reference setting | Value | Ajax setting | Value |
+|---|---|---|---|
+| `env` | `'gymnasium:Hopper-v5'` | - |  |
+| `normalize` | `True` | `normalize_observations`, `normalize_rewards` | `True`, `True` |
+| `n_envs` | `1` | `n_envs` | `1` |
+| `n_steps` | `512` | `n_steps` | `512` |
+| `batch_size` | `32` | - |  |
+| `gamma` | `0.999` | `gamma` | `0.999` |
+| `learning_rate` | `9.80828e-05` | `actor_learning_rate`, `critic_learning_rate` | `9.80828e-05`, `9.80828e-05` |
+| `ent_coef` | `0.00229519` | `ent_coef` | `0.00229519` |
+| `clip_range` | `0.2` | `clip_range` | `0.2` |
+| `n_epochs` | `5` | `n_epochs` | `5` |
+| `gae_lambda` | `0.99` | `gae_lambda` | `0.99` |
+| `max_grad_norm` | `0.7` | `max_grad_norm` | `0.7` |
+| `vf_coef` | `0.835671` | `vf_coef` | `1.671342` |
+| `log_std_init` | `-2.0` | `log_std_init` | `-2.0` |
+| `ortho_init` | `False` | - |  |
+| `activation` | `'relu'` | - |  |
+| `net_arch` | `{'pi': [256, 256], 'vf': [256, 256]}` | - |  |
+
+Ajax settings without a reference counterpart: `num_minibatches=16`, `clip_value_loss=False`, `normalize_advantage=True`, `adam_eps=1e-05`, `actor_architecture=('256', 'relu', '256', 'relu')`, `critic_architecture=('256', 'relu', '256', 'relu')`, `encoder_kernel_init='torch_linear'`, `mean_kernel_init='torch_linear'`, `log_std_state_independent=True`, `squash=False`, `observation_clip=10.0`.
+
+Not matched:
+
+- physics: SB3 steps Gymnasium's own env on C MuJoCo, on the CPU; Ajax steps gymnasium-mjx's port of it on MuJoCo Warp, on the GPU
+- Adam: Ajax's PPO steps TensorFlow 1's form (ppo2's), which adds eps before the bias correction; SB3 steps the usual one
+- the value head's initialisation: orthogonal(1) and a zero bias in Ajax, torch's nn.Linear in SB3 (ortho_init=False); PPO has no option for it
+
+## PPO-HalfCheetah, version 1
+
+Ajax's PPO against stable-baselines3's PPO, MlpPolicy, with RL Zoo's HalfCheetah-v4 hyperparameters (DLR-RM/rl-baselines3-zoo@d802099 hyperparams/ppo.yml:421-441).
+
+- Environment: Gymnasium's HalfCheetah-v5 (C MuJoCo, CPU) for SB3, as RL Zoo trains it; gymnasium-mjx's port of it for Ajax (mujoco:HalfCheetah-v5, MuJoCo Warp on a GPU), the same model, rewards, terminations and 1,000-step limit.
+- Budget: 1,024,000 steps per seed.
+- Evaluation: 10 episodes of the deterministic policy, every 51,200 steps; a seed's score is the last one's mean return.
+- AdaStop: n = 5, K = 10, alpha = 0.05.
+- Margin: ±5% of the reference's mean score.
+- Spec hash: `4ce0da64572207e6`.
+- Reproduce: `uv run python benchmarks/reference/refcmp_protocol.py run PPO-HalfCheetah --cache DIR`
+
+| Reference setting | Value | Ajax setting | Value |
+|---|---|---|---|
+| `env` | `'gymnasium:HalfCheetah-v5'` | - |  |
+| `normalize` | `True` | `normalize_observations`, `normalize_rewards` | `True`, `True` |
+| `n_envs` | `1` | `n_envs` | `1` |
+| `n_steps` | `512` | `n_steps` | `512` |
+| `batch_size` | `64` | - |  |
+| `gamma` | `0.98` | `gamma` | `0.98` |
+| `learning_rate` | `2.0633e-05` | `actor_learning_rate`, `critic_learning_rate` | `2.0633e-05`, `2.0633e-05` |
+| `ent_coef` | `0.000401762` | `ent_coef` | `0.000401762` |
+| `clip_range` | `0.1` | `clip_range` | `0.1` |
+| `n_epochs` | `20` | `n_epochs` | `20` |
+| `gae_lambda` | `0.92` | `gae_lambda` | `0.92` |
+| `max_grad_norm` | `0.8` | `max_grad_norm` | `0.8` |
+| `vf_coef` | `0.58096` | `vf_coef` | `1.16192` |
+| `log_std_init` | `-2.0` | `log_std_init` | `-2.0` |
+| `ortho_init` | `False` | - |  |
+| `activation` | `'relu'` | - |  |
+| `net_arch` | `{'pi': [256, 256], 'vf': [256, 256]}` | - |  |
+
+Ajax settings without a reference counterpart: `num_minibatches=8`, `clip_value_loss=False`, `normalize_advantage=True`, `adam_eps=1e-05`, `actor_architecture=('256', 'relu', '256', 'relu')`, `critic_architecture=('256', 'relu', '256', 'relu')`, `encoder_kernel_init='torch_linear'`, `mean_kernel_init='torch_linear'`, `log_std_state_independent=True`, `squash=False`, `observation_clip=10.0`.
+
+Not matched:
+
+- physics: SB3 steps Gymnasium's own env on C MuJoCo, on the CPU; Ajax steps gymnasium-mjx's port of it on MuJoCo Warp, on the GPU
+- Adam: Ajax's PPO steps TensorFlow 1's form (ppo2's), which adds eps before the bias correction; SB3 steps the usual one
+- the value head's initialisation: orthogonal(1) and a zero bias in Ajax, torch's nn.Linear in SB3 (ortho_init=False); PPO has no option for it
+
+## SAC-Hopper, version 1
+
+Ajax's SAC against stable-baselines3's SAC, MlpPolicy, with RL Zoo's Hopper-v4 hyperparameters (DLR-RM/rl-baselines3-zoo@d802099 hyperparams/sac.yml:198-207).
+
+- Environment: Gymnasium's Hopper-v5 (C MuJoCo, CPU) for SB3, as RL Zoo trains it; gymnasium-mjx's port of it for Ajax (mujoco:Hopper-v5, MuJoCo Warp on a GPU), the same model, rewards, terminations and 1,000-step limit.
+- Budget: 1,000,000 steps per seed.
+- Evaluation: 10 episodes of the deterministic policy, every 50,000 steps; a seed's score is the last one's mean return.
+- AdaStop: n = 5, K = 10, alpha = 0.05.
+- Margin: ±5% of the reference's mean score.
+- Spec hash: `3e2ab57b0cbb35f1`.
+- Reproduce: `uv run python benchmarks/reference/refcmp_protocol.py run SAC-Hopper --cache DIR`
+
+| Reference setting | Value | Ajax setting | Value |
+|---|---|---|---|
+| `env` | `'gymnasium:Hopper-v5'` | - |  |
+| `n_envs` | `1` | `n_envs` | `1` |
+| `learning_rate` | `0.0003` | `actor_learning_rate`, `critic_learning_rate`, `alpha_learning_rate` | `0.0003`, `0.0003`, `0.0003` |
+| `buffer_size` | `1000000` | `buffer_size` | `1000000` |
+| `learning_starts` | `10000` | `learning_starts` | `10000` |
+| `batch_size` | `256` | `batch_size` | `256` |
+| `tau` | `0.005` | `tau` | `0.005` |
+| `gamma` | `0.99` | `gamma` | `0.99` |
+| `train_freq` | `1` | - |  |
+| `gradient_steps` | `1` | - |  |
+| `ent_coef` | `'auto'` | - |  |
+| `target_entropy` | `'auto'` | - |  |
+| `net_arch` | `[256, 256]` | - |  |
+
+Ajax settings without a reference counterpart: `alpha_init=1.0`, `target_entropy_per_dim=-1.0`, `policy_update_start=0`, `alpha_update_start=0`, `actor_architecture=('256', 'relu', '256', 'relu')`, `critic_architecture=('256', 'relu', '256', 'relu')`.
+
+Not matched:
+
+- physics: SB3 steps Gymnasium's own env on C MuJoCo, on the CPU; Ajax steps gymnasium-mjx's port of it on MuJoCo Warp, on the GPU
+- weight initialisation: Glorot-uniform kernels and zero biases in Ajax (softlearning's), torch's nn.Linear default in SB3
+- tanh log-det: exact in Ajax (softlearning's), log(1 - tanh(u)^2 + 1e-6) in SB3
+- update order: SB3 steps the temperature first, on the log-probabilities of the actor before its step, and the actor's loss reuses that sample; Ajax steps the critics, the actor on its own sample, then the temperature on a fresh sample of the stepped actor
+
+## SAC-HalfCheetah, version 1
+
+Ajax's SAC against stable-baselines3's SAC, MlpPolicy, with RL Zoo's HalfCheetah-v4 hyperparameters (DLR-RM/rl-baselines3-zoo@d802099 hyperparams/sac.yml:198-207).
+
+- Environment: Gymnasium's HalfCheetah-v5 (C MuJoCo, CPU) for SB3, as RL Zoo trains it; gymnasium-mjx's port of it for Ajax (mujoco:HalfCheetah-v5, MuJoCo Warp on a GPU), the same model, rewards, terminations and 1,000-step limit.
+- Budget: 1,000,000 steps per seed.
+- Evaluation: 10 episodes of the deterministic policy, every 50,000 steps; a seed's score is the last one's mean return.
+- AdaStop: n = 5, K = 10, alpha = 0.05.
+- Margin: ±5% of the reference's mean score.
+- Spec hash: `c338742d4ee2b6c4`.
+- Reproduce: `uv run python benchmarks/reference/refcmp_protocol.py run SAC-HalfCheetah --cache DIR`
+
+| Reference setting | Value | Ajax setting | Value |
+|---|---|---|---|
+| `env` | `'gymnasium:HalfCheetah-v5'` | - |  |
+| `n_envs` | `1` | `n_envs` | `1` |
+| `learning_rate` | `0.0003` | `actor_learning_rate`, `critic_learning_rate`, `alpha_learning_rate` | `0.0003`, `0.0003`, `0.0003` |
+| `buffer_size` | `1000000` | `buffer_size` | `1000000` |
+| `learning_starts` | `10000` | `learning_starts` | `10000` |
+| `batch_size` | `256` | `batch_size` | `256` |
+| `tau` | `0.005` | `tau` | `0.005` |
+| `gamma` | `0.99` | `gamma` | `0.99` |
+| `train_freq` | `1` | - |  |
+| `gradient_steps` | `1` | - |  |
+| `ent_coef` | `'auto'` | - |  |
+| `target_entropy` | `'auto'` | - |  |
+| `net_arch` | `[256, 256]` | - |  |
+
+Ajax settings without a reference counterpart: `alpha_init=1.0`, `target_entropy_per_dim=-1.0`, `policy_update_start=0`, `alpha_update_start=0`, `actor_architecture=('256', 'relu', '256', 'relu')`, `critic_architecture=('256', 'relu', '256', 'relu')`.
+
+Not matched:
+
+- physics: SB3 steps Gymnasium's own env on C MuJoCo, on the CPU; Ajax steps gymnasium-mjx's port of it on MuJoCo Warp, on the GPU
+- weight initialisation: Glorot-uniform kernels and zero biases in Ajax (softlearning's), torch's nn.Linear default in SB3
+- tanh log-det: exact in Ajax (softlearning's), log(1 - tanh(u)^2 + 1e-6) in SB3
+- update order: SB3 steps the temperature first, on the log-probabilities of the actor before its step, and the actor's loss reuses that sample; Ajax steps the critics, the actor on its own sample, then the temperature on a fresh sample of the stepped actor

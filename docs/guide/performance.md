@@ -20,6 +20,12 @@ The same algorithms, with the same settings, in Ajax and in
 way with 1, 10 and 50 seeds, on four cores of a CPU or on one NVIDIA L40S,
 whichever trains that library faster at that number of seeds.
 
+Ajax trains many seeds, or many configurations, in one program, for fast
+experiments and hyperparameter searches: its speed grows with the number of
+seeds, where a library that runs one seed per process stops at one process
+per core. With one seed it can be slower ([One seed and
+many](#one-seed-and-many)).
+
 ![Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device](performance-figures/speed-by-family.svg)
 
 <!-- speed-by-family:start -->
@@ -143,6 +149,30 @@ PQN:
 
 [benchmarks/speed](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/speed)
 has the method, each library's versions, the scripts and the records.
+
+### One seed and many
+
+PPO on HalfCheetah shows both sides. With one seed, SB3 trains faster: 1,756
+environment steps per second on four CPU cores, against Ajax's 1,086 there
+(727 on the L40S). The difference is the physics. For one HalfCheetah on four
+cores, a step of MJX's physics takes about 0.6 ms, a step of C MuJoCo's about
+0.03 ms. MJX alone takes about 1.2 s of each 2,048-step iteration of Ajax;
+SB3's whole iteration takes 1.16 s, 0.75 s collecting and 0.41 s updating.
+
+With more seeds, SB3's speed stays where four processes, one per core, put it
+(sixteen processes at once ran slower, 6,161 environment steps per second),
+while Ajax's seeds share one program on the L40S. From about a dozen seeds,
+Ajax trains faster. Timed on 29 November 2026 for this note, on the same
+locked cores and GPU (seeds 11 to 20 are not in the records):
+
+| Seeds | Ajax, one L40S (env steps/s, all seeds together) | SB3, four CPU cores, four at a time (env steps/s, all seeds together) | Ajax ÷ SB3 (above 1: Ajax faster) |
+| ---: | ---: | ---: | ---: |
+| 10 | 6,662 | 7,093 | 0.94 |
+| 11 | 7,335 | 7,093 | 1.03 |
+| 12 | 7,951 | 7,093 | 1.12 |
+| 16 | 10,377 | 7,093 | 1.46 |
+| 20 | 12,909 | 7,093 | 1.82 |
+| 50 | 30,005 | 7,093 | 4.23 |
 
 ## The compile cache
 

@@ -10,7 +10,9 @@ purejaxql train every seed in one program; the other libraries run one
 process per seed, all at once on the CPU, torch at one thread each (JAX's
 CPU pool follows the cores), so the processes share the cores;
 Brax's seeds on a GPU run one after another, the GPU rule being three jobs of
-ours per card. The record holds the environment steps per second over every
+ours per card. Ajax's CPU runs of several seeds are also timed with the
+cores as JAX devices (--cpu-devices), its seeds split over them. The record
+holds the environment steps per second over every
 seed, how the segments were timed, what else ran on the cores meanwhile, the
 libraries' versions and the manifest (commit, machine, date).
 """
@@ -49,10 +51,17 @@ SOURCES = {
 }
 
 
-def python(library: str) -> str:
+def project(library: str, gpu: bool) -> pathlib.Path:
+    """The library's uv project: its CUDA twin on a GPU for the libraries
+    whose CPU project has CPU-only builds (SB3, SBX, CleanRL)."""
     if library == "Ajax":
-        return str(ROOT / ".venv" / "bin" / "python")
-    return str(HERE / "envs" / library.lower() / ".venv" / "bin" / "python")
+        return ROOT
+    name = library.lower() + ("-cuda" if gpu and library in specs.PYTHON_LOOP else "")
+    return HERE / "envs" / name
+
+
+def python(library: str, gpu: bool = False) -> str:
+    return str(project(library, gpu) / ".venv" / "bin" / "python")
 
 
 def command(args, seed: int, record: str) -> list[str]:
@@ -112,12 +121,19 @@ def environment(args, barrier: str, record: str) -> dict:
             "SPEED_BARRIER": barrier,
             "SPEED_RECORD": record,
             "SPEED_PROCESSES": str(args.seeds if args.mode == "processes" else 1),
+            "SPEED_MJX": specs.mjx_impl("cpu" if args.gpu is None else "gpu"),
         }
     )
     if args.library == "CleanRL":
         env["PYTHONPATH"] += os.pathsep + str(VENDOR / "cleanrl")
     if args.library == "Ajax":
         env["AJAX_NO_COMPILE_CACHE"] = "1"
+    if args.cpu_devices > 1:  # run_ajax.py's timed calls load from this cache
+        del env["AJAX_NO_COMPILE_CACHE"]
+        env["JAX_NUM_CPU_DEVICES"] = str(args.cpu_devices)
+        env["AJAX_JAX_COMPILE_CACHE_DIR"] = os.path.join(
+            os.path.dirname(record), "cache"
+        )
     if args.gpu is None:
         env.update({"JAX_PLATFORMS": "cpu", "CUDA_VISIBLE_DEVICES": ""})
     else:
@@ -166,14 +182,14 @@ def parse_cores(text: str) -> list[int]:
     return out
 
 
-def versions(library: str) -> dict:
+def versions(library: str, gpu: bool) -> dict:
     """The installed versions of the library's distributions (its project's
     dependencies, the CUDA plugin's where there is one) and its lock's hash."""
+    where = project(library, gpu)
     if library == "Ajax":
-        project, wanted = ROOT, list(AJAX_VERSIONS)
+        wanted = list(AJAX_VERSIONS)
     else:
-        project = HERE / "envs" / library.lower()
-        listed = tomllib.loads((project / "pyproject.toml").read_text())["project"]
+        listed = tomllib.loads((where / "pyproject.toml").read_text())["project"]
         wanted = [re.split(r"[=<>\[ ;]", d)[0] for d in listed["dependencies"]]
     code = (
         "import importlib.metadata as m, json, sys\n"
@@ -188,7 +204,7 @@ def versions(library: str) -> dict:
         check=True,
     )
     found = json.loads(out.stdout)
-    lock = (project / "uv.lock").read_bytes()
+    lock = (where / "uv.lock").read_bytes()
     found["lock_sha256"] = hashlib.sha256(lock).hexdigest()[:12]
     return found
 
@@ -231,18 +247,29 @@ def manifest(args) -> dict:
 
 def planned(device: str) -> list[str]:
     """Every cell of ``device`` with its seeds and stretch, as drive.py's
-    arguments; Brax's ten seeds on a GPU are its one-seed speed."""
+    arguments, most seeds first. On a GPU a process-per-seed library runs one
+    seed: ten or fifty would run one after another, at its one-seed speed. On
+    the CPU it also runs four at once, one per core (specs.ROUND)."""
     out = []
-    for seeds in (10, 1):
+    for seeds in sorted((*specs.SEEDS, specs.ROUND), reverse=True):
         for algorithm, task, library in specs.cells():
-            if device == "gpu" and (
-                library not in specs.ON_GPU or (library == "Brax" and seeds == 10)
-            ):
+            one_program = library in specs.ONE_PROGRAM
+            if seeds == specs.ROUND and (one_program or device == "gpu"):
                 continue
-            warmup, segment = specs.segment(algorithm, task, library, seeds, device)
-            out.append(
-                f"{algorithm} {task} {library} --seeds {seeds} --warmup {warmup} --segment {segment}"
-            )
+            if device == "gpu" and not one_program and seeds > 1:
+                continue
+            options = [1]
+            if library == "Ajax" and device == "cpu" and seeds > 1:
+                options.append(specs.CPU_DEVICES)
+            for n in options:
+                warmup, segment = specs.segment(
+                    algorithm, task, library, seeds, device, n
+                )
+                out.append(
+                    f"{algorithm} {task} {library} --seeds {seeds}"
+                    f" --warmup {warmup} --segment {segment}"
+                    + (f" --cpu-devices {n}" if n > 1 else "")
+                )
     return out
 
 
@@ -263,6 +290,12 @@ def main() -> int:
         "--segment", type=int, required=True, help="timed steps per seed"
     )
     parser.add_argument("--gpu", help="the GPU's index; the CPU without it")
+    parser.add_argument(
+        "--cpu-devices",
+        type=int,
+        default=1,
+        help="Ajax's CPU as this many JAX devices, its seeds split over them",
+    )
     parser.add_argument("--out", type=pathlib.Path, default=RECORDS)
     args = parser.parse_args()
     assert (args.algorithm, args.task, args.library) in specs.cells()
@@ -270,6 +303,9 @@ def main() -> int:
     # On a GPU, at most three of our jobs share a card: a process-per-seed
     # library's ten seeds would run one after another, at its one-seed speed.
     assert args.mode == "program" or args.gpu is None or args.seeds == 1
+    assert args.cpu_devices == 1 or (
+        args.library == "Ajax" and args.gpu is None and args.seeds > 1
+    )
     args.threads = 1 if args.mode == "processes" and args.seeds > 1 else None
     if args.library == "Brax":  # its first epoch, after the prefill, is as long
         args.warmup = (
@@ -294,7 +330,7 @@ def main() -> int:
             "taskset",
             "-c",
             args.cores,
-            python(args.library),
+            python(args.library, args.gpu is not None),
             *command(args, seed, record),
         ]
         processes.append(
@@ -346,14 +382,18 @@ def main() -> int:
         total = len(of) * sum(d for _, d in seen)
         return round(sum(b for b, _ in seen) / total, 3) if total else None
 
+    physics = specs.physics(args.task, args.library)
+    if physics == "MJX":
+        physics += ", " + environment(args, "", "")["SPEED_MJX"]
     entry = {
         "algorithm": args.algorithm,
         "task": args.task,
         "library": args.library,
-        "physics": specs.physics(args.task, args.library),
+        "physics": physics,
         "seeds": args.seeds,
         "device": "gpu" if args.gpu is not None else "cpu",
         "how": args.mode,
+        "cpu_devices": args.cpu_devices,
         "threads": args.threads,
         "env_steps_per_s": round(steps / seconds, 1),
         "warmup": args.warmup,
@@ -371,7 +411,7 @@ def main() -> int:
         "settings": specs.settings(args.algorithm, args.task),
         "exception": specs.EXCEPTIONS.get((args.algorithm, args.library)),
         "source": SOURCES.get(args.library),
-        "versions": versions(args.library),
+        "versions": versions(args.library, args.gpu is not None),
         "manifest": manifest(args),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)

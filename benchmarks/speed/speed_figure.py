@@ -2,18 +2,24 @@
 
 usage: uv run python benchmarks/speed/speed_figure.py
 
-Each cell shows the latest record of its algorithm, task, library, seed count
-and device in results/speed.jsonl. A library that runs one process per seed
-shows ten seeds at the faster of its ten processes at once and its one-seed
-speed, which its seeds make one after another. The headline of a family is
-Ajax's speed over the fastest other library's, with ten seeds on four CPU
-cores, from its lowest to its highest cell. The figure goes to
-docs/guide/performance-figures/; the table and headlines go between markers
-in docs/guide/performance.md, and the headline sentence into the README.
-tests/benchmarks/test_speed.py checks both still match the records.
+At each seed count, a library shows its fastest way to train that many
+seeds, the device named: four CPU cores or one NVIDIA L40S. A record is the
+latest of its algorithm, task, library, seed count and device in
+results/speed.jsonl. A library that runs one process per seed trains ten or
+fifty seeds as that many processes at once (on the CPU), four at a time
+(on the CPU, one per core: 2.5 or 12.5 rounds at its four-process speed) or
+one after another, at its one-seed speed: it shows the fastest. Ajax's factor is its
+speed over the fastest other library's at the same seed count, and a
+family's headline runs from its lowest to its highest task. The figure goes
+to docs/guide/performance-figures/; the headlines, the table and the
+settings go between markers in docs/guide/performance.md, the headline
+sentence into the README. tests/benchmarks/test_speed.py checks that they
+match the records.
 """
 
+import itertools
 import json
+import math
 import pathlib
 import re
 
@@ -28,13 +34,10 @@ FIGURE = ROOT / "docs" / "guide" / "performance-figures" / "speed-by-family.svg"
 RECORDS_URL = "https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl"
 PAGE_URL = "https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries"
 #: Ajax in the benchmark figures' blue, every other library in grey: each
-#: row names its library, so colour only singles Ajax out (seven hues cannot
-#: all be told apart, side by side, by colour-blind readers).
+#: line is labelled, so colour only singles Ajax out (seven hues cannot all
+#: be told apart, side by side, by colour-blind readers).
 AJAX, OTHER, MUTED = "#2a78d6", "#5f5e5a", "#8a8984"
-DEVICES = {
-    "cpu": "Four CPU cores",
-    "gpu": "One NVIDIA L40S: Ajax and the JAX libraries",
-}
+DEVICES = {"cpu": "four CPU cores", "gpu": "one L40S"}
 
 
 def records(path: pathlib.Path) -> list[dict]:
@@ -44,67 +47,80 @@ def records(path: pathlib.Path) -> list[dict]:
 
 
 def read(path: pathlib.Path = RECORDS) -> dict:
-    """(algorithm, task, seeds, device) -> library -> (steps per second, how)."""
+    """(algorithm, task, library, seeds) -> (steps per second, device, how):
+    the library's fastest way to train that many seeds."""
     latest = {}
     for r in records(path):
-        latest[(r["algorithm"], r["task"], r["library"], r["seeds"], r["device"])] = r
-    speeds: dict = {}
-    for (algorithm, task, library, seeds, device), r in latest.items():
-        speed, how = r["env_steps_per_s"], r["how"]
-        one = latest.get((algorithm, task, library, 1, device))
-        if seeds == 10 and how != "program" and one and one["env_steps_per_s"] > speed:
-            speed, how = one["env_steps_per_s"], "one after another"
-        speeds.setdefault((algorithm, task, seeds, device), {})[library] = (speed, how)
-    for (algorithm, task, seeds, device), row in list(speeds.items()):
-        # Brax's seeds run one after another on a GPU: its one-seed speed.
-        if device == "gpu" and seeds == 1 and "Brax" in row:
-            ten = speeds.setdefault((algorithm, task, 10, device), {})
-            ten.setdefault("Brax", (row["Brax"][0], "one after another"))
-    return speeds
+        devices = r.get("cpu_devices", 1)
+        latest[
+            (r["algorithm"], r["task"], r["library"], r["seeds"], r["device"], devices)
+        ] = r
+    options: dict = {}
+    for (algorithm, task, library, seeds, device, devices), r in latest.items():
+        more = specs.SEEDS[1:]
+        if r["how"] == "program":
+            shown = [
+                (seeds, "one program" + (", a device per core" if devices > 1 else ""))
+            ]
+        elif seeds == 1:  # seeds one after another run at the one-seed speed
+            shown = [(1, "one process")] + [(n, "one after another") for n in more]
+        elif seeds == specs.ROUND:  # ten or fifty seeds in rounds of four
+            shown = [(n, "four at a time") for n in more]
+        else:
+            shown = [(seeds, f"{seeds} processes at once")]
+        for count, how in shown:
+            options.setdefault((algorithm, task, library, count), []).append(
+                (r["env_steps_per_s"], device, how)
+            )
+    return {key: max(found) for key, found in options.items()}
 
 
-def rows() -> list[tuple[str, str, str, int]]:
-    """(family, algorithm, task, seeds), in the figure's order."""
+def cells() -> list[tuple[str, str, str]]:
+    """(family, algorithm, task), in the figure's order."""
     return [
-        (family, algorithm, task, seeds)
+        (family, algorithm, task)
         for family, algorithms in specs.FAMILIES.items()
         for algorithm in algorithms
         for task in specs.TASKS[algorithm]
-        for seeds in (1, 10)
     ]
 
 
-def factor(row: dict):
+def factor(speeds: dict, algorithm: str, task: str, seeds: int):
     """Ajax's speed over the fastest other library's, and that library."""
-    others = {lib: v[0] for lib, v in row.items() if lib != "Ajax"}
-    if "Ajax" not in row or not others:
+    others = {
+        library: speeds[(algorithm, task, library, seeds)][0]
+        for library in specs.LIBRARIES[algorithm]
+        if library != "Ajax" and (algorithm, task, library, seeds) in speeds
+    }
+    ajax = speeds.get((algorithm, task, "Ajax", seeds))
+    if ajax is None or not others:
         return None, None
     best = max(others, key=others.get)
-    return row["Ajax"][0] / others[best], best
+    return ajax[0] / others[best], best
 
 
 def number(x: float) -> str:
     return f"{x:,.0f}" if x >= 100 else f"{x:.3g}"
 
 
-def extremes(speeds: dict, device: str) -> dict:
-    """The family's algorithms with a ten-seed factor on ``device`` (its
-    label) -> their lowest and highest (factor, library, algorithm, task)."""
+def extremes(speeds: dict, seeds: int) -> dict:
+    """The family's algorithms (its label) -> their lowest and highest
+    (factor, library, algorithm, task) at ``seeds``."""
     found: dict = {}
-    for family, algorithm, task, seeds in rows():
-        ratio, best = factor(speeds.get((algorithm, task, seeds, device), {}))
-        if seeds == 10 and ratio is not None:
+    for family, algorithm, task in cells():
+        ratio, best = factor(speeds, algorithm, task, seeds)
+        if ratio is not None:
             found.setdefault(family, []).append((ratio, best, algorithm, task))
     out = {}
-    for cells in found.values():
-        label = " and ".join(dict.fromkeys(cell[2] for cell in cells))
-        out[label] = (min(cells), max(cells))
+    for group in found.values():
+        label = " and ".join(dict.fromkeys(cell[2] for cell in group))
+        out[label] = (min(group), max(group))
     return out
 
 
-def headlines(speeds: dict, device: str = "cpu") -> dict:
-    """Family -> (lowest, highest) factor over its cells at ten seeds."""
-    return {f: (low[0], high[0]) for f, (low, high) in extremes(speeds, device).items()}
+def headlines(speeds: dict, seeds: int = 10) -> dict:
+    """Family -> (lowest, highest) factor over its tasks at ``seeds``."""
+    return {f: (low[0], high[0]) for f, (low, high) in extremes(speeds, seeds).items()}
 
 
 def span(low: float, high: float) -> str:
@@ -113,43 +129,47 @@ def span(low: float, high: float) -> str:
     return f"{low:.1f} to {high:.1f}"
 
 
+def entry(value: tuple) -> str:
+    speed, device, how = value
+    return f"{number(speed)} ({DEVICES[device]}, {how})"
+
+
 def table(speeds: dict, path: pathlib.Path = RECORDS) -> str:
     lines = []
-    intro = {
-        "cpu": "With 10 seeds on four CPU cores, against the fastest other"
-        " library on each task, Ajax trains at:",
-        "gpu": "With 10 seeds on one NVIDIA L40S, against the fastest JAX"
-        " library on each task, Ajax trains at:",
-    }
-    for device in DEVICES:
-        found = extremes(speeds, device)
-        if found:
-            lines += [intro[device], ""]
-        for family, (low, high) in found.items():
+    for seeds in specs.SEEDS[1:]:
+        found = extremes(speeds, seeds)
+        if not found:
+            continue
+        lines += [
+            f"With {seeds} seeds, against the fastest other library on each task,"
+            " each library on its faster device, Ajax trains at:",
+            "",
+        ]
+        for label, (low, high) in found.items():
             ends = [
                 f"{r:.1f} times {lib}'s speed ({a}, {t})"
                 for r, lib, a, t in (low, high)
             ]
-            text = ends[0] if low == high else f"{ends[0]} to {ends[1]}"
-            lines.append(f"- **{family}**: {text}")
-        if found:
-            lines.append("")
+            lines.append(
+                f"- **{label}**: "
+                + (ends[0] if low == high else f"{ends[0]} to {ends[1]}")
+            )
+        lines.append("")
     lines += [
-        "| Algorithm | Task | Seeds | Device | Ajax | Fastest other | Ajax's factor |",
-        "|---|---|---:|---|---:|---|---:|",
+        "| Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together)"
+        " | Fastest other (env steps/s, all seeds together)"
+        " | Ajax ÷ fastest other (above 1: Ajax faster) |",
+        "|---|---|---:|---|---|---:|",
     ]
-    for device in DEVICES:
-        for _, algorithm, task, seeds in rows():
-            row = speeds.get((algorithm, task, seeds, device), {})
-            ratio, best = factor(row)
+    for _, algorithm, task in cells():
+        for seeds in specs.SEEDS:
+            ratio, best = factor(speeds, algorithm, task, seeds)
             if ratio is None:
                 continue
-            other = f"{best}, {number(row[best][0])}"
-            if row[best][1] == "one after another":
-                other += " (one after another)"
+            ajax = entry(speeds[(algorithm, task, "Ajax", seeds)])
+            other = entry(speeds[(algorithm, task, best, seeds)])
             lines.append(
-                f"| {algorithm} | {task} | {seeds} | {device.upper()} | "
-                f"{number(row['Ajax'][0])} | {other} | {ratio:.2f} |"
+                f"| {algorithm} | {task} | {seeds} | {ajax} | {best}, {other} | {ratio:.2f} |"
             )
     machines = {
         (r["manifest"]["machine"]["cpu"], r["manifest"]["machine"]["gpu"])
@@ -158,7 +178,7 @@ def table(speeds: dict, path: pathlib.Path = RECORDS) -> str:
     cpus = sorted({cpu for cpu, _ in machines})
     gpus = sorted({gpu for _, gpu in machines if gpu})
     where = f" on four cores of an {' and '.join(cpus)}" if cpus else ""
-    where += f" and one {' and '.join(gpus)}" if gpus else ""
+    where += f" or one {' and '.join(gpus)}" if gpus else ""
     lines.append(
         "\nEnvironment steps per second over every seed together, from a"
         f" stretch of training once the updates run{where}"
@@ -242,33 +262,37 @@ def settings_block() -> str:
 
 
 def sentence(speeds: dict) -> str:
-    """The README's line: each family's range of factors, per device."""
+    """The README's line: each family's range of factors per seed count."""
     parts = []
-    where = {
-        "cpu": "on four CPU cores, against the fastest other library",
-        "gpu": "On one NVIDIA L40S, against the JAX libraries",
-    }
-    for device in DEVICES:
-        heads = headlines(speeds, device)
-        each = [f"{family} at {span(*heads[family])} times" for family in heads]
+    for seeds in specs.SEEDS[1:]:
+        heads = headlines(speeds, seeds)
+        each = [f"{label} {span(*heads[label])} times" for label in heads]
         if each:
-            parts.append(
-                f"{where[device]}, Ajax trained " + ", ".join(each) + " its speed."
-            )
+            parts.append(f"with {seeds} seeds, " + ", ".join(each))
     if not parts:
         return ""
     return (
-        "With 10 seeds "
-        + " ".join(parts)
-        + " On HalfCheetah, Ajax, Brax and PureJaxRL step MJX, the others C MuJoCo"
+        "Ajax's speed over the fastest other library on each task, each library"
+        " on its faster device (four CPU cores or one NVIDIA L40S): "
+        + "; ".join(parts)
+        + ". On HalfCheetah, Ajax, Brax and PureJaxRL step MJX (MuJoCo Warp on the"
+        " GPU), the others C MuJoCo"
         f" ([figure and settings]({PAGE_URL}))."
     )
 
 
+def spread(values: list[float], gap: float) -> list[float]:
+    """``values`` pushed apart to ``gap`` at least, in their order."""
+    order = sorted(range(len(values)), key=values.__getitem__)
+    out = list(values)
+    for previous, index in itertools.pairwise(order):
+        out[index] = max(out[index], out[previous] + gap)
+    return out
+
+
 def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
-    """One row per library and task, its one-seed speed (hollow) joined to
-    its ten-seed speed (filled), on four CPU cores and on the GPU; each
-    task's ten-seed factor at the right of Ajax's row."""
+    """A panel per algorithm and task: each library's fastest speed against
+    the number of seeds, filled where it ran on the GPU, hollow on the CPU."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -276,91 +300,127 @@ def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
 
     plt.rcParams.update(
         {
-            "font.size": 8.5,
+            "font.size": 8,
             "svg.hashsalt": "ajax",
             "svg.fonttype": "none",
             "axes.spines.top": False,
             "axes.spines.right": False,
-            "axes.spines.left": False,
         }
     )
-    groups = {
-        f: [(a, t) for a in algorithms for t in specs.TASKS[a]]
-        for f, algorithms in specs.FAMILIES.items()
-    }
-    heights = [sum(len(specs.LIBRARIES[a]) + 1 for a, _ in g) for g in groups.values()]
-    figure, axes = plt.subplots(
-        len(groups),
-        2,
-        figsize=(10, 0.6 + 0.165 * sum(heights)),
-        gridspec_kw={"height_ratios": heights},
-        sharex=True,  # one scale for both devices
-    )
-    dot = {"marker": "o", "markersize": 5.5, "linestyle": ""}
-    hollow = {**dot, "markerfacecolor": "white", "markeredgewidth": 1.3}
-    filled = {**dot, "markeredgecolor": "white", "markeredgewidth": 0.6}
-    for column, device in enumerate(DEVICES):
-        for (family, group), axis in zip(groups.items(), axes[:, column], strict=True):
-            labels, y = [], 0  # (text, colour, weight) per row
-            for algorithm, task in group:
-                labels.append((f"{algorithm}, {task}", "#0b0b0b", "bold"))
-                y += 1
-                ten_row = speeds.get((algorithm, task, 10, device), {})
-                for library in specs.LIBRARIES[algorithm]:
-                    if (algorithm, task, library) in specs.UNSUPPORTED:
-                        continue
-                    one = speeds.get((algorithm, task, 1, device), {}).get(library)
-                    ten = ten_row.get(library)
-                    colour = AJAX if library == "Ajax" else OTHER
-                    if one and ten:
-                        axis.plot([one[0], ten[0]], [y, y], color=colour, alpha=0.6)
-                    if one:
-                        axis.plot(one[0], y, markeredgecolor=colour, **hollow)
-                    if ten:
-                        axis.plot(ten[0], y, color=colour, **filled)
-                    ratio, _ = factor(ten_row)
-                    if library == "Ajax" and ratio is not None:
-                        axis.annotate(
-                            f"{ratio:.1f}x",
-                            (1.0, y),
-                            xycoords=("axes fraction", "data"),
-                            xytext=(4, 0),
-                            textcoords="offset points",
-                            va="center",
-                            color=AJAX,
-                        )
-                    physics = specs.physics(task, library)
-                    name = library + (f" ({physics})" if physics else "")
-                    labels.append((name, colour, "normal"))
-                    y += 1
-            axis.set_xscale("log")
-            names = [x[0] if column == 0 else "" for x in labels]
-            axis.set_yticks(range(len(labels)), names)
-            for tick, (_, colour, weight) in zip(
-                axis.get_yticklabels(), labels, strict=True
-            ):
-                tick.set_color(colour)
-                tick.set_fontweight(weight)
-            axis.tick_params(axis="y", length=0)
-            axis.set_ylim(len(labels) - 0.5, -0.5)
-            axis.grid(axis="x", color="#e5e4e0", linewidth=0.6)
-            axis.set_axisbelow(True)
-            if family == next(iter(groups)):
-                axis.set_title(DEVICES[device], fontsize=9, loc="left", color="#0b0b0b")
-        label = "Environment steps per second, every seed together (log scale)"
-        axes[-1, column].set_xlabel(label)
+    panels = cells()
+    figure, axes = plt.subplots(2, 4, figsize=(12, 6.6), sharex=True)
+    for (_, algorithm, task), axis in zip(panels, axes.flat, strict=True):
+        ends = []
+        for library in specs.LIBRARIES[algorithm]:
+            points = [
+                (seeds, speeds[(algorithm, task, library, seeds)])
+                for seeds in specs.SEEDS
+                if (algorithm, task, library, seeds) in speeds
+            ]
+            if not points:
+                continue
+            ajax = library == "Ajax"
+            colour = AJAX if ajax else OTHER
+            xs = [seeds for seeds, _ in points]
+            ys = [value[0] for _, value in points]
+            axis.plot(
+                xs,
+                ys,
+                color=colour,
+                linewidth=2 if ajax else 1,
+                alpha=0.8,
+                zorder=3 if ajax else 2,
+            )
+            for x, (y, device, _) in points:
+                face = colour if device == "gpu" else "white"
+                axis.plot(
+                    x,
+                    y,
+                    "o",
+                    markersize=4.5,
+                    color=colour,
+                    markerfacecolor=face,
+                    markeredgewidth=1.1,
+                    zorder=4 if ajax else 3,
+                )
+            physics = specs.physics(task, library)
+            name = library + (f" ({physics})" if physics else "")
+            ends.append((xs[-1], math.log10(ys[-1]), name, colour))
+        axis.set_xscale("log")
+        axis.set_yscale("log")
+        axis.set_xticks(specs.SEEDS, [str(s) for s in specs.SEEDS])
+        axis.minorticks_off()
+        axis.set_xlim(0.7, 400)
+        low, high = (math.log10(v) for v in axis.get_ylim())
+        placed = spread([y for _, y, _, _ in ends], 0.075 * (high - low))
+        for (x, end, name, colour), y in zip(ends, placed, strict=True):
+            # A label pushed off its line's end gets a leader line back to it.
+            leader = {
+                "arrowstyle": "-",
+                "color": colour,
+                "linewidth": 0.5,
+                "shrinkB": 4,
+            }
+            axis.annotate(
+                name,
+                (x, 10**end),
+                xytext=(x * 1.3, 10**y),
+                va="center",
+                fontsize=7,
+                color=colour,
+                arrowprops=leader if abs(y - end) > 0.02 * (high - low) else None,
+            )
+        axis.set_ylim(10**low, 10 ** max(high, max(placed, default=high) + 0.05))
+        factors = []
+        for seeds in specs.SEEDS[1:]:
+            ratio, _ = factor(speeds, algorithm, task, seeds)
+            if ratio is not None:
+                factors.append(f"{ratio:.1f}x at {seeds}")
+        title = f"{algorithm}, {task}"
+        axis.set_title(title, fontsize=8.5, loc="left", fontweight="bold", pad=14)
+        if factors:
+            axis.text(
+                0.0,
+                1.0,
+                "Ajax: " + ", ".join(factors) + " seeds",
+                transform=axis.transAxes,
+                fontsize=7,
+                color=AJAX,
+                va="bottom",
+            )
+        axis.grid(axis="y", color="#e5e4e0", linewidth=0.6)
+        axis.set_axisbelow(True)
+    for axis in axes[-1]:
+        axis.set_xlabel("Seeds")
+    for axis in axes[:, 0]:
+        axis.set_ylabel("Environment steps per second, all seeds")
     keys = [
-        plt.Line2D([], [], markeredgecolor=OTHER, label="1 seed", **hollow),
-        plt.Line2D([], [], color=OTHER, label="10 seeds", **filled),
+        plt.Line2D([], [], color=AJAX, linewidth=2, label="Ajax"),
+        plt.Line2D([], [], color=OTHER, linewidth=1, label="other libraries"),
+        plt.Line2D([], [], marker="o", linestyle="", color=OTHER, label="one L40S"),
         plt.Line2D(
-            [], [], linestyle="", label="2.0x: Ajax over the fastest other, 10 seeds"
+            [],
+            [],
+            marker="o",
+            linestyle="",
+            color=OTHER,
+            markerfacecolor="white",
+            label="four CPU cores",
         ),
     ]
     figure.legend(
-        handles=keys, loc="upper right", ncol=3, frameon=False, labelcolor=MUTED
+        handles=keys, loc="upper right", ncol=4, frameon=False, labelcolor=MUTED
     )
-    figure.tight_layout(rect=(0, 0, 0.965, 0.975))
-    figure.subplots_adjust(wspace=0.1)
+    figure.text(
+        0.01,
+        0.985,
+        "Above each panel: Ajax's speed over the fastest other"
+        " library's, with as many seeds",
+        fontsize=7.5,
+        color=AJAX,
+        va="top",
+    )
+    figure.tight_layout(rect=(0, 0, 1, 0.95), h_pad=2.5)
     path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(path, metadata={"Date": None})
 

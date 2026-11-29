@@ -43,8 +43,16 @@ UNSUPPORTED = {("PPO", "CartPole-v1", "Brax")}
 #: Libraries that train every seed in one compiled program; the others run
 #: one seed per process.
 ONE_PROGRAM = ("Ajax", "PureJaxRL", "purejaxql")
-#: Libraries timed on the GPU too: Ajax and the JAX libraries.
-ON_GPU = ("Ajax", "Brax", "PureJaxRL", "purejaxql")
+#: The seed counts every cell is timed at.
+SEEDS = (1, 10, 50)
+#: A process-per-seed library is also timed with this many processes at
+#: once on the four cores, one per core: its ten or fifty seeds can run that
+#: many at a time, in rounds (2.5 rounds for ten, 12.5 for fifty).
+ROUND = 4
+#: Ajax's CPU runs of several seeds are also timed with the four cores as
+#: this many JAX CPU devices (JAX_NUM_CPU_DEVICES), over which train splits
+#: the seeds: Ajax's way to use every core (docs/guide/performance.md).
+CPU_DEVICES = 4
 
 #: CleanRL's script for each algorithm: its JAX version where its docs say
 #: that one is faster (TD3, DQN), else its only one.
@@ -175,6 +183,13 @@ def physics(task: str, library: str) -> str:
     return "MJX" if library in ("Ajax", "Brax", "PureJaxRL") else "C MuJoCo"
 
 
+def mjx_impl(device: str) -> str:
+    """MJX's implementation, the faster where it runs: MuJoCo Warp on the L40S
+    (alone, it steps 50 HalfCheetahs 15 times faster than pure JAX does), pure
+    JAX on the CPU, where Warp does not run."""
+    return "warp" if device == "gpu" else "jax"
+
+
 def gymnasium_id(task: str, library: str) -> str:
     return GYMNASIUM_IDS.get(library, {}).get(task, task)
 
@@ -195,7 +210,9 @@ WARMUP = {
 #: (algorithm, task, "python" | "compiled", seeds, device) -> the timed
 #: stretch, in steps per seed: about a minute for the slowest library of its
 #: kind on four of bob's cores, half a minute on its L40S, from a
-#: calibration pass of shorter stretches.
+#: calibration pass of shorter stretches. HalfCheetah's GPU stretches are
+#: six times their pure-JAX calibration: MuJoCo Warp steps it about seven
+#: times faster.
 SEGMENTS = {
     ("SAC", "Pendulum-v1", "python", 1, "cpu"): 8_000,
     ("SAC", "Pendulum-v1", "python", 10, "cpu"): 2_000,
@@ -231,16 +248,16 @@ SEGMENTS = {
     ("PQN", "CartPole-v1", "compiled", 10, "cpu"): 428_032,
     ("SAC", "Pendulum-v1", "compiled", 1, "gpu"): 93_000,
     ("SAC", "Pendulum-v1", "compiled", 10, "gpu"): 68_000,
-    ("SAC", "HalfCheetah-v5", "compiled", 1, "gpu"): 5_000,
-    ("SAC", "HalfCheetah-v5", "compiled", 10, "gpu"): 3_000,
+    ("SAC", "HalfCheetah-v5", "compiled", 1, "gpu"): 30_000,
+    ("SAC", "HalfCheetah-v5", "compiled", 10, "gpu"): 18_000,
     ("TD3", "Pendulum-v1", "compiled", 1, "gpu"): 109_000,
     ("TD3", "Pendulum-v1", "compiled", 10, "gpu"): 82_000,
-    ("TD3", "HalfCheetah-v5", "compiled", 1, "gpu"): 5_000,
-    ("TD3", "HalfCheetah-v5", "compiled", 10, "gpu"): 3_000,
+    ("TD3", "HalfCheetah-v5", "compiled", 1, "gpu"): 30_000,
+    ("TD3", "HalfCheetah-v5", "compiled", 10, "gpu"): 18_000,
     ("PPO", "CartPole-v1", "compiled", 1, "gpu"): 2_278_400,
     ("PPO", "CartPole-v1", "compiled", 10, "gpu"): 1_980_928,
-    ("PPO", "HalfCheetah-v5", "compiled", 1, "gpu"): 6_144,
-    ("PPO", "HalfCheetah-v5", "compiled", 10, "gpu"): 8_192,
+    ("PPO", "HalfCheetah-v5", "compiled", 1, "gpu"): 36_864,
+    ("PPO", "HalfCheetah-v5", "compiled", 10, "gpu"): 49_152,
     ("DQN", "CartPole-v1", "compiled", 1, "gpu"): 400_000,
     ("DQN", "CartPole-v1", "compiled", 10, "gpu"): 471_000,
     ("PQN", "CartPole-v1", "compiled", 1, "gpu"): 6_449_152,
@@ -249,9 +266,31 @@ SEGMENTS = {
 
 
 def segment(
-    algorithm: str, task: str, library: str, seeds: int, device: str
+    algorithm: str,
+    task: str,
+    library: str,
+    seeds: int,
+    device: str,
+    cpu_devices: int = 1,
 ) -> tuple[int, int]:
-    """The warm-up and the timed stretch, in steps per seed."""
+    """The warm-up and the timed stretch, in steps per seed. Fifty seeds
+    take the ten-seed stretch scaled: four cores are full at ten seeds, so a
+    fifth as many steps per seed; a GPU about triples its throughput from ten
+    to fifty, so three fifths. A process-per-seed library on the GPU (one
+    seed: its seeds would run one after another) takes the CPU's one-seed
+    stretch, and so do its four processes at once, each with a core. Seeds
+    split over ``cpu_devices`` devices run up to that many times as fast, so
+    their stretch is that many times longer."""
     kind = "python" if library in PYTHON_LOOP else "compiled"
     warmup = WARMUP.get(f"{algorithm}-{task}", 2_000)
-    return warmup, SEGMENTS[(algorithm, task, kind, seeds, device)]
+    s = settings(algorithm, task)
+    # A whole number of rollouts, two at least, on-policy; hundreds off it.
+    unit = s["n_envs"] * s["n_steps"] if "n_steps" in s else 100
+    if (device == "gpu" and kind == "python") or seeds == ROUND:
+        return warmup, SEGMENTS[(algorithm, task, kind, 1, "cpu")]
+    if seeds == 50:
+        base = SEGMENTS[(algorithm, task, kind, 10, device)]
+        steps = base * (1 / 5 if device == "cpu" else 3 / 5)
+        least = 2 * unit if "n_steps" in s else unit
+        return warmup, cpu_devices * max(least, -(-int(steps) // unit) * unit)
+    return warmup, cpu_devices * SEGMENTS[(algorithm, task, kind, seeds, device)]

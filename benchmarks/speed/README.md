@@ -28,27 +28,53 @@ timed stretch.
 
 ## Each library its own way
 
-| Library | Runs as | 10 seeds |
+| Library | Runs as | 10 and 50 seeds |
 |---|---|---|
-| Ajax | `train(seed=...)` | one program, the seeds vmapped |
+| Ajax | `train(seed=...)` | one program, the seeds vmapped; on the CPU also with a JAX device per core (`JAX_NUM_CPU_DEVICES=4`), the seeds split over them |
 | PureJaxRL, purejaxql | `jax.jit(jax.vmap(make_train(config)))` | one program, the seeds vmapped |
-| SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv | ten processes at once, torch at one thread each |
-| CleanRL | its single-file scripts, unmodified (`../reference/vendor/cleanrl`): JAX versions for TD3 and DQN, which its docs call faster | ten processes at once, torch at one thread each |
-| Brax | `brax.training.agents.{sac,ppo}.train` | ten processes at once on the CPU; on a GPU, one after another: its one-seed speed |
+| SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv | on the CPU, all the processes at once or four at a time, torch at one thread each |
+| CleanRL | its single-file scripts, unmodified (`../reference/vendor/cleanrl`): JAX versions for TD3 and DQN, which its docs call faster | on the CPU, all the processes at once or four at a time, torch at one thread each |
+| Brax | `brax.training.agents.{sac,ppo}.train` | on the CPU, all the processes at once or four at a time |
+
+Four at a time is one process per core: the four-process run's speed stands
+for ten seeds (2.5 rounds of four) and fifty (12.5 rounds), so a library is
+not held back by fifty processes crowding four cores.
+
+Every library is timed at 1, 10 and 50 seeds on four CPU cores and on one
+L40S, and shows its faster device at each number of seeds. On the GPU, a
+library that runs one process per seed is timed with one: GPU 0 times one
+job at a time, so its ten or fifty seeds run one after another there, at its
+one-seed speed, which also stands for them on the CPU where one after another
+is faster. SB3, SBX and CleanRL run on the GPU from
+`envs/*-cuda`, twins of their CPU projects with torch's and JAX's CUDA
+builds.
 
 A single seed runs with each library's own threading. JAX's CPU thread pool
 takes the run's four cores in every process; torch's threads are set to one
-for ten processes. A library whose ten processes run slower together than one
-after another is shown at its one-after-another speed, its one-seed speed (the
-records keep both). On a GPU only Ajax and the JAX libraries are timed; SB3,
-SBX and CleanRL step their environments in Python on the CPU.
+for ten or fifty processes. GPU 0 times one job at a time: each holds
+`~/ajax-gpu/gpu0-gate.lock` for its whole run, once the card is quiet.
+
+Every cell runs on four cores that no other process may use meanwhile, with
+their SMT siblings and the two other cores of their L3 cache (bob's lanes
+42-45, 60-63, 72-75 and 90-93, in caches 42-47, 60-65, 72-77 and 90-95).
+Root takes these from every other process
+with `systemctl set-property --runtime user.slice AllowedCPUs=<the rest>`
+(likewise `system.slice` and `init.scope`), and the runs start in a scope
+that has only them: `systemd-run --scope --slice=bench.slice -p
+AllowedCPUs=<the lanes> --uid=$USER`. `AllowedCPUs=` (empty) gives them back.
+The records from 29 November 2026, 11:25 to 15:12, on those lanes ran this
+way. SBX's SAC with fifty processes did not: it needs about 100 GB, more than
+was free meanwhile, so its records are from before, on shared cores.
 
 On HalfCheetah, SB3, SBX and CleanRL step C MuJoCo through Gymnasium
 (CleanRL's scripts need Gymnasium 0.29's vector API, so they step
 HalfCheetah-v4, the same model). Ajax, Brax and PureJaxRL step
 [gymnasium-mjx](https://github.com/YannBerthelot/gymnasium-mjx)'s
 HalfCheetah-v5 on MJX, MuJoCo in JAX: the same task, so the three train on the
-same physics code. On a CPU, C MuJoCo steps one environment faster than MJX.
+same physics code. On the GPU, MJX runs its MuJoCo Warp implementation
+(`speed_specs.mjx_impl`): stepped alone, 50 HalfCheetahs ran at 30,344 steps
+per second on Warp and 2,078 on pure JAX. On a CPU, C MuJoCo steps one
+environment faster than MJX.
 
 ## Versions
 

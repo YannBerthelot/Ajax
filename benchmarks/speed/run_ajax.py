@@ -9,11 +9,16 @@ steps. Each is timed less the seconds JAX spends tracing and compiling its
 program (each resumed call compiles a program of its own). The difference of
 the two is the time of the SEGMENT steps after the warm-up, the stretch the
 other libraries time, without a call's fixed cost (seconds on HalfCheetah),
-as the other libraries' timings leave out their set-up. No evaluation runs
+as the other libraries' timings leave out their set-up. With several CPU devices
+(JAX_NUM_CPU_DEVICES), over which train splits the seeds, one device's
+slice compiles while another's trains, so compile seconds cannot be taken
+out: each of the two calls first runs once, untimed, and the timed one loads
+its programs from the compile cache. No evaluation runs
 (logging_config=None). Prints one JSON line.
 """
 
 import json
+import os
 import pathlib
 import sys
 import time
@@ -120,20 +125,32 @@ def main() -> None:
     s = settings(algorithm, task)
     # The fewest steps a call can take: a rollout, or one update's steps.
     unit = s["n_envs"] * s.get("n_steps", s.get("train_frequency", 1))
-    agent = getattr(ajax, algorithm)(
-        AJAX_IDS.get(task, task), **keywords(algorithm, task)
-    )
+    env = AJAX_IDS.get(task, task)
+    if env.startswith("mujoco:") and os.environ["SPEED_MJX"] == "warp":
+        # Warp is chosen by building the env (docs/guide/environments.md).
+        from ajax.environments.create import build_env_from_id
+
+        env, _ = build_env_from_id(env, n_envs=s["n_envs"], physics="warp")
+    agent = getattr(ajax, algorithm)(env, **keywords(algorithm, task))
     seed = 0 if n_seeds == 1 else list(range(n_seeds))
     run = {"total_timesteps": warmup + segment, "logging_config": None}
     spans = compile_spans()
     state, _ = agent.train(seed=seed, n_timesteps=warmup, **run)
+
     # A resumed call takes its state over (donates it), so the short call
     # resumes from a copy and the long one from the original.
-    copy = jax.tree.map(
-        lambda x: jax.numpy.copy(x) if isinstance(x, jax.Array) else x, state
-    )
+    def copy_of(tree):
+        return jax.tree.map(
+            lambda x: jax.numpy.copy(x) if isinstance(x, jax.Array) else x, tree
+        )
+
+    if len(jax.devices()) > 1:
+        for steps in (unit, segment):
+            agent.train(
+                seed=seed, n_timesteps=steps, initial_state=copy_of(state), **run
+            )
     windows = []
-    for steps, start_state in ((unit, copy), (segment, state)):
+    for steps, start_state in ((unit, copy_of(state)), (segment, state)):
         spans.clear()
         start, cpu = time.time(), time.process_time()
         agent.train(seed=seed, n_timesteps=steps, initial_state=start_state, **run)
@@ -153,6 +170,7 @@ def main() -> None:
         "seconds": long_s - short_s,
         "windows": windows,
         "device_kind": ajax_device(),
+        "devices": agent.config.get("devices"),
     }
     print(json.dumps(record), flush=True)
 

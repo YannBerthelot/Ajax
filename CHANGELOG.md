@@ -4,6 +4,97 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
+## Unreleased
+
+- **MuJoCo Warp is the default physics on an NVIDIA GPU.** Playground and
+  `"mujoco:"` tasks now step MuJoCo Warp on a GPU wherever it can run
+  (`physics="auto"`, the new default of `build_env_from_id`), and MJX's
+  pure-JAX physics elsewhere: on a CPU, on a MuJoCo before 3.13, without
+  the warp package, and with `differentiable_reset=True`. On an L40S, 50
+  HalfCheetah-v5 environments stepped 15 times faster on Warp. Runs on a
+  CPU do not change.
+
+  *Upgrading:* a GPU run of these tasks now steps other physics, so its
+  results differ from 0.6.0's; build the environment with
+  `physics="jax"` to keep pure JAX, and pass it to the agent. Warp's
+  contact buffer has a fixed room, so a very large batch of seeds and envs
+  can now stop with an error that names `physics="jax"`.
+- **Every CPU core.** With `JAX_NUM_CPU_DEVICES` set before JAX starts (or
+  `jax.config.update("jax_num_cpu_devices", n)` before importing Ajax), JAX
+  shows a CPU as several devices, and `train` splits a run's seeds over them
+  without `devices=`, as `devices=` splits them over GPUs. On four of bob's
+  cores, PPO on MJX HalfCheetah-v5 trains 2.5 times as fast with 10 seeds
+  and 14 times as fast with 50, DQN on CartPole-v1 1.8 to 1.9 times, SAC on
+  Pendulum-v1 1.2 times. One seed, a Gymnasium environment and an
+  `evaluation_device` keep a run on one device. The run config records how
+  many devices trained (`devices`). Without the setting, a CPU run whose
+  seeds could split says once how to split them, with the number of cores
+  the process can use; a chosen count (`JAX_NUM_CPU_DEVICES=1` included)
+  leaves the note out.
+
+  *Upgrading:* a process that already showed several CPU devices now splits
+  its CPU runs, which changes their results by rounding;
+  `devices=jax.devices("cpu")[:1]` keeps one device.
+- **Docs: many MJX simulations at once on a CPU.** From about 20 MJX
+  simulations at once (the seeds times their environments), XLA's CPU
+  compiler hands the small sums of MJX's constraint solver to YNNPACK, which
+  runs them 3 to 4 times slower than XLA's own loops. The performance page
+  gives the flag that keeps them in XLA's loops,
+  `XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce`, and when to
+  set it: PPO on HalfCheetah with 50 seeds trained 3.6 times as fast with
+  it on one device, while the agents without MJX ran from 25% slower to 38%
+  faster. Ajax does not set it. Split over CPU devices (above), each device
+  counts its own simulations.
+- **`train(runs_at_once=...)`** trains a run's seeds (or a sweep's runs) in
+  consecutive groups of that many, one group after another, each seed as it
+  would with all of them at once, but for rounding. On a GPU a group can fit
+  a cache that all the seeds overflow: REDQ's GPU speed fell from 563 env
+  steps per second at 10 seeds to 360 at 50 because its ten critics
+  outgrow an NVIDIA L40S's 96 MB L2 cache past about 12 seeds, and its 50
+  seeds ran 1.7 times as fast 5 at a time. The printed progress gives a
+  line per group, and a CPU run in groups stays on one device. `None`, the
+  default, trains every seed at once as before.
+- **Docs: speeds on one GPU.** The performance page's timing table adds one
+  NVIDIA L40S beside the four CPU cores, with each agent's gain, and replaces
+  the dated comparison of 2026-11-06. The benchmark's score-against-time
+  figures count hours on that GPU, and the README's speed line gives the new
+  gains.
+- **Docs: the GPU's gain by number of seeds.** A figure and a table give
+  each agent's gain at 1, 10 and 50 seeds trained together (DreamerV3 at 1
+  and 10). On the CPU, where JAX's one device trains every seed, most
+  agents train about as many steps a second at 50 seeds as at 10; on the
+  L40S they train more, so most gains grow with the seeds, SAC's from 15 to
+  44 times. The timing script takes `--seeds`.
+- **REINFORCE declares `reward_learning`**: it learns from the reward. The
+  expert modules that need it (`ExpertActionInput`, `ResidualPolicy`,
+  `ExpertGains`, `OuterLoopReference`) are still refused on REINFORCE, now
+  for the right reason: it takes no `expert_policy` yet (`NotWired`), not a
+  capability its algorithm lacks.
+- **IQL stores its expert's actions** (`stores_expert_actions`), as the
+  other replay actor-critics do: a stateful expert, such as a PID, given as
+  its `expert_policy` now works with `ImitationLoss`, `IBRL` and
+  `LCBGatedBootstrap`, which read the actions collection stored from the
+  expert's state; IQL refused it before. With an expert, IQL's replay also
+  keeps the environment's own observations and the expert flags, so its
+  evaluations log `replay/expert_share`, and an extension calling an expert
+  of its own reads the raw observations, not the normalised ones it was
+  given under `normalize_observations=True`.
+- **A refusal names the phase that needs the missing capability.** An
+  extension acting at `action` on PPO, APO or REINFORCE, which run the
+  phase, is refused because the phase needs an off-policy update; the
+  message now says so: `... which needs off_policy (...) for its action
+  phase`.
+- The agents named in `ImitationLoss`'s, `ExpertValueMetrics`',
+  `CloningPretrain`'s, `ExpertPrefill`'s and `PriorData`'s docstrings and
+  error messages are those that run them: CrossQ, TQC, RVI-SAC, IQL, AVG
+  and DAgger were missing where they apply.
+- **Docs: the PQN comparisons against purejaxql are version 4**, a
+  correction of their text only. The initialisation is matched (Ajax's PQN
+  has started as purejaxql's since before version 3 ran), and PQN-Asterix
+  no longer says Ajax cannot build pqn_minatar.py's network: both sides
+  keep pqn_gymnax.py's MLP, as its first version ran. Nothing was rerun;
+  the results page still reports version 3's run for PQN.
+
 ## 0.6.0
 
 What a user of 0.5.0 meets:

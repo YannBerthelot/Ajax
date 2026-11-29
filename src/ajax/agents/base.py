@@ -10,7 +10,16 @@ import jax.numpy as jnp
 import numpy as np
 from gymnax import EnvParams
 
-from ajax.agents.devices import checked_devices, train_on_devices
+from ajax.agents.devices import (
+    checked_devices,
+    checked_runs_at_once,
+    cpu_device_count_chosen,
+    cpu_devices_to_split,
+    cpu_split_hint,
+    train_in_groups,
+    train_on_devices,
+    usable_cores,
+)
 from ajax.agents.sweep import (
     Sweep,
     by_configuration,
@@ -862,6 +871,47 @@ class ActorCritic:
             config.update(precision=dtype)
         return dtype
 
+    def use_devices(
+        self,
+        devices: Optional[list],
+        n_members: int,
+        in_python: bool,
+        logging_config: Any,
+        runs_at_once: Optional[int] = None,
+    ) -> Optional[list]:
+        """This call's devices: those given, else every CPU device of a CPU
+        run that JAX shows as several (:func:`cpu_devices_to_split`), else
+        None. Members that share JAX's one CPU device hear how to split them
+        (:func:`cpu_split_hint`), once per line that calls train. The run
+        config records how many devices train the members."""
+        if devices is None:
+            backend = jax.default_backend()
+            cpu_devices = jax.devices("cpu") if backend == "cpu" else []
+            devices = cpu_devices_to_split(
+                n_members,
+                in_python,
+                logging_config,
+                backend,
+                cpu_devices,
+                runs_at_once,
+            )
+            hint = cpu_split_hint(
+                n_members,
+                in_python,
+                logging_config,
+                backend,
+                cpu_devices,
+                runs_at_once,
+                usable_cores=usable_cores(),
+                count_chosen=cpu_device_count_chosen(),
+            )
+            if hint is not None:
+                warn_user(hint)
+        config = getattr(self, "config", None)
+        if config is not None:
+            config.update(devices=min(n_members, len(devices)) if devices else 1)
+        return devices
+
     def set_compute_dtype(self, dtype: str) -> None:
         """Build the networks of the next call to compute in ``dtype``: the
         shared networks read it from :attr:`network_args`; an agent with
@@ -899,10 +949,11 @@ class ActorCritic:
         sweep: Optional[Sweep] = None,
         devices: Optional[Sequence[Any]] = None,
         precision: Optional[str] = None,
+        runs_at_once: Optional[int] = None,
         **kwargs,
     ) -> tuple[BaseAgentState, Any]:
         """
-        Train the agent, every seed at once.
+        Train the agent, every seed at once (or ``runs_at_once`` at a time).
 
         Args:
             seed: One seed, or several: each trains a run of its own, all
@@ -943,7 +994,13 @@ class ActorCritic:
                 over, each training a slice of them at the same time; the
                 results come back on the first. A member trains as it does
                 on one device, but for rounding. ``None``: the default
-                device trains them all.
+                device trains them all, except on a CPU that JAX shows as
+                several devices (``JAX_NUM_CPU_DEVICES``, set before JAX
+                starts): several members then split over all of them, but
+                for a Gymnasium environment, an ``evaluation_device`` or
+                ``runs_at_once``.
+                The run config records how many devices trained
+                (``devices``).
             precision: what the networks compute in (``ajax.precision``):
                 ``"float32"``; ``"bfloat16"``, mixed precision (parameters,
                 optimiser, heads, losses and targets stay float32); or
@@ -952,6 +1009,11 @@ class ActorCritic:
                 ``None``: the agent's original code's precision
                 (:attr:`default_precision`). The run config records the
                 result; a run may resume in another precision.
+            runs_at_once: the runs (the members) train in consecutive
+                groups of this many, one group after another, each as it
+                would with all of them at once, but for rounding: on a GPU,
+                a group can fit a cache that all the runs overflow. ``None``:
+                every run at once. Takes no ``devices``.
 
         Returns ``(state, out)``, each leaf with a leading axis over the
         members: the seeds, or the sweep's configurations, each over the
@@ -967,9 +1029,13 @@ class ActorCritic:
             num_episode_test, initial_state, in_python, kwargs
         )
         devices = checked_devices(devices, in_python, logging_config)
+        runs_at_once = checked_runs_at_once(runs_at_once, devices, in_python)
         self.use_precision(precision, devices)
         swept, pairs = self._plan_members(
             sweep, seeds, initial_state, in_python, logging_config
+        )
+        devices = self.use_devices(
+            devices, len(pairs), in_python, logging_config, runs_at_once
         )
         counters = (
             {}
@@ -988,7 +1054,7 @@ class ActorCritic:
         if given is not None:
             release_replaced(given, initial_state)
         logging_config, printer = self._start_logging(
-            logging_config, pairs, n_timesteps, end, in_python
+            logging_config, pairs, n_timesteps, end, in_python, runs_at_once
         )
         if on_ids_ready is not None:
             on_ids_ready(self.run_ids)
@@ -1044,6 +1110,8 @@ class ActorCritic:
 
         if in_python:
             result = _seed_by_seed(partial(run, values={}), keys, index)
+        elif runs_at_once is not None:
+            result = train_in_groups(train_members, batched, runs_at_once)
         else:
             result = train_on_devices(train_members, batched, devices)
         # Block until all XLA computation and debug.callbacks complete, then
@@ -1135,6 +1203,7 @@ class ActorCritic:
         n_timesteps: int,
         end: int,
         in_python: bool,
+        runs_at_once: Optional[int] = None,
     ) -> tuple[Any, Any]:
         """The logging config the train function takes and the printer of
         the call's lines; under a LoggingConfig, a run for each member."""
@@ -1145,6 +1214,7 @@ class ActorCritic:
             n_timesteps,
             end,
             together=not in_python,
+            runs_at_once=runs_at_once,
             iteration_steps=self.smallest_evaluation_spacing(),
             groups=[configuration_label(configuration) for configuration, _ in pairs],
         )

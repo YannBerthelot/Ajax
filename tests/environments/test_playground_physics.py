@@ -1,9 +1,12 @@
 """Which physics a Playground task runs on.
 
 Contract (from the task: Ajax crashed on a GPU, and the CPU benchmark's
-numbers all come from MJX's pure-JAX physics):
+numbers all come from MJX's pure-JAX physics; since 2026-11-28 the owner's
+"Make Warp the default physics on NVIDIA GPUs", falling back to pure JAX
+where Warp cannot run):
 
-- every device gets pure-JAX physics unless the caller asks for Warp;
+- by default, an NVIDIA GPU gets Warp wherever Warp can run, and every
+  other case pure JAX; ``physics="jax"`` keeps pure JAX on a GPU;
 - ``physics="warp"`` reaches Playground;
 - the evaluation rebuild keeps the training environment's physics;
 - an unknown name is refused rather than passed on to Playground;
@@ -21,13 +24,18 @@ allocates is the gymnasium-mjx package's contract, tested there.
 """
 
 import importlib.metadata
+import importlib.util
 
 import jax
 import jax.numpy as jnp
 import pytest
 from flax import struct
 
-from ajax.environments.create import build_env_from_id, warp_supported
+from ajax.environments.create import (
+    build_env_from_id,
+    default_physics,
+    warp_supported,
+)
 from ajax.evaluate import setup_environment
 
 registry = pytest.importorskip("mujoco_playground").registry
@@ -63,11 +71,40 @@ def physics_of(env) -> str:
     return env.unwrapped.mjx_model.impl.value
 
 
-def test_a_gpu_does_not_fall_through_to_warp(monkeypatch):
-    """Catches the crash on GPU: choosing pure JAX on a CPU only left a GPU on
-    Playground's Warp default. No test machine has a GPU, so the backend query
-    is stubbed to reach that path."""
+@pytest.mark.parametrize(
+    "on_gpu, version, installed, differentiable, expected",
+    [
+        (True, "3.15.0", True, False, "warp"),
+        (False, "3.15.0", True, False, "jax"),  # Warp's kernels are CUDA only
+        (True, "3.12.0", True, False, "jax"),  # dropped convex collisions unseen
+        (True, "3.15.0", False, False, "jax"),  # no warp package
+        (True, "3.15.0", True, True, "jax"),  # no gradient rule for Warp
+    ],
+)
+def test_the_default_is_warp_only_where_warp_can_run(
+    on_gpu, version, installed, differentiable, expected
+):
+    """Catches the default sending a run to Warp where it fails or drops
+    collisions unseen, or leaving a GPU on pure JAX, which stepped 50
+    HalfCheetah-v5 environments 15 times slower on an L40S."""
+    assert default_physics(on_gpu, version, installed, differentiable) == expected
+
+
+def test_physics_jax_keeps_pure_jax_on_a_gpu(monkeypatch):
+    """Catches the crash on GPU, now for the opt-out: choosing pure JAX must not
+    leave a GPU on Playground's Warp default. No test machine has a GPU, so the
+    backend query is stubbed to reach that path."""
     monkeypatch.setattr(jax, "default_backend", lambda: "gpu")
+
+    env, _ = build_env_from_id(TASK, physics="jax")
+
+    assert physics_of(env) == "jax"
+
+
+def test_the_default_on_a_cpu_is_pure_jax(monkeypatch):
+    """Catches the default reaching Warp on a CPU, where MJX fails deep in
+    tracing with "Unknown backend cuda"."""
+    monkeypatch.setattr(jax, "default_backend", lambda: "cpu")
 
     env, _ = build_env_from_id(TASK)
 
@@ -94,6 +131,26 @@ def physics_requested(monkeypatch):
     return requested
 
 
+def test_the_default_on_a_gpu_reaches_playground_as_warp(physics_requested):
+    """Catches a default that resolves to Warp and then builds pure JAX."""
+    if importlib.util.find_spec("warp") is None:
+        pytest.skip("the default needs the warp package to choose Warp")
+
+    build_env_from_id(TASK)
+
+    assert physics_requested == ["warp"]
+
+
+def test_the_default_with_gradients_through_the_reset_is_pure_jax(
+    physics_requested,
+):
+    """Catches the default refusing a differentiable reset on a GPU, which pure
+    JAX runs, rather than falling back to it."""
+    build_env_from_id(TASK, differentiable_reset=True)
+
+    assert physics_requested == ["jax"]
+
+
 def test_physics_warp_reaches_playground(physics_requested):
     """Catches an option that is accepted and then ignored."""
     build_env_from_id(TASK, physics="warp")
@@ -101,10 +158,14 @@ def test_physics_warp_reaches_playground(physics_requested):
     assert physics_requested == ["warp"]
 
 
-def test_evaluation_keeps_the_training_physics(physics_requested):
+@pytest.mark.parametrize("physics", ["warp", "auto"])
+def test_evaluation_keeps_the_training_physics(physics_requested, physics):
     """Catches evaluating on other physics than the agent trained on: the
-    rebuild starts again from the task's id."""
-    env, env_params = build_env_from_id(TASK, physics="warp")
+    rebuild starts again from the task's id, and must not resolve the
+    default anew."""
+    if physics == "auto" and importlib.util.find_spec("warp") is None:
+        pytest.skip("the default needs the warp package to choose Warp")
+    env, env_params = build_env_from_id(TASK, physics=physics)
 
     setup_environment(env, env_params, num_episodes=2, norm_info=None)
 

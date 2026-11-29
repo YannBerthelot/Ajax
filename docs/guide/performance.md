@@ -197,6 +197,33 @@ seeds made the time per seed and step worse for several method and
 environment pairs, by up to 81%. Measure your own configuration before
 settling on a seed count.
 
+## Seeds in groups
+
+On a GPU, a set of seeds can fit a cache that more seeds overflow. A
+critic ensemble keeps one set of weights per seed and per critic, so its
+updates run as fast as their data arrives: from an NVIDIA L40S's 96 MB L2
+cache while it fits, and two to three times slower from the card's memory
+once it does not. REDQ's ten critics overflow that cache past about 12
+seeds, so its env steps per second fell from 563 at 10 seeds to 360 at 50.
+`train(runs_at_once=...)` trains the seeds (or a sweep's runs) in
+consecutive groups of that many, one group after another:
+
+```python
+from ajax import PPO
+
+agent = PPO("Pendulum-v1", n_envs=2, n_steps=8)
+state, out = agent.train(seed=range(6), n_timesteps=64, runs_at_once=3)
+```
+
+With 50 seeds on the L40S (CheetahRun on MJX's JAX physics), REDQ ran 1.5
+times as fast 10 at a time and 1.7 times as fast 5 at a time as all at
+once. Each seed trains as it does with all of them at once, but for
+rounding. The printed progress gives a line per group. The best size
+depends on the agent and the card, and an agent whose seeds all fit, such
+as SAC, only loses: measure before you choose it. A last, smaller group is
+another program to compile. It takes no `devices`, and a CPU run in groups
+stays on one device.
+
 ## Seeds over several devices
 
 Once one device is busy, `train(devices=...)` splits the seeds (or a
@@ -219,6 +246,67 @@ too. A slice of another size is another program to compile: a number of
 seeds the devices divide compiles once per device at most. One run is
 never spread over devices: its environments and its updates stay on one.
 A Gymnasium environment and an `evaluation_device` take no `devices`.
+
+### Every CPU core
+
+JAX shows a CPU as one device, on which XLA runs a program's small
+operations one after another, on one core: in the measurements below a call
+used 1.1 to 3.4 of four cores, with 10 seeds as with 50. Asked before it
+starts, JAX shows one device per core, and `train` then splits the seeds over
+them without `devices=`:
+
+```bash
+JAX_NUM_CPU_DEVICES=4 python train.py
+```
+
+or, in Python, before anything imports Ajax (importing it starts JAX):
+
+```python
+# doc: skip
+import jax
+
+jax.config.update("jax_num_cpu_devices", 4)
+
+from ajax import PPO
+```
+
+A run of one seed, a Gymnasium environment, a run with an `evaluation_device`
+and one with `runs_at_once` stay on the default device, and `devices=` still
+chooses the devices. The run config records how many devices trained
+(`devices`).
+
+Without the setting, a CPU run whose seeds could split says how to split
+them, once for each line that calls `train`, with the number of cores the
+process can use (fewer under `taskset`). A chosen count, `JAX_NUM_CPU_DEVICES=1`
+included, leaves the note out.
+
+Environment steps per second over all seeds, on four cores of an AMD EPYC
+9454 in one core complex, with the [comparison's](#against-other-libraries)
+settings and no evaluation (2026-11-28,
+[records](../../benchmarks/cpu_devices.jsonl)):
+
+| Agent | Task | Seeds | One device | Four devices |
+|---|---|---:|---:|---:|
+| PPO | HalfCheetah-v5 (MJX) | 10 | 1,912 | 4,818 |
+| PPO | HalfCheetah-v5 (MJX) | 50 | 598 | 8,641 |
+| DQN | CartPole-v1 | 10 | 87,915 | 156,134 |
+| DQN | CartPole-v1 | 50 | 86,300 | 160,573 |
+| SAC | Pendulum-v1 | 10 | 387 | 485 |
+| SAC | Pendulum-v1 | 50 | 330 | 401 |
+
+SAC gains least: on one device its 256-wide layers on batches of 256 already
+spread over the cores. Ten seeds split three, three, two and two, so two
+devices wait at the end of each step. PPO on HalfCheetah gains most at 50
+seeds, where one device is slow per seed: from 20 simulations at once XLA's
+CPU backend hands small sums of MJX's constraint solver to YNNPACK, which
+runs them 3 to 4 times slower than XLA's own loops
+([below](#many-mjx-simulations-at-once-on-a-cpu)), and four devices hold 13
+seeds each.
+
+Each device compiles its own program, so a first call compiles longer (PPO on
+HalfCheetah, 10 seeds: 78 s against 51 s, its first two rollouts included).
+Processes sharing the same cores share their time: give each process its own
+cores (`taskset`) and as many devices.
 
 ## bfloat16
 
@@ -272,29 +360,30 @@ learning you want, then use seeds to fill the device.
 
 ## CPU or GPU
 
-On four CPU cores, on CheetahRun (top) and Breakout-MinAtar (below):
+On four CPU cores and on one GPU, on CheetahRun (top) and Breakout-MinAtar
+(below):
 
 <!-- agent-timing:start -->
-| Agent | Task | Four CPU cores | Compile s |
-|---|---|---:|---:|
-| SAC | CheetahRun | 41 | 19 |
-| TD3 | CheetahRun | 51 | 17 |
-| ASAC | CheetahRun | 34 | 28 |
-| RVI-SAC | CheetahRun | 42 | 21 |
-| AVG | CheetahRun | 171 | 20 |
-| APO | CheetahRun | 1,066 | 29 |
-| PPO | CheetahRun | 1,269 | 29 |
-| REDQ | CheetahRun | 0.71 | 26 |
-| TQC | CheetahRun | 3.1 | 20 |
-| CrossQ | CheetahRun | 0.98 | 21 |
-| DreamerV3 | CheetahRun | 0.064 | 51 |
-| TD-MPC2 | CheetahRun | 0.3 | 34 |
-| DQN | Breakout | 2,926 | 4 |
-| PQN | Breakout | 14,045 | 3 |
-| PPO | Breakout | 4,622 | 5 |
-| UDRL | Breakout | 545 | 5 |
+| Agent | Task | Four CPU cores | One NVIDIA L40S | Gain | Compile s, CPU / GPU |
+|---|---|---:|---:|---:|---:|
+| SAC | CheetahRun | 41 | 608 | 15 times | 19 / 36 |
+| TD3 | CheetahRun | 51 | 656 | 13 times | 17 / 36 |
+| ASAC | CheetahRun | 34 | 615 | 18 times | 28 / 36 |
+| RVI-SAC | CheetahRun | 42 | 603 | 14 times | 21 / 38 |
+| AVG | CheetahRun | 171 | 670 | 3.9 times | 20 / 32 |
+| APO | CheetahRun | 1,066 | 6,026 | 5.7 times | 29 / 35 |
+| PPO | CheetahRun | 1,269 | 866 | 0.68 times | 29 / 34 |
+| REDQ | CheetahRun | 0.71 | 56 | 80 times | 26 / 40 |
+| TQC | CheetahRun | 3.1 | 157 | 51 times | 20 / 39 |
+| CrossQ | CheetahRun | 0.98 | 88 | 90 times | 21 / 38 |
+| DreamerV3 | CheetahRun | 0.064 | 7.1 | 110 times | 51 / 169 |
+| TD-MPC2 | CheetahRun | 0.3 | 34 | 111 times | 34 / 105 |
+| DQN | Breakout | 2,926 | 12,678 | 4.3 times | 4 / 8 |
+| PQN | Breakout | 14,045 | 405,168 | 29 times | 3 / 7 |
+| PPO | Breakout | 4,622 | 80,044 | 17 times | 5 / 10 |
+| UDRL | Breakout | 545 | 6,455 | 12 times | 5 / 8 |
 
-Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, at commits `7687a4d` and `7bc8b3c` ([records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6)).
+Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits `7687a4d` and `7bc8b3c` ([records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6)).
 <!-- agent-timing:end -->
 
 Each agent has the [benchmark's](../reproduction/benchmark.md) settings, with
@@ -304,46 +393,67 @@ trains throughout. The benchmark's
 [score against time](../reproduction/benchmark.md#at-a-glance) turns these
 speeds into hours.
 
-A GPU gains most where updates take the time: many critics, wide networks,
-world models. It gains little on one simulator step per seed. This comparison
-is from earlier code, with 10 seeds, in steps per second per seed on
-CheetahRun (top) and Breakout-MinAtar (below): the CPU column on four cores of
-a cloud machine's Intel Xeon on 2 and 3 November 2026, the GPU column on one
-NVIDIA L40S on 6 November.
+A GPU gains most where updates take the time: many critics, wide networks
+and world models (REDQ, TQC, CrossQ, DreamerV3, TD-MPC2) train about 50 to
+110 times as fast on the L40S. It gains little on one simulator step per seed:
+AVG, APO and DQN gain 4 to 6 times, and PPO on CheetahRun runs faster on the
+four CPU cores: with one environment per seed, the card steps only 10
+simulations at a time.
 
-| Agent | Four CPU cores | One NVIDIA L40S | Gain |
-| --- | --- | --- | --- |
-| CrossQ | 1.15 | 88 | 77 times |
-| REDQ | 0.80 | 43 | 54 times |
-| TQC | 3.68 | 132 | 36 times |
-| SAC | 32.4 | 238 | 7 times |
-| TD3 | 45.8 | 245 | 5 times |
-| APO | 451* | 1,214 | 3 times |
-| AVG | 179 | 193 | 1.1 times |
-| PPO | 831* | 215 | 0.3 times |
-| DQN | 408 | 4,492 | 11 times |
-| PQN | 8,480* | 44,947 | 5 times |
-| UDRL | 415 | 1,808 | 4 times |
-| PPO | 3,316* | 13,799 | 4 times |
+How the gain changes with the number of seeds trained together, on the
+same tasks and machines. DreamerV3 stops at 10 seeds: at 50, its replay would
+need about 500 GB of memory.
 
-The GPU column and the plain CPU figures are short timing runs without
-evaluations ([GPU records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-gpu),
-[CPU records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/suite/results/PHASE0.md)).
-Starred figures are full runs with evaluations. At one seed, DreamerV3 went
-from 0.78 to 60 steps per second and TD-MPC2 from 2.98 to 143. DreamerV3
-gained nothing from sharing seeds: 3 seeds gave 73 steps per second in all and
-5 gave 60.
+![How many times as fast one GPU trains each agent as four CPU cores, against the number of seeds trained together](../reproduction/benchmark-figures/gain-by-seeds.svg)
 
-More seeds help until the card is full. SAC's total levelled off near 8,000
-steps per second from 64 seeds, while PPO reached 42,000 at 256. Three SAC jobs
-at once on an otherwise idle card gave 1.9 times the throughput of one.
-`benchmarks/gpu_check.sh` compares four agents on CartPole and Pendulum with
+<!-- agent-gain-by-seeds:start -->
+| Agent | Task | 1 seed | 10 seeds | 50 seeds |
+|---|---|---:|---:|---:|
+| SAC | CheetahRun | 3.2 | 15 | 44 |
+| TD3 | CheetahRun | 2.4 | 13 | 39 |
+| ASAC | CheetahRun | 4 | 18 | 49 |
+| RVI-SAC | CheetahRun | 5 | 14 | 47 |
+| AVG | CheetahRun | 1.3 | 3.9 | 19 |
+| APO | CheetahRun | 0.92 | 5.7 | 9.2 |
+| PPO | CheetahRun | 0.15 | 0.68 | 3 |
+| REDQ | CheetahRun | 30 | 80 | 46 |
+| TQC | CheetahRun | 32 | 51 | 59 |
+| CrossQ | CheetahRun | 60 | 90 | 99 |
+| DreamerV3 | CheetahRun | 75 | 110 | – |
+| TD-MPC2 | CheetahRun | 59 | 111 | 103 |
+| DQN | Breakout | 1.2 | 4.3 | 24 |
+| PQN | Breakout | 12 | 29 | 87 |
+| PPO | Breakout | 2.2 | 17 | 64 |
+| UDRL | Breakout | 6.9 | 12 | 39 |
+<!-- agent-gain-by-seeds:end -->
+
+With one seed, the GPU wins by little where updates are light: 1.2 to 7
+times (PQN 12), and APO and PPO on CheetahRun run faster on the CPU. Agents
+with heavy updates gain 30 to 75 times already.
+
+On the CPU, JAX's one device trains every seed and uses only part of the four
+cores: 1.1 to 3.4 of them in the measurements of
+[Every CPU core](#every-cpu-core), which splits the seeds over one device per
+core. From 10 to 50 seeds, each agent's total stays about the same or falls a
+little (APO's doubles), so each seed runs about five times slower. The L40S
+still has room at 10 seeds for most agents: their total
+grows 2 to 4.6 times by 50 seeds, and their gain with it, SAC's from 15 to 44
+times and PPO's on CheetahRun from 0.68 to 3. TQC, CrossQ and TD-MPC2 fill the
+card by 10 seeds, so their total stays the same at 50. REDQ's total falls,
+from 563 to 360 steps per second, and its gain from 80 to 46 times; a second
+run gave the same speed.
+
+An earlier sweep (2026-11-06, records in `benchmarks/gpu/`) found SAC's total
+levelling off near 8,000 steps per second from 64 seeds, and PPO reaching
+42,000 at 256. Three SAC jobs at once on an otherwise idle card gave 1.9 times
+the throughput of one. `benchmarks/gpu_check.sh` compares four agents on CartPole and Pendulum with
 the same machine's CPU, in `benchmarks/gpu/report.md`.
 
 The logging worker always runs on the CPU, so it never takes GPU memory.
-Playground runs MJX's pure-JAX physics on every device by default. On a GPU,
-MuJoCo Warp (`physics="warp"`, see [Environments](environments.md)) trained
-about five times faster on an L40S, with 10 seeds of one environment each:
+On an NVIDIA GPU, Playground and `"mujoco:"` tasks step MuJoCo Warp by default
+where it can run ([Environments](environments.md#mujoco-warp-on-a-gpu)). It
+trained about five times faster than MJX's pure-JAX physics (`physics="jax"`)
+on an L40S, with 10 seeds of one environment each:
 
 | Agent, task | Pure JAX | Pure JAX, command buffers | Warp |
 |---|---:|---:|---:|
@@ -367,6 +477,53 @@ To keep a run on the CPU of a machine with a GPU, set `JAX_PLATFORMS=cpu`
 (and `CUDA_VISIBLE_DEVICES=""` to hide the GPU entirely). The repository's
 tests and benchmarks run this way, so they never compete with an experiment
 on the GPU.
+
+### Many MJX simulations at once on a CPU
+
+XLA's CPU compiler hands a sum to the YNNPACK library whenever the sum reads
+4,096 numbers or more. MJX's constraint solver sums an array of simulations
+by constraint rows by 3 about a thousand times per environment step, inside
+its loops. On HalfCheetah, with 70 rows, these sums reach that size from 20
+simulations at once (the seeds times each seed's environments); a model with
+more rows reaches it with fewer. YNNPACK runs these small sums 3 to 4 times
+slower than XLA's own loops, and the physics slows down with them:
+
+| Simulations at once | 1 | 10 | 20 | 50 | 100 |
+|---|---:|---:|---:|---:|---:|
+| XLA's default | 1.1-1.3 | 0.50-0.64 | 1.6-1.7 | 1.6-1.7 | 1.6-2.1 |
+| With the flag below | 1.2-1.3 | 0.53-0.72 | 0.43-0.45 | 0.38-0.39 | 0.46-0.50 |
+
+Milliseconds per simulation step of `mujoco:HalfCheetah-v5`, its
+simulations stepped together on four CPU cores, two runs each.
+
+This flag keeps the sums in XLA's loops. XLA reads its flags when JAX starts,
+and importing Ajax starts JAX: set it in the shell, or in `os.environ` before
+the script first imports `jax` or `ajax`.
+
+```bash
+XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce python train.py
+```
+
+| Run | Seeds x environments | Without the flag | With the flag |
+|---|---|---:|---:|
+| PPO, `mujoco:HalfCheetah-v5` | 50 x 1 | 637 | 2,313 |
+| SAC, `mujoco:HalfCheetah-v5` | 50 x 1 | 193-196 | 250-254 |
+| PPO, CheetahRun | 50 x 1 | 11,826 | 18,749 |
+| APO, CheetahRun | 10 x 10 | 11,945 | 17,921 |
+| PPO, `mujoco:HalfCheetah-v5` | 10 x 1 | 1,881-2,144 | 1,741-1,782 |
+| SAC, `mujoco:HalfCheetah-v5` | 10 x 1 | 253-261 | 251-253 |
+
+Environment steps per second in all, on the same four cores as one CPU
+device; the timings above ran without the flag. Below 20 simulations the
+physics gains nothing, and the networks' sums can run faster in YNNPACK: on
+Pendulum and CartPole, with 1, 10 or 50 seeds, the agent benchmark's agents
+ran from 25% slower to 38% faster with the flag, depending on the agent and
+the seeds. Set it for runs that step 20 or more MJX simulations at once and
+spend their time in the physics; elsewhere, time your own run with and
+without it. Each device's program counts its own simulations:
+[split over four CPU devices](#every-cpu-core), 50 seeds are 13 a device,
+below 20. Only the rounding of the sums changes. A GPU has no YNNPACK and
+ignores the flag.
 
 ## Logging
 

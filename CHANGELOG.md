@@ -6,6 +6,18 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **On a GPU, off-policy agents plan their updates before they run.**
+  Which steps update follows from `learning_starts`, `train_frequency` and
+  the steps each tick collects. On a GPU the training loop now works it
+  out on the host, where it used to gate every step's update with a
+  `lax.cond`, a slow conditional node of the step's graph there. CPU runs
+  are unchanged. On an NVIDIA L40S, DQN
+  on CartPole-v1 with 10 seeds trains 1.34 times as many env steps a
+  second (263,000 against 197,000), and SAC on Pendulum-v1 3% more.
+  `train(unroll_ticks=True)` compiles the steps between two updates one
+  after another, for long GPU runs: DQN then trains 1.64 times as fast as
+  before, but each call compiles about 16 s longer. The algorithms are
+  unchanged.
 - **Off-policy agents step faster on a GPU.** The warm-up's choice between
   the uniform action and the policy's is an elementwise select instead of a
   `lax.cond`, which on a GPU was a slow conditional node in every step's

@@ -445,6 +445,28 @@ floats (gymnax Pendulum's last torque), weakly typed, which a chunk returns
 strongly typed. Without the scan, the first chunk and evaluation compiled
 programs of their own, so every call compiled both twice.
 
+On accelerators an off-policy run plans its updates before it runs
+(`TrainLoop.planned_ticks`). Each tick collects `n_envs` steps from the
+call's start, so the ticks where the update gate holds are known on the
+host, from the gate's own rules (`reached`, `reaches_multiple`) on the
+same counts. `perf_utils.plan_ticks` cuts the call's ticks into scans:
+ticks that only collect, ticks that also update, and groups of
+`train_frequency // n_envs` ticks that update at their last. No tick
+then traces the gate's `lax.cond`. On a GPU that cond is a conditional
+node of the step's CUDA graph, which cost about 18 µs a tick on DQN's
+CartPole step. Updates at uneven intervals (`n_envs` not dividing
+`train_frequency`) keep the gated ticks.
+
+Planned chunks compile a program per layout: the warm-up's, the first
+updates', the rest's. On a CPU the ticks stay gated (`TrainLoop.plans_ticks`):
+a cond costs little there, and in its branch the update stays a computation
+of its own, which ran SAC, TD3, REDQ and ASAC 5%, IQL 7% and DAgger 13%
+faster than the plan's inlined update.
+
+`train(unroll_ticks=True)` writes a group's ticks one after another in
+its body. Otherwise they form an inner loop, which on a GPU runs from the
+host. Unrolled is faster, but compiles several times as long.
+
 With `on_progress` (train's progress bar) each chunk reports after each
 piece of its ticks (`perf_utils.reporting_chunk`), about a hundred times a
 call on accelerators and twenty on CPU: pieces of one length per chunk, the

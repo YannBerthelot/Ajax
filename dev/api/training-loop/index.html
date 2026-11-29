@@ -6789,11 +6789,15 @@ gets them.</p>
 <p><code>progress(done, index)</code>, when given, is called in the training process
 as training goes on, about <code>progress_reports</code> times a call, with the
 fraction of the call's ticks done (1.0 after the last) and the member's
-<code>index</code> (:func:<code>reporting_chunk</code>). With <code>reports_inside</code> each chunk
-reports from inside its program, else between pieces of it, each trained
-as a program of its own: by default inside on accelerators and between
-on CPU, where a program that calls the host runs synchronously.
-<code>progress_reports</code> defaults to :data:<code>PROGRESS_REPORTS</code> inside and
+<code>index</code> (:func:<code>reporting_chunk</code>): after each piece of a chunk, the
+pieces of one length, the divisor of the chunk's length nearest the
+call's ticks / <code>progress_reports</code> (the whole chunk when none is near,
+a prime length). With <code>reports_inside</code> each chunk reports from inside
+its program, else between its pieces, each piece trained as a chunk is
+without reports: by default inside on accelerators and between on CPU,
+where a program that calls the host runs synchronously. Between reports
+<code>loops</code> then goes by the pieces' lengths. <code>progress_reports</code>
+defaults to :data:<code>PROGRESS_REPORTS</code> inside and
 :data:<code>CPU_PROGRESS_REPORTS</code> between. Either way the ticks and the
 evaluations stay those of the run without reports.</p>
 <p>The train function has build_resumable_train's signature but <code>shared</code>,
@@ -6832,12 +6836,12 @@ it and XLA compiling it on the cores they trained on (PQN's chunks at
 agent_bench's size took 1.3 to 6 times as long then). On CPU the loop
 trains as fast as a scan of the ticks: its body compiles to the scan's
 instructions but for the bound it carries. It saves nothing where a
-run's chunks have one length, and compiles a tick twice where XLA drops
-a one-tick scan's empty loop: APO's and PPO's runs, of one-tick chunks,
-took 23% and 29% longer in it at agent_bench's size. On a GPU a loop
-with traced bounds goes back to the host every tick, which a scan does
-not: on an L40S SAC's chunks of 200 ticks trained 5.7 times slower in
-one. PERFORMANCE_REPORT.md, "The chunk's scan and the bar's loops".</p>
+run's chunks have one length, and compiles a tick twice where a one-tick
+chunk's program is the tick alone: APO's and PPO's runs, of one-tick
+chunks, took 23% and 29% longer in it at agent_bench's size. On a GPU a
+loop with traced bounds goes back to the host every tick, which a scan
+does not: on an L40S SAC's chunks of 200 ticks trained 5.7 times slower
+in one. PERFORMANCE_REPORT.md, "The chunk's scan and the bar's loops".</p>
 
 
     </div>
@@ -6852,29 +6856,27 @@ one. PERFORMANCE_REPORT.md, "The chunk's scan and the bar's loops".</p>
 
 
 <a href="#ajax.perf_utils.reporting_chunk" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">reporting_chunk</span><span class="p">(</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">tick_fn</span><span class="p">,</span> <span class="n">progress</span><span class="p">,</span> <span class="n">num_updates</span><span class="p">,</span> <span class="n">inside</span><span class="p">,</span> <span class="n">reports</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">reporting_chunk</span><span class="p">(</span><span class="n">tick_fn</span><span class="p">,</span> <span class="n">progress</span><span class="p">,</span> <span class="n">num_updates</span><span class="p">,</span> <span class="n">inside</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>build_chunked_train's chunk as <code>reporting(agent_state, index,
-first_tick, length, call_first)</code>, calling <code>progress(done / num_updates,
-index)</code> in the training process each time a piece of its ticks has
-trained, with <code>done</code> the call's ticks so far (from <code>call_first</code>, its
-first tick). The pieces are of one length, the divisor of the chunk's
-length nearest the call's ticks / <code>reports</code>, so about that many reports
-a call; a chunk with no divisor near (a prime length) reports at its
-end. Under the seed vmap the members share each call to the host, then
-<code>progress</code> is called once per member.</p>
+first_tick, last_tick, piece, call_first, train_ticks)</code>, calling
+<code>progress(done / num_updates, index)</code> in the training process each time
+<code>piece</code> more of its ticks have trained (<code>piece</code> divides the chunk's
+length), with <code>done</code> the call's ticks so far (from <code>call_first</code>, its
+first tick). Under the seed vmap the members share each call to the
+host, then <code>progress</code> is called once per member.</p>
 <p><code>inside</code>: the chunk stays one scan of its ticks, as without reports,
 and a tick that ends a piece calls the host under a cond, in that tick's
-loop turn, so in order and up to a tick early. Otherwise each piece is a
-program of its own. A small program after the chunk, or after each
-piece, takes a leaf of the state that returns, so it reports once that
-has trained. Why the two ways, and not barriers or a call per member:
-"Evaluation and logging" in docs/developer/architecture.md.</p>
+loop turn, so in order and up to a tick early. Otherwise each piece is
+one program, <code>train_ticks(agent_state, first_tick, last_tick) -&gt;
+(agent_state, aux)</code>, the caller's: the chunk's aux is its last piece's.
+A small program after the chunk, or after each piece, takes a leaf of
+the state that returns, so it reports once that has trained. Why the two
+ways, and not barriers or a call per member: "Evaluation and logging" in
+docs/developer/architecture.md.</p>
 
 
     </div>
@@ -6974,7 +6976,8 @@ step's aux, <code>[seeds, length, *aux_shape]</code> under the seed vmap, to thr
 all but one away. The steps before the last run in a scan that keeps no
 aux, so XLA computes none of it there (a training chunk's per-update
 logs, which only its last tick's evaluation reads); the last step runs
-once more in the program, keeping its own. The body is traced twice.</p>
+once more in the program, keeping its own. The body is traced twice, or
+once for one step.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>

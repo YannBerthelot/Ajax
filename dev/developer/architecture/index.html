@@ -3713,8 +3713,8 @@ traced bounds, the last apart, keeping the aux the evaluation reads. A
 last chunk shorter than the others then compiles no program of its own;
 with a scan per length, PQN's compiled while the earlier chunks trained,
 and slowed them. A run whose chunks have one length keeps the scan: there the loop saves no
-compile, and its program holds a one-tick chunk's tick twice where XLA
-drops the scan's empty loop. On accelerators a loop with traced bounds goes
+compile, and its program holds a one-tick chunk's tick twice where the
+scan's program is the tick alone. On accelerators a loop with traced bounds goes
 back to the host every tick (SAC's chunks of 200 ticks trained 5.7 times
 slower in one on an L40S). The evaluation compiles once too. For that, the
 start program hands over its state and rows through a scan of no ticks,
@@ -3734,9 +3734,15 @@ point takes a leaf of the state the training returns, so it reports once
 that has trained. Where the pieces train depends on the backend, as each
 makes the other way slow:</p>
 <ul>
-<li><strong>On CPU each piece is a program of its own</strong>: a loop over its ticks, and
-  the chunk's last tick apart, keeping the aux the evaluation reads, as the
-  chunk does. On CPU a program that calls the host runs synchronously when
+<li><strong>On CPU each piece is a program of its own</strong>, trained as a chunk is
+  without reports: a scan of its ticks, the last apart keeping its aux, or
+  the loop where the run's pieces have more than one length; the chunk's
+  last piece hands the evaluation its aux. Pieces that left the chunk's
+  last tick to a program of its own ran a program more a chunk and
+  compiled two where one does: at the bench's size PQN's chunks took 1.5
+  times as long that way and AVG's 1.4 times, and six of the eight agents
+  timed took 5-36% longer a call (PERFORMANCE_REPORT.md, 2026-11-29). On
+  CPU a program that calls the host runs synchronously when
   nothing is queued before it: its call returns once it has run. Chunks that
   reported from inside their programs so kept Python from preparing the
   next programs while one trained, which cost the bench's runs 9-36% of
@@ -3778,10 +3784,11 @@ the host (a <code>custom_vmap</code> rule): JAX's own rule calls the host once p
 member, on a GPU each time a sync of the device (SAC on Pendulum at 50
 seeds: 5,000 calls a call, 17% slower). Either way the ticks, their order
 and the evaluations stay those of a run without reports. On CPU so do the
-bits, for every bench agent at one seed and for eight of nine at three:
-AVG's at three seeds round differently once a chunk is cut into programs,
-however it is cut (four ways were tried), and not with a report program
-between whole chunks. On a GPU, SAC's, AVG's, PPO's and DQN's stayed too,
+bits, for every bench agent at one seed and at three (DreamerV3 and TDMPC2
+checked at one). AVG's rounded differently while a chunk's last tick was
+a program of its own, as in the other ways of cutting a chunk into
+programs tried before, and do not with each piece trained as a chunk is.
+On a GPU, SAC's, AVG's, PPO's and DQN's stayed too,
 at one seed and at three. Scanning the pieces one by one inside a chunk
 changed more bits: with a barrier between them SAC's, TD3's and four more
 agents', with each report reading the count its piece carried AVG's at three

@@ -113,9 +113,15 @@ steps per seed. It counts every step and every update between its ends.
   difference of their run times is the stretch's.
 - **Ajax**: a first call trains `warmup` steps and compiles; two calls then
   resume from its state, one of a single update's steps and one of `segment`
-  steps, each timed less the seconds JAX spends compiling its program. The
-  difference of the two is the stretch's: a call's fixed cost (seconds on
-  HalfCheetah) cancels, as the set-up of the other libraries is left out.
+  steps, each run once untimed and then timed less the seconds JAX spends
+  compiling its program. The difference of the two is the stretch's: a
+  call's fixed cost (seconds on HalfCheetah) cancels, as the set-up of the
+  other libraries is left out. Without the untimed runs, the first resumed
+  call's one-off work (3.4 s for PPO on HalfCheetah on four cores, 0.4 s for
+  SAC on Pendulum with ten seeds on the L40S) fell in the short call and
+  overstated Ajax's speed, by 2 to 12% on those cells. Ajax's
+  single-device records were re-timed with the untimed runs on 29 November
+  2026.
 
 The segments are sized so that a stretch lasts about a minute (twenty
 seconds at least) on four of bob's cores (`SEGMENTS` in `speed_specs.py`). Each

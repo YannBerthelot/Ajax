@@ -18,6 +18,7 @@ from ajax.evaluate import (
     expert_episodes,
     policy_episodes,
 )
+from ajax.perf_utils import callback_per_member
 from ajax.random_keys import derive_key, fold_index, make_tag
 from ajax.state import BaseAgentState, EnvironmentConfig
 from ajax.types import Replaceable
@@ -79,24 +80,26 @@ def unevaluated(shapes: Any, rows: tuple[int, ...] = ()) -> Any:
 
 
 def gated_log_callback(log_fn: Callable, flag: Any, metrics: dict, index: Any) -> None:
-    """``jax.debug.callback`` that forwards to ``log_fn`` only when ``flag`` is set.
+    """``log_fn(metrics, index)`` in the host, with NumPy arrays, only when
+    ``flag`` is set: under the seed ``vmap`` once per member whose flag is
+    set, the members sharing one call to the host
+    (:func:`ajax.perf_utils.callback_per_member`).
 
     The logging branch runs inside ``jax.lax.cond(flag, ...)``. Under ``vmap``
     with a *batched* predicate (anything derived from a state batched across
     seeds) JAX lowers the cond to a ``select``: both branches execute on
-    every iteration and an unconditional ``debug.callback`` in the log branch
+    every iteration and an unconditional callback in the log branch
     fires every time. Fresh and resumed runs keep the counters the gate reads
     unbatched (:func:`ajax.agents.base.shared_counters`); gating inside the
-    callback keeps the side effect correct in both lowerings (the callback
-    batching rule invokes the Python function once per batch element with
-    its own flag).
+    callback keeps the side effect correct in both lowerings (each member is
+    logged on its own flag).
     """
 
-    def _gated(flag, metrics, index):
+    def gated(flag: Any, metrics: dict, index: Any) -> None:
         if bool(flag):
             log_fn(metrics, index)
 
-    jax.debug.callback(_gated, flag, metrics, index)
+    callback_per_member(gated, flag, metrics, index)
 
 
 def scores_now_or_later(

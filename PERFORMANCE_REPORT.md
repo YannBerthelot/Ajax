@@ -1153,6 +1153,39 @@ member 0's evaluation reaches the host, bar or not: JAX's batching rule
 calls the host once per seed for the evaluation's logging callback, 49 more
 calls of about 0.7 ms each, some 4% of each chunk.
 
+## One call to the host per evaluation (2026-11-29)
+
+Under the seed vmap, JAX's batching rule for `jax.debug.callback` calls the
+host once per member. The evaluation's logging (`log.gated_log_callback`)
+and the evaluator's hand-over (`AsyncEvaluator.hand_over`) so made one call
+per seed at each evaluation, and on a GPU each call waits for the device.
+`perf_utils.callback_per_member` makes one call for all the members (a
+`custom_vmap` rule, as the bar's reports), and the host then logs each
+member's row, in the members' order.
+
+On bob's GPU 0 (L40S), the run of the section above without the bar: SAC on
+gymnax Pendulum-v1, 4 envs, 20,000 steps, train's default evaluations (one
+per 500-tick chunk), no backend. Two rounds a seed count, in the orders
+before, after, after, before and after, before, before, after, then one
+round with the bar (on_progress) at 50 seeds; bob's load 82-108 (192
+threads), on cores 44-47 and their siblings 140-143. The median of the runs
+of a way (four, two with the bar):
+
+| Seeds | Chunk and evaluation, before | After | Spread, before | After |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 180.3 ms | 173.0 ms (-4.0%) | 7.1 ms | 0.05 ms |
+| 50 | 771.6 ms | 732.0 ms (-5.1%) | 37.3 ms | 0.25 ms |
+| 50, the bar | 804.5 ms | 753.7 ms (-6.3%) | 39.9 ms | 0.30 ms |
+
+"Chunk and evaluation" is the interval between two evaluations (member 0's,
+from the second on); "spread" is the time from member 0's evaluation
+reaching `on_evaluation` to the last member's, about 0.8 ms a member before.
+Without the bar, the runs of one way stayed within 2 ms of each other at 10
+seeds and 10 ms at 50, and the two ways never overlapped. Their execution
+time (the run but its lowering and compiling; its tracing included) went
+from 3.90 to 3.62 s at 10 seeds and from 9.93 to 8.67 s at 50; the compile
+time stayed at 27.4-27.7 s.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

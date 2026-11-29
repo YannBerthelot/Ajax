@@ -103,6 +103,13 @@ PyPI as `ajax-rl`.
   keep the time left: it trains in one program, with no chunks to report.
 - **`LoggingConfig(on_progress=...)`**, the bar's hook: a function called
   with each seed's fraction done as training goes on.
+- **One call to the host per evaluation.** The seeds trained side by side
+  share each evaluation's call to the host, to log and to hand over to an
+  `evaluation_device`; JAX's own rule made one per seed, each on a GPU a
+  sync of the device. On bob's L40S, a 500-tick chunk of SAC on gymnax
+  Pendulum-v1 and its evaluation take 732 ms instead of 772 ms at 50
+  seeds, 173 ms instead of 180 ms at 10. `on_evaluation` now gets NumPy
+  arrays (JAX arrays before), the seeds side by side in their order.
 
 ## 0.6.0
 

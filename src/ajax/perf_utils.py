@@ -15,8 +15,14 @@ import jax.numpy as jnp
 import numpy as np
 
 #: About how many times a call reports its progress (build_chunked_train's
-#: progress): a bar that moves every hundredth of the run.
+#: progress) from inside its chunks, on accelerators: a bar that moves every
+#: hundredth of the run.
 PROGRESS_REPORTS = 100
+#: The same between pieces of the chunks, on CPU. There each report costs
+#: two dispatches, a few milliseconds of Python under the seed vmap, taken
+#: from the cores that train: at the bench's size, DQN's chunks took 30%
+#: longer with a hundred reports a call, and 7% longer with twenty.
+CPU_PROGRESS_REPORTS = 20
 
 
 def start_state(
@@ -164,6 +170,7 @@ def build_chunked_train(
     resume_transform: Callable[[Any, Any], Any] | None = None,
     progress: Optional[Callable[[float, Any], None]] = None,
     reports_inside: Optional[bool] = None,
+    progress_reports: Optional[int] = None,
 ) -> Callable:
     """:func:`build_resumable_train`'s train with the evaluations between
     chunks of ticks, as Brax trains: the ticks up to the next one that
@@ -185,14 +192,15 @@ def build_chunked_train(
     so a run updates one copy of it in place.
 
     ``progress(done, index)``, when given, is called in the training process
-    as training goes on, about :data:`PROGRESS_REPORTS` times a call, with
-    the fraction of the call's ticks done (1.0 after the last) and the
-    member's ``index`` (:func:`reporting_chunk`). With ``reports_inside``
-    each chunk reports from inside its program, else between pieces of it,
-    each trained as a program of its own: by default inside on accelerators
-    and between on CPU, where a program that calls the host runs
-    synchronously. Either way the ticks and the evaluations stay those of
-    the run without reports.
+    as training goes on, about ``progress_reports`` times a call, with the
+    fraction of the call's ticks done (1.0 after the last) and the member's
+    ``index`` (:func:`reporting_chunk`). With ``reports_inside`` each chunk
+    reports from inside its program, else between pieces of it, each trained
+    as a program of its own: by default inside on accelerators and between
+    on CPU, where a program that calls the host runs synchronously.
+    ``progress_reports`` defaults to :data:`PROGRESS_REPORTS` inside and
+    :data:`CPU_PROGRESS_REPORTS` between. Either way the ticks and the
+    evaluations stay those of the run without reports.
 
     The train function has build_resumable_train's signature but ``shared``,
     and returns ``(agent_state, out)``. It is a Python loop over jitted
@@ -227,10 +235,14 @@ def build_chunked_train(
     log = jax.jit(log_fn, donate_argnums=(0, 2))
     if reports_inside is None:
         reports_inside = jax.default_backend() != "cpu"
+    if progress_reports is None:
+        progress_reports = PROGRESS_REPORTS if reports_inside else CPU_PROGRESS_REPORTS
     reporting = (
         None
         if progress is None
-        else reporting_chunk(tick_fn, progress, num_updates, reports_inside)
+        else reporting_chunk(
+            tick_fn, progress, num_updates, reports_inside, progress_reports
+        )
     )
 
     def train(
@@ -273,16 +285,17 @@ def reporting_chunk(
     progress: Callable[[float, Any], None],
     num_updates: int,
     inside: bool,
+    reports: int,
 ) -> Callable:
     """build_chunked_train's chunk as ``reporting(agent_state, index,
     first_tick, length, call_first)``, calling ``progress(done / num_updates,
     index)`` in the training process each time a piece of its ticks has
     trained, with ``done`` the call's ticks so far (from ``call_first``, its
     first tick). The pieces are of one length, the divisor of the chunk's
-    length nearest the call's ticks / :data:`PROGRESS_REPORTS`, so about that
-    many reports a call; a chunk with no divisor near (a prime length)
-    reports at its end. Under the seed vmap the members share each call to
-    the host, then ``progress`` is called once per member.
+    length nearest the call's ticks / ``reports``, so about that many reports
+    a call; a chunk with no divisor near (a prime length) reports at its
+    end. Under the seed vmap the members share each call to the host, then
+    ``progress`` is called once per member.
 
     ``inside``: the chunk stays one scan of its ticks, as without reports,
     and a tick that ends a piece calls the host under a cond, in that tick's
@@ -362,7 +375,7 @@ def reporting_chunk(
     def reporting(
         agent_state: Any, index: Any, first_tick: int, length: int, call_first: int
     ) -> Any:
-        piece = nearest_divisor(length, num_updates / PROGRESS_REPORTS)
+        piece = nearest_divisor(length, num_updates / reports)
         if inside:
             agent_state, aux = reporting_scan(
                 agent_state, index, first_tick, length, piece, call_first

@@ -426,13 +426,14 @@ come on the same ticks and states as in one scan. Each chunk length compiles
 once: one or two lengths, two when `log_frequency` is not a multiple of an
 iteration's steps.
 
-With `on_progress` (train's progress bar) each chunk reports about a hundred
-times a call (`perf_utils.reporting_chunk`), after each piece of its ticks:
-pieces of one length per chunk, the divisor of its length nearest a
-hundredth of the call, or the whole chunk when it has none near (a prime
-length). A small program after each report point takes a leaf of the state
-the training returns, so it reports once that has trained. Where the pieces
-train depends on the backend, as each makes the other way slow:
+With `on_progress` (train's progress bar) each chunk reports after each
+piece of its ticks (`perf_utils.reporting_chunk`), about a hundred times a
+call on accelerators and twenty on CPU: pieces of one length per chunk, the
+divisor of its length nearest that share of the call, or the whole chunk
+when it has none near (a prime length). A small program after each report
+point takes a leaf of the state the training returns, so it reports once
+that has trained. Where the pieces train depends on the backend, as each
+makes the other way slow:
 
 - **On CPU each piece is a program of its own**: a loop over its ticks, and
   the chunk's last tick apart, keeping the aux the evaluation reads, as the
@@ -441,7 +442,12 @@ train depends on the backend, as each makes the other way slow:
   reported from inside their programs so kept Python from preparing the
   next programs while one trained, which cost the bench's runs 9-36% of
   their execution. A piece's report program queues behind the piece, and
-  Python goes on dispatching.
+  Python goes on dispatching. Each report still costs two dispatches,
+  milliseconds of Python under the seed vmap, taken from the cores that
+  train: at the bench's size DQN's chunks took 30% longer with a hundred
+  reports a call and 7% with twenty, DAgger's 25% and 12%. Agents whose
+  pieces take a tenth of a second or more (SAC, TD3, IQL, ASAC, APO) showed
+  no cost with a hundred.
 - **On accelerators the chunk stays one scan of its ticks**, and a tick that
   ends a piece calls the host under a cond, in its loop turn: in order, and
   up to a tick early, as the cond reads the tick's count alone. Pieces as

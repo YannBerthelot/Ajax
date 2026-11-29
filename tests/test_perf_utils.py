@@ -300,9 +300,16 @@ def test_builders_without_a_shared_input_are_unchanged():
 
 
 def make_chunked_toy(
-    num_updates, every=3, progress=None, reports_inside=None, on_tick=None
+    num_updates,
+    every=3,
+    progress=None,
+    reports_inside=None,
+    on_tick=None,
+    progress_reports=100,
 ):
-    """``on_tick``: called in the host with each tick, as the tick runs."""
+    """``on_tick``: called in the host with each tick, as the tick runs.
+    ``progress_reports``: a hundred a call, either way of reporting, unless
+    None (each way's own default)."""
 
     def init_fn(key, index):
         del key, index
@@ -333,6 +340,7 @@ def make_chunked_toy(
         carry_out=carry_out,
         progress=progress,
         reports_inside=reports_inside,
+        progress_reports=progress_reports,
     )
 
 
@@ -357,10 +365,12 @@ def test_chunks_evaluate_after_each_due_tick_on_that_ticks_state():
 # trained, with the fraction of the call's ticks done, 1.0 after the last,
 # once the piece has trained (up to a tick early from inside the chunk). A
 # chunk's pieces are of one length, the divisor of its length nearest the
-# call's ticks / PROGRESS_REPORTS (100), at least a quarter of that, or the
-# whole chunk without one; the ticks, evaluations and states are those of the
-# run without it. Both ways of reporting keep it: from inside the chunk's
-# program (reports_inside=True) or between its pieces (False).
+# call's ticks / progress_reports (a hundred in these toys), at least a
+# quarter of that, or the whole chunk without one; the ticks, evaluations
+# and states are those of the run without it. Both ways of reporting keep
+# it: from inside the chunk's program (reports_inside=True) or between its
+# pieces (False). By default the first reports a hundred times a call, the
+# second, CPU's way, twenty.
 REPORT_WAYS = pytest.mark.parametrize(
     "reports_inside", [True, False], ids=["inside", "between"]
 )
@@ -447,6 +457,31 @@ def test_a_chunk_reports_after_each_piece_of_its_ticks(
     jax.effects_barrier()
     assert reports == [(ticks / num_updates, None) for ticks in done]
     assert state["sum"] == num_updates * (num_updates - 1) // 2  # 0+1+...
+
+
+@pytest.mark.parametrize(
+    "reports_inside, count",
+    [(False, 20), (True, 100)],
+    ids=["between, CPU's way", "inside"],
+)
+def test_each_way_reports_its_own_count_a_call(reports_inside, count):
+    """Catches the reports between pieces, CPU's way, coming a hundred times
+    a call: there each costs two dispatches, a few milliseconds of Python
+    under the seed vmap taken from the cores that train (DQN's chunks took
+    30% longer at the bench's size); and the reports from inside a chunk
+    thinned with them, where more reports cost about nothing. 1,000 ticks in
+    chunks of 100: pieces of 50 (1,000 / 20) or of 10 (1,000 / 100)."""
+    reports = []
+    train = make_chunked_toy(
+        1000,
+        every=100,
+        progress=lambda *report: reports.append(report),
+        reports_inside=reports_inside,
+        progress_reports=None,
+    )
+    train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
+    assert reports == [(k / count, None) for k in range(1, count + 1)]
 
 
 @REPORT_WAYS

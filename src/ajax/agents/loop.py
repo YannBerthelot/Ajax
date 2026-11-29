@@ -382,7 +382,7 @@ class TrainLoop:
     #: (LoggingConfig.evaluation_device); None: each evaluation runs between
     #: chunks of training.
     evaluator: Optional[AsyncEvaluator] = None
-    #: Called as training goes on, about a hundred times a call
+    #: Called as training goes on, about twenty to a hundred times a call
     #: (LoggingConfig.on_progress, build_chunked_train).
     progress: Optional[Callable[[float, Any], None]] = None
 

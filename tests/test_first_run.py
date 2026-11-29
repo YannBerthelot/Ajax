@@ -422,9 +422,9 @@ def test_a_default_run_on_a_terminal_draws_a_bar_moving_between_evaluations(
     """Catches a bar that moves only at the evaluations (reports at the
     chunks' ends alone), one that stops short of the call's steps, or one
     drawn without the time left. 192 steps are 12 rollouts of 16; a tenth,
-    19.2 steps, rounds up to 2 rollouts between evaluations; a hundredth is
-    under a rollout, so a bar moving after each piece stands at odd rollouts
-    too."""
+    19.2 steps, rounds up to 2 rollouts between evaluations; a twentieth, as
+    the reports come on CPU, is under a rollout, so a bar moving after each
+    piece stands at odd rollouts too."""
     terminal = FakeTerminal()
     monkeypatch.setattr("sys.stderr", terminal)
     _, evaluations = tiny_ppo().train(seed=[0, 1], n_timesteps=192)

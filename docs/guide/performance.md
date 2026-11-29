@@ -26,14 +26,14 @@ whichever trains that library faster at that number of seeds.
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
 - **SAC and TD3**: 8.0 times Brax's speed (SAC, Pendulum-v1) to 71.9 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 0.8 times PureJaxRL's speed (PPO, CartPole-v1) to 0.9 times SB3's speed (PPO, HalfCheetah-v5)
-- **DQN and PQN**: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.9 times purejaxql's speed (PQN, CartPole-v1)
+- **PPO**: 0.9 times SB3's speed (PPO, HalfCheetah-v5) to 1.1 times PureJaxRL's speed (PPO, CartPole-v1)
+- **DQN and PQN**: 1.0 times purejaxql's speed (PQN, CartPole-v1) to 1.3 times PureJaxRL's speed (DQN, CartPole-v1)
 
 With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
 - **SAC and TD3**: 8.2 times Brax's speed (SAC, Pendulum-v1) to 80.3 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 0.9 times PureJaxRL's speed (PPO, CartPole-v1) to 1.0 times PureJaxRL's speed (PPO, HalfCheetah-v5)
-- **DQN and PQN**: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.8 times purejaxql's speed (PQN, CartPole-v1)
+- **PPO**: 1.0 times PureJaxRL's speed (PPO, HalfCheetah-v5) to 1.0 times PureJaxRL's speed (PPO, CartPole-v1)
+- **DQN and PQN**: 0.8 times purejaxql's speed (PQN, CartPole-v1) to 1.2 times PureJaxRL's speed (DQN, CartPole-v1)
 
 | Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together) | Fastest other (env steps/s, all seeds together) | Ajax ÷ fastest other (above 1: Ajax faster) |
 |---|---|---:|---|---|---:|
@@ -49,18 +49,18 @@ With 50 seeds, against the fastest other library on each task, each library on i
 | TD3 | HalfCheetah-v5 | 1 | 663 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.28 |
 | TD3 | HalfCheetah-v5 | 10 | 5,726 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 11.04 |
 | TD3 | HalfCheetah-v5 | 50 | 17,900 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 34.52 |
-| PPO | CartPole-v1 | 1 | 161,987 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 0.97 |
-| PPO | CartPole-v1 | 10 | 712,611 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 0.78 |
-| PPO | CartPole-v1 | 50 | 3,708,579 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 0.89 |
-| PPO | HalfCheetah-v5 | 1 | 1,009 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.57 |
-| PPO | HalfCheetah-v5 | 10 | 6,679 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.94 |
-| PPO | HalfCheetah-v5 | 50 | 30,029 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.02 |
-| DQN | CartPole-v1 | 1 | 13,660 (four CPU cores, one program) | PureJaxRL, 18,221 (one L40S, one program) | 0.75 |
-| DQN | CartPole-v1 | 10 | 160,032 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 0.77 |
-| DQN | CartPole-v1 | 50 | 755,432 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 0.77 |
-| PQN | CartPole-v1 | 1 | 243,492 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 0.95 |
-| PQN | CartPole-v1 | 10 | 2,001,604 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 0.92 |
-| PQN | CartPole-v1 | 50 | 5,600,847 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.83 |
+| PPO | CartPole-v1 | 1 | 169,300 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 1.02 |
+| PPO | CartPole-v1 | 10 | 988,856 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 1.08 |
+| PPO | CartPole-v1 | 50 | 4,241,906 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 1.02 |
+| PPO | HalfCheetah-v5 | 1 | 1,086 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.62 |
+| PPO | HalfCheetah-v5 | 10 | 6,662 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.94 |
+| PPO | HalfCheetah-v5 | 50 | 30,005 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.02 |
+| DQN | CartPole-v1 | 1 | 20,168 (one L40S, one program) | PureJaxRL, 18,221 (one L40S, one program) | 1.11 |
+| DQN | CartPole-v1 | 10 | 262,023 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 1.26 |
+| DQN | CartPole-v1 | 50 | 1,222,678 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 1.25 |
+| PQN | CartPole-v1 | 1 | 284,281 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 1.11 |
+| PQN | CartPole-v1 | 10 | 2,186,004 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 1.01 |
+| PQN | CartPole-v1 | 50 | 5,713,318 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.84 |
 
 Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor or one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
 <!-- speed-by-family:end -->
@@ -89,6 +89,15 @@ Environment steps per second over every seed together, from a stretch of trainin
   The figure's two exceptions are SBX's SAC with fifty processes, timed
   earlier on shared cores: they need about 100 GB of memory, more than was
   free while the cores were closed. Each record notes how busy its cores were.
+- **Which Ajax**: its CartPole cells and PPO on HalfCheetah were timed again
+  after three changes to its GPU step (#551, #552, #555); its other cells
+  are from before them. On the GPU, #551 and #555 also made SAC about 3 to
+  4% faster.
+- **Off by default**: `train(unroll_ticks=True)` runs an agent that updates
+  every few steps as one GPU graph per update. DQN on CartPole with 10 seeds
+  then trained at about 322,000 environment steps per second on the L40S,
+  against 263,000 by default (#555), and each call compiles about 16 s
+  longer. The figure and table keep the default.
 
 The settings, the same in every library where it takes them; they are
 CleanRL's and PureJaxRL's defaults for PPO on CartPole and DQN, the defaults

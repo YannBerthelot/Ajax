@@ -63,7 +63,8 @@ with `systemctl set-property --runtime user.slice AllowedCPUs=<the rest>`
 that has only them: `systemd-run --scope --slice=bench.slice -p
 AllowedCPUs=<the lanes> --uid=$USER`. `AllowedCPUs=` (empty) gives them back.
 The records from 29 November 2026, 11:25 to 15:12, on those lanes ran this
-way. SBX's SAC with fifty processes did not: it needs about 100 GB, more than
+way, and Ajax's CartPole and PPO HalfCheetah records from 18:15 to 18:55,
+timed again on the commit after #551, #552 and #555. SBX's SAC with fifty processes did not: it needs about 100 GB, more than
 was free meanwhile, so its records are from before, on shared cores.
 
 On HalfCheetah, SB3, SBX and CleanRL step C MuJoCo through Gymnasium

@@ -530,7 +530,7 @@ if __name__ == "__main__":
         options: dict = {}
         if "--gpu" in names:
             names.remove("--gpu")
-            options["platforms"] = "cuda"
+            options["platforms"] = "cuda,cpu"  # Ajax's logging callbacks run on the CPU
         if "--processes" in names:
             i = names.index("--processes")
             options["processes"] = int(names.pop(i + 1))

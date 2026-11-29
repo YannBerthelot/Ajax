@@ -3234,7 +3234,7 @@ nothing (<a href="../training/#what-train-returns">What <code>train</code> retur
 <tr>
 <td><code>on_evaluation</code></td>
 <td><code>None</code></td>
-<td>a function called in the training process with each seed's evaluation, <code>on_evaluation(metrics, index)</code>, where <code>index</code> says which seed; within one evaluation the seeds' calls come in no fixed order</td>
+<td>a function called in the training process with each seed's evaluation, <code>on_evaluation(metrics, index)</code>: the metrics as NumPy arrays, and <code>index</code> says which seed; within one evaluation the seeds trained side by side come in their order, seeds on other devices in no fixed order</td>
 </tr>
 <tr>
 <td><code>on_progress</code></td>

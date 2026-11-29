@@ -4434,7 +4434,7 @@ evaluation_device: a JAX device, such as jax.devices("cpu")[0] or a
     physics.
 on_evaluation: a function called in the training process with each
     member's evaluation, on_evaluation(metrics, index): the metrics as
-    arrays and the member's position among train's members. A backend
+    NumPy arrays and the member's position among train's members. A backend
     logs in a process of its own; this is for what must happen here,
     such as printing (ajax.logging.progress.ProgressPrinter).
 on_progress: a function called in the training process as training goes
@@ -5338,7 +5338,8 @@ seed index)</code>. An evaluation is scored once every seed's has come.</p>
         <p>In the evaluation program, in place of logging <code>metrics</code>: when
 <code>flag</code> is set, hand the host what <code>scores(agent_state, key,
 *also)</code> reads, and the metrics to log with its scores. Under the
-seed vmap, JAX calls the host once per seed.</p>
+seed vmap the seeds share one call to the host, which hands over each
+seed's (:func:<code>ajax.perf_utils.callback_per_member</code>).</p>
 
 
     </div>

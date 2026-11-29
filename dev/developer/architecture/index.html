@@ -3795,6 +3795,13 @@ a batched predicate would turn it into a <code>select</code> that runs the evalu
 every iteration. And the logging callback checks its flag itself
 (<code>gated_log_callback</code>), so it fires only on real evaluations in either
 lowering.</p>
+<p>The members of the seed <code>vmap</code> share each evaluation's call to the host
+(<code>perf_utils.callback_per_member</code>, a <code>custom_vmap</code> rule, as the reports'),
+which then logs or hands over each member's row in the members' order.
+JAX's own rule calls the host once per member, on a GPU each call a sync of
+the device: at 50 seeds a 500-tick chunk of SAC on Pendulum and its
+evaluation took 772 ms, against 732 ms with one call (PERFORMANCE_REPORT.md,
+2026-11-29).</p>
 <h2 id="resuming">Resuming<a class="headerlink" href="#resuming" title="Permanent link">&para;</a></h2>
 <p><a href="https://github.com/YannBerthelot/Ajax/blob/main/src/ajax/perf_utils.py"><code>perf_utils.build_resumable_train</code></a> builds
 every agent's jitted <code>train(key, index, initial_state, resume_from_state)</code>.

@@ -92,6 +92,60 @@ def test_dqn_updates_and_refreshes_its_target_at_cleanrl_s_steps():
     np.testing.assert_array_equal(np.flatnonzero(refreshed), np.arange(20, 121, 20))
 
 
+#: Updates every 5 steps from learning_starts 20, one env: 20, 25, ..., 120.
+EVERY_FIVE_FROM_20 = list(range(20, 121, 5))
+
+
+@pytest.mark.parametrize(
+    "case, starts, n_envs, expected",
+    [
+        ("evaluated every 12 steps", 20, 1, EVERY_FIVE_FROM_20),
+        ("resumed at step 37", 20, 1, EVERY_FIVE_FROM_20),
+        ("unrolled", 20, 1, EVERY_FIVE_FROM_20),
+        # 23 is no multiple of 5: the first update is at 25.
+        ("from learning_starts 23", 23, 1, list(range(25, 121, 5))),
+        # Ticks of 2 steps cross a multiple of 5 after 6 and 10 steps of
+        # every 10, so from 20: 20, 26, 30, 36, ..., 116, 120.
+        ("two envs", 20, 2, sorted([*range(20, 121, 10), *range(26, 121, 10)])),
+    ],
+)
+def test_dqn_updates_at_the_rule_s_steps_however_its_ticks_run(
+    case: str, starts: int, n_envs: int, expected: list[int]
+) -> None:
+    """The steps a run updates at are the gate's rule however its ticks run
+    (planned before the run on accelerators, gated on a CPU:
+    TrainLoop.plans_ticks): at a learning_starts no multiple of
+    train_frequency, with ticks of several envs, in chunks between
+    evaluations, resumed in mid-period, and with train's unroll_ticks. The
+    bugs: an update a tick early or late, or one lost, on a path or at a
+    boundary."""
+    record = UpdateRecord(n_steps=120)
+    agent = DQN(
+        env_id="CartPole-v1",
+        n_envs=n_envs,
+        batch_size=16,
+        learning_starts=starts,
+        train_frequency=5,
+        extensions=(record,),
+    )
+    options: dict = {"logging_config": None}
+    if case == "evaluated every 12 steps":
+        options = {
+            "logging_config": LoggingConfig(log_frequency=12, backends=()),
+            "num_episode_test": 1,
+        }
+    if case == "unrolled":
+        options["unroll_ticks"] = True
+    if case == "resumed at step 37":
+        state, _ = agent.train(seed=0, n_timesteps=37, total_timesteps=120, **options)
+        options["initial_state"] = state
+        options["total_timesteps"] = 120
+    steps = 120 if "initial_state" not in options else 83
+    state, _ = agent.train(seed=0, n_timesteps=steps, **options)
+    updated = np.asarray(state.ext_state[0][0][0])
+    np.testing.assert_array_equal(np.flatnonzero(updated), expected)
+
+
 def test_an_evaluation_between_updates_logs_the_last_update_s_metrics():
     """A skipped update logs the last real step, not NaN (owner, 2026-10-24).
     Updating every 10 steps from step 10, epsilon falling from 1 by 0.95/30 a

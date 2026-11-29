@@ -8,7 +8,7 @@ written once so a fix lands in one place instead of in every agent's
 import math
 import warnings
 from functools import partial
-from typing import Any, Callable, Optional, Tuple
+from typing import Any, Callable, NamedTuple, Optional, Tuple
 
 import jax
 import jax.numpy as jnp
@@ -23,6 +23,159 @@ PROGRESS_REPORTS = 100
 #: from the cores that train: at the bench's size, DQN's chunks took 30%
 #: longer with a hundred reports a call, and 7% longer with twenty.
 CPU_PROGRESS_REPORTS = 20
+#: The most segments a planned run of ticks (plan_ticks) is cut into; one
+#: that would take more gates its updates tick by tick.
+MOST_TICK_SEGMENTS = 6
+
+#: A run of ticks whose updates are known before it runs (plan_ticks): its
+#: segments in order, each ("collect", n), n ticks that collect only;
+#: ("update", n), n ticks that also update; or ("groups", n, size), n groups
+#: of size ticks, of which the last updates.
+TickLayout = tuple
+
+
+def plan_ticks(updates: np.ndarray, size: int) -> Optional[TickLayout]:
+    """The layout of a run of ticks updating where ``updates`` (a bool per
+    tick) says, ``size`` the ticks from one update to the next: groups where
+    the updates come every ``size`` ticks, runs of ticks that collect only
+    or that all update elsewhere. None where that takes more than
+    :data:`MOST_TICK_SEGMENTS` segments (updates at uneven intervals, as
+    when n_envs does not divide the update period): the ticks then gate
+    their updates one by one, with a ``lax.cond`` each."""
+    n = len(updates)
+    updating, idle = np.flatnonzero(updates), np.flatnonzero(~updates)
+
+    def first_at_or_after(ticks: np.ndarray, i: int) -> int:
+        k = int(np.searchsorted(ticks, i))
+        return int(ticks[k]) if k < len(ticks) else n
+
+    def group_at(i: int) -> bool:
+        return (
+            size > 1
+            and i + size <= n
+            and bool(updates[i + size - 1])
+            and not updates[i : i + size - 1].any()
+        )
+
+    segments: list = []
+    i = 0
+    while i < n:
+        if group_at(i):
+            j = i
+            while group_at(j):
+                j += size
+            segments.append(("groups", (j - i) // size, size))
+        elif updates[i]:
+            # A run of updating ticks: no group starts inside it.
+            j = first_at_or_after(idle, i)
+            segments.append(("update", j - i))
+        else:
+            # Ticks that collect only, up to the next update or the start of
+            # the group that ends with it.
+            j = first_at_or_after(updating, i)
+            if size > 1 and j < n and j - size + 1 > i:
+                j -= size - 1
+            segments.append(("collect", j - i))
+        if len(segments) > MOST_TICK_SEGMENTS:
+            return None
+        i = j
+    return tuple(segments)
+
+
+def run_planned(
+    collect: Callable[[Any, Any, Any], Tuple[Any, Any]],
+    update: Callable[[Any, Any, Any], Tuple[Any, Any]],
+    agent_state: Any,
+    index: Any,
+    first_tick: Any,
+    layout: TickLayout,
+    unroll: bool = False,
+    after: Optional[Callable[[Any], None]] = None,
+    keep_aux: bool = True,
+) -> Tuple[Any, Any]:
+    """The ticks of ``layout`` from ``first_tick`` on, each segment a scan:
+    ``collect`` and ``update``, ``(agent_state, index, tick) ->
+    (agent_state, aux)``, for its ticks that collect only and those that
+    also update. Returns the state and the last tick's aux (None without
+    ``keep_aux``). ``after(tick)`` runs after each tick (the progress
+    reports).
+
+    A group's ticks before its update are an inner scan, or with ``unroll``
+    one after another in its body: on a GPU the inner scan's loop runs from
+    the host, the unrolled ticks in the group's CUDA graph, faster but
+    compiled for longer. PERFORMANCE_REPORT.md, "Ticks in groups"."""
+
+    def tick_of(
+        step: Callable[[Any, Any, Any], Tuple[Any, Any]],
+    ) -> Callable[[Any, Any], Tuple[Any, Any]]:
+        def tick(state: Any, at: Any) -> Tuple[Any, Any]:
+            state, aux = step(state, index, at)
+            if after is not None:
+                after(at)
+            return state, aux
+
+        return tick
+
+    collect_tick, update_tick = tick_of(collect), tick_of(update)
+
+    def scan_ticks(body: Callable, state: Any, starts: Any) -> Any:
+        def step(carry: Any, at: Any) -> Tuple[Any, None]:
+            return body(carry, at)[0], None
+
+        return jax.lax.scan(step, state, starts)[0]
+
+    def scan_groups_keeping_aux(body: Callable, state: Any, starts: Any) -> Any:
+        # A group's metrics are its update's, which a logging run keeps on
+        # the state anyway (last_update_metrics): carried, they cost no
+        # more, and no group compiles twice, as final_aux_scan would.
+        shape = jax.eval_shape(body, state, starts[0])[1]
+        none_yet = jax.tree.map(lambda s: jnp.zeros(s.shape, s.dtype), shape)
+
+        def step(carry: Any, at: Any) -> Tuple[Any, None]:
+            return body(carry[0], at), None
+
+        return jax.lax.scan(step, (state, none_yet), starts)[0]
+
+    def group_of(size: int) -> Callable[[Any, Any], Tuple[Any, Any]]:
+        def group(state: Any, start: Any) -> Tuple[Any, Any]:
+            if unroll:
+                for offset in range(size - 1):
+                    state = collect_tick(state, start + offset)[0]
+            else:
+                state = scan_ticks(collect_tick, state, start + jnp.arange(size - 1))
+            return update_tick(state, start + size - 1)
+
+        return group
+
+    aux = None
+    start = first_tick
+    for position, segment in enumerate(layout):
+        kind, count = segment[0], segment[1]
+        if kind == "groups":
+            size = segment[2]
+            body, starts = group_of(size), start + size * jnp.arange(count)
+            start = start + size * count
+        else:
+            body = update_tick if kind == "update" else collect_tick
+            starts, start = start + jnp.arange(count), start + count
+        if position < len(layout) - 1 or not keep_aux:
+            agent_state = scan_ticks(body, agent_state, starts)
+        elif kind == "groups":
+            agent_state, aux = scan_groups_keeping_aux(body, agent_state, starts)
+        else:
+            agent_state, aux = final_aux_scan(body, agent_state, count, starts)
+    return agent_state, aux
+
+
+class PlannedTicks(NamedTuple):
+    """Ticks whose updates are known before the run (TrainLoop.off_policy):
+    ``layout(begin, length)``, on the host, the layout of the call's ticks
+    ``begin`` to ``begin + length - 1``, counted from its first (None: tick
+    by tick, gating each update); ``run(agent_state, index, first_tick,
+    layout, after)`` those ticks (:func:`run_planned`)."""
+
+    layout: Callable[[int, int], Optional[TickLayout]]
+    run: Callable[..., Tuple[Any, Any]]
 
 
 def start_state(
@@ -51,6 +204,7 @@ def build_resumable_train(
     num_updates: int,
     resume_transform: Callable[[Any, Any], Any] | None = None,
     carry_out: Callable[[Any, Any], Any] | None = None,
+    run_ticks: Callable[[Any, Any, Any], Any] | None = None,
 ) -> Callable:
     """Build the canonical init-or-resume + ``lax.scan`` inner train fn.
 
@@ -117,6 +271,11 @@ def build_resumable_train(
             instead of stacking one per iteration. The body then maps
             ``((agent_state, out), x)`` to ``((agent_state, out), None)``
             and ``train`` returns the final ``(agent_state, out)``.
+        run_ticks: optional ``(agent_state, index, first_tick) ->
+            agent_state``, the call's iterations from ``first_tick`` on in
+            place of the scan of ``make_scan_fn``'s body: planned ticks
+            (:class:`PlannedTicks`). ``train`` then returns
+            ``(agent_state, None)``.
     """
 
     @partial(
@@ -135,6 +294,9 @@ def build_resumable_train(
         agent_state = start_state(
             init_fn, resume_transform, key, index, initial_state, resume_from_state
         )
+        if run_ticks is not None:
+            first = jnp.asarray(iteration_offset, jnp.arange(0).dtype)
+            return run_ticks(agent_state, index, first), None
 
         if shared is None:
             body = make_scan_fn(agent_state, resume_from_state, key, index)
@@ -172,6 +334,7 @@ def build_chunked_train(
     reports_inside: Optional[bool] = None,
     progress_reports: Optional[int] = None,
     loops: Optional[bool] = None,
+    planned: Optional[PlannedTicks] = None,
 ) -> Callable:
     """:func:`build_resumable_train`'s train with the evaluations between
     chunks of ticks, as Brax trains: the ticks up to the next one that
@@ -212,6 +375,10 @@ def build_chunked_train(
     :data:`CPU_PROGRESS_REPORTS` between. Either way the ticks and the
     evaluations stay those of the run without reports.
 
+    With ``planned`` (:class:`PlannedTicks`), a chunk whose ticks it lays
+    out runs them so, its layout compiled with its length; the loop and the
+    pieces between reports run ``tick_fn``'s ticks.
+
     The train function has build_resumable_train's signature but ``shared``,
     and returns ``(agent_state, out)``. It is a Python loop over jitted
     programs: vmap it over the seeds or call it per seed, as
@@ -249,8 +416,16 @@ def build_chunked_train(
 
     # The state is donated: a chunk updates the replay in place instead of
     # holding two copies of it.
-    @partial(jax.jit, static_argnames=("length",), donate_argnums=(0,))
-    def chunk(agent_state: Any, index: Any, first_tick: Any, length: int) -> Any:
+    @partial(jax.jit, static_argnames=("length", "layout"), donate_argnums=(0,))
+    def chunk(
+        agent_state: Any,
+        index: Any,
+        first_tick: Any,
+        length: int,
+        layout: Optional[TickLayout] = None,
+    ) -> Any:
+        if layout is not None and planned is not None:
+            return planned.run(agent_state, index, first_tick, layout)
         ticks = first_tick + jnp.arange(length)
         return final_aux_scan(
             lambda state, tick: tick_fn(state, index, tick), agent_state, length, ticks
@@ -271,7 +446,7 @@ def build_chunked_train(
         None
         if progress is None
         else reporting_chunk(
-            tick_fn, progress, num_updates, reports_inside, progress_reports
+            tick_fn, progress, num_updates, reports_inside, progress_reports, planned
         )
     )
 
@@ -302,14 +477,18 @@ def build_chunked_train(
                 warnings.filterwarnings(
                     "ignore", message="Some donated buffers were not usable"
                 )
+                length = end - begin + 1
+                layout = (
+                    None if planned is None else planned.layout(begin - first, length)
+                )
                 if reporting is not None:
                     agent_state, aux = reporting(
-                        agent_state, index, begin, end - begin + 1, first
+                        agent_state, index, begin, length, first, layout
                     )
                 elif one_program:
                     agent_state, aux = in_a_loop(agent_state, index, begin, end)
                 else:
-                    agent_state, aux = chunk(agent_state, index, begin, end - begin + 1)
+                    agent_state, aux = chunk(agent_state, index, begin, length, layout)
                 if end in evaluates:
                     agent_state, out = log(agent_state, aux, out, index, end)
         return agent_state, out
@@ -361,9 +540,10 @@ def reporting_chunk(
     num_updates: int,
     inside: bool,
     reports: int,
+    planned: Optional[PlannedTicks] = None,
 ) -> Callable:
     """build_chunked_train's chunk as ``reporting(agent_state, index,
-    first_tick, length, call_first)``, calling ``progress(done / num_updates,
+    first_tick, length, call_first, layout)``, calling ``progress(done / num_updates,
     index)`` in the training process each time a piece of its ticks has
     trained, with ``done`` the call's ticks so far (from ``call_first``, its
     first tick). The pieces are of one length, the divisor of the chunk's
@@ -378,7 +558,9 @@ def reporting_chunk(
     program of its own. A small program after the chunk, or after each
     piece, takes a leaf of the state that returns, so it reports once that
     has trained. Why the two ways, and not barriers or a call per member:
-    "Evaluation and logging" in docs/developer/architecture.md."""
+    "Evaluation and logging" in docs/developer/architecture.md. Inside, a
+    chunk ``planned`` lays out (``layout``) runs its ticks so, each still
+    reporting where it ends a piece."""
 
     def reported(done: Any, index: Any) -> None:
         members = [None] if index is None else np.ravel(index).tolist()
@@ -406,7 +588,9 @@ def reporting_chunk(
     def reported_after(agent_state: Any, done: int, index: Any) -> None:
         report_after(min(jax.tree.leaves(agent_state), key=np.size), done, index)
 
-    @partial(jax.jit, static_argnames=("length", "piece"), donate_argnums=(0,))
+    @partial(
+        jax.jit, static_argnames=("length", "piece", "layout"), donate_argnums=(0,)
+    )
     def reporting_scan(
         agent_state: Any,
         index: Any,
@@ -414,9 +598,9 @@ def reporting_chunk(
         length: int,
         piece: int,
         call_first: Any,
+        layout: Optional[TickLayout] = None,
     ) -> Any:
-        def reporting_tick(state: Any, tick: Any) -> Tuple[Any, Any]:
-            state, aux = tick_fn(state, index, tick)
+        def report_if_due(tick: Any) -> None:
             trained = tick - first_tick + 1
             jax.lax.cond(
                 (trained % piece == 0) & (trained < length),
@@ -424,6 +608,15 @@ def reporting_chunk(
                 lambda _: None,
                 tick - call_first + 1,
             )
+
+        if layout is not None and planned is not None:
+            return planned.run(
+                agent_state, index, first_tick, layout, after=report_if_due
+            )
+
+        def reporting_tick(state: Any, tick: Any) -> Tuple[Any, Any]:
+            state, aux = tick_fn(state, index, tick)
+            report_if_due(tick)
             return state, aux
 
         ticks = first_tick + jnp.arange(length)
@@ -448,12 +641,17 @@ def reporting_chunk(
         return tick_fn(agent_state, index, jnp.asarray(tick, tick_dtype))
 
     def reporting(
-        agent_state: Any, index: Any, first_tick: int, length: int, call_first: int
+        agent_state: Any,
+        index: Any,
+        first_tick: int,
+        length: int,
+        call_first: int,
+        layout: Optional[TickLayout] = None,
     ) -> Any:
         piece = nearest_divisor(length, num_updates / reports)
         if inside:
             agent_state, aux = reporting_scan(
-                agent_state, index, first_tick, length, piece, call_first
+                agent_state, index, first_tick, length, piece, call_first, layout
             )
             reported_after(agent_state, first_tick + length - call_first, index)
             return agent_state, aux

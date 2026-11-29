@@ -92,7 +92,13 @@ from ajax.log import (
 )
 from ajax.logging.wandb_logging import LoggingConfig, start_async_logging, vmap_log
 from ajax.networks.sharing import mirror_shared_encoder
-from ajax.perf_utils import build_chunked_train, build_resumable_train
+from ajax.perf_utils import (
+    PlannedTicks,
+    build_chunked_train,
+    build_resumable_train,
+    plan_ticks,
+    run_planned,
+)
 from ajax.state import EnvironmentConfig
 from ajax.types import NormalizationInfo
 from ajax.user_warnings import warn_user
@@ -349,6 +355,22 @@ def count_in_normalisers(
     return with_obs_norm(agent_state.replace(collector_state=collector))
 
 
+def whole_call(
+    planned: Optional[PlannedTicks], num_updates: int
+) -> Optional[Callable[[Any, Any, Any], Any]]:
+    """A call's num_updates ticks as planned (build_resumable_train's
+    run_ticks), keeping no aux; None without a plan, or where it leaves the
+    ticks to gate their updates."""
+    layout = None if planned is None else planned.layout(0, num_updates)
+    if planned is None or layout is None:
+        return None
+
+    def run_ticks(agent_state: Any, index: Any, first_tick: Any) -> Any:
+        return planned.run(agent_state, index, first_tick, layout, keep_aux=False)[0]
+
+    return run_ticks
+
+
 @dataclasses.dataclass(frozen=True, eq=False)
 class TrainLoop:
     """One call's environment, budget, extensions and logging (compared and
@@ -385,6 +407,15 @@ class TrainLoop:
     #: Called as training goes on, about twenty to a hundred times a call
     #: (LoggingConfig.on_progress, build_chunked_train).
     progress: Optional[Callable[[float, Any], None]] = None
+    #: train's unroll_ticks: a group of ticks between two updates runs its
+    #: ticks one after another in its program, not in a loop (run_planned).
+    unroll_ticks: bool = False
+    #: Whether off_policy's ticks run as their updates were planned
+    #: (planned_ticks). None: on accelerators, where each tick's cond is a
+    #: conditional node of its CUDA graph. On a CPU the gated ticks keep the
+    #: update a computation of its own, inside its cond's branch, which ran
+    #: SAC, TD3, REDQ and ASAC 5%, IQL 7% and DAgger 13% faster there.
+    plans_ticks: Optional[bool] = None
 
     @classmethod
     def create(
@@ -399,6 +430,7 @@ class TrainLoop:
         end_timestep: Optional[int] = None,
         expert_policy: Any = None,
         offline_data: Optional[TransitionDataset] = None,
+        unroll_ticks: bool = False,
     ) -> TrainLoop:
         """The loop of one ``make_train`` call; starts the logging worker
         when ``logging_config`` names a backend."""
@@ -441,6 +473,7 @@ class TrainLoop:
             ),
             evaluator=evaluator,
             progress=getattr(logging_config, "on_progress", None),
+            unroll_ticks=unroll_ticks,
         )
 
     @property
@@ -606,13 +639,15 @@ class TrainLoop:
         update: Callable[[Any], tuple[Any, Any]],
         timestep: Optional[jax.Array] = None,
         trains: Any = True,
+        planned: Optional[bool] = None,
     ) -> tuple[Any, Any]:
         """update and apply post_update on a tick that trains (trains, by
         default every one) once timestep, by default the steps collected,
         reaches learning_starts; otherwise the metrics have the update's
         structure, filled with NaN (which the logger drops), or, on a state
         keeping them (last_update_metrics) in a run that logs, those of the
-        last update."""
+        last update. planned, the Python True or False, is that decision
+        taken before the run (off_policy's plan): no gate is traced."""
 
         def do_update(agent_state: Any) -> tuple[Any, Any]:
             # A jit of its own around the update, a deliberate workaround for
@@ -631,6 +666,8 @@ class TrainLoop:
         # one, always true there, still made every seed of a vmapped run
         # compute the update and select each leaf of its state, each step.
         gate = all_of(reached(learning_starts, timestep), trains)
+        if planned is not None:
+            gate = planned
         # A run that logs nothing reads no metrics: its state's slot stays
         # as it is (NaN in a fresh run), so XLA drops what only the metrics
         # need (the loss statistics, the gradients' norm) from every update.
@@ -647,8 +684,58 @@ class TrainLoop:
             stepped, metrics = do_update(agent_state)
             return stepped.replace(last_update_metrics=metrics), metrics
 
+        if gate is True:
+            return update_and_keep()
+        if gate is False:
+            return agent_state, kept
         # The branches close over the state, as run_if's do.
         return jax.lax.cond(gate, update_and_keep, lambda: (agent_state, kept))
+
+    def planned_ticks(
+        self,
+        iteration: Callable[..., tuple[Any, Any]],
+        learning_starts: int,
+        update_every: int,
+        before_collection: bool,
+    ) -> PlannedTicks:
+        """off_policy's ticks with their updates planned before the run.
+        Each tick collects n_envs steps from start_timestep on, so where
+        maybe_update's gate holds is known for every tick of the call: the
+        same rules (reached, reaches_multiple) on the same counts, the steps
+        collected before the tick (before_collection: an update learning
+        from its own step) or after it. The ticks then run with no gate
+        traced: on a GPU a ``lax.cond`` in a tick is a conditional node of
+        its CUDA graph, about 18 µs a tick on DQN's (PERFORMANCE_REPORT.md,
+        "Ticks in groups"). train runs them so where plans_ticks says (on
+        accelerators, by default). ``iteration(agent_state, index, tick,
+        planned)`` is a tick, planned the update's decision."""
+        n_envs = self.env_args.n_envs
+        size = update_every // n_envs if update_every > n_envs else 1
+
+        def layout(begin: int, length: int) -> Optional[tuple]:
+            collected = self.start_timestep + n_envs * np.arange(begin, begin + length)
+            counted = collected if before_collection else collected + n_envs
+            updates = np.logical_and(
+                reached(learning_starts, counted),
+                reaches_multiple(update_every, collected, n_envs),
+            )
+            return plan_ticks(np.broadcast_to(updates, collected.shape), size)
+
+        run = partial(
+            run_planned,
+            partial(iteration, planned=False),
+            partial(iteration, planned=True),
+            unroll=self.unroll_ticks,
+        )
+        return PlannedTicks(layout, run)
+
+    def used_plan(self, planned: Optional[PlannedTicks]) -> Optional[PlannedTicks]:
+        """planned where plans_ticks runs it (None: on accelerators), else
+        None: the ticks gate their updates."""
+        plans = self.plans_ticks
+        if plans is None:
+            plans = jax.default_backend() != "cpu"
+        return planned if plans else None
 
     def repeat_update(
         self, agent_state: Any, n: Any, update: Callable[[Any], tuple[Any, Any]]
@@ -759,6 +846,7 @@ class TrainLoop:
         returns_iterations: bool = False,
         log: Optional[Log] = None,
         due: Optional[Callable[[np.ndarray], np.ndarray]] = None,
+        planned: Optional[PlannedTicks] = None,
     ) -> Callable:
         """The resumable train function: init (fresh runs only), then
         num_updates ticks iteration(agent_state, index, tick) -> (agent_state,
@@ -781,9 +869,11 @@ class TrainLoop:
         state after continued (APG rebuilds its optimiser). With
         returns_iterations, iteration evaluates itself and the train
         function returns every iteration's output, stacked, logging or not,
-        instead of the rows.
+        instead of the rows. planned (planned_ticks) runs the ticks with
+        their updates decided before the run, where plans_ticks says.
         """
         rows = self.n_evaluations if evaluations is None else evaluations
+        planned = self.used_plan(planned)
         records = self.log and not returns_iterations
         if self.evaluator is not None and returns_iterations:
             raise ValueError(
@@ -835,6 +925,9 @@ class TrainLoop:
                 make_scan_fn=make_scan_fn,
                 num_updates=num_updates,
                 resume_transform=resume_transform,
+                run_ticks=(
+                    None if returns_iterations else whole_call(planned, num_updates)
+                ),
             )
         if log is None or due is None:
             raise ValueError("A logging run's loop needs its log and due.")
@@ -866,6 +959,7 @@ class TrainLoop:
             carry_out=empty_rows,
             resume_transform=resume_transform,
             progress=self.progress,
+            planned=planned,
         )
 
         def train_with_evaluations(
@@ -971,7 +1065,9 @@ class TrainLoop:
         # a warm-up step. A replay's gate reads the steps it holds.
         learns_from_its_step = collect_args.get("buffer") is None
 
-        def iteration(agent_state: Any, index: Any, tick: Any) -> tuple[Any, Any]:
+        def iteration(
+            agent_state: Any, index: Any, tick: Any, planned: Optional[bool] = None
+        ) -> tuple[Any, Any]:
             del index
             collected_at = agent_state.collector_state.timestep
             agent_state, experience = collect_step(agent_state, tick)
@@ -991,6 +1087,7 @@ class TrainLoop:
                     step,
                     collected_at if learns_from_its_step else None,
                     trains,
+                    planned,
                 )
             else:
                 agent_state = self.repeat_update(
@@ -1029,6 +1126,11 @@ class TrainLoop:
         # A tick that can skip its update (reaches_multiple's gate) keeps the
         # last update's metrics for the evaluations between two updates.
         skips = n_updates is None and update_every > self.env_args.n_envs
+        planned = None
+        if n_updates is None and collect is None:
+            planned = self.planned_ticks(
+                iteration, learning_starts, update_every, learns_from_its_step
+            )
         return self.train(
             init,
             iteration,
@@ -1045,6 +1147,7 @@ class TrainLoop:
                 else None
             ),
             update_metrics=first_update_metrics if skips else None,
+            planned=planned,
         )
 
     def offline(

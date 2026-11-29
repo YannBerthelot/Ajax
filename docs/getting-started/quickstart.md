@@ -29,13 +29,13 @@ like this:
 
 ```text
 PPO, 3 run(s) of 40,960 steps: compiling, then a line per evaluation (pass logging_config=None for a silent run with none).
-      4,096 / 40,960 steps | return 96.1 (min 86.1, max 113.0 over 3 seeds) | 5.5 s
-      8,192 / 40,960 steps | return 361.9 (min 263.1, max 487.2 over 3 seeds) | 5.9 s
-     12,288 / 40,960 steps | return 366.1 (min 222.0, max 500.0 over 3 seeds) | 6.2 s
+      4,096 / 40,960 steps | return 96.1 (min 86.1, max 113.0 over 3 seeds) | 4.3 s
+      8,192 / 40,960 steps | return 361.9 (min 263.1, max 487.2 over 3 seeds) | 4.6 s
+     12,288 / 40,960 steps | return 366.1 (min 222.0, max 500.0 over 3 seeds) | 4.8 s
 ...
-     40,960 / 40,960 steps | return 437.7 (min 313.2, max 500.0 over 3 seeds) | 7.9 s
-PPO: 100%|██████████████████████████████████████| 41.0k/41.0k [00:04<00:00, 9.31k steps/s]
-Done in 7.9 s. evaluations.returns has a row per seed and a column per evaluation: shape (3, 10).
+     40,960 / 40,960 steps | return 437.0 (min 311.1, max 500.0 over 3 seeds) | 5.6 s
+PPO: 100%|██████████████████████████████████████| 41.0k/41.0k [00:02<00:00, 13.4k steps/s]
+Done in 5.6 s. evaluations.returns has a row per seed and a column per evaluation: shape (3, 10).
 ```
 
 What happened:

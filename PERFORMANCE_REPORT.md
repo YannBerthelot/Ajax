@@ -995,6 +995,105 @@ Ajax's training programs are traced so
 flag. The cost model is XLA's to fix; an issue is drafted, not filed. The
 speed comparison and the timing tables ran with XLA's default.
 
+## The progress bar's reports (2026-11-28)
+
+On a terminal or in a notebook, `train`'s default run draws a progress bar,
+which the training feeds as it goes (`LoggingConfig.on_progress`,
+`perf_utils.reporting_chunk`). Python acts only between the run's programs,
+so the reports come from the programs, and where they come from decides
+what they cost. A run without `on_progress` (any `logging_config` of the
+caller's, `logging_config=None`, a default run off a terminal) runs the
+programs it ran before. With `logging_config=None`, and with train's
+evaluations and no `on_progress`, each of the 17 bench agents with chunks
+compiled the same optimised programs on the branch as on main (8e47e2cd),
+once source locations are left out (XLA's dumps of a 400-step run).
+
+**On CPU the pieces are programs of their own.** A chunk between two
+evaluations trains in pieces: a loop over each piece's ticks, and the
+chunk's last tick apart, as the chunk does. A small program after each
+piece takes a leaf of the state and reports. XLA's CPU runtime runs a
+program that calls the host synchronously when nothing is queued before it,
+so chunks that reported from inside their programs kept Python from
+preparing the next programs while one trained, which cost the bench's runs
+9-36% of their execution. A piece's report program queues behind the piece
+instead. Each report still costs two dispatches, milliseconds of Python
+under the seed vmap, taken from the cores that train: on smithers (2 x Xeon
+E5-2687W v4, six cores of one socket per run), DQN's chunks at the bench's
+size (4 envs, 8,000 steps) took 30% longer with a hundred reports a call,
+DAgger's 25%. Pieces with no report program cost 2%; half the reports
+halved the cost; a pure callback, a callback that does nothing, a report
+reading no leaf of the state, and a shorter GIL switch interval did not
+change it. So the CPU reports twenty times a call. The steady chunk time
+(the median interval between two evaluations once compiled, median of three
+runs each, the two arms in turn) with twenty:
+
+| Agent | Without the bar | With it | Change |
+| --- | ---: | ---: | ---: |
+| SAC | 1,495.5 ms | 1,479.0 ms | -1.1% |
+| TD3 | 1,047.0 ms | 1,034.0 ms | -1.2% |
+| IQL | 1,273.0 ms | 1,266.0 ms | -0.5% |
+| ASAC | 1,437.0 ms | 1,439.0 ms | +0.1% |
+| APO | 68.0 ms | 71.0 ms | +4.4% |
+| AVG | 279.5 ms | 295.0 ms | +5.5% |
+| DQN | 80.0 ms | 89.0 ms | +11% |
+| DAgger | 80.0 ms | 71.0 ms | -11% |
+| PQN | 205.5 ms | 137.0 ms | -33% |
+| UDRL | 252.0 ms | 128.5 ms | -49% |
+
+From one session to the next these move by about ten points: DQN was 7%
+and DAgger 12% in an earlier one. PQN and UDRL train faster in every
+session: their chunk's scan runs slower than the pieces' loops (not looked
+into here). The heavy agents, timed in pairs on the other socket with a
+hundred reports a call (agent_bench's execution seconds, both arms at
+once): CrossQ +1.1%, DreamerV3 -2.1%, REDQ -11.8%, SAC on inverted_pendulum
+-1.7%, TD-MPC2 +8.3%, TQC -0.1%. At the bench's size agent_bench's own
+execution seconds hold mostly Python's work between compilations for the
+light agents (APO came out 26-31% faster with the bar, its steady chunks
+4% slower), so the light agents are judged by their steady chunks.
+
+**On accelerators the chunk stays one scan.** The tick that ends a piece
+calls the host under a `lax.cond`, a hundred times a call, and the program
+after the chunk reports its end. Pieces as programs cost MuJoCo Warp its
+CUDA graphs, which it captures again each time a program runs: with a
+hundred programs a call, SAC on Hopper (bob's GPU 0, 10 seeds, 20,000
+steps) took 84 s of execution against 70 s, 266 graph captures (17.2 s)
+against 54 (2.4 s). On bob's GPU 0, execution seconds without and with the
+bar, 10 seeds:
+
+| Run | Without | With | Change |
+| --- | ---: | ---: | ---: |
+| SAC, MuJoCo Warp Hopper, 20,000 steps | 69.4 | 70.2 | +1.1% |
+| SAC, gymnax Pendulum, 20,000 steps | 3.40 | 3.87 | +14% |
+| SAC, gymnax Pendulum, 20,000 steps, 50 seeds | 8.83 | 9.66 | +9.4% |
+
+A chunk that calls the host returns only once it has trained, on a GPU too,
+so Python dispatches each evaluation after its chunk instead of while it
+trains: about 20 ms an evaluation on bob once all is compiled (0.205 s
+against 0.186 s per 500-tick chunk on Pendulum), whatever the number of
+reports (a quarter of them cost the same). On Warp, where a chunk takes
+seconds, that is about 1%.
+
+**What did not pan out.** Under the seed vmap, JAX calls the host once per
+member: SAC on Pendulum at 50 seeds made 5,000 calls a call and trained 17%
+slower. A `custom_vmap` rule now makes one call for all members. Scanning
+the pieces inside the chunk moved bits: with a barrier between pieces, six
+agents' (SAC, TD3, REDQ, CrossQ, TQC, IQL); with an optimisation barrier on
+every tick, AVG's. A chunk's end reported inside its program came first,
+even behind a barrier over its final state: nothing orders a callback that
+reads no tick. Nested scans without a cond doubled the compile time in one
+form, and moved AVG's bits at three seeds in the other.
+
+**Bits.** On bob's CPU, with the bar every bench agent's final state and
+evaluations are bitwise those without it but AVG's: 17 of the 18 entries
+at one seed, and SAC, TD3, REDQ, CrossQ, TQC, IQL, PPO and DQN at three.
+AVG's ticks and their order are the same, but cutting a chunk into
+programs makes XLA round some of its operations differently: four ways of
+cutting gave the same bits as each other at three seeds, the twenty pieces
+of a call move them at one seed too (a hundred happened to keep them
+there), and a report program between whole chunks keeps them. On bob's GPU
+0, where the reports come from inside the chunk, SAC, AVG, PPO and DQN are
+bitwise at one and three seeds.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

@@ -1,7 +1,9 @@
 """perf_utils: the resume iteration offset and the shared input of
 build_resumable_train / ActorCritic.train, build_chunked_train's evaluations
-between chunks, and final_aux_scan's last aux."""
+between chunks, callback_per_member's one call to the host, and
+final_aux_scan's last aux."""
 
+import re
 from types import SimpleNamespace
 
 import jax
@@ -14,6 +16,7 @@ from ajax.agents.base import ActorCritic, shared_counters
 from ajax.perf_utils import (
     build_chunked_train,
     build_resumable_train,
+    callback_per_member,
     final_aux_scan,
 )
 
@@ -595,6 +598,51 @@ def test_a_chunked_run_updates_its_replay_in_place_through_its_evaluations(loops
     np.testing.assert_array_equal(rows, [2, 5, -1, -1])
     np.testing.assert_array_equal(state["replay"][:9], [0, 1, 2, 3, 4, 5, 6, 7, -1])
     assert state["replay"].unsafe_buffer_pointer() == storage
+
+
+# ---------------------------------------------------------------------------
+# callback_per_member: one call to the host for the members of a vmap
+# ---------------------------------------------------------------------------
+#
+# Contract (its docstring): as jax.debug.callback(callback, *args), with the
+# leaves as NumPy arrays; under a vmap the callback runs once per member, in
+# the members' order, on the member's row of each batched leaf and on the
+# other leaves whole, and the program calls the host once.
+
+
+def host_calls(program_text: str) -> int:
+    """The calls to Python a lowered program makes: its custom calls to a
+    Python callback (``xla_ffi_python_cpu_callback`` on a CPU)."""
+    return len(re.findall(r"custom_call @\w*python\w*callback", program_text))
+
+
+def test_the_members_of_a_vmap_share_one_host_call_each_on_its_rows():
+    """Catches the callback unrolled per member (JAX's own rule: a host call
+    per member, each on a GPU a sync of the device), a member handed
+    another's row or the rows of the wrong axis, a leaf the vmap does not
+    batch cut into rows, and the members out of order."""
+    calls = []
+
+    def record(rows, shared, nothing):
+        arrays = isinstance(rows["x"], np.ndarray) and isinstance(shared, np.ndarray)
+        row = (rows["x"].tolist(), rows["y"].tolist(), shared.tolist(), nothing)
+        calls.append((*row, arrays))
+
+    def program(x, y, shared):
+        callback_per_member(record, {"x": x, "y": y}, shared, None)
+
+    # Four members: x on its first axis, y on its second, shared by all.
+    args = (jnp.arange(4.0), jnp.arange(12).reshape(3, 4), jnp.array([7, 8]))
+    batched = jax.jit(jax.vmap(program, in_axes=(0, 1, None)))
+    batched(*args)
+    jax.effects_barrier()
+    assert calls == [
+        (0.0, [0, 4, 8], [7, 8], None, True),
+        (1.0, [1, 5, 9], [7, 8], None, True),
+        (2.0, [2, 6, 10], [7, 8], None, True),
+        (3.0, [3, 7, 11], [7, 8], None, True),
+    ]
+    assert host_calls(batched.lower(*args).as_text()) == 1
 
 
 # ---------------------------------------------------------------------------

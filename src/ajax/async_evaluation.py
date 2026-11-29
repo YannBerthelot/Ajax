@@ -28,6 +28,8 @@ from typing import Any, Callable, Optional
 import jax
 import numpy as np
 
+from ajax.perf_utils import callback_per_member
+
 #: The fields holding a replay or stored rollouts: no evaluation reads them,
 #: and copying them to the host at each evaluation would cost more than it.
 REPLAY_FIELDS = ("buffer_state", "replay_state", "last_rollout", "rollout")
@@ -80,9 +82,10 @@ class AsyncEvaluator:
         """In the evaluation program, in place of logging ``metrics``: when
         ``flag`` is set, hand the host what ``scores(agent_state, key,
         *also)`` reads, and the metrics to log with its scores. Under the
-        seed vmap, JAX calls the host once per seed."""
+        seed vmap the seeds share one call to the host, which hands over each
+        seed's (:func:`ajax.perf_utils.callback_per_member`)."""
         receive = functools.partial(self.receive, scores)
-        jax.debug.callback(
+        callback_per_member(
             receive, flag, without_replay(agent_state), key, metrics, index, *also
         )
 

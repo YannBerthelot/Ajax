@@ -529,6 +529,14 @@ every iteration. And the logging callback checks its flag itself
 (`gated_log_callback`), so it fires only on real evaluations in either
 lowering.
 
+The members of the seed `vmap` share each evaluation's call to the host
+(`perf_utils.callback_per_member`, a `custom_vmap` rule, as the reports'),
+which then logs or hands over each member's row in the members' order.
+JAX's own rule calls the host once per member, on a GPU each call a sync of
+the device: at 50 seeds a 500-tick chunk of SAC on Pendulum and its
+evaluation took 772 ms, against 732 ms with one call (PERFORMANCE_REPORT.md,
+2026-11-29).
+
 ## Resuming
 
 [`perf_utils.build_resumable_train`](../../src/ajax/perf_utils.py) builds

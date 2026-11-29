@@ -465,12 +465,21 @@ makes the other way slow:
   chunk's end is reported by the small program after it: inside the chunk
   that report would read no tick and came first, at the chunk's start, even
   behind an optimisation barrier over the state (SAC on bob's CPU, and on
-  CI's aarch64 runner for chunks of two ticks). On a GPU too, the call that
-  runs a chunk with reports returns once the chunk has trained, so Python
-  dispatches the evaluation after the chunk instead of while it trains: on
-  bob about 20 ms an evaluation once all is compiled, more before, and
-  hardly more with more reports. SAC on gymnax's Pendulum (20,000 steps, 10
-  seeds) executes 14% slower, SAC on MuJoCo Warp's Hopper 1%.
+  CI's aarch64 runner for chunks of two ticks). A GPU decides each cond on
+  the host, so the reports' cond makes every tick wait for the host once
+  more, and the call that runs a chunk returns only once it has trained:
+  Python dispatches the report program and the evaluation after the chunk
+  instead of while it trains. On bob a 500-tick chunk of SAC on gymnax's
+  Pendulum and its evaluation took 204 ms with the bar against 183 ms
+  without (10 seeds) and 793 ms against 771 ms (50 seeds), a chunk of SAC on
+  MuJoCo Warp's Hopper 6.56 s against 6.45 s. At 10 seeds the cond takes
+  7-13 ms of the 21 (two measures), the report program and the evaluation's
+  dispatch about 4 ms each. The evaluation run in the chunk's program
+  removes its dispatch, but on Warp the call then compiled 6 s longer and
+  executed 3% longer (more graph captures); pieces in a scan of their own
+  need no cond, but each piece's last tick then computes the training
+  metrics, and at 50 seeds the pieces trained 4% slower
+  (PERFORMANCE_REPORT.md, 2026-11-29).
 
 `build_chunked_train(reports_inside=...)` picks one; by default the backend
 does. Under the seed vmap the members, at the same tick, share each call to

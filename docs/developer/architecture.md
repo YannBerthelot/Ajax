@@ -416,23 +416,34 @@ What `train` returns follows from the logging config:
 
 With a `LoggingConfig` the run trains in chunks
 ([`perf_utils.build_chunked_train`](../../src/ajax/perf_utils.py)), as Brax
-does: the ticks up to the next evaluation are one jitted scan, and the
+does: the ticks up to the next evaluation are one jitted program, and the
 evaluation, with its gate and logging, is a program of its own that runs on
 the state the chunk ends with. Inside the training program, the evaluation
 slowed every tick, by about 4% for SAC on MuJoCo Warp. The ticks after which
 the gate can open are known before the run (`TrainLoop.logging_ticks` from
 the steps a tick takes, or the agent's `Evaluation.ticks`), so evaluations
-come on the same ticks and states as in one scan. Each chunk length compiles
-once: one or two lengths, two when `log_frequency` is not a multiple of an
-iteration's steps. The evaluation compiles once too. For that, the start
-program hands over its state and rows through a scan of no ticks, each turn
-a tick then an evaluation: nothing runs, and they come out laid out as every
-chunk and evaluation returns them. A fresh state holds constants that the
-seeds share under the seed vmap (an optimiser's zeros, the replay's, the
-rows' NaN), which a chunk returns per seed, and Python floats (gymnax
-Pendulum's last torque), weakly typed, which a chunk returns strongly typed.
-Without the scan, the first chunk and evaluation compiled programs of their
-own, so every call compiled both twice.
+come on the same ticks and states as in one scan. A chunk is a scan of its
+ticks, and each chunk length compiles once: a second length when
+`log_frequency` is not a multiple of an iteration's steps, another when the
+run ends between two evaluations. On CPU a run whose chunks have more than
+one length trains them all with one program instead
+(`perf_utils.ticks_in_a_loop`): the ticks but the last in a loop with
+traced bounds, the last apart, keeping the aux the evaluation reads. A
+last chunk shorter than the others then compiles no program of its own;
+with a scan per length, PQN's compiled while the earlier chunks trained,
+and slowed them. A run whose chunks have one length keeps the scan: there the loop saves no
+compile, and its program holds a one-tick chunk's tick twice where XLA
+drops the scan's empty loop. On accelerators a loop with traced bounds goes
+back to the host every tick (SAC's chunks of 200 ticks trained 5.7 times
+slower in one on an L40S). The evaluation compiles once too. For that, the
+start program hands over its state and rows through a scan of no ticks,
+each turn a tick then an evaluation: nothing runs, and they come out laid
+out as every chunk and evaluation returns them. A fresh state holds
+constants that the seeds share under the seed vmap (an optimiser's zeros,
+the replay's, the rows' NaN), which a chunk returns per seed, and Python
+floats (gymnax Pendulum's last torque), weakly typed, which a chunk returns
+strongly typed. Without the scan, the first chunk and evaluation compiled
+programs of their own, so every call compiled both twice.
 
 With `on_progress` (train's progress bar) each chunk reports after each
 piece of its ticks (`perf_utils.reporting_chunk`), about a hundred times a

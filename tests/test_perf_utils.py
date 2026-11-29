@@ -295,8 +295,12 @@ def test_builders_without_a_shared_input_are_unchanged():
 # Contract (build_chunked_train's docstring): the ticks run in order on one
 # state, as one scan would; log_fn runs after exactly the ticks due marks,
 # on the state after that tick and with that tick's aux; ticks are absolute
-# on a resume. The toy state sums the ticks it has run, and each tick's aux
-# is ten times the tick, so every expected value below is worked out by hand.
+# on a resume. ``loops`` trains the chunks with one program for any length
+# or with a scan per chunk length (by default the loop on CPU when a call's
+# chunks have more than one length); both keep the contract. The toy state
+# sums the ticks it has run, and each tick's aux is ten times the tick, so
+# every expected value below is worked out by hand.
+CHUNK_WAYS = pytest.mark.parametrize("loops", [True, False], ids=["loop", "scan"])
 
 
 def make_chunked_toy(
@@ -306,10 +310,13 @@ def make_chunked_toy(
     reports_inside=None,
     on_tick=None,
     progress_reports=100,
+    loops=None,
+    traces=None,
 ):
     """``on_tick``: called in the host with each tick, as the tick runs.
     ``progress_reports``: a hundred a call, either way of reporting, unless
-    None (each way's own default)."""
+    None (each way's own default). ``traces``: a list the tick appends to
+    each time it is traced."""
 
     def init_fn(key, index):
         del key, index
@@ -319,6 +326,8 @@ def make_chunked_toy(
         del index
         if on_tick is not None:
             jax.debug.callback(on_tick, tick)
+        if traces is not None:
+            traces.append(tick)
         return {"sum": state["sum"] + tick}, 10 * tick
 
     def log_fn(state, aux, out, index, tick):
@@ -341,14 +350,16 @@ def make_chunked_toy(
         progress=progress,
         reports_inside=reports_inside,
         progress_reports=progress_reports,
+        loops=loops,
     )
 
 
-def test_chunks_evaluate_after_each_due_tick_on_that_ticks_state():
+@CHUNK_WAYS
+def test_chunks_evaluate_after_each_due_tick_on_that_ticks_state(loops):
     """Catches a chunk boundary off by one tick, an evaluation reading the
     chunk's first aux instead of its last, and a final chunk that does not
     end on a due tick being dropped (the sum would fall short of 0+...+7)."""
-    train = make_chunked_toy(8)
+    train = make_chunked_toy(8, loops=loops)
     state, (rows, count) = jax.vmap(train)(
         jax.random.split(jax.random.PRNGKey(0), 2), jnp.arange(2)
     )
@@ -358,6 +369,24 @@ def test_chunks_evaluate_after_each_due_tick_on_that_ticks_state():
     np.testing.assert_array_equal(rows, [expected, expected])
     np.testing.assert_array_equal(count, [2, 2])
     np.testing.assert_array_equal(state["sum"], [28, 28])  # 0+1+...+7
+
+
+@pytest.mark.parametrize(
+    "loops, traces", [(None, 3), (False, 5)], ids=["default", "scans"]
+)
+def test_a_cpu_run_whose_last_chunk_is_shorter_compiles_one_program(loops, traces):
+    """Catches the default compiling a scan per chunk length on CPU: PQN's
+    last chunk at agent_bench's size, 6 ticks after chunks of 7, compiled
+    while the earlier chunks trained, and those took 1.3 to 6 times as long.
+    8 ticks evaluated after ticks 2 and 5 make chunks of 3, 3 and 2. The
+    start traces the tick once (a scan of no ticks), and a chunk program
+    twice, its loop's body and the last tick apart: three traces with one
+    program for every length, five with a scan per length. The suite runs on
+    CPU."""
+    seen = []
+    state, _ = make_chunked_toy(8, loops=loops, traces=seen)(jax.random.PRNGKey(0))
+    assert int(state["sum"]) == 28  # 0+1+...+7
+    assert len(seen) == traces
 
 
 # Contract of ``progress`` (build_chunked_train's and reporting_chunk's
@@ -515,10 +544,11 @@ def test_a_report_comes_once_the_ticks_it_counts_have_trained(reports_inside):
     assert reported == list(range(1, 41))  # 40 ticks: a report after each
 
 
-def test_a_resumed_chunked_run_evaluates_on_absolute_ticks():
+@CHUNK_WAYS
+def test_a_resumed_chunked_run_evaluates_on_absolute_ticks(loops):
     """Catches a resume whose chunks restart at tick 0: it would evaluate
     after ticks 2 and 5 of the call, not after absolute ticks 5 and 8."""
-    train = make_chunked_toy(5)
+    train = make_chunked_toy(5, loops=loops)
     state = {"sum": jnp.int32(6)}  # ticks 0..3 ran: 0+1+2+3
     state, (rows, count) = train(
         jax.random.PRNGKey(0),
@@ -532,7 +562,8 @@ def test_a_resumed_chunked_run_evaluates_on_absolute_ticks():
     assert int(state["sum"]) == 36
 
 
-def test_a_chunked_run_updates_its_replay_in_place_through_its_evaluations():
+@CHUNK_WAYS
+def test_a_chunked_run_updates_its_replay_in_place_through_its_evaluations(loops):
     """Catches an evaluation that returns a copy of the state it reads: each
     one would hold the replay twice (DreamerV3's replay in host memory ran out
     of its 64 GB pool there), and the run would end on another buffer."""
@@ -553,6 +584,7 @@ def test_a_chunked_run_updates_its_replay_in_place_through_its_evaluations():
         due=lambda ticks: (ticks + 1) % 3 == 0,
         num_updates=8,
         carry_out=lambda state, index: (jnp.full((4,), -1), jnp.zeros((), int)),
+        loops=loops,
     )
     replay = jnp.full((1 << 16,), -1, jnp.int32)
     storage = replay.unsafe_buffer_pointer()

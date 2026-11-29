@@ -103,6 +103,22 @@ PyPI as `ajax-rl`.
   keep the time left: it trains in one program, with no chunks to report.
 - **`LoggingConfig(on_progress=...)`**, the bar's hook: a function called
   with each seed's fraction done as training goes on.
+- **On a CPU, chunks of different lengths share one program.** A run that
+  evaluates as it trains trains in chunks between its evaluations, and
+  each chunk length compiled a program of its own. Where the last chunk was
+  shorter than the others, it compiled while the earlier ones trained, on
+  the cores they trained on: at agent_bench's size PQN's chunks took 1.3 to
+  6 times as long then, which made PQN and UDRL look faster with the
+  progress bar, whose pieces already shared one program. On a CPU a call
+  whose chunks have more than one length now trains them all with one
+  program: at that size PQN's run compiles 3 programs instead of 4 and
+  takes 11% less time, TDMPC2's compiles 3 instead of 5. Calls whose chunks
+  have one length, runs on a GPU and runs that draw the bar train as
+  before.
+
+  *Upgrading:* a CPU call whose chunks differ in length trains in another
+  program, which can change its results by rounding; the exact pins' 196
+  small runs did not change.
 
 ## 0.6.0
 

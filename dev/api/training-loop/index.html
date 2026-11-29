@@ -6710,6 +6710,9 @@ before the run, so the chunks are. Each chunk length compiles once; they
 are one or two when the evaluations come every so many ticks or steps.
 The start, every chunk and every evaluation take the state by donation,
 so a run updates one copy of it in place.</p>
+<p>The evaluation compiles once too: the start hands the first chunk its
+state, and the first evaluation its <code>out</code>, laid out as every later one
+gets them.</p>
 <p><code>progress(done, index)</code>, when given, is called in the training process
 as training goes on, about <code>progress_reports</code> times a call, with the
 fraction of the call's ticks done (1.0 after the last) and the member's

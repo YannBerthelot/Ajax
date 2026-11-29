@@ -3705,7 +3705,15 @@ the gate can open are known before the run (<code>TrainLoop.logging_ticks</code>
 the steps a tick takes, or the agent's <code>Evaluation.ticks</code>), so evaluations
 come on the same ticks and states as in one scan. Each chunk length compiles
 once: one or two lengths, two when <code>log_frequency</code> is not a multiple of an
-iteration's steps.</p>
+iteration's steps. The evaluation compiles once too. For that, the start
+program hands over its state and rows through a scan of no ticks, each turn
+a tick then an evaluation: nothing runs, and they come out laid out as every
+chunk and evaluation returns them. A fresh state holds constants that the
+seeds share under the seed vmap (an optimiser's zeros, the replay's, the
+rows' NaN), which a chunk returns per seed, and Python floats (gymnax
+Pendulum's last torque), weakly typed, which a chunk returns strongly typed.
+Without the scan, the first chunk and evaluation compiled programs of their
+own, so every call compiled both twice.</p>
 <p>With <code>on_progress</code> (train's progress bar) each chunk reports after each
 piece of its ticks (<code>perf_utils.reporting_chunk</code>), about a hundred times a
 call on accelerators and twenty on CPU: pieces of one length per chunk, the

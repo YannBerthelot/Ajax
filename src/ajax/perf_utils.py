@@ -191,6 +191,10 @@ def build_chunked_train(
     The start, every chunk and every evaluation take the state by donation,
     so a run updates one copy of it in place.
 
+    The evaluation compiles once too: the start hands the first chunk its
+    state, and the first evaluation its ``out``, laid out as every later one
+    gets them.
+
     ``progress(done, index)``, when given, is called in the training process
     as training goes on, about ``progress_reports`` times a call, with the
     fraction of the call's ticks done (1.0 after the last) and the member's
@@ -218,7 +222,24 @@ def build_chunked_train(
         agent_state = start_state(
             init_fn, resume_transform, key, index, initial_state, resume_from_state
         )
-        return agent_state, carry_out(agent_state, index)
+
+        def tick_then_evaluate(carry: Any, tick: Any) -> Tuple[Any, None]:
+            agent_state, aux = tick_fn(carry[0], index, tick)
+            return log_fn(agent_state, aux, carry[1], index, tick), None
+
+        # A scan of no ticks returns the state and out unchanged, laid out as
+        # the loop carries them, so that the first chunk and evaluation run
+        # the programs every later one runs, each compiled once, not twice.
+        # Fresh, they hold constants (an optimiser's zeros, a replay's, the
+        # rows' NaN): under the seed vmap one value the members share, where
+        # a chunk returns them per member; and Python floats (gymnax
+        # Pendulum's last torque), weakly typed, where a chunk returns them
+        # strongly typed. A scan's carry takes the layout its body gives it:
+        # vmap batches it where the body does, and the scan promotes its weak
+        # types. With no tick nothing runs, and XLA drops the empty loop.
+        carry = (agent_state, carry_out(agent_state, index))
+        carry, _ = jax.lax.scan(tick_then_evaluate, carry, jnp.arange(0))
+        return carry
 
     # The state is donated: a chunk updates the replay in place instead of
     # holding two copies of it.

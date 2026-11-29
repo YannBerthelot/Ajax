@@ -7,6 +7,7 @@ loop end to end."""
 
 import dataclasses
 import functools
+import logging
 import warnings
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -979,3 +980,33 @@ def test_a_sweep_opens_its_gate_only_on_planned_ticks_of_its_last_fifth() -> Non
     evaluated = np.asarray(rows["timestep"])[0]
     assert evaluated[evaluated >= 0].tolist() == [20]
     assert opened == [9] and planned == [2, 4, 7, 9]
+
+
+def _compiles(run: Any, caplog: pytest.LogCaptureFixture) -> int:
+    """How many programs JAX hands XLA to compile while run() runs (a hit of
+    the persistent compile cache counts too)."""
+    caplog.clear()
+    with jax.log_compiles(True), caplog.at_level(logging.WARNING):
+        run()
+    return sum("Compiling" in record.getMessage() for record in caplog.records)
+
+
+def test_more_evaluations_compile_no_more_programs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A call with three evaluations compiles as many programs as a call with
+    one: its chunk of ticks and its evaluation compile once each, however
+    many times they run (build_chunked_train). Catches a start state laid
+    out otherwise than the states a chunk returns, which made every call
+    compile both programs twice: constants such as an optimiser's zeros, a
+    replay's and the evaluation rows, one value under the seed vmap where a
+    chunk returns one per seed (one seed trains under a vmap of one), and
+    gymnax Pendulum's last torque, a Python float, weakly typed where a
+    chunk returns it strongly typed. A first call of each length compiles
+    what runs around the programs (the seed's key, the rows returned)."""
+    agent = _sac()
+    # Chunks of 8 ticks of 2 env steps, an evaluation after each.
+    once, thrice = (_train(agent, steps, 16) for steps in (16, 48))
+    once()
+    thrice()
+    assert _compiles(thrice, caplog) == _compiles(once, caplog)

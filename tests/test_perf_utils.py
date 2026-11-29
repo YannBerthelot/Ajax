@@ -11,7 +11,11 @@ import pytest
 from flax import struct
 
 from ajax.agents.base import ActorCritic, shared_counters
-from ajax.perf_utils import build_chunked_train, build_resumable_train, final_aux_scan
+from ajax.perf_utils import (
+    build_chunked_train,
+    build_resumable_train,
+    final_aux_scan,
+)
 
 # ---------------------------------------------------------------------------
 # Resume offset
@@ -295,13 +299,26 @@ def test_builders_without_a_shared_input_are_unchanged():
 # is ten times the tick, so every expected value below is worked out by hand.
 
 
-def make_chunked_toy(num_updates, every=3):
+def make_chunked_toy(
+    num_updates,
+    every=3,
+    progress=None,
+    reports_inside=None,
+    on_tick=None,
+    progress_reports=100,
+):
+    """``on_tick``: called in the host with each tick, as the tick runs.
+    ``progress_reports``: a hundred a call, either way of reporting, unless
+    None (each way's own default)."""
+
     def init_fn(key, index):
         del key, index
         return {"sum": jnp.zeros((), jnp.int32)}
 
     def tick_fn(state, index, tick):
         del index
+        if on_tick is not None:
+            jax.debug.callback(on_tick, tick)
         return {"sum": state["sum"] + tick}, 10 * tick
 
     def log_fn(state, aux, out, index, tick):
@@ -321,6 +338,9 @@ def make_chunked_toy(num_updates, every=3):
         due=lambda ticks: (ticks + 1) % every == 0,
         num_updates=num_updates,
         carry_out=carry_out,
+        progress=progress,
+        reports_inside=reports_inside,
+        progress_reports=progress_reports,
     )
 
 
@@ -338,6 +358,161 @@ def test_chunks_evaluate_after_each_due_tick_on_that_ticks_state():
     np.testing.assert_array_equal(rows, [expected, expected])
     np.testing.assert_array_equal(count, [2, 2])
     np.testing.assert_array_equal(state["sum"], [28, 28])  # 0+1+...+7
+
+
+# Contract of ``progress`` (build_chunked_train's and reporting_chunk's
+# docstrings): it is called per member each time a piece of a chunk has
+# trained, with the fraction of the call's ticks done, 1.0 after the last,
+# once the piece has trained (up to a tick early from inside the chunk). A
+# chunk's pieces are of one length, the divisor of its length nearest the
+# call's ticks / progress_reports (a hundred in these toys), at least a
+# quarter of that, or the whole chunk without one; the ticks, evaluations
+# and states are those of the run without it. Both ways of reporting keep
+# it: from inside the chunk's program (reports_inside=True) or between its
+# pieces (False). By default the first reports a hundred times a call, the
+# second, CPU's way, twenty.
+REPORT_WAYS = pytest.mark.parametrize(
+    "reports_inside", [True, False], ids=["inside", "between"]
+)
+
+
+@REPORT_WAYS
+def test_a_run_reporting_progress_runs_and_evaluates_as_one_without_it(
+    reports_inside,
+):
+    """Catches reporting ticks that skip or repeat a tick, or an evaluation
+    moved off its tick: the rows and sums would differ from the run without
+    progress (test_chunks_evaluate_after_each_due_tick_...)."""
+    reports = []
+    train = make_chunked_toy(
+        8,
+        progress=lambda *report: reports.append(report),
+        reports_inside=reports_inside,
+    )
+    state, (rows, count) = jax.vmap(train)(
+        jax.random.split(jax.random.PRNGKey(0), 2), jnp.arange(2)
+    )
+    jax.effects_barrier()
+    expected = [[2, 3, 20], [5, 15, 50], [-1, -1, -1], [-1, -1, -1]]
+    np.testing.assert_array_equal(rows, [expected, expected])
+    np.testing.assert_array_equal(count, [2, 2])
+    np.testing.assert_array_equal(state["sum"], [28, 28])
+    # 8 ticks, under the hundred reports a call aims for: pieces of a tick,
+    # each member's fraction done after each.
+    for member in (0, 1):
+        done = [d for d, index in reports if index == member]
+        assert done == [tick / 8 for tick in range(1, 9)]
+
+
+@REPORT_WAYS
+def test_a_resumed_run_reports_the_fraction_of_its_own_call(reports_inside):
+    """Catches a fraction counted from tick 0 on a resume: after ticks 4..8
+    of a call resumed at tick 4, it would pass 1 before the call ends."""
+    reports = []
+    train = make_chunked_toy(
+        5,
+        progress=lambda *report: reports.append(report),
+        reports_inside=reports_inside,
+    )
+    train(
+        jax.random.PRNGKey(0),
+        initial_state={"sum": jnp.int32(6)},
+        resume_from_state=True,
+        iteration_offset=jnp.int32(4),
+    )
+    jax.effects_barrier()
+    assert reports == [(tick / 5, None) for tick in range(1, 6)]
+
+
+@pytest.mark.parametrize(
+    "num_updates, every, done",
+    [
+        # 1M steps of 2,048-step rollouts, evaluated every 49 (100,352
+        # steps): 9 chunks of 49 and a last of 47. A hundredth of the call is
+        # 4.88 ticks; 49's nearest divisor is 7, and 47, a prime, reports at
+        # its end only.
+        (488, 49, [7 * k for k in range(1, 64)] + [488]),
+        # Evaluated every 100 ticks of 1,000: a report every 10.
+        (1_000, 100, [10 * k for k in range(1, 101)]),
+        # Chunks of 97, a prime with no divisor within a quarter of a
+        # hundredth of the call (9.7): a report at each chunk's end, where
+        # pieces of a tick would make 970.
+        (970, 97, [97 * k for k in range(1, 11)]),
+    ],
+)
+@REPORT_WAYS
+def test_a_chunk_reports_after_each_piece_of_its_ticks(
+    num_updates, every, done, reports_inside
+):
+    """Catches reports at the chunks' ends only (the bar would wait for each
+    evaluation), pieces of a tick in a chunk with no divisor near a hundredth
+    of the call (a report per tick), reports at the pieces' first ticks
+    instead of their last, and a tick skipped or repeated (the sum would
+    differ)."""
+    reports = []
+    train = make_chunked_toy(
+        num_updates, every, lambda *r: reports.append(r), reports_inside
+    )
+    state, _ = train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
+    assert reports == [(ticks / num_updates, None) for ticks in done]
+    assert state["sum"] == num_updates * (num_updates - 1) // 2  # 0+1+...
+
+
+@pytest.mark.parametrize(
+    "reports_inside, count",
+    [(False, 20), (True, 100)],
+    ids=["between, CPU's way", "inside"],
+)
+def test_each_way_reports_its_own_count_a_call(reports_inside, count):
+    """Catches the reports between pieces, CPU's way, coming a hundred times
+    a call: there each costs two dispatches, a few milliseconds of Python
+    under the seed vmap taken from the cores that train (DQN's chunks took
+    30% longer at the bench's size); and the reports from inside a chunk
+    thinned with them, where more reports cost about nothing. 1,000 ticks in
+    chunks of 100: pieces of 50 (1,000 / 20) or of 10 (1,000 / 100)."""
+    reports = []
+    train = make_chunked_toy(
+        1000,
+        every=100,
+        progress=lambda *report: reports.append(report),
+        reports_inside=reports_inside,
+        progress_reports=None,
+    )
+    train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
+    assert reports == [(k / count, None) for k in range(1, count + 1)]
+
+
+@REPORT_WAYS
+def test_a_report_comes_once_the_ticks_it_counts_have_trained(reports_inside):
+    """Catches a report that runs ahead of the training it counts: one that
+    waits on nothing the training computes can run as soon as its program
+    starts (the chunk's end reported inside the chunk, behind an
+    optimisation barrier over its state, came before the chunk's ticks).
+    Each tick tells the host it ran. A report of ``done`` ticks between the
+    pieces comes after all of them; from inside the chunk it shares its
+    last tick's loop turn, so it may come before that tick's own message,
+    never before the one of the tick before."""
+    events = []
+    train = make_chunked_toy(
+        40,
+        every=20,
+        progress=lambda done, index: events.append(("report", round(done * 40))),
+        reports_inside=reports_inside,
+        on_tick=lambda tick: events.append(("tick", int(tick))),
+    )
+    train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
+    early = 1 if reports_inside else 0
+    ticks_heard, reported = set(), []
+    for kind, value in events:
+        if kind == "tick":
+            ticks_heard.add(value)
+        else:
+            assert set(range(value - early)) <= ticks_heard
+            reported.append(value)
+    assert reported == list(range(1, 41))  # 40 ticks: a report after each
 
 
 def test_a_resumed_chunked_run_evaluates_on_absolute_ticks():

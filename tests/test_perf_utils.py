@@ -380,21 +380,62 @@ def test_chunks_evaluate_after_each_due_tick_on_that_ticks_state(loops):
 
 
 @pytest.mark.parametrize(
-    "loops, traces", [(None, 3), (False, 5)], ids=["default", "scans"]
+    "loops, reports, traces",
+    [(None, False, 3), (False, False, 5), (None, True, 3)],
+    ids=["default", "scans", "between reports"],
 )
-def test_a_cpu_run_whose_last_chunk_is_shorter_compiles_one_program(loops, traces):
+def test_a_cpu_run_whose_last_chunk_is_shorter_compiles_one_program(
+    loops, reports, traces
+):
     """Catches the default compiling a scan per chunk length on CPU: PQN's
     last chunk at agent_bench's size, 6 ticks after chunks of 7, compiled
-    while the earlier chunks trained, and those took 1.3 to 6 times as long.
-    8 ticks evaluated after ticks 2 and 5 make chunks of 3, 3 and 2. The
+    while the earlier chunks trained, and those took 1.3 to 6 times as long;
+    and the same for the pieces the bar's reports come between, which train
+    as the chunks do. 8 ticks evaluated after ticks 2 and 5 make chunks of 3,
+    3 and 2; one report a call aimed at keeps each chunk one piece. The
     start traces the tick once (a scan of no ticks), and a chunk program
     twice, its loop's body and the last tick apart: three traces with one
     program for every length, five with a scan per length. The suite runs on
     CPU."""
     seen = []
-    state, _ = make_chunked_toy(8, loops=loops, traces=seen)(jax.random.PRNGKey(0))
+    train = make_chunked_toy(
+        8,
+        loops=loops,
+        traces=seen,
+        progress=(lambda *report: None) if reports else None,
+        reports_inside=False,
+        progress_reports=1,
+    )
+    state, _ = train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
     assert int(state["sum"]) == 28  # 0+1+...+7
     assert len(seen) == traces
+
+
+@pytest.mark.parametrize(
+    "reports", [False, True], ids=["without reports", "between reports"]
+)
+def test_a_run_of_one_tick_chunks_traces_the_tick_once_a_program(reports):
+    """Catches a one-tick chunk, or a one-tick piece between the bar's
+    reports, tracing its tick a second time in a scan of no ticks before it:
+    XLA drops that loop, but the tracing is Python's time, and APO's and
+    PPO's runs at agent_bench's size, of one-tick chunks, took 3-4% longer.
+    3 ticks, each evaluated: the start's scan of no ticks and the chunk
+    program trace the tick once each."""
+    seen = []
+    train = make_chunked_toy(
+        3,
+        every=1,
+        traces=seen,
+        progress=(lambda *report: None) if reports else None,
+        reports_inside=False,
+    )
+    state, (rows, count) = train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
+    # Each tick t is evaluated on the sum 0+...+t and its aux 10 t.
+    np.testing.assert_array_equal(rows[:3], [[0, 0, 0], [1, 1, 10], [2, 3, 20]])
+    assert int(count) == 3
+    assert len(seen) == 2
 
 
 # Contract of ``progress`` (build_chunked_train's and reporting_chunk's

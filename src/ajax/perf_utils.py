@@ -367,17 +367,21 @@ def build_chunked_train(
     ``progress(done, index)``, when given, is called in the training process
     as training goes on, about ``progress_reports`` times a call, with the
     fraction of the call's ticks done (1.0 after the last) and the member's
-    ``index`` (:func:`reporting_chunk`). With ``reports_inside`` each chunk
-    reports from inside its program, else between pieces of it, each trained
-    as a program of its own: by default inside on accelerators and between
-    on CPU, where a program that calls the host runs synchronously.
-    ``progress_reports`` defaults to :data:`PROGRESS_REPORTS` inside and
+    ``index`` (:func:`reporting_chunk`): after each piece of a chunk, the
+    pieces of one length, the divisor of the chunk's length nearest the
+    call's ticks / ``progress_reports`` (the whole chunk when none is near,
+    a prime length). With ``reports_inside`` each chunk reports from inside
+    its program, else between its pieces, each piece trained as a chunk is
+    without reports: by default inside on accelerators and between on CPU,
+    where a program that calls the host runs synchronously. Between reports
+    ``loops`` then goes by the pieces' lengths. ``progress_reports``
+    defaults to :data:`PROGRESS_REPORTS` inside and
     :data:`CPU_PROGRESS_REPORTS` between. Either way the ticks and the
     evaluations stay those of the run without reports.
 
-    With ``planned`` (:class:`PlannedTicks`), a chunk whose ticks it lays
-    out runs them so, its layout compiled with its length; the loop and the
-    pieces between reports run ``tick_fn``'s ticks.
+    With ``planned`` (:class:`PlannedTicks`), a chunk or a piece of one
+    whose ticks it lays out runs them so, its layout compiled with its
+    length; the loop (:func:`ticks_in_a_loop`) runs ``tick_fn``'s ticks.
 
     The train function has build_resumable_train's signature but ``shared``,
     and returns ``(agent_state, out)``. It is a Python loop over jitted
@@ -445,9 +449,7 @@ def build_chunked_train(
     reporting = (
         None
         if progress is None
-        else reporting_chunk(
-            tick_fn, progress, num_updates, reports_inside, progress_reports, planned
-        )
+        else reporting_chunk(tick_fn, progress, num_updates, reports_inside, planned)
     )
 
     def train(
@@ -463,13 +465,31 @@ def build_chunked_train(
         agent_state, out = start(key, index, initial_state, resume_from_state)
         ends = sorted(evaluates.union(ticks[-1:].tolist()))
         begins = [first] + [end + 1 for end in ends[:-1]]
+        lengths = [end - begin + 1 for begin, end in zip(begins, ends, strict=False)]
+        # With reports a chunk reports after each piece of it, of one length.
+        pieces = lengths
+        if reporting is not None:
+            share = num_updates / progress_reports
+            pieces = [nearest_divisor(length, share) for length in lengths]
         one_program = loops
         if one_program is None:
-            # With one chunk length the loop saves no compile
-            # (ticks_in_a_loop says what it costs).
-            lengths = {end - begin for begin, end in zip(begins, ends, strict=False)}
-            one_program = on_cpu and len(lengths) > 1
-        for begin, end in zip(begins, ends, strict=False):
+            # A program trains a piece (a whole chunk without reports); with
+            # one length of them the loop saves no compile (ticks_in_a_loop
+            # says what it costs).
+            one_program = on_cpu and len(set(pieces)) > 1
+
+        # Ticks first_tick to last_tick as one program, keeping the last
+        # one's aux: a chunk, or a piece of one between reports.
+        def train_ticks(agent_state: Any, first_tick: int, last_tick: int) -> Any:
+            if one_program:
+                return in_a_loop(agent_state, index, first_tick, last_tick)
+            length = last_tick - first_tick + 1
+            layout = (
+                None if planned is None else planned.layout(first_tick - first, length)
+            )
+            return chunk(agent_state, index, first_tick, length, layout)
+
+        for begin, end, piece in zip(begins, ends, pieces, strict=False):
             with warnings.catch_warnings():
                 # A leaf a chunk or an evaluation leaves as it was (the
                 # parameters before the first update) is passed through, not
@@ -477,18 +497,12 @@ def build_chunked_train(
                 warnings.filterwarnings(
                     "ignore", message="Some donated buffers were not usable"
                 )
-                length = end - begin + 1
-                layout = (
-                    None if planned is None else planned.layout(begin - first, length)
-                )
                 if reporting is not None:
                     agent_state, aux = reporting(
-                        agent_state, index, begin, length, first, layout
+                        agent_state, index, begin, end, piece, first, train_ticks
                     )
-                elif one_program:
-                    agent_state, aux = in_a_loop(agent_state, index, begin, end)
                 else:
-                    agent_state, aux = chunk(agent_state, index, begin, length, layout)
+                    agent_state, aux = train_ticks(agent_state, begin, end)
                 if end in evaluates:
                     agent_state, out = log(agent_state, aux, out, index, end)
         return agent_state, out
@@ -512,12 +526,12 @@ def ticks_in_a_loop(
     agent_bench's size took 1.3 to 6 times as long then). On CPU the loop
     trains as fast as a scan of the ticks: its body compiles to the scan's
     instructions but for the bound it carries. It saves nothing where a
-    run's chunks have one length, and compiles a tick twice where XLA drops
-    a one-tick scan's empty loop: APO's and PPO's runs, of one-tick chunks,
-    took 23% and 29% longer in it at agent_bench's size. On a GPU a loop
-    with traced bounds goes back to the host every tick, which a scan does
-    not: on an L40S SAC's chunks of 200 ticks trained 5.7 times slower in
-    one. PERFORMANCE_REPORT.md, "The chunk's scan and the bar's loops"."""
+    run's chunks have one length, and compiles a tick twice where a one-tick
+    chunk's program is the tick alone: APO's and PPO's runs, of one-tick
+    chunks, took 23% and 29% longer in it at agent_bench's size. On a GPU a
+    loop with traced bounds goes back to the host every tick, which a scan
+    does not: on an L40S SAC's chunks of 200 ticks trained 5.7 times slower
+    in one. PERFORMANCE_REPORT.md, "The chunk's scan and the bar's loops"."""
     tick_dtype = jnp.arange(0).dtype  # a scan's ticks' (first_tick + arange)
 
     @partial(jax.jit, donate_argnums=(0,))
@@ -539,28 +553,27 @@ def reporting_chunk(
     progress: Callable[[float, Any], None],
     num_updates: int,
     inside: bool,
-    reports: int,
     planned: Optional[PlannedTicks] = None,
 ) -> Callable:
     """build_chunked_train's chunk as ``reporting(agent_state, index,
-    first_tick, length, call_first, layout)``, calling ``progress(done / num_updates,
-    index)`` in the training process each time a piece of its ticks has
-    trained, with ``done`` the call's ticks so far (from ``call_first``, its
-    first tick). The pieces are of one length, the divisor of the chunk's
-    length nearest the call's ticks / ``reports``, so about that many reports
-    a call; a chunk with no divisor near (a prime length) reports at its
-    end. Under the seed vmap the members share each call to the host, then
-    ``progress`` is called once per member.
+    first_tick, last_tick, piece, call_first, train_ticks)``, calling
+    ``progress(done / num_updates, index)`` in the training process each time
+    ``piece`` more of its ticks have trained (``piece`` divides the chunk's
+    length), with ``done`` the call's ticks so far (from ``call_first``, its
+    first tick). Under the seed vmap the members share each call to the
+    host, then ``progress`` is called once per member.
 
     ``inside``: the chunk stays one scan of its ticks, as without reports,
     and a tick that ends a piece calls the host under a cond, in that tick's
-    loop turn, so in order and up to a tick early. Otherwise each piece is a
-    program of its own. A small program after the chunk, or after each
-    piece, takes a leaf of the state that returns, so it reports once that
-    has trained. Why the two ways, and not barriers or a call per member:
-    "Evaluation and logging" in docs/developer/architecture.md. Inside, a
-    chunk ``planned`` lays out (``layout``) runs its ticks so, each still
-    reporting where it ends a piece."""
+    loop turn, so in order and up to a tick early. Otherwise each piece is
+    one program, ``train_ticks(agent_state, first_tick, last_tick) ->
+    (agent_state, aux)``, the caller's: the chunk's aux is its last piece's.
+    A small program after the chunk, or after each piece, takes a leaf of
+    the state that returns, so it reports once that has trained. Why the two
+    ways, and not barriers or a call per member: "Evaluation and logging" in
+    docs/developer/architecture.md. Inside, a chunk ``planned`` lays out
+    (:class:`PlannedTicks`) runs its ticks so, each still reporting where it
+    ends a piece."""
 
     def reported(done: Any, index: Any) -> None:
         members = [None] if index is None else np.ravel(index).tolist()
@@ -622,47 +635,28 @@ def reporting_chunk(
         ticks = first_tick + jnp.arange(length)
         return final_aux_scan(reporting_tick, agent_state, length, ticks)
 
-    # Between the pieces: the chunk's ticks but its last run in a loop, one
-    # program for pieces of any length, and its last tick apart, keeping its
-    # aux, as the chunk without reports does (final_aux_scan). The pieces
-    # compute no aux: only the evaluation after the chunk reads it.
-    tick_dtype = jnp.arange(0).dtype  # the chunk's ticks' (first_tick + arange)
-
-    @partial(jax.jit, donate_argnums=(0,))
-    def train_ticks(agent_state: Any, index: Any, first_tick: Any, end: Any) -> Any:
-        def trained(tick: Any, state: Any) -> Any:
-            return tick_fn(state, index, tick)[0]
-
-        bounds = (jnp.asarray(first_tick, tick_dtype), jnp.asarray(end, tick_dtype))
-        return jax.lax.fori_loop(*bounds, trained, agent_state)
-
-    @partial(jax.jit, donate_argnums=(0,))
-    def train_tick(agent_state: Any, index: Any, tick: Any) -> Any:
-        return tick_fn(agent_state, index, jnp.asarray(tick, tick_dtype))
-
     def reporting(
         agent_state: Any,
         index: Any,
         first_tick: int,
-        length: int,
+        last_tick: int,
+        piece: int,
         call_first: int,
-        layout: Optional[TickLayout] = None,
+        train_ticks: Callable[[Any, int, int], Tuple[Any, Any]],
     ) -> Any:
-        piece = nearest_divisor(length, num_updates / reports)
         if inside:
+            length = last_tick - first_tick + 1
+            layout = None
+            if planned is not None:
+                layout = planned.layout(first_tick - call_first, length)
             agent_state, aux = reporting_scan(
                 agent_state, index, first_tick, length, piece, call_first, layout
             )
-            reported_after(agent_state, first_tick + length - call_first, index)
+            reported_after(agent_state, last_tick + 1 - call_first, index)
             return agent_state, aux
-        last = first_tick + length - 1
-        for start in range(first_tick, last + 1, piece):
-            end = start + piece
-            if start < min(end, last):
-                agent_state = train_ticks(agent_state, index, start, min(end, last))
-            if end > last:
-                agent_state, aux = train_tick(agent_state, index, last)
-            reported_after(agent_state, end - call_first, index)
+        for start in range(first_tick, last_tick + 1, piece):
+            agent_state, aux = train_ticks(agent_state, start, start + piece - 1)
+            reported_after(agent_state, start + piece - call_first, index)
         return agent_state, aux
 
     return reporting
@@ -738,7 +732,8 @@ def final_aux_scan(
     all but one away. The steps before the last run in a scan that keeps no
     aux, so XLA computes none of it there (a training chunk's per-update
     logs, which only its last tick's evaluation reads); the last step runs
-    once more in the program, keeping its own. The body is traced twice.
+    once more in the program, keeping its own. The body is traced twice, or
+    once for one step.
 
     Args:
         xs: optional pytree of per-step inputs; if None, the body
@@ -758,14 +753,18 @@ def final_aux_scan(
     def step_keeping_no_aux(carry: Any, x: Any) -> Tuple[Any, None]:
         return body(carry, x)[0], None
 
-    if xs is None:
+    if length == 1:
+        # The step alone: a scan of none would trace the body once more, for
+        # a loop XLA drops.
+        carry = init_carry
+    elif xs is None:
         carry, _ = jax.lax.scan(
             step_keeping_no_aux, init_carry, None, length=length - 1
         )
-        return body(carry, None)
-    before_last = jax.tree.map(lambda a: a[:-1], xs)
-    carry, _ = jax.lax.scan(step_keeping_no_aux, init_carry, before_last)
-    return body(carry, jax.tree.map(lambda a: a[-1], xs))
+    else:
+        before_last = jax.tree.map(lambda a: a[:-1], xs)
+        carry, _ = jax.lax.scan(step_keeping_no_aux, init_carry, before_last)
+    return body(carry, None if xs is None else jax.tree.map(lambda a: a[-1], xs))
 
 
 __all__ = ["build_chunked_train", "build_resumable_train", "final_aux_scan"]

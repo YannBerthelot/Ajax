@@ -165,6 +165,15 @@ PyPI as `ajax-rl`.
   *Upgrading:* a CPU call whose chunks differ in length trains in another
   program, which can change its results by rounding; the exact pins' 196
   small runs did not change.
+- **The progress bar on a CPU: one program a piece.** With the bar, a CPU
+  run trains each chunk in pieces with a report after each, and ran the
+  chunk's last tick as a program of its own. Each piece now trains as a
+  chunk does without the bar, its last tick included: at agent_bench's size
+  PQN's chunks with the bar take 35% less time and AVG's 27%, and the calls
+  of six of eight agents timed 5-26% less, as each compiles one training
+  program instead of two. A one-tick chunk now traces its tick once instead
+  of twice, as the bar's last-tick program did: without the bar, APO's and
+  PPO's calls take 3-4% less time at that size.
 
 ## 0.6.0
 

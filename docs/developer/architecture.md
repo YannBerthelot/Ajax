@@ -459,9 +459,11 @@ makes the other way slow:
   the loop where the run's pieces have more than one length; the chunk's
   last piece hands the evaluation its aux. Pieces that left the chunk's
   last tick to a program of its own ran a program more a chunk and
-  compiled two where one does: at the bench's size PQN's chunks took 1.5
-  times as long that way and AVG's 1.4 times, and six of the eight agents
-  timed took 5-36% longer a call (PERFORMANCE_REPORT.md, 2026-11-29). On
+  compiled two where one does, and each was a program of nothing but a
+  loop, which on many threads XLA's CPU runtime runs slower (AVG's ticks a
+  quarter slower): at the bench's size PQN's chunks took 1.5 times as long
+  that way and AVG's 1.4 times, and six of the eight agents timed took
+  5-36% longer a call (PERFORMANCE_REPORT.md, 2026-11-29). On
   CPU a program that calls the host runs synchronously when
   nothing is queued before it: its call returns once it has run. Chunks that
   reported from inside their programs so kept Python from preparing the

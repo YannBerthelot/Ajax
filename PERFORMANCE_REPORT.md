@@ -1071,7 +1071,8 @@ so Python dispatches each evaluation after its chunk instead of while it
 trains: about 20 ms an evaluation on bob once all is compiled (0.205 s
 against 0.186 s per 500-tick chunk on Pendulum), whatever the number of
 reports (a quarter of them cost the same). On Warp, where a chunk takes
-seconds, that is about 1%.
+seconds, that is about 1%. The next section takes that cost apart: most of
+it is the cond.
 
 **What did not pan out.** Under the seed vmap, JAX calls the host once per
 member: SAC on Pendulum at 50 seeds made 5,000 calls a call and trained 17%
@@ -1093,6 +1094,64 @@ of a call move them at one seed too (a hundred happened to keep them
 there), and a report program between whole chunks keeps them. On bob's GPU
 0, where the reports come from inside the chunk, SAC, AVG, PPO and DQN are
 bitwise at one and three seeds.
+
+## The bar's cost on a GPU, taken apart (2026-11-29)
+
+The section above put the bar's GPU cost on Python dispatching each
+evaluation after its chunk. Timed apart, most of it is the cond, and the two
+ways tried to remove a part of it cost more elsewhere: the code is as it
+was.
+
+The steady time of a 500-tick chunk and its evaluation (the median interval
+between two evaluations, from the second on), on bob's GPU 0 (L40S): SAC, 4
+envs, 20,000 steps, train's default evaluations, two runs a way in the
+order without, with, inside, inside, with, without ("inside": the
+evaluation in the chunk's program, below). Other users kept bob's load at
+110-160 (192 threads), so every core shared its second thread:
+
+| Run | Without the bar | With it | With it, the evaluation inside |
+| --- | ---: | ---: | ---: |
+| gymnax Pendulum, 10 seeds | 182.8 ms | 203.5 ms (+11.3%) | 196.3 ms (+7.4%) |
+| gymnax Pendulum, 50 seeds | 770.7 ms | 792.6 ms (+2.8%) | 800.4 ms (+3.9%) |
+| MuJoCo Warp Hopper, 10 seeds | 6,448 ms | 6,563 ms (+1.8%) | 6,629 ms (+2.8%) |
+
+**Where the time goes.** A GPU decides a cond on the host: XLA copies the
+predicate to the host and waits for the device. The bar's scan body holds
+three conds against two without it (SAC's warm-up and update gates), so
+every tick waits for the host once more, and the call that runs a chunk
+returns only once its last tick has: Python then dispatches the report
+program and the evaluation after the chunk. A timeline of one run each
+(member 0's reports and evaluations as the host hears them, 10 seeds) gives
+a 50-tick piece 17.5 ms with the cond against about 16.2 ms without (from
+the chunk's time), the report program about 4 ms and the evaluation's
+dispatch about 4.5 ms. With the evaluation inside and ten reports a call,
+so no piece ending inside a chunk, a chunk with the cond took 195 ms (193,
+197) and one without it 188 ms (186, 190).
+
+**What did not pan out.**
+
+- The evaluation in the chunk's program, after the scan, behind an
+  optimisation barrier that kept it from fusing with the last tick: no
+  dispatch between the two (SAC's bits stayed at one seed, the one check
+  run). It saved 7 ms a chunk on Pendulum at 10 seeds and nothing
+  measurable at 50 (three pairings: +14, -2 and +8 ms against the bar as it
+  is), and on Warp the call compiled 6 s longer (62.6 s against 56.5) and
+  executed 3% longer (77.0 s against 74.6), with 66 graph captures against
+  50-53.
+- Pieces in a scan of their own, each followed by a report that reads the
+  count of ticks its scan carried: no cond, no program after the chunk, and
+  each report after its ticks (the toy tests' order held in fifteen runs
+  out of fifteen on CPU). But each piece's last tick then computes the
+  training metrics that only the chunk's last needs: a 50-tick piece took
+  17.1 ms at 10 seeds (17.5 with the cond) and 75.9 ms at 50 (72.7), and
+  the chunks 192 and 808 ms against 201 and 778 with the cond (one run
+  each). Running the last piece apart would trace each tick four times
+  instead of twice.
+
+**Not the bar's.** At 50 seeds the next chunk starts about 34 ms after
+member 0's evaluation reaches the host, bar or not: JAX's batching rule
+calls the host once per seed for the evaluation's logging callback, 49 more
+calls of about 0.7 ms each, some 4% of each chunk.
 
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 

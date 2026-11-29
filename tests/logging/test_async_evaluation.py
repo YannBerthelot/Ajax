@@ -7,6 +7,8 @@ Contract (the owner's brief for the asynchronous evaluator, 2026-11-12):
   floating-point rounding (the reference here: the same run evaluated inline);
 - each seed's run logs every evaluation, its scores included, under its own
   timestep, through the logging worker;
+- the seeds of the seed vmap hand over together, in one call to the host
+  (AsyncEvaluator.hand_over);
 - an evaluation that fails fails the train call instead of leaving NaN rows;
 - an agent that evaluates inside its training program (APG) is refused;
 - on a device other than a GPU, a MuJoCo Warp task is evaluated on pure-JAX
@@ -31,6 +33,7 @@ from tests import exact_pins
 from tests.logging import fake_wandb
 from tests.logging.test_logging_backends import RecordingBackend
 from tests.logging.test_logging_pins import AGENTS, SEEDS, logged_rows
+from tests.test_perf_utils import host_calls
 
 CPU = jax.devices("cpu")[0]
 UDRL, UDRL_KW, UDRL_STEPS = exact_pins.CASES["UDRL"]
@@ -109,6 +112,37 @@ def test_a_failed_evaluation_fails_the_call_that_waits_for_it() -> None:
     jax.effects_barrier()
     with pytest.raises(RuntimeError, match="asynchronous evaluation failed"):
         evaluator.wait()
+
+
+def test_the_seeds_hand_over_in_one_host_call_each_its_own_state() -> None:
+    """Catches the hand-over unrolled per seed (JAX's own rule: a host call
+    per seed, each on a GPU a sync of the device) and a seed's state handed
+    over under another's index, which would score it in another's row."""
+    rows: list = []
+    evaluator = AsyncEvaluator(
+        CPU, n_seeds=3, log_fn=lambda row, index: rows.append((int(index), row))
+    )
+
+    def scores(state: Any, key: Any) -> dict:
+        return {"total": state.sum()}
+
+    def evaluate(state: Any, key: Any, index: Any) -> None:
+        metrics = {"timestep": jnp.int32(8)}
+        evaluator.hand_over(True, scores, state, key, metrics, index)
+
+    program = jax.jit(jax.vmap(evaluate))
+    # Seed s holds [2 s, 2 s + 1]: its total is 4 s + 1.
+    args = (jnp.arange(6.0).reshape(3, 2), jax.random.split(jax.random.PRNGKey(0), 3))
+    program(*args, jnp.arange(3))
+    jax.effects_barrier()
+    scored = evaluator.wait()
+    np.testing.assert_array_equal(scored["total"], [[1.0], [5.0], [9.0]])
+    assert [(index, float(row["total"])) for index, row in rows] == [
+        (0, 1.0),
+        (1, 5.0),
+        (2, 9.0),
+    ]
+    assert host_calls(program.lower(*args, jnp.arange(3)).as_text()) == 1
 
 
 def test_an_agent_evaluating_inside_its_iterations_is_refused() -> None:

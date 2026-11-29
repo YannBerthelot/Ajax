@@ -416,6 +416,50 @@ def reporting_chunk(
     return reporting
 
 
+def callback_per_member(callback: Callable[..., None], *args: Any) -> None:
+    """``jax.debug.callback(callback, *args)``, with the leaves of ``args``
+    handed over as NumPy arrays and one call to the host however many members
+    a ``vmap`` batches: there ``callback`` runs once per member, in their
+    order, on the member's row of each batched leaf and on the other leaves
+    whole, as under JAX's own rule. That rule calls the host once per member,
+    each call on a GPU a sync of the device: at 50 seeds a chunk of SAC on
+    Pendulum and its evaluation took 772 ms, against 732 ms with one call
+    (PERFORMANCE_REPORT.md, 2026-11-29). A vmap around another still calls
+    the host once per member of the outer one."""
+
+    @jax.custom_batching.custom_vmap
+    def call(*args: Any) -> None:
+        jax.debug.callback(partial(call_each_member, callback, None, None), *args)
+
+    @call.def_vmap
+    def call_members(axis_size: int, in_batched: list, *args: Any) -> Any:
+        members_call = partial(call_each_member, callback, axis_size, in_batched)
+        jax.debug.callback(members_call, *args)
+        return None, None
+
+    call(*args)
+
+
+def call_each_member(
+    callback: Callable[..., None], members: Optional[int], in_batched: Any, *args: Any
+) -> None:
+    """In the host, ``callback(*args)`` once per member of ``members`` (None:
+    once, unbatched), with the member's row of each leaf ``in_batched`` marks
+    and the other leaves whole."""
+    leaves, structure = jax.tree.flatten(args)
+    leaves = [np.asarray(leaf) for leaf in leaves]
+    if members is None:
+        callback(*jax.tree.unflatten(structure, leaves))
+        return
+    batched = jax.tree.leaves(in_batched)
+    for member in range(members):
+        rows = [
+            leaf[member, ...] if row else leaf
+            for leaf, row in zip(leaves, batched, strict=True)
+        ]
+        callback(*jax.tree.unflatten(structure, rows))
+
+
 def nearest_divisor(n: int, target: float) -> int:
     """The divisor of ``n`` nearest ``target`` by ratio, the larger on a tie,
     among those of at least a quarter of it, so a chunk reports at most

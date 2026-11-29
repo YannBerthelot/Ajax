@@ -59,7 +59,7 @@ class LoggingConfig:
         physics.
     on_evaluation: a function called in the training process with each
         member's evaluation, on_evaluation(metrics, index): the metrics as
-        arrays and the member's position among train's members. A backend
+        NumPy arrays and the member's position among train's members. A backend
         logs in a process of its own; this is for what must happen here,
         such as printing (ajax.logging.progress.ProgressPrinter).
     on_progress: a function called in the training process as training goes

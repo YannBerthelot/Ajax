@@ -3199,14 +3199,29 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>MuJoCo Warp is the default physics on an NVIDIA GPU.</strong> Playground and
+<li><strong>On-policy rollouts run as one CUDA graph on a GPU.</strong> <code>uv.lock</code> now
+  installs the CUDA 12.9 runtime (12.6 before). Below 12.9, XLA keeps a
+  rollout step's writes into the rollout out of the step's CUDA graph, so
+  each step ran as several pieces, each launched by the CPU. Separately,
+  the episode-keyed auto-reset of gymnax environments no longer makes XLA
+  copy the env state at every step. On an L40S with 10 seeds, in env steps
+  per second, all seeds together:</li>
+<li>PPO on CartPole-v1: 707,000 to 1,002,000.</li>
+<li>REINFORCE on CartPole-v1: 755,000 to 1,063,000.</li>
+<li>APO on Pendulum-v1: 382,000 to 475,000.</li>
+<li>PQN on CartPole-v1: 1,997,000 to 2,176,000.</li>
+</ul>
+<p>The off-policy agents are unchanged. pip already installs the newest
+  CUDA wheels. An environment held to an older CUDA runtime (by a PyTorch
+  built for CUDA 12.6, say) keeps the slower rollouts.</p>
+<p><em>Upgrading:</em> GPU runs can change by rounding.
+- <strong>MuJoCo Warp is the default physics on an NVIDIA GPU.</strong> Playground and
   <code>"mujoco:"</code> tasks now step MuJoCo Warp on a GPU wherever it can run
   (<code>physics="auto"</code>, the new default of <code>build_env_from_id</code>), and MJX's
   pure-JAX physics elsewhere: on a CPU, on a MuJoCo before 3.13, without
   the warp package, and with <code>differentiable_reset=True</code>. On an L40S, 50
   HalfCheetah-v5 environments stepped 15 times faster on Warp. Runs on a
-  CPU do not change.</li>
-</ul>
+  CPU do not change.</p>
 <p><em>Upgrading:</em> a GPU run of these tasks now steps other physics, so its
   results differ from 0.6.0's; build the environment with
   <code>physics="jax"</code> to keep pure JAX, and pass it to the agent. Warp's

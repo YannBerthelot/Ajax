@@ -1168,8 +1168,11 @@ gymnax Pendulum-v1, 4 envs, 20,000 steps, train's default evaluations (one
 per 500-tick chunk), no backend. Two rounds a seed count, in the orders
 before, after, after, before and after, before, before, after, then one
 round with the bar (on_progress) at 50 seeds; bob's load 82-108 (192
-threads), on cores 44-47 and their siblings 140-143. The median of the runs
-of a way (four, two with the bar):
+threads). The rounds without the bar ran on cores 44-47 and their siblings
+140-143, before timings on bob moved to root-locked cores (11:12 that day);
+the round with the bar started as that lock took 44-45 and 140-141, and ran
+on 46-47 and 142-143. The median of the runs of a way (four, two with the
+bar):
 
 | Seeds | Chunk and evaluation, before | After | Spread, before | After |
 | ---: | ---: | ---: | ---: | ---: |

@@ -1691,6 +1691,91 @@ RVISAC) passed too. With CPU ticks gated, all 196 are bit for bit with the
 same jaxpr: CPU runs compile main's programs. On a GPU the
 planned ticks run the same operations but were not compared bit for bit.
 
+## Default PPO's copies, and two barriers not kept (2026-11-29)
+
+After "The rollout step as one CUDA graph" above, PPO at its defaults
+(observation and reward normalisation on) still copied 14 values into its
+loop carry at every rollout step on a GPU, against 3 without
+normalisation. No code changes here: this records why the copies are
+there and what removing them costs.
+
+**Where the copies come from.** CartPole's dynamics are cheap. XLA re-runs
+them from the old env state inside every kernel that reads a result of the
+step: the next observation, the stored transition, the terminated flags
+and the observation normaliser's clipped output. The observation
+normaliser updates its statistics with the next observation and
+normalises that observation with them. The reward normaliser keeps one
+identical row of statistics per env and averages them at every step. XLA
+computes both normalisers' statistics in the fusion that writes the new
+env state. The kernels that re-read the old state need those statistics,
+so the old state has to outlive its own overwrite, and XLA copies it: five
+copies, CartPole's state. Five more are values the same fusion both reads
+and writes, statistics of the reward normaliser and of the episode-return
+window, which it does not update in place. The other four are the window's
+index, the collection's key, the observation normaliser's count and a
+constant.
+
+**What removes them.** An `optimization_barrier` on `step_env`'s results
+in `EpisodeKeyedAutoResetWrapper.step` takes default PPO from 14 copies to
+9. Another on the next observation in `collect_experience` takes it to 5,
+and the rollout step's graph from 55 nodes to 49. Barriers on the
+wrapper's outputs, on the raw observation, or on the normaliser's updated
+statistics change nothing. In agents that do not normalise, the first
+barrier adds about 9 nodes to the step: PPO with the speed comparison's
+settings went from 36 to 45, REINFORCE from 34 to 43, APO from 35 to 44.
+
+**Timings.** bob's GPU 0 (L40S, CUDA 12.9), one cell at a time under its
+gate lock, host cores 72-75 root-locked, main at 28fb6c86. Env steps per
+second, all 10 seeds together, median of three interleaved runs. Cells:
+- PPO with its defaults and with the speed comparison's settings
+  (`benchmarks/speed`, no normalisation);
+- REINFORCE and APO at their defaults with 4 envs;
+- DQN with the speed comparison's settings.
+
+The first two tables come from one set of rounds, which timed main and
+each barrier alone; the third from an earlier set with both barriers.
+
+The barrier on `step_env`'s results alone:
+
+| 10 seeds | Main | With the barrier |
+| --- | ---: | ---: |
+| PPO, defaults | 717,648 | 755,892 (+5.3%) |
+| DQN, speed settings | 197,371 | 209,804 (+6.3%) |
+| APO | 473,256 | 472,430 (-0.2%) |
+| PPO, speed settings | 989,437 | 961,374 (-2.8%) |
+| REINFORCE | 1,054,785 | 1,026,986 (-2.6%) |
+
+The barrier on the next observation alone:
+
+| 10 seeds | Main | With the barrier |
+| --- | ---: | ---: |
+| PPO, defaults | 717,648 | 707,452 (-1.4%) |
+| DQN, speed settings | 197,371 | 197,892 (+0.3%) |
+| APO | 473,256 | 475,215 (+0.4%) |
+| PPO, speed settings | 989,437 | 1,002,729 (+1.3%) |
+| REINFORCE | 1,054,785 | 1,069,441 (+1.4%) |
+
+Both barriers:
+
+| 10 seeds | Main | With both |
+| --- | ---: | ---: |
+| PPO, defaults | 723,435 | 790,538 (+9.3%) |
+| DQN, speed settings | 195,968 | 209,728 (+7.0%) |
+| APO | 474,783 | 474,844 (0.0%) |
+| PPO, speed settings | 995,873 | 962,826 (-3.3%) |
+| REINFORCE | 1,061,854 | 1,006,143 (-5.2%) |
+
+For each slowdown in these tables, no run of the barrier reached the
+slowest run of main.
+
+**Why nothing ships.** Every version slows one of these agents.
+- The barrier on `step_env`'s results, alone or with the other, slows PPO
+  without normalisation and REINFORCE by 2.6-5.2%.
+- The barrier on the next observation alone slows default PPO by 1.4%.
+
+Applying the first barrier only where it helps would need the agent to
+tell the env wrapper about its normaliser, so main is left as it was.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

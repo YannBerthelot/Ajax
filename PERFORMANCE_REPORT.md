@@ -1325,10 +1325,11 @@ brackets.
 
 PQN's chunks of 7 ticks are one piece each: two programs a chunk (the
 piece and its report) where there were three. AVG's chunks are two pieces
-of 100 ticks, and its last tick as a program of its own cost most of the
-gap: timed alone (one seed, each call waiting for its result, 40 calls of
-each), AVG's chunk of 200 ticks took 133-144 ms as one program and 176-194
-ms with its last tick apart, DQN's 152 ms and 158 ms. DQN's, DAgger's and
+of 100 ticks, each a program of nothing but its loop on main, and on many
+threads such a program trains AVG's ticks a quarter slower (next
+section): timed alone (one seed, each call waiting for its result, 40
+calls of each), AVG's chunk of 200 ticks took 133-144 ms as one program and
+176-194 ms with its last tick apart, DQN's 152 ms and 158 ms. DQN's, DAgger's and
 SAC's steady chunks move by less than their rounds do, but each call now
 compiles one training program where it compiled two, 0.4-0.5 s less, and
 takes 5-14% less time. UDRL's pieces are a tick each: two ticks of each
@@ -1365,6 +1366,55 @@ The exact pins (tests/exact_pins.py, 196 cases, CPU, train's evaluations
 every 40 steps, so the chunks without the bar), recorded on main and
 compared on the change: all 196 bit for bit, their programs' text the
 same.
+
+## A program of nothing but a loop (2026-11-29)
+
+The section above first put AVG's gap on its last tick run as a program of
+its own. That program is not slow: timed alone (flanders, one seed under
+the seed vmap, each call waiting for its result), AVG's tick as a program
+takes 1.6 ms, 1.4 ms of it passing its 96-leaf state through any program at
+all, where a tick inside a loop takes 0.6 ms. The time goes to the program
+before it, which is nothing but a loop. AVG's 200 ticks, medians of 12-20
+calls from several runs, `fori_loop` and `scan` alike:
+
+| Program | ms a call (200 ticks, one seed), 12 threads | Same, 1 thread |
+| --- | ---: | ---: |
+| the loop alone | 170-186 | 106 |
+| the loop, then the last tick | 130-144 | 98-99 |
+| the loop, then a sum of the final state | 137-139 | 104 |
+| a tick, then the loop | 130-132 | 101 |
+
+On twelve threads (six cores and their hyperthreads) any work besides the
+loop in the same program, before it or after, gives back the quarter; on
+one thread the four take within 8% of each other. It is not the loop's code:
+alone or before the last tick, the body compiles to the same instructions
+but for a few tiny fusions on 4-element arrays (480 against 470
+instructions, 0.5 MiB of copies a tick in each), the programs hold the
+same 0.8 MiB of temporaries, and the loop's operations run on XLA's worker
+threads in both (JAX's profiler). It is not YNNPACK: with none of its fusions left
+(`--xla_cpu_experimental_ynn_fusion_type=reduce`), the loop alone still
+took 36% longer (275 against 202 ms, both slower than with YNNPACK's
+matrix products). XLA's scheduler moves it: with
+`--xla_cpu_enable_concurrency_optimized_scheduler=false` the loop alone took
+144 ms and a tick then the loop 199 ms. A plain-JAX loop of a 256-256
+MLP's SGD steps on a batch of 4 shows no gap (15.3 ms either way), so it
+takes more of AVG's program than its network; what, is not pinned down.
+
+Since the bar's pieces end on their last tick (above), every chunk does.
+Runs without evaluations, fresh and resumed, timed the same way, took
+within 3% of the same program with a sum after its loop: fresh, AVG 1,442
+against 1,401 ms (2,000 ticks), DQN 674 against 670, PQN 302 against 300
+(62 ticks); resumed, AVG 1,276 against 1,309 and DQN 1,582 against 1,578.
+DQN's resumed run, from a
+state the seed vmap batches leaf by leaf, took 2.3 times its fresh run's
+time: not looked into here.
+
+**Threads.** On these small programs XLA's threads cost more than they
+save. At one seed AVG's run without evaluations took 1,072 ms on one thread
+and 1,442 ms on twelve, DQN's 181 ms and 674 ms (3.7 times as long), PQN's
+293 ms and 302 ms; at ten seeds the threads help, DQN 1,446 ms on one
+against 1,137 on twelve, AVG 11.3 s against 9.6 s. The plain-JAX loop above
+took 9.6 ms on one thread against 15.3 ms on twelve. Not followed up here.
 
 ## The rollout step as one CUDA graph (2026-11-29)
 

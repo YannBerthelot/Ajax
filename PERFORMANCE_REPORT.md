@@ -1284,7 +1284,87 @@ by rounding.
 **Not done here.** Training the bar's last tick of a chunk in the loop's
 program too, one program a piece, was tried with that first version: PQN's
 steady chunks with the bar came out 39% shorter, DQN's, SAC's and UDRL's
-8-11% longer, on the loaded smithers. It is left for a quieter machine.
+8-11% longer, on the loaded smithers. It is left for a quieter machine
+(done in the next section).
+
+## The bar's pieces as one program each (2026-11-29)
+
+With the bar on CPU, a chunk trained its pieces as loops with traced bounds
+that keep no aux, then its last tick as a program of its own, keeping the
+aux its evaluation reads: one program a chunk more than it has pieces. Now
+each piece trains as the call trains a chunk without the bar: a scan of its
+ticks, the last apart keeping its aux, or the loop of
+`perf_utils.ticks_in_a_loop` where the call's pieces have more than one
+length. The chunk's last piece hands the evaluation its aux. A
+`final_aux_scan` of one step is now the step alone: the scan of no steps in
+front of it traced the tick a second time, for a loop XLA dropped.
+
+Timed on flanders (2 x Xeon Gold 6134), where no other process used more
+than a tenth of a core throughout: the bench's run (4 envs, 8,000 steps,
+one seed) with the bar, after a 400-step warm-up call, without the
+persistent compile cache, as in the section above. One lane of six cores
+and their hyperthreads on each socket, one run at a time on each; six
+rounds, main (3777448a) and the change in turn within each, which goes
+first alternating. "Steady chunk" is a chunk with its reports and its
+evaluation: the median interval between two evaluations that no compile
+overlaps, the first left out, then the median of the six runs. A ratio is
+the change's time divided by main's in the same round, the median of the
+six rounds, below 1 faster, with the lowest and highest round's in
+brackets.
+
+| Agent | Chunks; their pieces (ticks) | Steady chunk, ms: main | Change | Change ÷ main | Call, wall s: main | Change | Change ÷ main | Compile s a call: main | Change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PQN | 8 of 7, 1 of 6; 7, 3 | 88.8 | 58.5 | 0.65 (0.62-0.84) | 5.68 | 4.96 | 0.87 (0.86-0.90) | 3.32 | 2.98 |
+| AVG | 10 of 200; 100 | 208.1 | 152.8 | 0.73 (0.70-0.77) | 7.91 | 7.13 | 0.91 (0.77-1.03) | 3.76 | 3.61 |
+| DQN | 10 of 200; 100 | 90.3 | 86.8 | 0.96 (0.91-1.02) | 5.73 | 4.92 | 0.87 (0.85-0.87) | 3.33 | 2.85 |
+| DAgger | 10 of 200; 100 | 100.7 | 99.6 | 0.97 (0.86-1.11) | 6.28 | 5.70 | 0.90 (0.90-0.93) | 3.59 | 3.14 |
+| SAC | 10 of 200; 100 | 623.4 | 625.1 | 1.00 (0.99-1.01) | 12.07 | 11.50 | 0.95 (0.94-0.97) | 4.18 | 3.75 |
+| UDRL | 10 of 3, 1 of 1; 1 | 90.5 | 96.2 | 1.07 (1.02-1.13) | 7.33 | 5.48 | 0.74 (0.69-0.77) | 4.39 | 2.93 |
+| APO | 10 of 1; 1 | 52.0 | 50.2 | 0.96 (0.88-1.05) | 5.27 | 5.24 | 0.99 (0.99-1.02) | 3.22 | 3.20 |
+| PPO | 1 of 1; 1 | - | - | - | 4.71 | 4.75 | 1.00 (0.97-1.02) | 3.15 | 3.18 |
+
+PQN's chunks of 7 ticks are one piece each: two programs a chunk (the
+piece and its report) where there were three. AVG's chunks are two pieces
+of 100 ticks, and its last tick as a program of its own cost most of the
+gap: timed alone (one seed, each call waiting for its result, 40 calls of
+each), AVG's chunk of 200 ticks took 133-144 ms as one program and 176-194
+ms with its last tick apart, DQN's 152 ms and 158 ms. DQN's, DAgger's and
+SAC's steady chunks move by less than their rounds do, but each call now
+compiles one training program where it compiled two, 0.4-0.5 s less, and
+takes 5-14% less time. UDRL's pieces are a tick each: two ticks of each
+chunk were a loop of one turn keeping no aux, the third the last tick's
+program; now each piece is a program of the tick alone, keeping its aux.
+The tick compiles once instead of twice (1.5 s less a call), and each
+piece computes the training metrics the evaluation reads, which UDRL's
+chunks pay with 6% more time. A chunk of more than a tick has pieces of a
+tick only in calls of at most 80 ticks (a piece is at least a quarter of
+the call's ticks / 20), where the compile is most of the call. APO's and
+PPO's one-tick chunks were the tick's program alone before, and are again.
+
+A first version chose between the loop and the scans by the chunks'
+lengths, as before: UDRL's pieces then ran in the loop's program, which
+compiles the tick twice, and its calls took 7% less time than on main
+instead of 26% (6.83 s against 7.34 s, medians of six rounds). Before the
+one-step `final_aux_scan`, APO's and PPO's calls with the bar took 2-3%
+longer than on main. Without the bar the one-step scan takes 3% off APO's
+calls and 4% off PPO's (0.97 and 0.96 of main's, six rounds each), and
+leaves UDRL's as they were (1.00): its chunks without the bar run in the
+loop. On the loaded smithers, a version that trained every piece in the
+loop's program had DQN's, SAC's and UDRL's chunks 8-11% longer; on flanders
+DQN's and SAC's are within their rounds' spread of main's, and UDRL's 6-7%
+longer with either version.
+
+**Bits.** Each bench agent's run with the bar against the same run without
+(every final-state leaf and evaluation, flanders): with the change all 18
+are bit for bit at one seed, and all but DreamerV3 and TDMPC2, not run, at
+three. On main AVG's are not, at one seed or three (largest relative gaps
+2.0 in its final state, 0.85 and 1.85 in its evaluations), as the bar's
+section above found when a chunk is cut into programs; with each piece
+trained as a chunk is, AVG's rounding is that of the run without the bar.
+The exact pins (tests/exact_pins.py, 196 cases, CPU, train's evaluations
+every 40 steps, so the chunks without the bar), recorded on main and
+compared on the change: all 196 bit for bit, their programs' text the
+same.
 
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 

@@ -854,6 +854,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Against other libraries">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-seed-and-many" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One seed and many
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3043,6 +3060,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Against other libraries">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-seed-and-many" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One seed and many
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3243,6 +3277,11 @@ CPU measurements unless a line says otherwise.</p>
 <a href="https://github.com/mttga/purejaxql">purejaxql</a>, each run its own documented
 way with 1, 10 and 50 seeds, on four cores of a CPU or on one NVIDIA L40S,
 whichever trains that library faster at that number of seeds.</p>
+<p>Ajax trains many seeds, or many configurations, in one program, for fast
+experiments and hyperparameter searches: its speed grows with the number of
+seeds, where a library that runs one seed per process stops at one process
+per core. With one seed it can be slower (<a href="#one-seed-and-many">One seed and
+many</a>).</p>
 <p><img alt="Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device" src="../performance-figures/speed-by-family.svg" /></p>
 <!-- speed-by-family:start -->
 <p>With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:</p>
@@ -3545,6 +3584,66 @@ PQN:</p>
 </details>
 <p><a href="https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/speed">benchmarks/speed</a>
 has the method, each library's versions, the scripts and the records.</p>
+<h3 id="one-seed-and-many">One seed and many<a class="headerlink" href="#one-seed-and-many" title="Permanent link">&para;</a></h3>
+<p>PPO on HalfCheetah shows both sides. With one seed, SB3 trains faster: 1,756
+environment steps per second on four CPU cores, against Ajax's 1,086 there
+(727 on the L40S). The difference is the physics. For one HalfCheetah on four
+cores, a step of MJX's physics takes about 0.6 ms, a step of C MuJoCo's about
+0.03 ms. MJX alone takes about 1.2 s of each 2,048-step iteration of Ajax;
+SB3's whole iteration takes 1.16 s, 0.75 s collecting and 0.41 s updating.</p>
+<p>With more seeds, SB3's speed stays where four processes, one per core, put it
+(sixteen processes at once ran slower, 6,161 environment steps per second),
+while Ajax's seeds share one program on the L40S. From about a dozen seeds,
+Ajax trains faster. Timed on 29 November 2026 for this note, on the same
+locked cores and GPU (seeds 11 to 20 are not in the records):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Seeds</th>
+<th style="text-align: right;">Ajax, one L40S (env steps/s, all seeds together)</th>
+<th style="text-align: right;">SB3, four CPU cores, four at a time (env steps/s, all seeds together)</th>
+<th style="text-align: right;">Ajax ÷ SB3 (above 1: Ajax faster)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">6,662</td>
+<td style="text-align: right;">7,093</td>
+<td style="text-align: right;">0.94</td>
+</tr>
+<tr>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">7,335</td>
+<td style="text-align: right;">7,093</td>
+<td style="text-align: right;">1.03</td>
+</tr>
+<tr>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">7,951</td>
+<td style="text-align: right;">7,093</td>
+<td style="text-align: right;">1.12</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">10,377</td>
+<td style="text-align: right;">7,093</td>
+<td style="text-align: right;">1.46</td>
+</tr>
+<tr>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">12,909</td>
+<td style="text-align: right;">7,093</td>
+<td style="text-align: right;">1.82</td>
+</tr>
+<tr>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">30,005</td>
+<td style="text-align: right;">7,093</td>
+<td style="text-align: right;">4.23</td>
+</tr>
+</tbody>
+</table>
 <h2 id="the-compile-cache">The compile cache<a class="headerlink" href="#the-compile-cache" title="Permanent link">&para;</a></h2>
 <p><code>train</code> compiles the whole run, environment included. With logging, the
 training between evaluations and the evaluation are separate programs. That

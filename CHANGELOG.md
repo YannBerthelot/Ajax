@@ -6,6 +6,23 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **On-policy rollouts run as one CUDA graph on a GPU.** `uv.lock` now
+  installs the CUDA 12.9 runtime (12.6 before). Below 12.9, XLA keeps a
+  rollout step's writes into the rollout out of the step's CUDA graph, so
+  each step ran as several pieces, each launched by the CPU. Separately,
+  the episode-keyed auto-reset of gymnax environments no longer makes XLA
+  copy the env state at every step. On an L40S with 10 seeds, in env steps
+  per second, all seeds together:
+  - PPO on CartPole-v1: 707,000 to 1,002,000.
+  - REINFORCE on CartPole-v1: 755,000 to 1,063,000.
+  - APO on Pendulum-v1: 382,000 to 475,000.
+  - PQN on CartPole-v1: 1,997,000 to 2,176,000.
+
+  The off-policy agents are unchanged. pip already installs the newest
+  CUDA wheels. An environment held to an older CUDA runtime (by a PyTorch
+  built for CUDA 12.6, say) keeps the slower rollouts.
+
+  *Upgrading:* GPU runs can change by rounding.
 - **MuJoCo Warp is the default physics on an NVIDIA GPU.** Playground and
   `"mujoco:"` tasks now step MuJoCo Warp on a GPU wherever it can run
   (`physics="auto"`, the new default of `build_env_from_id`), and MJX's

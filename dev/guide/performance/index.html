@@ -3219,21 +3219,21 @@ CPU measurements unless a line says otherwise.</p>
 <a href="https://github.com/luchris429/purejaxrl">PureJaxRL</a>,
 <a href="https://github.com/google/brax">Brax</a> and
 <a href="https://github.com/mttga/purejaxql">purejaxql</a>, each run its own documented
-way: every library on the same four CPU cores, and Ajax and the JAX libraries
-on one NVIDIA L40S.</p>
-<p><img alt="Environment steps per second of each library, by algorithm family, on four CPU cores and on one L40S" src="../performance-figures/speed-by-family.svg" /></p>
+way with 1, 10 and 50 seeds, on four cores of a CPU or on one NVIDIA L40S,
+whichever trains that library faster at that number of seeds.</p>
+<p><img alt="Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device" src="../performance-figures/speed-by-family.svg" /></p>
 <!-- speed-by-family:start -->
-<p>With 10 seeds on four CPU cores, against the fastest other library on each task, Ajax trains at:</p>
+<p>With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:</p>
 <ul>
-<li><strong>SAC and TD3</strong>: 0.8 times CleanRL's speed (TD3, HalfCheetah-v5) to 1.0 times CleanRL's speed (TD3, Pendulum-v1)</li>
-<li><strong>PPO</strong>: 0.2 times SB3's speed (PPO, HalfCheetah-v5) to 0.8 times PureJaxRL's speed (PPO, CartPole-v1)</li>
-<li><strong>DQN and PQN</strong>: 0.9 times purejaxql's speed (PQN, CartPole-v1) to 1.1 times PureJaxRL's speed (DQN, CartPole-v1)</li>
-</ul>
-<p>With 10 seeds on one NVIDIA L40S, against the fastest JAX library on each task, Ajax trains at:</p>
-<ul>
-<li><strong>SAC</strong>: 5.6 times Brax's speed (SAC, HalfCheetah-v5) to 7.8 times Brax's speed (SAC, Pendulum-v1)</li>
-<li><strong>PPO</strong>: 0.8 times PureJaxRL's speed (PPO, CartPole-v1) to 1.3 times PureJaxRL's speed (PPO, HalfCheetah-v5)</li>
+<li><strong>SAC and TD3</strong>: 8.0 times Brax's speed (SAC, Pendulum-v1) to 71.9 times SB3's speed (TD3, Pendulum-v1)</li>
+<li><strong>PPO</strong>: 0.8 times PureJaxRL's speed (PPO, CartPole-v1) to 0.9 times SB3's speed (PPO, HalfCheetah-v5)</li>
 <li><strong>DQN and PQN</strong>: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.9 times purejaxql's speed (PQN, CartPole-v1)</li>
+</ul>
+<p>With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:</p>
+<ul>
+<li><strong>SAC and TD3</strong>: 8.2 times Brax's speed (SAC, Pendulum-v1) to 80.3 times SB3's speed (TD3, Pendulum-v1)</li>
+<li><strong>PPO</strong>: 0.9 times PureJaxRL's speed (PPO, CartPole-v1) to 1.0 times PureJaxRL's speed (PPO, HalfCheetah-v5)</li>
+<li><strong>DQN and PQN</strong>: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.8 times purejaxql's speed (PQN, CartPole-v1)</li>
 </ul>
 <table>
 <thead>
@@ -3241,10 +3241,9 @@ on one NVIDIA L40S.</p>
 <th>Algorithm</th>
 <th>Task</th>
 <th style="text-align: right;">Seeds</th>
-<th>Device</th>
-<th style="text-align: right;">Ajax</th>
-<th>Fastest other</th>
-<th style="text-align: right;">Ajax's factor</th>
+<th>Ajax (env steps/s, all seeds together)</th>
+<th>Fastest other (env steps/s, all seeds together)</th>
+<th style="text-align: right;">Ajax ÷ fastest other (above 1: Ajax faster)</th>
 </tr>
 </thead>
 <tbody>
@@ -3252,273 +3251,224 @@ on one NVIDIA L40S.</p>
 <td>SAC</td>
 <td>Pendulum-v1</td>
 <td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">358</td>
-<td>Brax, 355</td>
-<td style="text-align: right;">1.01</td>
+<td>5,288 (one L40S, one program)</td>
+<td>Brax, 4,064 (one L40S, one process)</td>
+<td style="text-align: right;">1.30</td>
 </tr>
 <tr>
 <td>SAC</td>
 <td>Pendulum-v1</td>
 <td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">414</td>
-<td>Brax, 493</td>
-<td style="text-align: right;">0.84</td>
+<td>32,425 (one L40S, one program)</td>
+<td>Brax, 4,064 (one L40S, one after another)</td>
+<td style="text-align: right;">7.98</td>
+</tr>
+<tr>
+<td>SAC</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">50</td>
+<td>33,304 (one L40S, one program)</td>
+<td>Brax, 4,064 (one L40S, one after another)</td>
+<td style="text-align: right;">8.19</td>
 </tr>
 <tr>
 <td>SAC</td>
 <td>HalfCheetah-v5</td>
 <td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">245</td>
-<td>Brax, 289</td>
-<td style="text-align: right;">0.85</td>
+<td>642 (one L40S, one program)</td>
+<td>Brax, 413 (one L40S, one process)</td>
+<td style="text-align: right;">1.55</td>
 </tr>
 <tr>
 <td>SAC</td>
 <td>HalfCheetah-v5</td>
 <td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">339</td>
-<td>SBX, 374</td>
-<td style="text-align: right;">0.91</td>
-</tr>
-<tr>
-<td>TD3</td>
-<td>Pendulum-v1</td>
-<td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">513</td>
-<td>SBX, 434</td>
-<td style="text-align: right;">1.18</td>
-</tr>
-<tr>
-<td>TD3</td>
-<td>Pendulum-v1</td>
-<td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">573</td>
-<td>CleanRL, 552</td>
-<td style="text-align: right;">1.04</td>
-</tr>
-<tr>
-<td>TD3</td>
-<td>HalfCheetah-v5</td>
-<td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">308</td>
-<td>CleanRL, 371</td>
-<td style="text-align: right;">0.83</td>
-</tr>
-<tr>
-<td>TD3</td>
-<td>HalfCheetah-v5</td>
-<td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">423</td>
-<td>CleanRL, 517</td>
-<td style="text-align: right;">0.82</td>
-</tr>
-<tr>
-<td>PPO</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">159,822</td>
-<td>PureJaxRL, 167,985</td>
-<td style="text-align: right;">0.95</td>
-</tr>
-<tr>
-<td>PPO</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">288,583</td>
-<td>PureJaxRL, 352,323</td>
-<td style="text-align: right;">0.82</td>
-</tr>
-<tr>
-<td>PPO</td>
-<td>HalfCheetah-v5</td>
-<td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">1,502</td>
-<td>SB3, 1,767</td>
-<td style="text-align: right;">0.85</td>
-</tr>
-<tr>
-<td>PPO</td>
-<td>HalfCheetah-v5</td>
-<td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">1,509</td>
-<td>SB3, 6,521</td>
-<td style="text-align: right;">0.23</td>
-</tr>
-<tr>
-<td>DQN</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">13,510</td>
-<td>PureJaxRL, 21,506</td>
-<td style="text-align: right;">0.63</td>
-</tr>
-<tr>
-<td>DQN</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">89,198</td>
-<td>PureJaxRL, 84,333</td>
-<td style="text-align: right;">1.06</td>
-</tr>
-<tr>
-<td>PQN</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">1</td>
-<td>CPU</td>
-<td style="text-align: right;">28,091</td>
-<td>purejaxql, 24,910</td>
-<td style="text-align: right;">1.13</td>
-</tr>
-<tr>
-<td>PQN</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">10</td>
-<td>CPU</td>
-<td style="text-align: right;">80,609</td>
-<td>purejaxql, 86,759</td>
-<td style="text-align: right;">0.93</td>
+<td>5,454 (one L40S, one program)</td>
+<td>Brax, 413 (one L40S, one after another)</td>
+<td style="text-align: right;">13.20</td>
 </tr>
 <tr>
 <td>SAC</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">50</td>
+<td>15,358 (one L40S, one program)</td>
+<td>Brax, 413 (one L40S, one after another)</td>
+<td style="text-align: right;">37.17</td>
+</tr>
+<tr>
+<td>TD3</td>
 <td>Pendulum-v1</td>
 <td style="text-align: right;">1</td>
-<td>GPU</td>
-<td style="text-align: right;">5,246</td>
-<td>Brax, 4,101</td>
+<td>6,323 (one L40S, one program)</td>
+<td>CleanRL, 547 (one L40S, one process)</td>
+<td style="text-align: right;">11.57</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">10</td>
+<td>41,022 (one L40S, one program)</td>
+<td>SB3, 570 (four CPU cores, four at a time)</td>
+<td style="text-align: right;">71.93</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">50</td>
+<td>45,811 (one L40S, one program)</td>
+<td>SB3, 570 (four CPU cores, four at a time)</td>
+<td style="text-align: right;">80.33</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">1</td>
+<td>663 (one L40S, one program)</td>
+<td>CleanRL, 518 (one L40S, one process)</td>
 <td style="text-align: right;">1.28</td>
 </tr>
 <tr>
-<td>SAC</td>
-<td>Pendulum-v1</td>
-<td style="text-align: right;">10</td>
-<td>GPU</td>
-<td style="text-align: right;">32,167</td>
-<td>Brax, 4,101 (one after another)</td>
-<td style="text-align: right;">7.84</td>
-</tr>
-<tr>
-<td>SAC</td>
-<td>HalfCheetah-v5</td>
-<td style="text-align: right;">1</td>
-<td>GPU</td>
-<td style="text-align: right;">194</td>
-<td>Brax, 153</td>
-<td style="text-align: right;">1.27</td>
-</tr>
-<tr>
-<td>SAC</td>
+<td>TD3</td>
 <td>HalfCheetah-v5</td>
 <td style="text-align: right;">10</td>
-<td>GPU</td>
-<td style="text-align: right;">848</td>
-<td>Brax, 153 (one after another)</td>
-<td style="text-align: right;">5.55</td>
+<td>5,726 (one L40S, one program)</td>
+<td>CleanRL, 518 (one L40S, one after another)</td>
+<td style="text-align: right;">11.04</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">50</td>
+<td>17,900 (one L40S, one program)</td>
+<td>CleanRL, 518 (one L40S, one after another)</td>
+<td style="text-align: right;">34.52</td>
 </tr>
 <tr>
 <td>PPO</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">1</td>
-<td>GPU</td>
-<td style="text-align: right;">84,879</td>
-<td>PureJaxRL, 94,485</td>
-<td style="text-align: right;">0.90</td>
-</tr>
-<tr>
-<td>PPO</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">10</td>
-<td>GPU</td>
-<td style="text-align: right;">727,466</td>
-<td>PureJaxRL, 911,309</td>
-<td style="text-align: right;">0.80</td>
-</tr>
-<tr>
-<td>PPO</td>
-<td>HalfCheetah-v5</td>
-<td style="text-align: right;">1</td>
-<td>GPU</td>
-<td style="text-align: right;">255</td>
-<td>PureJaxRL, 231</td>
-<td style="text-align: right;">1.10</td>
-</tr>
-<tr>
-<td>PPO</td>
-<td>HalfCheetah-v5</td>
-<td style="text-align: right;">10</td>
-<td>GPU</td>
-<td style="text-align: right;">792</td>
-<td>PureJaxRL, 630</td>
-<td style="text-align: right;">1.26</td>
-</tr>
-<tr>
-<td>DQN</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">1</td>
-<td>GPU</td>
-<td style="text-align: right;">13,560</td>
-<td>PureJaxRL, 18,256</td>
-<td style="text-align: right;">0.74</td>
-</tr>
-<tr>
-<td>DQN</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">10</td>
-<td>GPU</td>
-<td style="text-align: right;">159,158</td>
-<td>PureJaxRL, 210,896</td>
-<td style="text-align: right;">0.75</td>
-</tr>
-<tr>
-<td>PQN</td>
-<td>CartPole-v1</td>
-<td style="text-align: right;">1</td>
-<td>GPU</td>
-<td style="text-align: right;">250,928</td>
-<td>purejaxql, 258,614</td>
+<td>161,987 (four CPU cores, one program)</td>
+<td>PureJaxRL, 166,151 (four CPU cores, one program)</td>
 <td style="text-align: right;">0.97</td>
 </tr>
 <tr>
+<td>PPO</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">10</td>
+<td>712,611 (one L40S, one program)</td>
+<td>PureJaxRL, 912,574 (one L40S, one program)</td>
+<td style="text-align: right;">0.78</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">50</td>
+<td>3,708,579 (one L40S, one program)</td>
+<td>PureJaxRL, 4,152,211 (one L40S, one program)</td>
+<td style="text-align: right;">0.89</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">1</td>
+<td>1,009 (four CPU cores, one program)</td>
+<td>SB3, 1,756 (four CPU cores, one process)</td>
+<td style="text-align: right;">0.57</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">10</td>
+<td>6,679 (one L40S, one program)</td>
+<td>SB3, 7,093 (four CPU cores, four at a time)</td>
+<td style="text-align: right;">0.94</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">50</td>
+<td>30,029 (one L40S, one program)</td>
+<td>PureJaxRL, 29,489 (one L40S, one program)</td>
+<td style="text-align: right;">1.02</td>
+</tr>
+<tr>
+<td>DQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">1</td>
+<td>13,660 (four CPU cores, one program)</td>
+<td>PureJaxRL, 18,221 (one L40S, one program)</td>
+<td style="text-align: right;">0.75</td>
+</tr>
+<tr>
+<td>DQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">10</td>
+<td>160,032 (one L40S, one program)</td>
+<td>PureJaxRL, 207,331 (one L40S, one program)</td>
+<td style="text-align: right;">0.77</td>
+</tr>
+<tr>
+<td>DQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">50</td>
+<td>755,432 (one L40S, one program)</td>
+<td>PureJaxRL, 979,100 (one L40S, one program)</td>
+<td style="text-align: right;">0.77</td>
+</tr>
+<tr>
+<td>PQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">1</td>
+<td>243,492 (one L40S, one program)</td>
+<td>purejaxql, 257,118 (one L40S, one program)</td>
+<td style="text-align: right;">0.95</td>
+</tr>
+<tr>
 <td>PQN</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">10</td>
-<td>GPU</td>
-<td style="text-align: right;">2,034,588</td>
-<td>purejaxql, 2,162,308</td>
-<td style="text-align: right;">0.94</td>
+<td>2,001,604 (one L40S, one program)</td>
+<td>purejaxql, 2,166,592 (one L40S, one program)</td>
+<td style="text-align: right;">0.92</td>
+</tr>
+<tr>
+<td>PQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">50</td>
+<td>5,600,847 (one L40S, one program)</td>
+<td>purejaxql, 6,770,231 (one L40S, one program)</td>
+<td style="text-align: right;">0.83</td>
 </tr>
 </tbody>
 </table>
-<p>Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor and one NVIDIA L40S (<a href="https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl">records</a>).</p>
+<p>Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor or one NVIDIA L40S (<a href="https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl">records</a>).</p>
 <!-- speed-by-family:end -->
 
 <ul>
-<li><strong>Ten seeds</strong>: Ajax, PureJaxRL and purejaxql train them in one program.
-  SB3, SBX, CleanRL and Brax train one seed per process: ten processes at once
-  on the four cores, or one after another where that is faster (the table says
-  so), which runs at their one-seed speed. On the GPU, Brax's ten seeds would
-  run one after another, so its one-seed speed stands for them.</li>
+<li><strong>Seeds and devices</strong>: Ajax, PureJaxRL and purejaxql train every seed in
+  one program. On the CPU, Ajax's ten and fifty seeds are also timed with a
+  JAX device per core (<code>JAX_NUM_CPU_DEVICES=4</code>, see
+  <a href="#every-cpu-core">Every CPU core</a>), its seeds split over them. SB3, SBX,
+  CleanRL and Brax train one seed per process: on the
+  four cores, all the processes at once or four at a time, one per core (ten
+  seeds in 2.5 rounds of four, fifty in 12.5); on the GPU, one after another,
+  at their one-seed speed. Each library shows its fastest way at each number
+  of seeds, and the table names it.</li>
 <li><strong>HalfCheetah</strong>: Ajax, Brax and PureJaxRL step gymnasium-mjx's
-  HalfCheetah-v5 on MJX, MuJoCo in JAX. SB3, SBX and CleanRL step C MuJoCo
+  HalfCheetah-v5 on MJX: its MuJoCo Warp implementation on the GPU, about
+  fifteen times faster there with 50 environments, and its pure-JAX one on
+  the CPU, where Warp does not run. SB3, SBX and CleanRL step C MuJoCo
   through Gymnasium; CleanRL's scripts need Gymnasium 0.29, so they step
   HalfCheetah-v4, the same model.</li>
+<li><strong>CartPole</strong>: Brax's PPO has no discrete actions, so it skips CartPole.</li>
 <li><strong>What is timed</strong>: environment steps per second over every seed, during a
   stretch of training once the updates run. Compilation, start-up and
-  evaluations are left out. The machine is shared: each record notes how busy
-  its cores were, and the same cell timed twice can differ by a tenth or more.</li>
+  evaluations are left out. The machine is shared, so every number in the
+  table ran on four cores closed to every other process meanwhile, with their
+  SMT siblings and the rest of their L3 cache; a GPU run's host threads too.
+  The figure's two exceptions are SBX's SAC with fifty processes, timed
+  earlier on shared cores: they need about 100 GB of memory, more than was
+  free while the cores were closed. Each record notes how busy its cores were.</li>
 </ul>
 <p>The settings, the same in every library where it takes them; they are
 CleanRL's and PureJaxRL's defaults for PPO on CartPole and DQN, the defaults

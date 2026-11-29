@@ -309,7 +309,7 @@ gains a leading axis), and makes a checkpoint a matter of saving that pytree.
 | `ext_state` | one entry per extension, `()` without extensions |
 | `last_rollout` | the latest rollout, kept only when an extension reads it or the agent is asked to expose it |
 | `last_actor_metrics` | the metrics of the actor's last step, kept only by an agent whose actor skips updates (`run_actor_if`), for the skipped updates to log |
-| `last_update_metrics` | the metrics of the last update, kept only by a run that updates every few steps, for the evaluations between two updates to log |
+| `last_update_metrics` | the metrics of the last update, kept only by a run that updates every few steps and logs, for the evaluations between two updates to log |
 
 Agents subclass it: `SoftActorCriticState` (`agents/temperature.py`) adds
 the entropy temperature and is shared by SAC, TQC, REDQ, ASAC, RVISAC,

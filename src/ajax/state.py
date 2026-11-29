@@ -339,7 +339,8 @@ class BaseAgentState(Replaceable):
     # The metrics of the last update, which a run updating every few steps
     # (a replay agent's train_frequency) logs at the evaluations between two
     # updates (TrainLoop.maybe_update): None for every other run; the
-    # training loop gives it its structure, NaN, before the first update.
+    # training loop gives it its structure, NaN, before the first update,
+    # and a run that logs nothing leaves it so.
     last_update_metrics: Optional[Any] = None
     # A checkpoint saved before the fields were added restores them as NaN
     # (ajax.checkpoint).

@@ -1341,6 +1341,11 @@ loses its warm-up conditional too: 32,337 and 32,393 env steps a second
 before, 33,626 and 33,557 after (+3.8%). Its update runs at every step and
 never kept its metrics, so the rest of its step is unchanged.
 
+On the CPU (agent_bench.py, bob's root-locked cores 90-93, main and the
+change alternating, two rounds of three trials a side), the median
+execution steps a second moved within the noise: DAgger -1.2%, DQN +2.0%,
+PQN +2.0%, SAC +0.1%, TD3 +0.2%.
+
 **Bits.** The select picks the values the cond did. Of the exact pins' 196
 cases (tests/exact_pins.py, CPU, bob, recorded on 891f95ac), 178 end bit for
 bit, DQN's and TD3's among them. The other 18 run `policy_pipeline` (SAC with

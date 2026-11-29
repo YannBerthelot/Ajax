@@ -693,9 +693,15 @@ class EpisodeKeyedAutoResetWrapper(GymnaxWrapper):
         )
         truncated = self._env.is_truncated(stepped, params)
         done = jnp.logical_or(terminated, truncated)
-        obs_reset, reset = self._env.reset_env(
-            episode_start_key(root, index + 1), params
-        )
+        # A deliberate workaround for XLA's GPU fusion, not a change of maths.
+        # The barrier makes the next start's key a value of its own. Without
+        # it, XLA hashed the key inside the fusion that writes the next
+        # state, so the fusion that builds the next observation had to wait
+        # for that write while still reading the old state. Each step of a
+        # rollout scan then copied the env state and its episode index (six
+        # copies on CartPole). XLA's CPU programs had no such copies.
+        next_start = jax.lax.optimization_barrier(episode_start_key(root, index + 1))
+        obs_reset, reset = self._env.reset_env(next_start, params)
         stepped = self._keyed(stepped, root, index, state.episode_step + 1)
         reset = self._keyed(reset, root, index + 1, 0)
         next_state = jax.tree.map(

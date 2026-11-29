@@ -49,6 +49,10 @@ SEEDS = (1, 10, 50)
 #: once on the four cores, one per core: its ten or fifty seeds can run that
 #: many at a time, in rounds (2.5 rounds for ten, 12.5 for fifty).
 ROUND = 4
+#: Ajax's CPU runs of several seeds are also timed with the four cores as
+#: this many JAX CPU devices (JAX_NUM_CPU_DEVICES), over which train splits
+#: the seeds: Ajax's way to use every core (docs/guide/performance.md).
+CPU_DEVICES = 4
 
 #: CleanRL's script for each algorithm: its JAX version where its docs say
 #: that one is faster (TD3, DQN), else its only one.
@@ -262,14 +266,21 @@ SEGMENTS = {
 
 
 def segment(
-    algorithm: str, task: str, library: str, seeds: int, device: str
+    algorithm: str,
+    task: str,
+    library: str,
+    seeds: int,
+    device: str,
+    cpu_devices: int = 1,
 ) -> tuple[int, int]:
     """The warm-up and the timed stretch, in steps per seed. Fifty seeds
     take the ten-seed stretch scaled: four cores are full at ten seeds, so a
     fifth as many steps per seed; a GPU about triples its throughput from ten
     to fifty, so three fifths. A process-per-seed library on the GPU (one
     seed: its seeds would run one after another) takes the CPU's one-seed
-    stretch, and so do its four processes at once, each with a core."""
+    stretch, and so do its four processes at once, each with a core. Seeds
+    split over ``cpu_devices`` devices run up to that many times as fast, so
+    their stretch is that many times longer."""
     kind = "python" if library in PYTHON_LOOP else "compiled"
     warmup = WARMUP.get(f"{algorithm}-{task}", 2_000)
     s = settings(algorithm, task)
@@ -281,5 +292,5 @@ def segment(
         base = SEGMENTS[(algorithm, task, kind, 10, device)]
         steps = base * (1 / 5 if device == "cpu" else 3 / 5)
         least = 2 * unit if "n_steps" in s else unit
-        return warmup, max(least, -(-int(steps) // unit) * unit)
-    return warmup, SEGMENTS[(algorithm, task, kind, seeds, device)]
+        return warmup, cpu_devices * max(least, -(-int(steps) // unit) * unit)
+    return warmup, cpu_devices * SEGMENTS[(algorithm, task, kind, seeds, device)]

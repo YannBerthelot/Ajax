@@ -70,7 +70,10 @@ Environment steps per second over every seed together, from a stretch of trainin
 <!-- speed-by-family:end -->
 
 - **Seeds and devices**: Ajax, PureJaxRL and purejaxql train every seed in
-  one program. SB3, SBX, CleanRL and Brax train one seed per process: on the
+  one program. On the CPU, Ajax's ten and fifty seeds are also timed with a
+  JAX device per core (`JAX_NUM_CPU_DEVICES=4`, see
+  [Every CPU core](#every-cpu-core)), its seeds split over them. SB3, SBX,
+  CleanRL and Brax train one seed per process: on the
   four cores, all the processes at once or four at a time, one per core (ten
   seeds in 2.5 rounds of four, fifty in 12.5); on the GPU, one after another,
   at their one-seed speed. Each library shows its fastest way at each number

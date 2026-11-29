@@ -10,7 +10,9 @@ purejaxql train every seed in one program; the other libraries run one
 process per seed, all at once on the CPU, torch at one thread each (JAX's
 CPU pool follows the cores), so the processes share the cores;
 Brax's seeds on a GPU run one after another, the GPU rule being three jobs of
-ours per card. The record holds the environment steps per second over every
+ours per card. Ajax's CPU runs of several seeds are also timed with the
+cores as JAX devices (--cpu-devices), its seeds split over them. The record
+holds the environment steps per second over every
 seed, how the segments were timed, what else ran on the cores meanwhile, the
 libraries' versions and the manifest (commit, machine, date).
 """
@@ -126,6 +128,12 @@ def environment(args, barrier: str, record: str) -> dict:
         env["PYTHONPATH"] += os.pathsep + str(VENDOR / "cleanrl")
     if args.library == "Ajax":
         env["AJAX_NO_COMPILE_CACHE"] = "1"
+    if args.cpu_devices > 1:  # run_ajax.py's timed calls load from this cache
+        del env["AJAX_NO_COMPILE_CACHE"]
+        env["JAX_NUM_CPU_DEVICES"] = str(args.cpu_devices)
+        env["AJAX_JAX_COMPILE_CACHE_DIR"] = os.path.join(
+            os.path.dirname(record), "cache"
+        )
     if args.gpu is None:
         env.update({"JAX_PLATFORMS": "cpu", "CUDA_VISIBLE_DEVICES": ""})
     else:
@@ -250,11 +258,18 @@ def planned(device: str) -> list[str]:
                 continue
             if device == "gpu" and not one_program and seeds > 1:
                 continue
-            warmup, segment = specs.segment(algorithm, task, library, seeds, device)
-            out.append(
-                f"{algorithm} {task} {library} --seeds {seeds}"
-                f" --warmup {warmup} --segment {segment}"
-            )
+            options = [1]
+            if library == "Ajax" and device == "cpu" and seeds > 1:
+                options.append(specs.CPU_DEVICES)
+            for n in options:
+                warmup, segment = specs.segment(
+                    algorithm, task, library, seeds, device, n
+                )
+                out.append(
+                    f"{algorithm} {task} {library} --seeds {seeds}"
+                    f" --warmup {warmup} --segment {segment}"
+                    + (f" --cpu-devices {n}" if n > 1 else "")
+                )
     return out
 
 
@@ -275,6 +290,12 @@ def main() -> int:
         "--segment", type=int, required=True, help="timed steps per seed"
     )
     parser.add_argument("--gpu", help="the GPU's index; the CPU without it")
+    parser.add_argument(
+        "--cpu-devices",
+        type=int,
+        default=1,
+        help="Ajax's CPU as this many JAX devices, its seeds split over them",
+    )
     parser.add_argument("--out", type=pathlib.Path, default=RECORDS)
     args = parser.parse_args()
     assert (args.algorithm, args.task, args.library) in specs.cells()
@@ -282,6 +303,9 @@ def main() -> int:
     # On a GPU, at most three of our jobs share a card: a process-per-seed
     # library's ten seeds would run one after another, at its one-seed speed.
     assert args.mode == "program" or args.gpu is None or args.seeds == 1
+    assert args.cpu_devices == 1 or (
+        args.library == "Ajax" and args.gpu is None and args.seeds > 1
+    )
     args.threads = 1 if args.mode == "processes" and args.seeds > 1 else None
     if args.library == "Brax":  # its first epoch, after the prefill, is as long
         args.warmup = (
@@ -369,6 +393,7 @@ def main() -> int:
         "seeds": args.seeds,
         "device": "gpu" if args.gpu is not None else "cpu",
         "how": args.mode,
+        "cpu_devices": args.cpu_devices,
         "threads": args.threads,
         "env_steps_per_s": round(steps / seconds, 1),
         "warmup": args.warmup,

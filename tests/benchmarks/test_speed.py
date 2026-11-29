@@ -112,6 +112,28 @@ def test_a_library_shows_its_faster_device(tmp_path):
     )
 
 
+def test_ajax_on_four_cpu_devices_is_kept_beside_one_device(tmp_path):
+    """Catches a four-device record replacing the same cell's one-device
+    record as if it were a rerun, so a slower four-device run would hide the
+    faster way, and catches showing a faster one unnamed."""
+    path = tmp_path / "speed.jsonl"
+    four = {**record("Ajax", 10, 900.0, "program"), "cpu_devices": 4}
+    write(path, [record("Ajax", 10, 300.0, "program"), four])
+    assert speed_figure.read(path)[("SAC", "Pendulum-v1", "Ajax", 10)] == (
+        900.0,
+        "cpu",
+        "one program, a device per core",
+    )
+    write(
+        path, [record("Ajax", 10, 300.0, "program"), {**four, "env_steps_per_s": 200.0}]
+    )
+    assert speed_figure.read(path)[("SAC", "Pendulum-v1", "Ajax", 10)] == (
+        300.0,
+        "cpu",
+        "one program",
+    )
+
+
 def test_the_latest_record_of_a_cell_replaces_the_earlier(tmp_path):
     """Catches a rerun of a cell that leaves the stale record in the table."""
     path = tmp_path / "speed.jsonl"

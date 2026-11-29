@@ -51,12 +51,17 @@ def read(path: pathlib.Path = RECORDS) -> dict:
     the library's fastest way to train that many seeds."""
     latest = {}
     for r in records(path):
-        latest[(r["algorithm"], r["task"], r["library"], r["seeds"], r["device"])] = r
+        devices = r.get("cpu_devices", 1)
+        latest[
+            (r["algorithm"], r["task"], r["library"], r["seeds"], r["device"], devices)
+        ] = r
     options: dict = {}
-    for (algorithm, task, library, seeds, device), r in latest.items():
+    for (algorithm, task, library, seeds, device, devices), r in latest.items():
         more = specs.SEEDS[1:]
         if r["how"] == "program":
-            shown = [(seeds, "one program")]
+            shown = [
+                (seeds, "one program" + (", a device per core" if devices > 1 else ""))
+            ]
         elif seeds == 1:  # seeds one after another run at the one-seed speed
             shown = [(1, "one process")] + [(n, "one after another") for n in more]
         elif seeds == specs.ROUND:  # ten or fifty seeds in rounds of four

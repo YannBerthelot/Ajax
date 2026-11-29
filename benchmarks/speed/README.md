@@ -30,7 +30,7 @@ timed stretch.
 
 | Library | Runs as | 10 and 50 seeds |
 |---|---|---|
-| Ajax | `train(seed=...)` | one program, the seeds vmapped |
+| Ajax | `train(seed=...)` | one program, the seeds vmapped; on the CPU also with a JAX device per core (`JAX_NUM_CPU_DEVICES=4`), the seeds split over them |
 | PureJaxRL, purejaxql | `jax.jit(jax.vmap(make_train(config)))` | one program, the seeds vmapped |
 | SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv | on the CPU, all the processes at once or four at a time, torch at one thread each |
 | CleanRL | its single-file scripts, unmodified (`../reference/vendor/cleanrl`): JAX versions for TD3 and DQN, which its docs call faster | on the CPU, all the processes at once or four at a time, torch at one thread each |

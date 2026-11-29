@@ -119,7 +119,9 @@ steps per seed. It counts every step and every update between its ends.
   other libraries is left out. Without the untimed runs, the first resumed
   call's one-off work (3.4 s for PPO on HalfCheetah on four cores, 0.4 s for
   SAC on Pendulum with ten seeds on the L40S) fell in the short call and
-  overstated Ajax's speed, by 2 to 12% on those cells.
+  overstated Ajax's speed, by 2 to 12% on those cells. Ajax's
+  single-device records were re-timed with the untimed runs on 29 November
+  2026.
 
 The segments are sized so that a stretch lasts about a minute (twenty
 seconds at least) on four of bob's cores (`SEGMENTS` in `speed_specs.py`). Each

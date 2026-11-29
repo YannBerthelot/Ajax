@@ -31,42 +31,42 @@ many](#one-seed-and-many)).
 <!-- speed-by-family:start -->
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
-- **SAC and TD3**: 8.0 times Brax's speed (SAC, Pendulum-v1) to 71.9 times SB3's speed (TD3, Pendulum-v1)
+- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 76.7 times SB3's speed (TD3, Pendulum-v1)
 - **PPO**: 0.9 times SB3's speed (PPO, HalfCheetah-v5) to 1.1 times PureJaxRL's speed (PPO, CartPole-v1)
 - **DQN and PQN**: 1.0 times purejaxql's speed (PQN, CartPole-v1) to 1.3 times PureJaxRL's speed (DQN, CartPole-v1)
 
 With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
-- **SAC and TD3**: 8.2 times Brax's speed (SAC, Pendulum-v1) to 80.3 times SB3's speed (TD3, Pendulum-v1)
+- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 81.6 times SB3's speed (TD3, Pendulum-v1)
 - **PPO**: 1.0 times PureJaxRL's speed (PPO, HalfCheetah-v5) to 1.0 times PureJaxRL's speed (PPO, CartPole-v1)
 - **DQN and PQN**: 0.8 times purejaxql's speed (PQN, CartPole-v1) to 1.2 times PureJaxRL's speed (DQN, CartPole-v1)
 
 | Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together) | Fastest other (env steps/s, all seeds together) | Ajax ÷ fastest other (above 1: Ajax faster) |
 |---|---|---:|---|---|---:|
-| SAC | Pendulum-v1 | 1 | 5,288 (one L40S, one program) | Brax, 4,064 (one L40S, one process) | 1.30 |
-| SAC | Pendulum-v1 | 10 | 32,425 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 7.98 |
-| SAC | Pendulum-v1 | 50 | 33,304 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.19 |
-| SAC | HalfCheetah-v5 | 1 | 642 (one L40S, one program) | Brax, 413 (one L40S, one process) | 1.55 |
-| SAC | HalfCheetah-v5 | 10 | 5,454 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 13.20 |
-| SAC | HalfCheetah-v5 | 50 | 15,358 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 37.17 |
-| TD3 | Pendulum-v1 | 1 | 6,323 (one L40S, one program) | CleanRL, 547 (one L40S, one process) | 11.57 |
-| TD3 | Pendulum-v1 | 10 | 41,022 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 71.93 |
-| TD3 | Pendulum-v1 | 50 | 45,811 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 80.33 |
-| TD3 | HalfCheetah-v5 | 1 | 663 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.28 |
-| TD3 | HalfCheetah-v5 | 10 | 5,726 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 11.04 |
-| TD3 | HalfCheetah-v5 | 50 | 17,900 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 34.52 |
-| PPO | CartPole-v1 | 1 | 169,300 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 1.02 |
-| PPO | CartPole-v1 | 10 | 988,856 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 1.08 |
-| PPO | CartPole-v1 | 50 | 4,241,906 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 1.02 |
-| PPO | HalfCheetah-v5 | 1 | 1,086 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.62 |
-| PPO | HalfCheetah-v5 | 10 | 6,662 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.94 |
-| PPO | HalfCheetah-v5 | 50 | 30,005 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.02 |
-| DQN | CartPole-v1 | 1 | 20,168 (one L40S, one program) | PureJaxRL, 18,221 (one L40S, one program) | 1.11 |
-| DQN | CartPole-v1 | 10 | 262,023 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 1.26 |
-| DQN | CartPole-v1 | 50 | 1,222,678 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 1.25 |
-| PQN | CartPole-v1 | 1 | 284,281 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 1.11 |
-| PQN | CartPole-v1 | 10 | 2,186,004 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 1.01 |
-| PQN | CartPole-v1 | 50 | 5,713,318 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.84 |
+| SAC | Pendulum-v1 | 1 | 5,737 (one L40S, one program) | Brax, 4,064 (one L40S, one process) | 1.41 |
+| SAC | Pendulum-v1 | 10 | 33,834 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.32 |
+| SAC | Pendulum-v1 | 50 | 33,818 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.32 |
+| SAC | HalfCheetah-v5 | 1 | 650 (one L40S, one program) | Brax, 413 (one L40S, one process) | 1.57 |
+| SAC | HalfCheetah-v5 | 10 | 5,553 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 13.44 |
+| SAC | HalfCheetah-v5 | 50 | 15,409 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 37.29 |
+| TD3 | Pendulum-v1 | 1 | 7,005 (one L40S, one program) | CleanRL, 547 (one L40S, one process) | 12.81 |
+| TD3 | Pendulum-v1 | 10 | 43,733 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 76.68 |
+| TD3 | Pendulum-v1 | 50 | 46,553 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 81.63 |
+| TD3 | HalfCheetah-v5 | 1 | 656 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.27 |
+| TD3 | HalfCheetah-v5 | 10 | 5,634 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 10.87 |
+| TD3 | HalfCheetah-v5 | 50 | 17,359 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 33.48 |
+| PPO | CartPole-v1 | 1 | 153,975 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 0.93 |
+| PPO | CartPole-v1 | 10 | 983,365 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 1.08 |
+| PPO | CartPole-v1 | 50 | 4,198,491 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 1.01 |
+| PPO | HalfCheetah-v5 | 1 | 1,208 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.69 |
+| PPO | HalfCheetah-v5 | 10 | 6,589 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.93 |
+| PPO | HalfCheetah-v5 | 50 | 29,491 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.00 |
+| DQN | CartPole-v1 | 1 | 20,328 (one L40S, one program) | PureJaxRL, 18,221 (one L40S, one program) | 1.12 |
+| DQN | CartPole-v1 | 10 | 267,494 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 1.29 |
+| DQN | CartPole-v1 | 50 | 1,209,215 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 1.24 |
+| PQN | CartPole-v1 | 1 | 286,764 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 1.12 |
+| PQN | CartPole-v1 | 10 | 2,201,187 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 1.02 |
+| PQN | CartPole-v1 | 50 | 5,718,477 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.84 |
 
 Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor or one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
 <!-- speed-by-family:end -->
@@ -153,8 +153,9 @@ has the method, each library's versions, the scripts and the records.
 ### One seed and many
 
 PPO on HalfCheetah shows both sides. With one seed, SB3 trains faster: 1,756
-environment steps per second on four CPU cores, against Ajax's 1,086 there
-(727 on the L40S). The difference is the physics. For one HalfCheetah on four
+environment steps per second on four CPU cores, against Ajax's 1,208 there
+(715 on the L40S; on the CPU, runs on the same locked cores ranged from about
+700 to 1,200). The difference is the physics. For one HalfCheetah on four
 cores, a step of MJX's physics takes about 0.6 ms, a step of C MuJoCo's about
 0.03 ms. MJX alone takes about 1.2 s of each 2,048-step iteration of Ajax;
 SB3's whole iteration takes 1.16 s, 0.75 s collecting and 0.41 s updating.
@@ -167,12 +168,12 @@ locked cores and GPU (seeds 11 to 20 are not in the records):
 
 | Seeds | Ajax, one L40S (env steps/s, all seeds together) | SB3, four CPU cores, four at a time (env steps/s, all seeds together) | Ajax ÷ SB3 (above 1: Ajax faster) |
 | ---: | ---: | ---: | ---: |
-| 10 | 6,662 | 7,093 | 0.94 |
-| 11 | 7,335 | 7,093 | 1.03 |
-| 12 | 7,951 | 7,093 | 1.12 |
-| 16 | 10,377 | 7,093 | 1.46 |
-| 20 | 12,909 | 7,093 | 1.82 |
-| 50 | 30,005 | 7,093 | 4.23 |
+| 10 | 6,589 | 7,093 | 0.93 |
+| 11 | 7,207 | 7,093 | 1.02 |
+| 12 | 7,819 | 7,093 | 1.10 |
+| 16 | 10,204 | 7,093 | 1.44 |
+| 20 | 12,714 | 7,093 | 1.79 |
+| 50 | 29,491 | 7,093 | 4.16 |
 
 ## The compile cache
 

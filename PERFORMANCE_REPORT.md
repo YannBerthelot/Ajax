@@ -1041,15 +1041,17 @@ runs each, the two arms in turn) with twenty:
 | UDRL | 252.0 ms | 128.5 ms | -49% |
 
 From one session to the next these move by about ten points: DQN was 7%
-and DAgger 12% in an earlier one. PQN and UDRL train faster in every
-session: their chunk's scan runs slower than the pieces' loops (not looked
-into here). The heavy agents, timed in pairs on the other socket with a
-hundred reports a call (agent_bench's execution seconds, both arms at
-once): CrossQ +1.1%, DreamerV3 -2.1%, REDQ -11.8%, SAC on inverted_pendulum
--1.7%, TD-MPC2 +8.3%, TQC -0.1%. At the bench's size agent_bench's own
-execution seconds hold mostly Python's work between compilations for the
-light agents (APO came out 26-31% faster with the bar, its steady chunks
-4% slower), so the light agents are judged by their steady chunks.
+and DAgger 12% in an earlier one. PQN's and UDRL's rows without the bar
+are not their chunks' speed: their runs end with a shorter chunk, which
+compiled while the others trained, and the bar's pieces compile nothing
+there ("The chunk's scan and the bar's loops", below, 2026-11-29). The
+heavy agents, timed in pairs on the other socket with a hundred reports a
+call (agent_bench's execution seconds, both arms at once): CrossQ +1.1%,
+DreamerV3 -2.1%, REDQ -11.8%, SAC on inverted_pendulum -1.7%, TD-MPC2 +8.3%,
+TQC -0.1%. At the bench's size agent_bench's own execution seconds hold
+mostly Python's work between compilations for the light agents (APO came
+out 26-31% faster with the bar, its steady chunks 4% slower), so the light
+agents are judged by their steady chunks.
 
 **On accelerators the chunk stays one scan.** The tick that ends a piece
 calls the host under a `lax.cond`, a hundred times a call, and the program
@@ -1188,6 +1190,101 @@ seeds and 10 ms at 50, and the two ways never overlapped. Their execution
 time (the run but its lowering and compiling; its tracing included) went
 from 3.90 to 3.62 s at 10 seeds and from 9.93 to 8.67 s at 50; the compile
 time stayed at 27.4-27.7 s.
+
+## The chunk's scan and the bar's loops (2026-11-29)
+
+The bar's table above has PQN's steady chunks at 205.5 ms without the bar
+and 137.0 ms with it, UDRL's at 252.0 and 128.5. The ticks train no faster
+in the bar's loops.
+
+**The two loops compile to the same instructions and train as fast.**
+Without reports a chunk is a scan over its ticks but the last, then the
+last apart; the bar's CPU pieces are a `fori_loop` with traced bounds,
+then the chunk's last tick as a program of its own. In XLA's optimised
+programs at agent_bench's size (one seed under the seed vmap, bob), the
+loop's body is the scan's but for the bound it carries: instruction for
+instruction, by operation and shape, for 13 of the 16 agents whose chunks
+are longer than two ticks. REDQ also passes the bound into its inner loop,
+TDMPC2 computes its tick as a scalar (three more scalar fusions), and
+UDRL's chunk of 3 ticks fuses its random keys differently. Timed in one
+process on an otherwise idle core of flanders (its two hyperthreads, the
+two forms in turn, each call waiting for its result), the loop took 1.00
+times as long as the scan for PQN's chunk of 7 ticks (the median of 80
+pairs, quartiles 0.96 and 1.06), 1.00 for UDRL's chunk of 3 (0.95 and
+1.05) and 0.97 for AVG's of 200 (0.93 and 1.00).
+
+**What made the gap.** A scan's length is part of its program, so each
+chunk length compiles once. The bench's 8,000 steps end PQN's run with a
+chunk of 6 ticks after eight of 7, and UDRL's with one of 1 after ten of 3;
+SAC, TD3, IQL, ASAC and APO, which showed no gap, have chunks of one length.
+Python dispatches the programs ahead of the training, and reached the last
+chunk while the earlier ones trained: it traced, lowered and compiled it
+(2.8 s for PQN) on the cores they trained on, and they took 144, 190, 351
+and 654 ms, against 113.5 ms before. JAX reports no span for the tracing,
+and the steady chunks' filter kept those intervals: in each run of PQN and
+UDRL without the bar, the medians came from intervals the last chunk's
+tracing, lowering or compile overlaps, and after it PQN's chunks took
+95-120 ms, the bar's 120-160 ms. The bar's loop, one program for every
+length, compiled nothing there. PQN's run of 8,064 steps, which ends on a
+whole chunk, took 10.2 s without the bar and 10.5 s with its pieces; of
+8,000 steps, 12.1-13.0 s and 9.1-9.2 s.
+
+**Where the loop is no gain.** On a GPU a loop with traced bounds goes back
+to the host every tick to test its bound: on bob's L40S, SAC's chunk of 200
+ticks took 395 ms as the loop against 69.6 ms as the scan, 5.7 times as
+long; PQN's chunk, 7 long ticks, took the same either way. On CPU, where a
+call's chunks have one length, the loop saves no compile, and it costs one
+where the chunks are a single tick: XLA drops the empty loop of a one-tick
+scan, so its program compiles the tick once, where the loop's program
+compiles it twice. A first version that trained every CPU chunk in the
+loop gave APO's runs 23% more wall time at agent_bench's size and PPO's
+29%: their compiles took 3.8-4.1 s against 2.0-2.6 s, and 1.6-2.1 s
+against 0.7-1.0 s.
+
+**The change.** On CPU `build_chunked_train` now trains a call whose
+chunks have more than one length with one program for any length
+(`perf_utils.ticks_in_a_loop`: the ticks but the last in a `fori_loop` with
+traced bounds, the last apart with its aux, as `final_aux_scan` lays out a
+scan), and every other call with the scans, as before; `loops=` forces
+either way. On accelerators and with the bar nothing changes. Before and
+after on smithers, both on main's head (2eed0c3f): the bench's run with
+train's evaluations after a 400-step warm-up call, the two in turn, the
+persistent compile cache filled by a run of each first. Medians of five
+runs (PQN, UDRL), two (TDMPC2) and three (the rest); "Interval" pools the
+times between evaluations but the first, with whatever compiled alongside.
+The other hyperthread of each core ran another session's jobs throughout:
+APO, PPO, AVG and DQN, whose chunks have one length, run main's programs
+in both arms and show how far that moves a row.
+
+| Agent | Compiles | Compile s | Wall s | Change | Interval ms | Change | Runs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PQN | 4 → 3 | 1.9 → 1.1 | 5.84 → 5.20 | -11% | 140 → 110 | -22% | 5/5 |
+| UDRL | 4 → 3 | 2.1 → 2.0 | 7.83 → 7.26 | -7% | 182 → 175 | -4% | 5/5 |
+| TDMPC2 | 5 → 3 | 18.1 → 7.4 | 238.41 → 216.41 | -9% | 17,620 → 18,145 | +3% | 2/2 |
+| APO | 3 → 3 | 1.3 → 1.3 | 6.15 → 6.22 | +1% | 69 → 91 | +32% | 3/3 |
+| PPO | 3 → 3 | 0.9 → 1.0 | 4.70 → 4.38 | -7% | - | | 3/3 |
+| AVG | 3 → 3 | 1.4 → 1.1 | 8.84 → 7.52 | -15% | 344 → 356 | +4% | 3/3 |
+| DQN | 3 → 3 | 1.1 → 1.0 | 4.42 → 4.33 | -2% | 102 → 106 | +4% | 3/3 |
+
+TDMPC2's chunks at this size are of 200, 201 and 1 ticks: three chunk
+programs, one with the change. agent_bench's own runs train without
+evaluations (`build_resumable_train`) and do not change.
+
+**Bits.** Of the exact pins' 196 cases (tests/exact_pins.py, CPU, bob), 191
+are bit for bit against a recording on d35c1322. The other five are bit for
+bit against a recording of main's head: four APO cases moved on main with
+#546, by float32 rounding, and SAC-expert-norm printed another jaxpr in the
+long run, from its process-wide name counters, not in a fresh one. With
+the bar, PQN's, UDRL's and TDMPC2's runs at agent_bench's size end bit for
+bit as without it (one seed, bob). A first version that trained every CPU
+chunk in the loop moved SAC-expert-gates by float32 rounding (1e-7 in its
+replay's observations), so a call whose chunks differ in length can change
+by rounding.
+
+**Not done here.** Training the bar's last tick of a chunk in the loop's
+program too, one program a piece, was tried with that first version: PQN's
+steady chunks with the bar came out 39% shorter, DQN's, SAC's and UDRL's
+8-11% longer, on the loaded smithers. It is left for a quieter machine.
 
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 

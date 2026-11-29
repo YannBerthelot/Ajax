@@ -171,14 +171,15 @@ def build_chunked_train(
     progress: Optional[Callable[[float, Any], None]] = None,
     reports_inside: Optional[bool] = None,
     progress_reports: Optional[int] = None,
+    loops: Optional[bool] = None,
 ) -> Callable:
     """:func:`build_resumable_train`'s train with the evaluations between
     chunks of ticks, as Brax trains: the ticks up to the next one that
-    evaluates are one jitted scan of ``tick_fn``, and ``log_fn`` runs on the
-    state the chunk ends with, as a program of its own. The training program
-    then holds no evaluation, which slowed every tick of it (about 4% for SAC
-    on MuJoCo Warp, evaluations aside); the states, and so the evaluations,
-    are those of one scan.
+    evaluates are one jitted program of ``tick_fn``'s ticks, and ``log_fn``
+    runs on the state the chunk ends with, as a program of its own. The
+    training program then holds no evaluation, which slowed every tick of it
+    (about 4% for SAC on MuJoCo Warp, evaluations aside); the states, and so
+    the evaluations, are those of one scan.
 
     ``tick_fn(agent_state, index, tick) -> (agent_state, aux)`` is one tick,
     ``tick`` its absolute, unbatched index. ``log_fn(agent_state, aux, out,
@@ -186,10 +187,15 @@ def build_chunked_train(
     reading the tick's ``aux``, and writes into ``out``, which starts as
     ``carry_out(agent_state, index)``. ``due(ticks)``, of a NumPy array of
     absolute ticks, marks those after which ``log_fn`` runs: it must be known
-    before the run, so the chunks are. Each chunk length compiles once; they
-    are one or two when the evaluations come every so many ticks or steps.
-    The start, every chunk and every evaluation take the state by donation,
-    so a run updates one copy of it in place.
+    before the run, so the chunks are. A chunk is a scan of its ticks, and
+    each chunk length compiles once; they are one or two when the
+    evaluations come every so many ticks or steps. ``loops`` True trains
+    every chunk with one program for any length (:func:`ticks_in_a_loop`),
+    False with the scans; by default a call on CPU whose chunks have more
+    than one length takes the loop, so that a last chunk shorter than the
+    others compiles no program of its own while the earlier ones train, and
+    every other call takes the scans. The start, every chunk and every evaluation take the state by
+    donation, so a run updates one copy of it in place.
 
     The evaluation compiles once too: the start hands the first chunk its
     state, and the first evaluation its ``out``, laid out as every later one
@@ -250,12 +256,15 @@ def build_chunked_train(
             lambda state, tick: tick_fn(state, index, tick), agent_state, length, ticks
         )
 
+    in_a_loop = ticks_in_a_loop(tick_fn)
+    on_cpu = jax.default_backend() == "cpu"
+
     # So are the evaluation's state and rows: it returns the state it reads,
     # which without donation is a copy of all of it, replay included
     # (DreamerV3's replay in host memory ran out of its 64 GB pool there).
     log = jax.jit(log_fn, donate_argnums=(0, 2))
     if reports_inside is None:
-        reports_inside = jax.default_backend() != "cpu"
+        reports_inside = not on_cpu
     if progress_reports is None:
         progress_reports = PROGRESS_REPORTS if reports_inside else CPU_PROGRESS_REPORTS
     reporting = (
@@ -277,9 +286,15 @@ def build_chunked_train(
         ticks = np.arange(first, first + num_updates)
         evaluates = set(ticks[np.asarray(due(ticks), dtype=bool)].tolist())
         agent_state, out = start(key, index, initial_state, resume_from_state)
-        ends = evaluates.union(ticks[-1:].tolist())
-        begin = first
-        for end in sorted(ends):
+        ends = sorted(evaluates.union(ticks[-1:].tolist()))
+        begins = [first] + [end + 1 for end in ends[:-1]]
+        one_program = loops
+        if one_program is None:
+            # With one chunk length the loop saves no compile
+            # (ticks_in_a_loop says what it costs).
+            lengths = {end - begin for begin, end in zip(begins, ends, strict=False)}
+            one_program = on_cpu and len(lengths) > 1
+        for begin, end in zip(begins, ends, strict=False):
             with warnings.catch_warnings():
                 # A leaf a chunk or an evaluation leaves as it was (the
                 # parameters before the first update) is passed through, not
@@ -287,18 +302,57 @@ def build_chunked_train(
                 warnings.filterwarnings(
                     "ignore", message="Some donated buffers were not usable"
                 )
-                if reporting is None:
-                    agent_state, aux = chunk(agent_state, index, begin, end - begin + 1)
-                else:
+                if reporting is not None:
                     agent_state, aux = reporting(
                         agent_state, index, begin, end - begin + 1, first
                     )
+                elif one_program:
+                    agent_state, aux = in_a_loop(agent_state, index, begin, end)
+                else:
+                    agent_state, aux = chunk(agent_state, index, begin, end - begin + 1)
                 if end in evaluates:
                     agent_state, out = log(agent_state, aux, out, index, end)
-            begin = end + 1
         return agent_state, out
 
     return train
+
+
+def ticks_in_a_loop(
+    tick_fn: Callable[[Any, Any, Any], Tuple[Any, Any]],
+) -> Callable[[Any, Any, Any, Any], Tuple[Any, Any]]:
+    """``train_ticks(agent_state, index, first_tick, last_tick) ->
+    (agent_state, aux)``: ticks ``first_tick`` to ``last_tick`` of
+    ``tick_fn`` as one jitted program for any number of them, the state
+    donated. The ticks but the last run in a ``fori_loop`` with traced
+    bounds, keeping no aux, and the last apart, keeping its own, as
+    :func:`final_aux_scan` lays out a scan.
+
+    A scan compiles once per length: a run whose last chunk was shorter than
+    the others compiled it while the earlier chunks trained, Python tracing
+    it and XLA compiling it on the cores they trained on (PQN's chunks at
+    agent_bench's size took 1.3 to 6 times as long then). On CPU the loop
+    trains as fast as a scan of the ticks: its body compiles to the scan's
+    instructions but for the bound it carries. It saves nothing where a
+    run's chunks have one length, and compiles a tick twice where XLA drops
+    a one-tick scan's empty loop: APO's and PPO's runs, of one-tick chunks,
+    took 23% and 29% longer in it at agent_bench's size. On a GPU a loop
+    with traced bounds goes back to the host every tick, which a scan does
+    not: on an L40S SAC's chunks of 200 ticks trained 5.7 times slower in
+    one. PERFORMANCE_REPORT.md, "The chunk's scan and the bar's loops"."""
+    tick_dtype = jnp.arange(0).dtype  # a scan's ticks' (first_tick + arange)
+
+    @partial(jax.jit, donate_argnums=(0,))
+    def train_ticks(
+        agent_state: Any, index: Any, first_tick: Any, last_tick: Any
+    ) -> Any:
+        first = jnp.asarray(first_tick, tick_dtype)
+        last = jnp.asarray(last_tick, tick_dtype)
+        agent_state = jax.lax.fori_loop(
+            first, last, lambda tick, state: tick_fn(state, index, tick)[0], agent_state
+        )
+        return tick_fn(agent_state, index, last)
+
+    return train_ticks
 
 
 def reporting_chunk(

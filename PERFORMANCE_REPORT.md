@@ -1612,6 +1612,85 @@ writes and the batch's reads, but it changes the replay's layout and so the
 checkpoints. The update's gate is the step's remaining conditional (PureJaxRL
 has one too).
 
+## Ticks in groups (2026-11-29)
+
+After the section above, DQN's CartPole tick on a GPU still held one
+conditional, its update gate. Two variants were built for measurement
+only: one that never updates but keeps the gate's cond, and one that never
+updates and has no cond. On bob's GPU 0 (L40S, the settings above, root-locked
+host cores, two rounds), env steps a second over the 10 seeds:
+
+| Variant | Round 1 | Round 2 |
+| --- | ---: | ---: |
+| main after the section above | 197,183 | 194,804 |
+| no update, the gate's cond kept | 199,277 | 196,885 |
+| no update, no cond | 310,873 | 311,645 |
+
+The updates, one tick in ten, cost about 1%. The gate's conditional node
+cost about 18 µs a tick, a third of the tick. On the off-policy loop's
+standard path (`TrainLoop.off_policy` with no `n_updates` and no `collect`
+of its own), every tick collects `n_envs` steps. So whether a tick updates
+follows from the call's start (`start_timestep`), `learning_starts` and
+`train_frequency`, all known before the run.
+
+`TrainLoop.planned_ticks` computes that on the host, with the gate's own
+rules (`reached`, `reaches_multiple`) on the same counts.
+`perf_utils.plan_ticks` cuts the ticks into scans: ticks that only collect,
+ticks that also update, and groups of `train_frequency // n_envs` ticks
+updating at their last (`run_planned`). The update then runs inline with no
+gate traced. Updates at uneven intervals (`n_envs` not dividing
+`train_frequency`) keep the gated ticks, and so does a CPU (below).
+Planned chunks between evaluations compile a program per layout: the
+warm-up's, the first updates', the rest's.
+
+A group's ticks before its update run as an inner scan, whose loop runs
+from the host on a GPU. With `train(unroll_ticks=True)` they are written
+one after another in the group's body, so a group runs as one CUDA graph.
+
+On GPU 0 (root-locked host cores 90-93, two rounds, main at 28fb6c86):
+
+| Cell | main | groups (default) | groups, `unroll_ticks=True` |
+| --- | ---: | ---: | ---: |
+| DQN CartPole-v1, 10 seeds | 197,002 / 196,404 | 261,438 / 265,610 | 323,349 / 321,370 |
+| SAC Pendulum-v1, 10 seeds | 33,493 / 33,281 | 34,381 / 34,477 | |
+
+DQN trains 1.34 times as many env steps a second, and 1.64 times
+unrolled: 1.26 and 1.54 times PureJaxRL's 209,500. SAC, which updates at
+every step, only loses its warm-up gate: +3%. The compile time, read from
+the runs' wall times around the timed calls (three `train` calls a run),
+grew by about 2 s a call by default and by about 16 s unrolled. That is why
+unrolling is an option for long GPU runs and not the default.
+
+Two replay changes were measured on the way and left out:
+- An in-bounds write of the row (`.at[].set(mode="promise_in_bounds")` in
+  place of flashbax's add) removed the 3 kernels of the scatter's bounds
+  check. The step ran no faster (197,270 and 196,682): those kernels are
+  off its critical path.
+- Packing reward, terminated and truncated into one stored field saved 2
+  in-place writes a tick and gave +3-4% (202,526 and 203,482). It changes
+  the replay's layout and so the checkpoints, and a downstream project
+  reads `experience["reward"]`; the owner chose to look for larger wins
+  first.
+
+**CPU.** The plan first ran on CPUs too. agent_bench (no logging,
+root-locked cores 90-93, main and the branch alternating, three trials a
+side) then measured: DQN +3.0%, AVG +1.0%, CrossQ +1.1%, TQC -0.2%, ASAC
+-4.5%, SAC -5.1%, TD3 -5.1%, REDQ -5.0%, IQL -7.0% and DAgger -13.4%.
+Gated, an update is a computation of its own inside its cond's branch,
+which is how `maybe_update`'s jit of the update keeps it. That jit runs XLA's
+CPU pipeline up to about 10% faster ("The update's own jit, at the shared
+update call"). Planned, the update is inlined in the tick. On a CPU a cond
+costs little, so CPU ticks stay gated (`TrainLoop.plans_ticks`, None:
+accelerators only) and run main's programs.
+
+**Bits.** With the plan on the CPU, the exact pins' 196 cases
+(tests/exact_pins.py, bob, recorded on 28fb6c86) were bit for bit, 60 of
+them with another jaxpr (the off-policy programs). The off-policy agents'
+298 probe cells (DQN, SAC, TD3, TQC, REDQ, CrossQ, ASAC, AVG, IQL, DAgger,
+RVISAC) passed too. With CPU ticks gated, all 196 are bit for bit with the
+same jaxpr: CPU runs compile main's programs. On a GPU the
+planned ticks run the same operations but were not compared bit for bit.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

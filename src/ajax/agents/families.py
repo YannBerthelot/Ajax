@@ -1001,6 +1001,7 @@ class DeclaredAgent(ActorCritic):
             end_timestep=end_timestep,
             expert_policy=self.expert,
             offline_data=offline_data,
+            unroll_ticks=getattr(self, "unrolls_ticks", False),
         )
         context = TrainContext(
             **configs,
@@ -1929,6 +1930,7 @@ class OwnReplayAgent(DeclaredAgent):
         devices: Optional[Sequence[Any]] = None,
         precision: Optional[str] = None,
         runs_at_once: Optional[int] = None,
+        unroll_ticks: bool = False,
         **kwargs: Any,
     ) -> tuple[Any, Any]:
         """ActorCritic.train, then check_run at the tick the call ended at:
@@ -1947,6 +1949,7 @@ class OwnReplayAgent(DeclaredAgent):
             devices=devices,
             precision=precision,
             runs_at_once=runs_at_once,
+            unroll_ticks=unroll_ticks,
             **kwargs,
         )
         self.check_run(state, self.call_end_tick)

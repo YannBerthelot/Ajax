@@ -139,7 +139,8 @@ def run_if(condition: Any, update: Callable[[Any], Any], state: Any) -> Any:
     the names the extensions log): NaN, -1 in integer leaves
     (ajax.log.unevaluated), which the logger drops; an actor's step keeps
     its last metrics instead (run_actor_if). A
-    condition that is the Python True runs update with no gate. Under
+    condition that is the Python True runs update with no gate, the Python
+    False (planned before the run) skips it with none. Under
     the seed vmap a condition read from per-seed state runs update every
     time and selects; one from unbatched counters runs it only where it
     holds.
@@ -153,8 +154,12 @@ def run_if(condition: Any, update: Callable[[Any], Any], state: Any) -> Any:
     output_shape = jax.eval_shape(update, state)
     # PyTreeDef compares by structure; its stub does not declare __eq__.
     if jax.tree.structure(output_shape) == jax.tree.structure(state):  # type: ignore[operator]
+        if condition is False:  # planned before the run: nothing traced
+            return state
         return jax.lax.cond(condition, lambda: update(state), lambda: state)
     metrics = unevaluated(output_shape[1])
+    if condition is False:
+        return state, metrics
     return jax.lax.cond(condition, lambda: update(state), lambda: (state, metrics))
 
 

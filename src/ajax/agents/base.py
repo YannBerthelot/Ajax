@@ -950,6 +950,7 @@ class ActorCritic:
         devices: Optional[Sequence[Any]] = None,
         precision: Optional[str] = None,
         runs_at_once: Optional[int] = None,
+        unroll_ticks: bool = False,
         **kwargs,
     ) -> tuple[BaseAgentState, Any]:
         """
@@ -1014,6 +1015,13 @@ class ActorCritic:
                 would with all of them at once, but for rounding: on a GPU,
                 a group can fit a cache that all the runs overflow. ``None``:
                 every run at once. Takes no ``devices``.
+            unroll_ticks: for an agent updating every few steps (DQN's
+                ``train_frequency``), the steps between two updates are
+                compiled one after another instead of as a loop: on a GPU
+                they then run in one CUDA graph, about 1.2 times as fast
+                for DQN on CartPole, but each call compiles longer (about
+                16 s on bob's L40S). For long runs on a GPU; nothing changes
+                on a CPU or on other agents.
 
         Returns ``(state, out)``, each leaf with a leading axis over the
         members: the seeds, or the sweep's configurations, each over the
@@ -1031,6 +1039,8 @@ class ActorCritic:
         devices = checked_devices(devices, in_python, logging_config)
         runs_at_once = checked_runs_at_once(runs_at_once, devices, in_python)
         self.use_precision(precision, devices)
+        # The next make_train builds its loop with it (TrainLoop.unroll_ticks).
+        self.unrolls_ticks = bool(unroll_ticks)
         swept, pairs = self._plan_members(
             sweep, seeds, initial_state, in_python, logging_config
         )

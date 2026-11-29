@@ -1,9 +1,11 @@
 """perf_utils: the resume iteration offset and the shared input of
 build_resumable_train / ActorCritic.train, build_chunked_train's evaluations
-between chunks, callback_per_member's one call to the host, and
-final_aux_scan's last aux."""
+between chunks, callback_per_member's one call to the host,
+final_aux_scan's last aux, and the ticks planned before a run (plan_ticks,
+run_planned)."""
 
 import re
+from functools import partial
 from types import SimpleNamespace
 
 import jax
@@ -14,10 +16,13 @@ from flax import struct
 
 from ajax.agents.base import ActorCritic, shared_counters
 from ajax.perf_utils import (
+    PlannedTicks,
     build_chunked_train,
     build_resumable_train,
     callback_per_member,
     final_aux_scan,
+    plan_ticks,
+    run_planned,
 )
 
 # ---------------------------------------------------------------------------
@@ -724,3 +729,174 @@ def test_final_aux_scan_without_inputs_counts_its_steps() -> None:
     carry, aux = final_aux_scan(count, jnp.asarray(0), 4)
     # Four steps; the last starts from 3.
     assert (int(carry), int(aux)) == (4, 300)
+
+
+# ---------------------------------------------------------------------------
+# Planned ticks
+# ---------------------------------------------------------------------------
+#
+# Contract (plan_ticks): a run of ticks, given which of them update, as its
+# segments in order: ("collect", n), ("update", n) or ("groups", n, size),
+# a group of size ticks updating at its last alone; None past
+# MOST_TICK_SEGMENTS segments. Contract (run_planned): those ticks in order,
+# each with its own tick, collecting or updating as its segment says, and
+# the last tick's aux.
+
+
+def updating_at(n: int, ticks: list[int]) -> np.ndarray:
+    updates = np.zeros(n, bool)
+    updates[ticks] = True
+    return updates
+
+
+@pytest.mark.parametrize(
+    "n, ticks, size, layout",
+    [
+        # A fresh DQN run: learning_starts 20 and an update every 10 steps,
+        # one env, update at ticks 19 and 29.
+        (30, [19, 29], 10, (("collect", 10), ("groups", 2, 10))),
+        # A call resumed 7 steps before an update: that update stands alone.
+        (
+            25,
+            [3, 13, 23],
+            10,
+            (("collect", 3), ("update", 1), ("groups", 2, 10), ("collect", 1)),
+        ),
+        # An update every tick after a warm-up of 5 (train_frequency 1).
+        (8, [5, 6, 7], 1, (("collect", 5), ("update", 3))),
+        # A call inside the warm-up.
+        (6, [], 10, (("collect", 6),)),
+    ],
+)
+def test_plan_ticks_cuts_a_run_into_its_segments(
+    n: int, ticks: list[int], size: int, layout: tuple
+) -> None:
+    """The bugs: a group that ends anywhere but at its update, or ticks
+    lost or counted twice between segments."""
+    assert plan_ticks(updating_at(n, ticks), size) == layout
+
+
+def test_plan_ticks_leaves_uneven_updates_to_the_gate() -> None:
+    """Four envs and an update every 10 steps: the updates come 3 then 2
+    ticks apart (after 12, 20, 32, 40, ... steps), more segments than the
+    plan takes."""
+    updates = updating_at(20, [2, 4, 7, 9, 12, 14, 17, 19])
+    assert plan_ticks(updates, 2) is None
+
+
+def recording_tick(kind: int, first: int):
+    """A tick writing kind at its place, and itself into the order."""
+
+    def tick(state: dict, index: None, at: jax.Array) -> tuple[dict, dict]:
+        del index
+        recorded = {
+            "kinds": state["kinds"].at[at - first].set(kind),
+            "order": state["order"].at[state["count"]].set(at),
+            "count": state["count"] + 1,
+        }
+        return recorded, {"tick": at, "kind": jnp.asarray(kind)}
+
+    return tick
+
+
+@pytest.mark.parametrize("unroll", [False, True])
+@pytest.mark.parametrize(
+    "layout, kinds",
+    [
+        (
+            (("collect", 3), ("update", 1), ("groups", 2, 10), ("collect", 1)),
+            [1, 1, 1, 2] + ([1] * 9 + [2]) * 2 + [1],
+        ),
+        # The run ending with a group: its update's aux.
+        ((("collect", 2), ("groups", 2, 3)), [1, 1, 1, 1, 2, 1, 1, 2]),
+    ],
+)
+def test_run_planned_runs_its_layout_s_ticks_in_order(
+    layout: tuple, kinds: list[int], unroll: bool
+) -> None:
+    """The bugs: an update on another tick of its group, a tick run twice
+    or skipped, a wrong tick passed, the aux of another tick."""
+    first, n = 7, len(kinds)
+    state = {
+        "kinds": jnp.zeros(n, jnp.int32),
+        "order": jnp.full(n, -1, jnp.int32),
+        "count": jnp.zeros((), jnp.int32),
+    }
+
+    def run(state: dict) -> tuple[dict, dict]:
+        collect, update = recording_tick(1, first), recording_tick(2, first)
+        start = jnp.asarray(first, jnp.int32)
+        return run_planned(collect, update, state, None, start, layout, unroll)
+
+    state, aux = jax.jit(run)(state)
+    np.testing.assert_array_equal(state["kinds"], kinds)
+    np.testing.assert_array_equal(state["order"], np.arange(first, first + n))
+    assert (int(aux["tick"]), int(aux["kind"])) == (first + n - 1, kinds[-1])
+
+
+def planned_toy_tick(updates: bool):
+    """A tick adding itself to the sum, and a hundred times itself where it
+    updates; its aux ten times the tick, plus one where it updates."""
+
+    def tick(state: dict, index: None, at: jax.Array) -> tuple[dict, jax.Array]:
+        del index
+        gain = 100 * at if updates else at
+        return {**state, "sum": state["sum"] + gain}, 10 * at + int(updates)
+
+    return tick
+
+
+@pytest.mark.parametrize("inside", [False, True], ids=["no reports", "reports inside"])
+def test_planned_chunks_evaluate_as_their_ticks_say(inside: bool) -> None:
+    """build_chunked_train with PlannedTicks: 8 ticks updating at 2 and 5
+    (every third), evaluated after 2 and 5, run as their layouts say, the
+    plan counting each chunk from the call's first tick. The gated tick_fn
+    counts its runs, so a chunk left gated shows. The bugs: a chunk's layout
+    counted from the wrong tick, a planned chunk run gated, the reporting
+    chunk dropping the plan."""
+    updates = np.array([(tick + 1) % 3 == 0 for tick in range(8)])
+    collect, update = planned_toy_tick(False), planned_toy_tick(True)
+    planned = PlannedTicks(
+        layout=lambda begin, length: plan_ticks(updates[begin : begin + length], 3),
+        run=partial(run_planned, collect, update),
+    )
+
+    def gated(state: dict, index: None, tick: jax.Array) -> tuple[dict, jax.Array]:
+        del index
+        return {**state, "gated": state["gated"] + 1}, 10 * tick
+
+    def log_fn(state, aux, out, index, tick):
+        del index
+        rows, count = out
+        return state, (
+            rows.at[count].set(jnp.stack([tick, state["sum"], aux])),
+            count + 1,
+        )
+
+    reports: list = []
+    train = build_chunked_train(
+        init_fn=lambda key, index: {
+            "sum": jnp.zeros((), jnp.int32),
+            "gated": jnp.zeros((), jnp.int32),
+        },
+        tick_fn=gated,
+        log_fn=log_fn,
+        due=lambda ticks: (ticks + 1) % 3 == 0,
+        num_updates=8,
+        carry_out=lambda state, index: (
+            jnp.full((3, 3), -1, jnp.int32),
+            jnp.zeros((), jnp.int32),
+        ),
+        progress=(lambda done, index: reports.append(done)) if inside else None,
+        reports_inside=inside,
+        loops=False,
+        planned=planned,
+    )
+    state, (rows, count) = train(jax.random.PRNGKey(0))
+    jax.effects_barrier()
+    # After tick 2: 0 + 1 + 100*2 = 201, its aux 10*2 + 1; after tick 5:
+    # 201 + 3 + 4 + 100*5 = 708; at the end 708 + 6 + 7 = 721.
+    np.testing.assert_array_equal(rows, [[2, 201, 21], [5, 708, 51], [-1, -1, -1]])
+    assert (int(count), int(state["sum"]), int(state["gated"])) == (2, 721, 0)
+    if inside:
+        assert reports[-1] == 1.0

@@ -227,6 +227,27 @@ as SAC, only loses: measure before you choose it. A last, smaller group is
 another program to compile. It takes no `devices`, and a CPU run in groups
 stays on one device.
 
+## Updates every few steps on a GPU
+
+An agent that updates every few steps (DQN's `train_frequency`, 10 by
+default) collects those steps between two updates. On a GPU, Ajax plans
+which steps update before the run, so the steps decide nothing on the
+device. The steps between two updates still run as an inner loop that the
+host launches. `train(unroll_ticks=True)` compiles them one after another
+instead, so a whole period runs as one CUDA graph:
+
+```python
+from ajax import DQN
+
+agent = DQN("CartPole-v1", learning_starts=32, train_frequency=4, batch_size=16)
+state, _ = agent.train(seed=0, n_timesteps=64, logging_config=None, unroll_ticks=True)
+```
+
+With 10 seeds on an NVIDIA L40S, DQN on CartPole-v1 trained 322,000 env
+steps a second this way, against 263,000 without. But each `train` call
+compiled about 16 s longer. It pays on long GPU runs; it changes nothing for
+an agent that updates every step, or on a CPU.
+
 ## Seeds over several devices
 
 Once one device is busy, `train(devices=...)` splits the seeds (or a

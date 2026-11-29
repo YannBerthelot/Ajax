@@ -196,6 +196,70 @@ def test_an_update_comes_when_the_steps_collected_reach_a_multiple(n_envs, updat
     assert seen == updated_at
 
 
+@pytest.mark.parametrize(
+    "n_envs, starts, replay, updated_at",
+    # update_every 4, as above: the steps after each tick reach a multiple of
+    # 4 at 4, 8, 12 (one env), 6, 9, 12 (three), 6, 12 (six). A replay's gate
+    # reads the steps after the tick, so learning_starts at an update's step
+    # keeps it; an update learning from its own step reads those before it
+    # (7, 3 and 0 at those steps), so the same learning_starts drops it.
+    [
+        (1, 8, True, [8, 12]),
+        (3, 6, True, [6, 9, 12]),
+        (6, 6, True, [6, 12]),
+        (1, 8, False, [12]),
+        (3, 6, False, [9, 12]),
+        (6, 6, False, [12]),
+    ],
+)
+@pytest.mark.parametrize("unroll", [False, True])
+def test_planned_ticks_update_where_the_gate_would(
+    n_envs: int, starts: int, replay: bool, updated_at: list[int], unroll: bool
+) -> None:
+    """The plan off_policy hands its train (planned_ticks), run on its
+    layout of the call's ticks: the updates the gate's rule makes, with no
+    gate traced. One env makes groups of 4 ticks, 3 and 6 envs runs of
+    updating ticks. The bugs: an update a tick early or late, the plan
+    counting a replay's steps before the tick's collection."""
+
+    def collect(agent_state, _, uniform, **kwargs):
+        steps = agent_state.collector_state.timestep + n_envs
+        return agent_state.replace(collector_state=Collector(steps)), None
+
+    gymnax_envs = SimpleNamespace(mode="gymnax", n_envs=n_envs)
+    loop = dataclasses.replace(_loop(), env_args=gymnax_envs, unroll_ticks=unroll)  # type: ignore[arg-type]
+    built = {}
+
+    def train(self, init, iteration, num_ticks, *args, planned=None, **kwargs):
+        built["planned"] = planned
+
+    def updated(state: State) -> tuple[State, Metrics]:
+        # Marks the steps collected when it updates.
+        (marks,) = state.ext_state
+        steps = state.collector_state.timestep
+        state = state.replace(ext_state=(marks.at[steps].set(True),))
+        return _update(state)
+
+    with (
+        mock.patch.object(loop_module, "collect_experience", collect),
+        mock.patch.object(TrainLoop, "train", train),
+    ):
+        loop.off_policy(
+            None,  # type: ignore[arg-type]
+            lambda s, _: updated(s),
+            starts,
+            update_every=4,
+            collect_kwargs={"buffer": object()} if replay else None,
+        )
+        planned = built["planned"]
+        layout = planned.layout(0, 12 // n_envs)
+        state, _ = jax.jit(
+            lambda s: planned.run(s, 0, jnp.asarray(0), layout, keep_aux=False)
+        )(_state(0, ext_state=(jnp.zeros(13, bool),)))
+    np.testing.assert_array_equal(np.flatnonzero(state.ext_state[0]), updated_at)
+    assert float(state.value) == 1.0 + len(updated_at)
+
+
 def test_post_update_leaves_the_updates_key() -> None:
     """No extension: the state as it was. One: folded once, on a key derived
     from the state's, which stays as it was."""

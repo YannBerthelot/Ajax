@@ -1286,6 +1286,119 @@ program too, one program a piece, was tried with that first version: PQN's
 steady chunks with the bar came out 39% shorter, DQN's, SAC's and UDRL's
 8-11% longer, on the loaded smithers. It is left for a quieter machine.
 
+## The rollout step as one CUDA graph (2026-11-29)
+
+On a GPU, XLA records a loop's body as a CUDA graph, which the GPU runs
+from one launch. At CartPole's size a kernel lasts about a microsecond, so
+a body split into pieces leaves the GPU waiting on the CPU's launches. A
+speed comparison found Ajax's PPO 21-23% slower than PureJaxRL's on bob's
+L40S with the same GPU work: the GPU was busy 58% of its training loop,
+against 91% for PureJaxRL.
+
+**The CUDA runtime.** `uv.lock` had resolved the CUDA runtime to 12.6.77,
+and PureJaxRL's environment had 12.9.79. A scan's stacked outputs (the
+rollout) are written by dynamic-slice copies on side streams, and XLA only
+records those in a graph from CUDA 12.9 on: its log reads "child command
+nodes require CUDA 12.9+". On 12.6, each step of PPO's rollout ran as two
+graphs and ten pieces launched one by one. On 12.9, the same program is one
+graph of 42 nodes, as PureJaxRL's is (43). The lock now holds the 12.9
+wheels (`uv lock --upgrade-package` for each `nvidia-*-cu12`).
+
+**Copies of the env state.** Inside the graph, each step still copied
+CartPole's state (x, ẋ, θ, θ̇, time) and its episode index into the loop's
+carry. `EpisodeKeyedAutoResetWrapper.step` derives the next episode's start
+key at every step. XLA hashed it inside the fusion that writes the next
+state, and the fusion that builds the next observation, which re-reads the
+old state, then had to wait for that write. An `optimization_barrier` on
+the key (an identity) removes the six copies; the graph has 36 nodes.
+XLA's CPU programs had no such copies: there it adds two fusions.
+
+GPU 0, cores 72-75 locked (siblings 168-171 idle), the speed comparison's
+cells (`benchmarks/speed`): PPO with 4 envs, 128 steps, 2,048 warm-up steps
+and 1,980,928 timed steps per seed; DQN with 1 env, 2,000 and 471,000. Each
+cell ran once per round, in three interleaved rounds, PureJaxRL in its own
+environment (CUDA 12.9). Env steps per second, all 10 seeds together,
+median of three runs (lowest and highest):
+
+| 10 seeds | PureJaxRL | Ajax, CUDA 12.6 | Ajax, CUDA 12.9 | And the barrier |
+| --- | ---: | ---: | ---: | ---: |
+| PPO CartPole-v1 | 896,339 (896,196-911,179) | 707,183 (704,806-710,864) | 877,059 (872,622-881,074) | 1,002,334 (998,648-1,003,152) |
+| DQN CartPole-v1 | 209,475 (209,304-210,335) | 159,376 (159,097-159,952) | 159,614 (159,580-160,436) | 159,299 (158,399-159,316) |
+
+| Rollout step (PPO) | PureJaxRL | Ajax, 12.6 | Ajax, 12.9 | And the barrier |
+| --- | ---: | ---: | ---: | ---: |
+| Copies into the carry, per step | 0 | 9 | 9 | 3 |
+| CUDA graphs, pieces launched alone, per step | 1, 0 | 2, 10 | 1, 0 | 1, 0 |
+| GPU busy in the training loop | 91.0% | 57.9% | 91.2% | 90.7% |
+| The loop's span, all seeds | 328.6 ms | 499.2 ms | 338.4 ms | 299.9 ms |
+| GPU work in it (main stream) | 299.2 ms | 288.9 ms | 308.6 ms | 272.1 ms |
+| GPU operations in it | 242,312 | 242,002 | 262,005 | 223,605 |
+
+From a `jax.profiler` trace of 50 updates (6,400 rollout steps) after a
+2,048-step warm-up, in a run of its own on the same cores. The loop is the
+longest stretch of the main stream with no gap above 2 ms. Busy is its GPU
+work over its span. On 12.6, 20,000 more copies ran on three side streams
+(20.3 ms). On 12.9 they join the main stream's graph. There the GPU no
+longer waits, and the barrier's gain is less GPU work: 38,400 fewer
+operations, six copies a step.
+
+**Other agents.** The same cores and protocol, three interleaved rounds
+(SAC's third round re-taken: another job shared its cores), env steps per
+second, all 10 seeds together, median of three:
+
+| 10 seeds | Ajax, CUDA 12.6 | Ajax, CUDA 12.9 | And the barrier |
+| --- | ---: | ---: | ---: |
+| REINFORCE CartPole-v1 | 755,324 | 935,888 (+23.9%) | 1,062,756 (+13.6%) |
+| APO Pendulum-v1 | 381,732 | 450,101 (+17.9%) | 475,225 (+5.6%) |
+| PQN CartPole-v1 | 1,996,599 | 2,180,522 (+9.2%) | 2,175,517 (-0.2%) |
+| TD3 Pendulum-v1 | 40,919 | 40,916 | 41,224 |
+| SAC Pendulum-v1 | 32,159 | 32,363 | 32,309 |
+
+PQN, REINFORCE and APO ran at their defaults with 4 envs; PQN with the
+speed comparison's settings. TD3 took SAC's cell (2,000 warm-up and 68,000
+timed steps a seed). Interleaved with this branch, purejaxql's PQN (its
+authors' code, CUDA 12.9) ran at 2,147,258 (2,142,850-2,162,812), against
+Ajax's 2,184,552 (2,152,364-2,194,585).
+
+In the compiled programs of every agent at agent_bench's settings (4 envs,
+10 seeds), CUDA 12.9 puts back in a graph the pieces of the loops that
+write per-step outputs, which ran alone on 12.6: in PPO, APO, PQN,
+REINFORCE, UDRL, APG, TDMPC2 and DreamerV3 (47 pieces in one of
+DreamerV3's loops). Loops of fewer than five operations run outside a
+graph under either runtime, below XLA's smallest graph. The off-policy
+agents' steps were one graph already. The barrier removes one to
+six copies a step for every agent on a gymnax env but three: DreamerV3
+keeps its 11, and so does PPO at its defaults. There the observation
+normaliser, which follows the auto-reset, re-reads the old env state, and
+14 copies stay. SAC on Brax's inverted_pendulum, which never goes through
+this wrapper, keeps its own split (7 pieces launched alone a step) under
+either runtime.
+
+**DQN.** Its step was one graph already, and neither change moves it. Its
+gap is the work in each tick: 37 kernels against PureJaxRL's 24, plus 56
+against 39 in the update, which runs one tick in ten. The extra kernels
+write 6-field replay rows (12 against 7), choose the action (6 against 1:
+the warm-up's uniform action is drawn at every tick beside the
+epsilon-greedy one, and a cond picks), copy into the carry (7 against 2),
+and, in the update, clip the gradient norm (`max_grad_norm`, 8) and compute
+the logged loss statistics. Copies are not the cause there: removing six of
+them (the update gate's cond passed the collector's state through)
+changed DQN by +0.6-0.7% and SAC on Pendulum by -0.1 to -1.2%, so that
+change was left out.
+
+**Not kept.** Ordering the rolling episode-return window's write before its
+index update removes one more PPO copy but adds a kernel: 993,845 and
+1,001,540 env steps per second against 1,002,401 and 989,097.
+
+**On the CPU.** The CPU programs change by two fusions, and no result
+changes: all 196 cases of `tests/exact_pins.py` compare bitwise
+(main recorded, this branch compared, the same cores of bob). In
+agent_bench (lane 90-93 locked, main and branch alternating per agent), 16
+agents stay within 3%. DreamerV3 came out 13.4% slower in that first
+pass, so it was timed again in turn. The same tree ran between 149 and 215
+env steps per second from one call to the next. The two clean rounds were
+level: medians 150.5 against 149.0, and 151.0 against 149.5.
+
 ## DQN's step on a GPU: the warm-up's cond and the unread metrics (2026-11-29)
 
 On a GPU, DQN on CartPole-v1 trained 0.76 times as many env steps a second

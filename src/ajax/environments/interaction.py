@@ -606,7 +606,7 @@ def policy_pipeline(
         mix_key, minval=-1.0, maxval=1.0, shape=action.shape
     )
     # A discrete policy's action is stepped and stored as a float, the
-    # uniform draw's dtype, which the cond needs both branches to share.
+    # uniform draw's dtype.
     action = action.astype(uniform_action.dtype)
     # Traced only with a warm-up chooser: a run without one is unchanged.
     if warmups:
@@ -617,12 +617,13 @@ def policy_pipeline(
             warmups, uniform_action, WarmupInputs(expert_action, mix_key)
         )
     no_box = jnp.zeros((n_envs, 1), dtype=jnp.float32)
+    # An elementwise choice, as explore_pipeline's.
     if after_choice:
-        action = jax.lax.cond(uniform, lambda: uniform_action, lambda: action)
+        action = jnp.where(uniform, uniform_action, action)
         env_action = executed_action(transform, action, acting, _raw_obs)
     else:
         executed = executed_action(transform, action, acting, _raw_obs)
-        env_action = jax.lax.cond(uniform, lambda: uniform_action, lambda: executed)
+        env_action = jnp.where(uniform, uniform_action, executed)
     if warmups:
         # The warm-up flags the steps the expert took; no later step is.
         took_this_step = jnp.logical_and(uniform, expert_took)
@@ -739,14 +740,15 @@ def explore_pipeline(
                 is_expert_flag = warmup_expert_flags(
                     took_this_step, stored_policy_action
                 )
+            # An elementwise choice, not a cond: the same values, but on a GPU
+            # a cond in the step is a conditional node of its CUDA graph, far
+            # slower than the select XLA fuses with the draws
+            # (PERFORMANCE_REPORT.md, DQN's warm-up choice).
             if after_choice:
-                action = jax.lax.cond(uniform, lambda: uniform_action, lambda: action)
+                action = jnp.where(uniform, uniform_action, action)
                 env_action = executed_action(transform, action, acting, raw_obs)
             else:
-                executed = env_action
-                env_action = jax.lax.cond(
-                    uniform, lambda: uniform_action, lambda: executed
-                )
+                env_action = jnp.where(uniform, uniform_action, env_action)
         policy_action_for_expert = None
         if after_choice:
             policy_action_for_expert = find_expert_action_in_choice_space(

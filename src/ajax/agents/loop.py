@@ -611,7 +611,8 @@ class TrainLoop:
         default every one) once timestep, by default the steps collected,
         reaches learning_starts; otherwise the metrics have the update's
         structure, filled with NaN (which the logger drops), or, on a state
-        keeping them (last_update_metrics), those of the last update."""
+        keeping them (last_update_metrics) in a run that logs, those of the
+        last update."""
 
         def do_update(agent_state: Any) -> tuple[Any, Any]:
             # A jit of its own around the update, a deliberate workaround for
@@ -630,6 +631,11 @@ class TrainLoop:
         # one, always true there, still made every seed of a vmapped run
         # compute the update and select each leaf of its state, each step.
         gate = all_of(reached(learning_starts, timestep), trains)
+        # A run that logs nothing reads no metrics: its state's slot stays
+        # as it is (NaN in a fresh run), so XLA drops what only the metrics
+        # need (the loss statistics, the gradients' norm) from every update.
+        if not self.log:
+            return run_if(gate, do_update, agent_state)
         if trains is True or agent_state.last_update_metrics is None:
             return run_if(gate, do_update, agent_state)
         kept = agent_state.last_update_metrics

@@ -226,7 +226,7 @@ def apply_action_extensions(
             kept_choice = keep_choice_for_expert(result, masks, uniform, n_envs)
         return result._replace(
             env_action=env_action,
-            is_expert_flag=jax.lax.cond(uniform, lambda: flags, lambda: substituted),
+            is_expert_flag=jnp.where(uniform, flags, substituted),
             in_value_box=box.get("in_value_box", result.in_value_box),
             entry_bonus=box.get("entry_bonus", result.entry_bonus),
             box_entry=box.get("box_entry", result.box_entry),
@@ -253,4 +253,4 @@ def keep_choice_for_expert(
     choice = result.policy_action
     handed = handed.reshape((n_envs,) + (1,) * (choice.ndim - 1))
     kept = jnp.where(handed > 0, result.policy_action_for_expert, choice)
-    return jax.lax.cond(uniform, lambda: choice, lambda: kept)
+    return jnp.where(uniform, choice, kept)

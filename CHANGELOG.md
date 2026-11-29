@@ -6,6 +6,16 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Off-policy agents step faster on a GPU.** The warm-up's choice between
+  the uniform action and the policy's is an elementwise select instead of a
+  `lax.cond`, which on a GPU was a slow conditional node in every step's
+  graph, and a run that logs nothing no longer keeps its last update's
+  metrics, so their computation (the gradients' norm, the loss statistics)
+  is dropped. On an NVIDIA L40S, DQN on CartPole-v1 with 10 seeds trains
+  24% more env steps a second, SAC on Pendulum-v1 4%. The algorithms are
+  unchanged: DQN and TD3 train bit for bit as before, and some runs of the
+  SAC family move by float32 rounding. An unlogged run's
+  `last_update_metrics` stays NaN.
 - **On-policy rollouts run as one CUDA graph on a GPU.** `uv.lock` now
   installs the CUDA 12.9 runtime (12.6 before). Below 12.9, XLA keeps a
   rollout step's writes into the rollout out of the step's CUDA graph, so

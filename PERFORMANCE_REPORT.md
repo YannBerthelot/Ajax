@@ -1399,6 +1399,89 @@ pass, so it was timed again in turn. The same tree ran between 149 and 215
 env steps per second from one call to the next. The two clean rounds were
 level: medians 150.5 against 149.0, and 151.0 against 149.5.
 
+## DQN's step on a GPU: the warm-up's cond and the unread metrics (2026-11-29)
+
+On a GPU, DQN on CartPole-v1 trained 0.76 times as many env steps a second
+as PureJaxRL (10 seeds). Its step is one CUDA graph, so the cost is in the
+graph's nodes: about 1 µs a kernel, and much more for a conditional.
+
+- **The warm-up's choice.** `explore_pipeline` and `policy_pipeline` chose
+  between the uniform warm-up action and the policy's with a `lax.cond` on
+  the unbatched warm-up flag. Both actions are drawn every step anyway, so
+  the cond only picked between two arrays, but it stayed a conditional node
+  in the step's graph. `jnp.where` picks the same values; XLA fuses it with
+  the draws, and the step loses the conditional, its flag's compare, the
+  integer draw's convert, a separate select and the cond's copy (it gains 4
+  copies of the update's outputs into the loop carry). The action stage's two
+  conds on the same flag pick between precomputed arrays too and are
+  selects as well.
+- **Metrics nobody reads.** A run updating every few steps (DQN's
+  train_frequency 10) kept its last update's metrics on the state
+  (`last_update_metrics`), for the evaluations between two updates to log.
+  Kept even when the run logs nothing, they stayed live in the loop carry,
+  so XLA computed them at every update: the gradients' global norm (7
+  kernels; DQN clips no gradient by default), the loss statistics (3),
+  epsilon (1) and more of the backward pass. A run that logs nothing now
+  leaves the slot as it is (NaN), and the update drops from 56 kernels to
+  41. The state keeps its structure, so checkpoints are unchanged.
+
+On bob's GPU 0 (L40S), the speed comparison's DQN settings (CartPole-v1,
+10 seeds vmapped, 1 env each, train_frequency 10, learning_starts 1000,
+batch 128, a 2,000-step warm-up then 471,000 steps timed, no logging),
+the host on root-locked cores 72-75, the variants interleaved over two
+rounds. Env steps a second, all seeds together; kernels per tick from the
+optimised HLO's loop body, both branches of a cond counted:
+
+| Variant | Round 1 | Round 2 | Per tick: kernels + copies, conds | Update branch: kernels |
+| --- | ---: | ---: | --- | ---: |
+| main (891f95ac) | 159,662 | 157,923 | 30 + 7, the warm-up's and the update's | 56 |
+| metrics kept only by a logging run | 164,769 | 162,957 | 30 + 7, both | 41 |
+| warm-up choice a select | 189,983 | 189,888 | 27 + 10, the update's | 56 |
+| both (this change) | 196,781 | 197,185 | 27 + 10, the update's | 41 |
+| both, the warm-up draw inside the cond | 167,907 | 167,876 | 31 + 7 (2 in the warm-up branch), both | 41 |
+
+Both changes together train 24% more steps a second (196,983 against
+158,793, the rounds' means), 0.94 times PureJaxRL's 209,500 (measured on
+the same GPU the same day by the session that found the gap). A tick went
+from 63.0 to 50.8 µs: the update's 15 kernels fewer, one tick in ten, saved
+about 2 µs a tick (1.3 µs a kernel); the select in place of the warm-up's
+conditional saved about 10 µs a tick. Drawing the uniform action inside the cond's branch, so that
+it ran only during the warm-up, saved 2 kernels but kept the conditional,
+and gained little.
+
+SAC on Pendulum-v1 (10 seeds, 2,000 steps then 68,000 timed, same lane)
+loses its warm-up conditional too: 32,337 and 32,393 env steps a second
+before, 33,626 and 33,557 after (+3.8%). Its update runs at every step and
+never kept its metrics, so the rest of its step is unchanged.
+
+On the CPU (agent_bench.py, bob's root-locked cores 90-93, main and the
+change alternating, two rounds of three trials a side), the median
+execution steps a second moved within the noise: DAgger -1.2%, DQN +2.0%,
+PQN +2.0%, SAC +0.1%, TD3 +0.2%.
+
+**Bits.** The select picks the values the cond did. Of the exact pins' 196
+cases (tests/exact_pins.py, CPU, bob, recorded on 891f95ac), 178 end bit for
+bit, DQN's and TD3's among them. The other 18 run `policy_pipeline` (SAC with
+an expert, a transform or a warm-up chooser; ASAC's, CrossQ's and REDQ's
+warm-ups; IQL's online runs) and moved by float32 rounding: 1e-7 relative in
+the stored actions and the losses, up to 1e-4 in Adam's moments after
+training, as XLA's CPU compiler fuses the action's computation into the
+select differently. test_agent_pins' fingerprints hold. A logged run's
+metrics are as before; an unlogged run's state differs only in
+`last_update_metrics`, which it no longer writes
+(tests/agents/test_logging_is_neutral.py lists the field with the logging
+ones).
+
+**Not done here.** Of the 27 kernels a tick, the replay's row write takes
+12 (PureJaxRL's 7): Ajax writes six fields (obs, action, reward,
+terminated, truncated, next_obs), one in-place update each, where PureJaxRL
+writes four and reads the next observation from the next row. The time
+limits' bootstrap needs the final observation of a truncated episode, so
+next_obs stays; packing the scalar fields into one array would cut the
+writes and the batch's reads, but it changes the replay's layout and so the
+checkpoints. The update's gate is the step's remaining conditional (PureJaxRL
+has one too).
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

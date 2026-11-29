@@ -6,6 +6,16 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Off-policy agents step faster on a GPU.** The warm-up's choice between
+  the uniform action and the policy's is an elementwise select instead of a
+  `lax.cond`, which on a GPU was a slow conditional node in every step's
+  graph, and a run that logs nothing no longer keeps its last update's
+  metrics, so their computation (the gradients' norm, the loss statistics)
+  is dropped. On an NVIDIA L40S, DQN on CartPole-v1 with 10 seeds trains
+  24% more env steps a second, SAC on Pendulum-v1 4%. The algorithms are
+  unchanged: DQN and TD3 train bit for bit as before, and some runs of the
+  SAC family move by float32 rounding. An unlogged run's
+  `last_update_metrics` stays NaN.
 - **MuJoCo Warp is the default physics on an NVIDIA GPU.** Playground and
   `"mujoco:"` tasks now step MuJoCo Warp on a GPU wherever it can run
   (`physics="auto"`, the new default of `build_env_from_id`), and MJX's

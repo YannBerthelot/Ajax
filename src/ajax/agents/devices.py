@@ -3,6 +3,7 @@ seeds) on several devices, each device training a slice of them as one
 device would train them all (``ActorCritic.train(devices=...)``), or in
 groups, one group after another (``ActorCritic.train(runs_at_once=...)``)."""
 
+import os
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Optional
@@ -35,6 +36,23 @@ def checked_devices(
     return devices
 
 
+def _members_may_split(
+    n_members: int,
+    in_python: bool,
+    logging_config: Any,
+    backend: str,
+    runs_at_once: Optional[int],
+) -> bool:
+    """Whether a call's members may split over CPU devices: several members
+    on the CPU (the backend), and nothing keeping them on one device (an
+    environment stepping in Python, an evaluation_device, runs_at_once)."""
+    if backend != "cpu" or n_members < 2 or in_python:
+        return False
+    if getattr(logging_config, "evaluation_device", None) is not None:
+        return False
+    return runs_at_once is None
+
+
 def cpu_devices_to_split(
     n_members: int,
     in_python: bool,
@@ -44,20 +62,66 @@ def cpu_devices_to_split(
     runs_at_once: Optional[int] = None,
 ) -> Optional[list]:
     """The devices a call given none splits its members over: every CPU
-    device, for a run of several members on the CPU (the backend), when JAX
-    shows several (asked for before it starts, with JAX_NUM_CPU_DEVICES) and
-    nothing keeps the members on one (an environment stepping in Python, an
-    evaluation_device, runs_at_once); else None, the default device for all.
+    device, when JAX shows several (asked for before it starts, with
+    JAX_NUM_CPU_DEVICES) and the members may split (several of them on the
+    CPU, nothing keeping them on one device); else None, the default device
+    for all.
 
     XLA runs most of a small program on one core of a CPU device: one
     device per core lets a call use them all."""
-    if backend != "cpu" or len(cpu_devices) < 2 or n_members < 2:
+    if len(cpu_devices) < 2:
         return None
-    if in_python or getattr(logging_config, "evaluation_device", None) is not None:
-        return None
-    if runs_at_once is not None:
+    if not _members_may_split(
+        n_members, in_python, logging_config, backend, runs_at_once
+    ):
         return None
     return list(cpu_devices)
+
+
+def cpu_split_hint(
+    n_members: int,
+    in_python: bool,
+    logging_config: Any,
+    backend: str,
+    cpu_devices: Sequence[Any],
+    runs_at_once: Optional[int],
+    usable_cores: int,
+    count_chosen: bool,
+) -> Optional[str]:
+    """What a call given no devices says when its members may split but
+    share JAX's one CPU device, the process can use several cores, and
+    nobody chose that count (count_chosen: JAX_NUM_CPU_DEVICES=1 keeps one
+    device without the hint): how to ask JAX for one device per core. Else
+    None."""
+    if len(cpu_devices) != 1 or usable_cores < 2 or count_chosen:
+        return None
+    if not _members_may_split(
+        n_members, in_python, logging_config, backend, runs_at_once
+    ):
+        return None
+    return (
+        f"These seeds share one CPU device. Set JAX_NUM_CPU_DEVICES={usable_cores}"
+        f" before Python starts to split them over the {usable_cores} cores this"
+        ' process can use (performance guide: "Every CPU core").'
+    )
+
+
+def usable_cores() -> int:
+    """The cores this process can run on: its CPU affinity where the system
+    keeps one (Linux, where taskset sets it), else every core."""
+    affinity = getattr(os, "sched_getaffinity", None)
+    if affinity is None:
+        return os.cpu_count() or 1
+    return len(affinity(0))
+
+
+def cpu_device_count_chosen() -> bool:
+    """Whether JAX was told how many CPU devices to show: with
+    JAX_NUM_CPU_DEVICES (jax_num_cpu_devices) or XLA's
+    --xla_force_host_platform_device_count."""
+    if jax.config.jax_num_cpu_devices > 0:
+        return True
+    return "xla_force_host_platform_device_count" in os.environ.get("XLA_FLAGS", "")
 
 
 def member_slices(n_members: int, n_devices: int) -> list[slice]:

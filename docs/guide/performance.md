@@ -266,9 +266,15 @@ jax.config.update("jax_num_cpu_devices", 4)
 from ajax import PPO
 ```
 
-A run of one seed, a Gymnasium environment and a run with an
-`evaluation_device` stay on the default device, and `devices=` still chooses
-the devices. The run config records how many devices trained (`devices`).
+A run of one seed, a Gymnasium environment, a run with an `evaluation_device`
+and one with `runs_at_once` stay on the default device, and `devices=` still
+chooses the devices. The run config records how many devices trained
+(`devices`).
+
+Without the setting, a CPU run whose seeds could split says how to split
+them, once for each line that calls `train`, with the number of cores the
+process can use (fewer under `taskset`). A chosen count, `JAX_NUM_CPU_DEVICES=1`
+included, leaves the note out.
 
 Environment steps per second over all seeds, on four cores of an AMD EPYC
 9454 in one core complex, with the [comparison's](#against-other-libraries)
@@ -287,10 +293,11 @@ settings and no evaluation (2026-11-28,
 SAC gains least: on one device its 256-wide layers on batches of 256 already
 spread over the cores. Ten seeds split three, three, two and two, so two
 devices wait at the end of each step. PPO on HalfCheetah gains most at 50
-seeds, where one device is slow per seed: from about that batch size XLA's CPU
-backend hands three small reductions of MJX's constraint solver to YNNPACK,
-which takes about 15 times as long a call, and four devices hold 13 seeds
-each.
+seeds, where one device is slow per seed: from 20 simulations at once XLA's
+CPU backend hands small sums of MJX's constraint solver to YNNPACK, which
+runs them 3 to 4 times slower than XLA's own loops
+([below](#many-mjx-simulations-at-once-on-a-cpu)), and four devices hold 13
+seeds each.
 
 Each device compiles its own program, so a first call compiles longer (PPO on
 HalfCheetah, 10 seeds: 78 s against 51 s, its first two rollouts included).
@@ -466,6 +473,53 @@ To keep a run on the CPU of a machine with a GPU, set `JAX_PLATFORMS=cpu`
 (and `CUDA_VISIBLE_DEVICES=""` to hide the GPU entirely). The repository's
 tests and benchmarks run this way, so they never compete with an experiment
 on the GPU.
+
+### Many MJX simulations at once on a CPU
+
+XLA's CPU compiler hands a sum to the YNNPACK library whenever the sum reads
+4,096 numbers or more. MJX's constraint solver sums an array of simulations
+by constraint rows by 3 about a thousand times per environment step, inside
+its loops. On HalfCheetah, with 70 rows, these sums reach that size from 20
+simulations at once (the seeds times each seed's environments); a model with
+more rows reaches it with fewer. YNNPACK runs these small sums 3 to 4 times
+slower than XLA's own loops, and the physics slows down with them:
+
+| Simulations at once | 1 | 10 | 20 | 50 | 100 |
+|---|---:|---:|---:|---:|---:|
+| XLA's default | 1.1-1.3 | 0.50-0.64 | 1.6-1.7 | 1.6-1.7 | 1.6-2.1 |
+| With the flag below | 1.2-1.3 | 0.53-0.72 | 0.43-0.45 | 0.38-0.39 | 0.46-0.50 |
+
+Milliseconds per simulation step of `mujoco:HalfCheetah-v5`, its
+simulations stepped together on four CPU cores, two runs each.
+
+This flag keeps the sums in XLA's loops. XLA reads its flags when JAX starts,
+and importing Ajax starts JAX: set it in the shell, or in `os.environ` before
+the script first imports `jax` or `ajax`.
+
+```bash
+XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce python train.py
+```
+
+| Run | Seeds x environments | Without the flag | With the flag |
+|---|---|---:|---:|
+| PPO, `mujoco:HalfCheetah-v5` | 50 x 1 | 637 | 2,313 |
+| SAC, `mujoco:HalfCheetah-v5` | 50 x 1 | 193-196 | 250-254 |
+| PPO, CheetahRun | 50 x 1 | 11,826 | 18,749 |
+| APO, CheetahRun | 10 x 10 | 11,945 | 17,921 |
+| PPO, `mujoco:HalfCheetah-v5` | 10 x 1 | 1,881-2,144 | 1,741-1,782 |
+| SAC, `mujoco:HalfCheetah-v5` | 10 x 1 | 253-261 | 251-253 |
+
+Environment steps per second in all, on the same four cores as one CPU
+device; the timings above ran without the flag. Below 20 simulations the
+physics gains nothing, and the networks' sums can run faster in YNNPACK: on
+Pendulum and CartPole, with 1, 10 or 50 seeds, the agent benchmark's agents
+ran from 25% slower to 38% faster with the flag, depending on the agent and
+the seeds. Set it for runs that step 20 or more MJX simulations at once and
+spend their time in the physics; elsewhere, time your own run with and
+without it. Each device's program counts its own simulations:
+[split over four CPU devices](#every-cpu-core), 50 seeds are 13 a device,
+below 20. Only the rounding of the sums changes. A GPU has no YNNPACK and
+ignores the flag.
 
 ## Logging
 

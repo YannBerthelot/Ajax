@@ -858,16 +858,142 @@ seeds made 91,866 and 166,467 steps a second (the run config said 4 devices).
 PPO on HalfCheetah is slower per seed at 50 seeds than at 10 on one device.
 MJX's step alone shows it (ms per seed and step, 1, 10, 13 or 50 copies of
 HalfCheetah, vmapped, random actions): 1.17, 0.60, 0.50 and 1.44 to 1.58.
-From about that batch size XLA's CPU backend (jaxlib 0.11.2) hands three
-reductions in the line search of MJX's constraint solver (f32[50, 70, 3]
-summed over 70 constraint rows) to YNNPACK: about 990 calls an env step at
-about 31 us each, where its own loop fusions take about 2 us at 13 seeds.
-`XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce` makes 50 seeds
-0.39 ms and leaves the smaller batches as they were. A vmapped while loop
+From 20 copies XLA's CPU backend hands small sums of MJX's constraint solver
+to YNNPACK, which runs them 3 to 4 times slower than its own loops
+([the next section](#xlas-ynnpack-sums-and-mjx-on-a-cpu-2026-11-28) has the
+cause, the flag and its cost elsewhere). A vmapped while loop
 also runs its batch's largest iteration count: the solver's mean is 1.7
 iterations a physics step, the batch runs 3.2 at 10 seeds and 3.9 at 50.
 Four devices hold 13 seeds each, below the YNNPACK switch, hence the 14-fold
 gain there.
+
+## XLA's YNNPACK sums and MJX on a CPU (2026-11-28)
+
+**What.** From 20 simulations at once (the seeds times each seed's
+environments), MJX's HalfCheetah step ran about three times slower per
+simulation on a CPU than at 10. XLA's CPU compiler hands a sum to the YNNPACK
+library whenever the sum or one of its operands holds 4,096 numbers or more
+(`IsInstructionPreferredByYnn` in XLA's `backends/cpu/ynn_support.cc`, at
+XLA 91888df6, the commit of jaxlib 0.11.2), however little work each call
+does. MJX's constraint solver sums `f32[simulations, 70, 3]` over its 70
+constraint rows in its line search, about 990 times per environment step
+inside its while loops: from 20 simulations each sum holds 4,200 numbers or
+more. A CPU profile of the step at 50 simulations, taken for
+[Every CPU core](#every-cpu-core-2026-11-28), put three such sums at about
+31 us a call in YNNPACK, about 92 ms of a 145 ms step, where XLA's own loop
+fusion takes about 2 us at 13 simulations.
+
+XLA's default YNNPACK fusions are INDIVIDUAL_DOT, INDIVIDUAL_CONVOLUTION and
+REDUCE on jaxlib 0.10.2, 0.11.0, 0.11.2 and 0.12.1 (the flag's help text
+calls the list empty, which it is not).
+`XLA_FLAGS=--xla_cpu_experimental_ynn_fusion_type=-reduce` takes REDUCE out.
+
+**How measured.** bob (AMD EPYC 9454), four cores of one CCD pinned with
+taskset (66-69 or 48-51), at a load average of 65 to 105 from other jobs,
+most of them on the SMT siblings of those cores; jax and jaxlib 0.11.2,
+mujoco-mjx 3.15, Ajax at 116b74d9. The scripts and raw records are in
+ajax-scratch/records/2026-11-28-ynn-reduce.
+
+A sum in a loop of 1,000 calls, microseconds per call (`micro.py`):
+
+| Sum | Numbers | XLA's default | Without REDUCE |
+|---|---:|---:|---:|
+| `f32[13,70,3]` over its rows | 2,730 | 2.27 (no YNNPACK) | 2.28 |
+| `f32[20,70,3]` over its rows | 4,200 | 5.27 | 1.88 |
+| `f32[50,70,3]` over its rows | 10,500 | 12.65 | 3.17 |
+| `f32[1000,70,3]` over its rows | 210,000 | 144.1 | 45.9 |
+| `f32[10,256,256]` over its middle axis | 655,360 | 153.7 | 74.3 |
+| `f32[1,256,256]` over its last axis | 65,536 | 9.55 | 50.32 |
+| `f32[50,256,256]` over its last axis | 3,276,800 | 758.9 | 1,313 |
+
+YNNPACK is slower on these sums over a middle axis whatever their size, and
+faster on sums over the last axis, such as a layer norm's mean. MJX
+HalfCheetah-v5 alone (`physics.py`): the table in the
+[guide](docs/guide/performance.md#many-mjx-simulations-at-once-on-a-cpu),
+from 1.6-2.1 ms per simulation step to 0.38-0.50 from 20 simulations, the
+same at 1 and 10.
+
+Training, environment steps per second in all:
+
+| Run | Seeds x envs | XLA's default | Without REDUCE |
+|---|---|---:|---:|
+| PPO, `mujoco:HalfCheetah-v5` | 10 x 1 | 2,144; 1,881 | 1,782; 1,741 |
+| PPO, `mujoco:HalfCheetah-v5` | 50 x 1 | 637 | 2,313 |
+| SAC, `mujoco:HalfCheetah-v5` | 10 x 1 | 261; 253 | 251; 253 |
+| SAC, `mujoco:HalfCheetah-v5` | 50 x 1 | 193; 196 | 250; 254 |
+| PPO, CheetahRun | 50 x 1 | 11,826 | 18,749 |
+| APO, CheetahRun | 10 x 10 | 11,945 | 17,921 |
+
+HalfCheetah has the speed comparison's settings (`benchmarks/speed`) and
+CheetahRun the benchmark's (`timing-0.6/time_agents.py`). PPO and the
+CheetahRun cells ran in separate processes, the flag in `XLA_FLAGS`; SAC's
+two variants alternated in one process, the option given to the training
+program as `jax.jit`'s `compiler_options`.
+
+The agent benchmark's runs (`agent_bench.py`'s presets, 4 envs, 8,000
+steps, one seed), the two variants alternating in one process, three pairs
+of trials, median execution steps per second:
+
+| Agent | XLA's default | Without REDUCE | Change |
+|---|---:|---:|---:|
+| DQN | 10,027 | 8,415 | -16.1% |
+| UDRL | 6,482 | 5,611 | -13.4% |
+| TD-MPC2 | 188.9 | 167.3 | -11.4% |
+| PQN | 13,128 | 11,845 | -9.8% |
+| DAgger | 11,973 | 10,797 | -9.8% |
+| SAC | 1,160 | 1,062 | -8.4% |
+| TD3 | 1,610 | 1,494 | -7.2% |
+| ASAC | 1,262 | 1,184 | -6.1% |
+| CrossQ | 34.3 | 32.5 | -5.2% |
+| PPO | 12,316 | 11,696 | -5.0% |
+| SAC, inverted_pendulum | 733.8 | 701.5 | -4.4% |
+| TQC | 103.5 | 100.7 | -2.7% |
+| IQL | 1,177 | 1,155 | -1.8% |
+| REDQ | 36.3 | 36.2 | -0.3% |
+| DreamerV3 | 166.3 | 168.5 | +1.3% |
+| APG | 9,574 | 10,424 | +8.9% |
+| AVG | 4,254 | 4,936 | +16.0% |
+| APO | 11,853 | 14,178 | +19.6% |
+
+`agent_bench.py --compare` flags DQN, UDRL and TD-MPC2. Trials of one agent
+spread by up to 25% under this load, so a single row means little; the
+pattern does not: 14 of the 18 run slower without REDUCE.
+
+With 10 and 50 seeds (2,000 steps, two pairs of trials, means; at 50 seeds a
+subset, DreamerV3 one pair, TD-MPC2 skipped):
+
+| Agent | 10 seeds, default | Without REDUCE | Change | 50 seeds, default | Without REDUCE | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| PPO | 18,066 | 17,736 | -1.8% | 19,407 | 26,782 | +38.0% |
+| DQN | 35,953 | 38,333 | +6.6% | 88,407 | 84,513 | -4.4% |
+| PQN | 20,136 | 20,262 | +0.6% | 53,192 | 39,796 | -25.2% |
+| SAC | 2,268 | 2,313 | +2.0% | 2,242 | 2,197 | -2.0% |
+| TD3 | 2,958 | 2,873 | -2.9% | 3,011 | 2,896 | -3.8% |
+| SAC, inverted_pendulum | 1,471 | 1,555 | +5.7% | 1,974 | 1,952 | -1.1% |
+| APO | 31,217 | 29,438 | -5.7% | 77,842 | 72,155 | -7.3% |
+| AVG | 14,012 | 10,477 | -25.2% | 8,401 | 8,344 | -0.7% |
+| DreamerV3 | 182.8 | 182.8 | 0.0% | 188.6 | 192.6 | +2.1% |
+| TQC | 176.2 | 167.5 | -4.9% | | | |
+| ASAC | 2,264 | 2,272 | +0.3% | | | |
+| APG | 26,041 | 28,546 | +9.6% | | | |
+| UDRL | 20,843 | 18,818 | -9.7% | | | |
+| IQL | 2,255 | 2,246 | -0.4% | | | |
+| DAgger | 27,368 | 33,704 | +23.1% | | | |
+| TD-MPC2 | 425.1 | 369.2 | -13.1% | | | |
+
+Off MJX the option goes either way, from -25% to +38% depending on the agent
+and the number of seeds; TD-MPC2 loses 11 to 13% at 1 and 10 seeds.
+
+**Decision: documented, not set by Ajax.** The option trades the networks'
+sums for MJX's: it gains 1.3 to 3.6 times on runs of 20 MJX simulations or
+more, and elsewhere goes either way, from -25% to +38%. It also does not fit
+Ajax's programs: JAX takes compiler options on top-level programs only and
+raises ValueError when a jit carrying them is traced into another
+(`jax.jit`, or `jax.eval_shape` or `jax.make_jaxpr` of a vmap of it), and
+Ajax's training programs are traced so
+([PERFORMANCE_LOG.md](PERFORMANCE_LOG.md)). The guide says when to set the
+flag. The cost model is XLA's to fix; an issue is drafted, not filed. The
+speed comparison and the timing tables ran with XLA's default.
 
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 

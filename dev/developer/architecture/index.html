@@ -3686,7 +3686,8 @@ extension never shares randomness with the agent's own draws.</p>
   rebuild the evaluation environment), and <code>train</code> returns <code>(state, None)</code>.
   APG returns its per-update metrics in place of <code>None</code>.</li>
 <li><strong>Not given:</strong> <code>train</code> makes a <code>LoggingConfig</code> of its own: about ten
-  evaluations, no backend, and a <code>ProgressPrinter</code> as <code>on_evaluation</code>
+  evaluations, no backend, a <code>ProgressPrinter</code> as <code>on_evaluation</code> and, on a
+  terminal or in a notebook, a <code>ProgressBar</code> (tqdm) as <code>on_progress</code>
   (<a href="https://github.com/YannBerthelot/Ajax/blob/main/src/ajax/logging/progress.py"><code>logging/progress.py</code></a>).</li>
 <li><strong>A <code>LoggingConfig</code>:</strong> the run evaluates whether or not a backend records
   it, and returns <code>(state, evaluations)</code>: every logged key's values per seed
@@ -3705,6 +3706,62 @@ the steps a tick takes, or the agent's <code>Evaluation.ticks</code>), so evalua
 come on the same ticks and states as in one scan. Each chunk length compiles
 once: one or two lengths, two when <code>log_frequency</code> is not a multiple of an
 iteration's steps.</p>
+<p>With <code>on_progress</code> (train's progress bar) each chunk reports after each
+piece of its ticks (<code>perf_utils.reporting_chunk</code>), about a hundred times a
+call on accelerators and twenty on CPU: pieces of one length per chunk, the
+divisor of its length nearest that share of the call, or the whole chunk
+when it has none near (a prime length). A small program after each report
+point takes a leaf of the state the training returns, so it reports once
+that has trained. Where the pieces train depends on the backend, as each
+makes the other way slow:</p>
+<ul>
+<li><strong>On CPU each piece is a program of its own</strong>: a loop over its ticks, and
+  the chunk's last tick apart, keeping the aux the evaluation reads, as the
+  chunk does. On CPU a program that calls the host runs synchronously when
+  nothing is queued before it: its call returns once it has run. Chunks that
+  reported from inside their programs so kept Python from preparing the
+  next programs while one trained, which cost the bench's runs 9-36% of
+  their execution. A piece's report program queues behind the piece, and
+  Python goes on dispatching. Each report still costs two dispatches,
+  milliseconds of Python under the seed vmap, taken from the cores that
+  train: at the bench's size DQN's chunks took 30% longer with a hundred
+  reports a call and 7% with twenty, DAgger's 25% and 12%. Agents whose
+  pieces take a tenth of a second or more (SAC, TD3, IQL, ASAC, APO) showed
+  no cost with a hundred.</li>
+<li><strong>On accelerators the chunk stays one scan of its ticks</strong>, and a tick that
+  ends a piece calls the host under a cond, in its loop turn: in order, and
+  up to a tick early, as the cond reads the tick's count alone. Pieces as
+  programs of their own cost MuJoCo Warp its CUDA graphs, which it captures
+  again each time a program runs (two of about 65 ms on SAC Hopper): with a
+  hundred programs a call, SAC on Hopper trained about 20% slower. The
+  chunk's end is reported by the small program after it: inside the chunk
+  that report would read no tick and came first, at the chunk's start, even
+  behind an optimisation barrier over the state (SAC on bob's CPU, and on
+  CI's aarch64 runner for chunks of two ticks). On a GPU too, the call that
+  runs a chunk with reports returns once the chunk has trained, so Python
+  dispatches the evaluation after the chunk instead of while it trains: on
+  bob about 20 ms an evaluation once all is compiled, more before, and
+  hardly more with more reports. SAC on gymnax's Pendulum (20,000 steps, 10
+  seeds) executes 14% slower, SAC on MuJoCo Warp's Hopper 1%.</li>
+</ul>
+<p><code>build_chunked_train(reports_inside=...)</code> picks one; by default the backend
+does. Under the seed vmap the members, at the same tick, share each call to
+the host (a <code>custom_vmap</code> rule): JAX's own rule calls the host once per
+member, on a GPU each time a sync of the device (SAC on Pendulum at 50
+seeds: 5,000 calls a call, 17% slower). Either way the ticks, their order
+and the evaluations stay those of a run without reports. On CPU so do the
+bits, for every bench agent at one seed and for eight of nine at three:
+AVG's at three seeds round differently once a chunk is cut into programs,
+however it is cut (four ways were tried), and not with a report program
+between whole chunks. On a GPU, SAC's, AVG's, PPO's and DQN's stayed too,
+at one seed and at three. Scanning the pieces one by one inside a chunk
+changed more bits: with a barrier between them SAC's, TD3's and four more
+agents', with each report reading the count its piece carried AVG's at three
+seeds; a barrier on every tick changed AVG's. A host callback inside the
+training step, reporting every step, cost 38-63% of the training speed on
+MuJoCo Warp.
+APG, which evaluates inside its one training program and returns every
+iteration's output, has no chunks to report: its lines keep the time left.</p>
 <p>With <code>LoggingConfig(evaluation_device=...)</code> the evaluation program keeps its
 gate and training metrics but leaves the policy's scores to an
 <a href="https://github.com/YannBerthelot/Ajax/blob/main/src/ajax/async_evaluation.py"><code>AsyncEvaluator</code></a>: a callback hands it

@@ -3065,14 +3065,17 @@ it. Here PPO learns CartPole with three seeds at once:</p>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">n_steps</span><span class="o">=</span><span class="mi">128</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">40_960</span><span class="p">)</span>
 </code></pre></div>
-<p>It prints a line when it starts, one per evaluation and one at the end:</p>
+<p>It prints a line when it starts, one per evaluation and one at the end, and
+on a terminal or in a notebook a progress bar under the lines, which ends
+like this:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>PPO, 3 run(s) of 40,960 steps: compiling, then a line per evaluation (pass logging_config=None for a silent run with none).
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>      4,096 / 40,960 steps | return 96.1 (min 86.1, max 113.0 over 3 seeds) | 3.0 s
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>      8,192 / 40,960 steps | return 361.9 (min 263.1, max 487.2 over 3 seeds) | 3.7 s, about 6 s left
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>     12,288 / 40,960 steps | return 366.1 (min 222.0, max 500.0 over 3 seeds) | 4.0 s, about 2 s left
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>      4,096 / 40,960 steps | return 96.1 (min 86.1, max 113.0 over 3 seeds) | 4.3 s
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>      8,192 / 40,960 steps | return 361.9 (min 263.1, max 487.2 over 3 seeds) | 4.6 s
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>     12,288 / 40,960 steps | return 366.1 (min 222.0, max 500.0 over 3 seeds) | 4.8 s
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>...
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>     40,960 / 40,960 steps | return 437.0 (min 311.1, max 500.0 over 3 seeds) | 6.1 s
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>Done in 6.1 s. evaluations.returns has a row per seed and a column per evaluation: shape (3, 10).
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>     40,960 / 40,960 steps | return 437.0 (min 311.1, max 500.0 over 3 seeds) | 5.6 s
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>PPO: 100%|██████████████████████████████████████| 41.0k/41.0k [00:02&lt;00:00, 13.4k steps/s]
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>Done in 5.6 s. evaluations.returns has a row per seed and a column per evaluation: shape (3, 10).
 </code></pre></div>
 <p>What happened:</p>
 <ul>
@@ -3084,8 +3087,12 @@ it. Here PPO learns CartPole with three seeds at once:</p>
   seeds side by side. The first line's time includes the compilation.</li>
 <li>Ten times over the run, it evaluated each seed's policy on 10 test
   episodes (<code>num_episode_test</code>) and printed their mean return, with the
-  lowest and highest seed. From the second evaluation on, a line ends with
-  the time left.</li>
+  lowest and highest seed.</li>
+<li>The bar moved each time a part of the training ended, between the
+  evaluations too, with the steps per second and the time left. It appears
+  once the first part has trained, so its clock leaves out the compilation.
+  In a log file or CI, where no bar is drawn, the lines end with the time
+  left from the second evaluation on.</li>
 </ul>
 <h2 id="read-the-results">Read the results<a class="headerlink" href="#read-the-results" title="Permanent link">&para;</a></h2>
 <p><code>evaluations</code> holds what was printed and every other logged value: a dict

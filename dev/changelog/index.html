@@ -3285,7 +3285,16 @@ PyPI as <code>ajax-rl</code>.</p>
   has started as purejaxql's since before version 3 ran), and PQN-Asterix
   no longer says Ajax cannot build pqn_minatar.py's network: both sides
   keep pqn_gymnax.py's MLP, as its first version ran. Nothing was rerun;
-  the results page still reports version 3's run for PQN.</p>
+  the results page still reports version 3's run for PQN.
+- <strong>A progress bar.</strong> On a terminal or in a notebook, <code>train</code> with no
+  <code>logging_config</code> draws a progress bar (tqdm) under its lines, with the
+  rate and the time left, which the lines then leave out. It moves as
+  training goes on, about a hundred times a call on a GPU and twenty on a
+  CPU; in a log file or CI nothing is
+  drawn and the lines are as before. APG's lines
+  keep the time left: it trains in one program, with no chunks to report.
+- <strong><code>LoggingConfig(on_progress=...)</code></strong>, the bar's hook: a function called
+  with each seed's fraction done as training goes on.</p>
 <h2 id="060">0.6.0<a class="headerlink" href="#060" title="Permanent link">&para;</a></h2>
 <p>What a user of 0.5.0 meets:</p>
 <ul>

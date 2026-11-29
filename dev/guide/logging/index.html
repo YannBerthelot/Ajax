@@ -3237,6 +3237,11 @@ nothing (<a href="../training/#what-train-returns">What <code>train</code> retur
 <td>a function called in the training process with each seed's evaluation, <code>on_evaluation(metrics, index)</code>, where <code>index</code> says which seed; within one evaluation the seeds' calls come in no fixed order</td>
 </tr>
 <tr>
+<td><code>on_progress</code></td>
+<td><code>None</code></td>
+<td>a function called in the training process as training goes on, <code>on_progress(done, index)</code>: the fraction of the call's training seed <code>index</code> has done, <code>1.0</code> at its end. Given, the training calls it as each piece of it has trained, about a hundred times a call on a GPU and twenty on a CPU; <code>train</code>'s own progress bar is one</td>
+</tr>
+<tr>
 <td><code>sweep</code></td>
 <td><code>False</code></td>
 <td>deprecated: the earlier name of <code>evaluate_last_fifth_only</code>, which warns when set. It is not <code>train(sweep=...)</code></td>

@@ -3234,6 +3234,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.perf_utils.reporting_chunk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        reporting_chunk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.perf_utils.nearest_divisor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nearest_divisor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.perf_utils.final_aux_scan" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4433,6 +4455,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.perf_utils.reporting_chunk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        reporting_chunk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.perf_utils.nearest_divisor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nearest_divisor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.perf_utils.final_aux_scan" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4868,7 +4912,8 @@ when it has one and the extensions' <code>eval_metrics</code>;
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">offline_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">evaluate_last_fifth_only</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">evaluator</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">progress</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6640,7 +6685,10 @@ and <code>train</code> returns the final <code>(agent_state, out)</code>.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">num_updates</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">carry_out</span><span class="p">,</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">resume_transform</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">progress</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">reports_inside</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">progress_reports</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6662,11 +6710,80 @@ before the run, so the chunks are. Each chunk length compiles once; they
 are one or two when the evaluations come every so many ticks or steps.
 The start, every chunk and every evaluation take the state by donation,
 so a run updates one copy of it in place.</p>
+<p><code>progress(done, index)</code>, when given, is called in the training process
+as training goes on, about <code>progress_reports</code> times a call, with the
+fraction of the call's ticks done (1.0 after the last) and the member's
+<code>index</code> (:func:<code>reporting_chunk</code>). With <code>reports_inside</code> each chunk
+reports from inside its program, else between pieces of it, each trained
+as a program of its own: by default inside on accelerators and between
+on CPU, where a program that calls the host runs synchronously.
+<code>progress_reports</code> defaults to :data:<code>PROGRESS_REPORTS</code> inside and
+:data:<code>CPU_PROGRESS_REPORTS</code> between. Either way the ticks and the
+evaluations stay those of the run without reports.</p>
 <p>The train function has build_resumable_train's signature but <code>shared</code>,
 and returns <code>(agent_state, out)</code>. It is a Python loop over jitted
 programs: vmap it over the seeds or call it per seed, as
 <code>ActorCritic.train</code> does. Jitting it whole would put every chunk into
 one program, and it reads <code>iteration_offset</code> as a number.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.perf_utils.reporting_chunk" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">reporting_chunk</span>
+
+
+<a href="#ajax.perf_utils.reporting_chunk" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">reporting_chunk</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">tick_fn</span><span class="p">,</span> <span class="n">progress</span><span class="p">,</span> <span class="n">num_updates</span><span class="p">,</span> <span class="n">inside</span><span class="p">,</span> <span class="n">reports</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>build_chunked_train's chunk as <code>reporting(agent_state, index,
+first_tick, length, call_first)</code>, calling <code>progress(done / num_updates,
+index)</code> in the training process each time a piece of its ticks has
+trained, with <code>done</code> the call's ticks so far (from <code>call_first</code>, its
+first tick). The pieces are of one length, the divisor of the chunk's
+length nearest the call's ticks / <code>reports</code>, so about that many reports
+a call; a chunk with no divisor near (a prime length) reports at its
+end. Under the seed vmap the members share each call to the host, then
+<code>progress</code> is called once per member.</p>
+<p><code>inside</code>: the chunk stays one scan of its ticks, as without reports,
+and a tick that ends a piece calls the host under a cond, in that tick's
+loop turn, so in order and up to a tick early. Otherwise each piece is a
+program of its own. A small program after the chunk, or after each
+piece, takes a leaf of the state that returns, so it reports once that
+has trained. Why the two ways, and not barriers or a call per member:
+"Evaluation and logging" in docs/developer/architecture.md.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.perf_utils.nearest_divisor" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">nearest_divisor</span>
+
+
+<a href="#ajax.perf_utils.nearest_divisor" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">nearest_divisor</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The divisor of <code>n</code> nearest <code>target</code> by ratio, the larger on a tie,
+among those of at least a quarter of it, so a chunk reports at most
+about four times as often as it aims to; <code>n</code> when none is.</p>
 
 
     </div>

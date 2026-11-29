@@ -23,50 +23,46 @@ whichever trains that library faster at that number of seeds.
 ![Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device](performance-figures/speed-by-family.svg)
 
 <!-- speed-by-family:start -->
-With 10 seeds on four CPU cores, against the fastest other library on each task, Ajax trains at:
+With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
-- **SAC and TD3**: 0.8 times CleanRL's speed (TD3, HalfCheetah-v5) to 1.0 times CleanRL's speed (TD3, Pendulum-v1)
-- **PPO**: 0.2 times SB3's speed (PPO, HalfCheetah-v5) to 0.8 times PureJaxRL's speed (PPO, CartPole-v1)
-- **DQN and PQN**: 0.9 times purejaxql's speed (PQN, CartPole-v1) to 1.1 times PureJaxRL's speed (DQN, CartPole-v1)
-
-With 10 seeds on one NVIDIA L40S, against the fastest JAX library on each task, Ajax trains at:
-
-- **SAC**: 5.6 times Brax's speed (SAC, HalfCheetah-v5) to 7.8 times Brax's speed (SAC, Pendulum-v1)
-- **PPO**: 0.8 times PureJaxRL's speed (PPO, CartPole-v1) to 1.3 times PureJaxRL's speed (PPO, HalfCheetah-v5)
+- **SAC and TD3**: 8.0 times Brax's speed (SAC, Pendulum-v1) to 71.9 times SB3's speed (TD3, Pendulum-v1)
+- **PPO**: 0.8 times PureJaxRL's speed (PPO, CartPole-v1) to 0.9 times SB3's speed (PPO, HalfCheetah-v5)
 - **DQN and PQN**: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.9 times purejaxql's speed (PQN, CartPole-v1)
 
-| Algorithm | Task | Seeds | Device | Ajax | Fastest other | Ajax's factor |
-|---|---|---:|---|---:|---|---:|
-| SAC | Pendulum-v1 | 1 | CPU | 358 | Brax, 355 | 1.01 |
-| SAC | Pendulum-v1 | 10 | CPU | 414 | Brax, 493 | 0.84 |
-| SAC | HalfCheetah-v5 | 1 | CPU | 245 | Brax, 289 | 0.85 |
-| SAC | HalfCheetah-v5 | 10 | CPU | 339 | SBX, 374 | 0.91 |
-| TD3 | Pendulum-v1 | 1 | CPU | 513 | SBX, 434 | 1.18 |
-| TD3 | Pendulum-v1 | 10 | CPU | 573 | CleanRL, 552 | 1.04 |
-| TD3 | HalfCheetah-v5 | 1 | CPU | 308 | CleanRL, 371 | 0.83 |
-| TD3 | HalfCheetah-v5 | 10 | CPU | 423 | CleanRL, 517 | 0.82 |
-| PPO | CartPole-v1 | 1 | CPU | 159,822 | PureJaxRL, 167,985 | 0.95 |
-| PPO | CartPole-v1 | 10 | CPU | 288,583 | PureJaxRL, 352,323 | 0.82 |
-| PPO | HalfCheetah-v5 | 1 | CPU | 1,502 | SB3, 1,767 | 0.85 |
-| PPO | HalfCheetah-v5 | 10 | CPU | 1,509 | SB3, 6,521 | 0.23 |
-| DQN | CartPole-v1 | 1 | CPU | 13,510 | PureJaxRL, 21,506 | 0.63 |
-| DQN | CartPole-v1 | 10 | CPU | 89,198 | PureJaxRL, 84,333 | 1.06 |
-| PQN | CartPole-v1 | 1 | CPU | 28,091 | purejaxql, 24,910 | 1.13 |
-| PQN | CartPole-v1 | 10 | CPU | 80,609 | purejaxql, 86,759 | 0.93 |
-| SAC | Pendulum-v1 | 1 | GPU | 5,246 | Brax, 4,101 | 1.28 |
-| SAC | Pendulum-v1 | 10 | GPU | 32,167 | Brax, 4,101 (one after another) | 7.84 |
-| SAC | HalfCheetah-v5 | 1 | GPU | 194 | Brax, 153 | 1.27 |
-| SAC | HalfCheetah-v5 | 10 | GPU | 848 | Brax, 153 (one after another) | 5.55 |
-| PPO | CartPole-v1 | 1 | GPU | 84,879 | PureJaxRL, 94,485 | 0.90 |
-| PPO | CartPole-v1 | 10 | GPU | 727,466 | PureJaxRL, 911,309 | 0.80 |
-| PPO | HalfCheetah-v5 | 1 | GPU | 255 | PureJaxRL, 231 | 1.10 |
-| PPO | HalfCheetah-v5 | 10 | GPU | 792 | PureJaxRL, 630 | 1.26 |
-| DQN | CartPole-v1 | 1 | GPU | 13,560 | PureJaxRL, 18,256 | 0.74 |
-| DQN | CartPole-v1 | 10 | GPU | 159,158 | PureJaxRL, 210,896 | 0.75 |
-| PQN | CartPole-v1 | 1 | GPU | 250,928 | purejaxql, 258,614 | 0.97 |
-| PQN | CartPole-v1 | 10 | GPU | 2,034,588 | purejaxql, 2,162,308 | 0.94 |
+With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
-Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor and one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
+- **SAC and TD3**: 8.2 times Brax's speed (SAC, Pendulum-v1) to 80.3 times SB3's speed (TD3, Pendulum-v1)
+- **PPO**: 0.9 times PureJaxRL's speed (PPO, CartPole-v1) to 1.0 times PureJaxRL's speed (PPO, HalfCheetah-v5)
+- **DQN and PQN**: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.8 times purejaxql's speed (PQN, CartPole-v1)
+
+| Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together) | Fastest other (env steps/s, all seeds together) | Ajax ÷ fastest other (above 1: Ajax faster) |
+|---|---|---:|---|---|---:|
+| SAC | Pendulum-v1 | 1 | 5,288 (one L40S, one program) | Brax, 4,064 (one L40S, one process) | 1.30 |
+| SAC | Pendulum-v1 | 10 | 32,425 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 7.98 |
+| SAC | Pendulum-v1 | 50 | 33,304 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.19 |
+| SAC | HalfCheetah-v5 | 1 | 642 (one L40S, one program) | Brax, 413 (one L40S, one process) | 1.55 |
+| SAC | HalfCheetah-v5 | 10 | 5,454 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 13.20 |
+| SAC | HalfCheetah-v5 | 50 | 15,358 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 37.17 |
+| TD3 | Pendulum-v1 | 1 | 6,323 (one L40S, one program) | CleanRL, 547 (one L40S, one process) | 11.57 |
+| TD3 | Pendulum-v1 | 10 | 41,022 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 71.93 |
+| TD3 | Pendulum-v1 | 50 | 45,811 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 80.33 |
+| TD3 | HalfCheetah-v5 | 1 | 663 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.28 |
+| TD3 | HalfCheetah-v5 | 10 | 5,726 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 11.04 |
+| TD3 | HalfCheetah-v5 | 50 | 17,900 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 34.52 |
+| PPO | CartPole-v1 | 1 | 161,987 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 0.97 |
+| PPO | CartPole-v1 | 10 | 712,611 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 0.78 |
+| PPO | CartPole-v1 | 50 | 3,708,579 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 0.89 |
+| PPO | HalfCheetah-v5 | 1 | 1,009 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.57 |
+| PPO | HalfCheetah-v5 | 10 | 6,679 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.94 |
+| PPO | HalfCheetah-v5 | 50 | 30,029 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.02 |
+| DQN | CartPole-v1 | 1 | 13,660 (four CPU cores, one program) | PureJaxRL, 18,221 (one L40S, one program) | 0.75 |
+| DQN | CartPole-v1 | 10 | 160,032 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 0.77 |
+| DQN | CartPole-v1 | 50 | 755,432 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 0.77 |
+| PQN | CartPole-v1 | 1 | 243,492 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 0.95 |
+| PQN | CartPole-v1 | 10 | 2,001,604 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 0.92 |
+| PQN | CartPole-v1 | 50 | 5,600,847 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.83 |
+
+Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor or one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
 <!-- speed-by-family:end -->
 
 - **Seeds and devices**: Ajax, PureJaxRL and purejaxql train every seed in
@@ -87,8 +83,12 @@ Environment steps per second over every seed together, from a stretch of trainin
 - **CartPole**: Brax's PPO has no discrete actions, so it skips CartPole.
 - **What is timed**: environment steps per second over every seed, during a
   stretch of training once the updates run. Compilation, start-up and
-  evaluations are left out. The machine is shared: each record notes how busy
-  its cores were, and the same cell timed twice can differ by a tenth or more.
+  evaluations are left out. The machine is shared, so every number in the
+  table ran on four cores closed to every other process meanwhile, with their
+  SMT siblings and the rest of their L3 cache; a GPU run's host threads too.
+  The figure's two exceptions are SBX's SAC with fifty processes, timed
+  earlier on shared cores: they need about 100 GB of memory, more than was
+  free while the cores were closed. Each record notes how busy its cores were.
 
 The settings, the same in every library where it takes them; they are
 CleanRL's and PureJaxRL's defaults for PPO on CartPole and DQN, the defaults

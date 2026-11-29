@@ -54,6 +54,18 @@ takes the run's four cores in every process; torch's threads are set to one
 for ten or fifty processes. GPU 0 times one job at a time: each holds
 `~/ajax-gpu/gpu0-gate.lock` for its whole run, once the card is quiet.
 
+Every cell runs on four cores that no other process may use meanwhile, with
+their SMT siblings and the two other cores of their L3 cache (bob's lanes
+42-45, 60-63, 72-75 and 90-93, in caches 42-47, 60-65, 72-77 and 90-95).
+Root takes these from every other process
+with `systemctl set-property --runtime user.slice AllowedCPUs=<the rest>`
+(likewise `system.slice` and `init.scope`), and the runs start in a scope
+that has only them: `systemd-run --scope --slice=bench.slice -p
+AllowedCPUs=<the lanes> --uid=$USER`. `AllowedCPUs=` (empty) gives them back.
+The records from 29 November 2026, 11:25 to 15:12, on those lanes ran this
+way. SBX's SAC with fifty processes did not: it needs about 100 GB, more than
+was free meanwhile, so its records are from before, on shared cores.
+
 On HalfCheetah, SB3, SBX and CleanRL step C MuJoCo through Gymnasium
 (CleanRL's scripts need Gymnasium 0.29's vector API, so they step
 HalfCheetah-v4, the same model). Ajax, Brax and PureJaxRL step

@@ -156,7 +156,9 @@ def table(speeds: dict, path: pathlib.Path = RECORDS) -> str:
             )
         lines.append("")
     lines += [
-        "| Algorithm | Task | Seeds | Ajax | Fastest other | Ajax's factor |",
+        "| Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together)"
+        " | Fastest other (env steps/s, all seeds together)"
+        " | Ajax ÷ fastest other (above 1: Ajax faster) |",
         "|---|---|---:|---|---|---:|",
     ]
     for _, algorithm, task in cells():

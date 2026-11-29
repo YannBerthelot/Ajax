@@ -3248,14 +3248,14 @@ whichever trains that library faster at that number of seeds.</p>
 <p>With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:</p>
 <ul>
 <li><strong>SAC and TD3</strong>: 8.0 times Brax's speed (SAC, Pendulum-v1) to 71.9 times SB3's speed (TD3, Pendulum-v1)</li>
-<li><strong>PPO</strong>: 0.8 times PureJaxRL's speed (PPO, CartPole-v1) to 0.9 times SB3's speed (PPO, HalfCheetah-v5)</li>
-<li><strong>DQN and PQN</strong>: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.9 times purejaxql's speed (PQN, CartPole-v1)</li>
+<li><strong>PPO</strong>: 0.9 times SB3's speed (PPO, HalfCheetah-v5) to 1.1 times PureJaxRL's speed (PPO, CartPole-v1)</li>
+<li><strong>DQN and PQN</strong>: 1.0 times purejaxql's speed (PQN, CartPole-v1) to 1.3 times PureJaxRL's speed (DQN, CartPole-v1)</li>
 </ul>
 <p>With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:</p>
 <ul>
 <li><strong>SAC and TD3</strong>: 8.2 times Brax's speed (SAC, Pendulum-v1) to 80.3 times SB3's speed (TD3, Pendulum-v1)</li>
-<li><strong>PPO</strong>: 0.9 times PureJaxRL's speed (PPO, CartPole-v1) to 1.0 times PureJaxRL's speed (PPO, HalfCheetah-v5)</li>
-<li><strong>DQN and PQN</strong>: 0.8 times PureJaxRL's speed (DQN, CartPole-v1) to 0.8 times purejaxql's speed (PQN, CartPole-v1)</li>
+<li><strong>PPO</strong>: 1.0 times PureJaxRL's speed (PPO, HalfCheetah-v5) to 1.0 times PureJaxRL's speed (PPO, CartPole-v1)</li>
+<li><strong>DQN and PQN</strong>: 0.8 times purejaxql's speed (PQN, CartPole-v1) to 1.2 times PureJaxRL's speed (DQN, CartPole-v1)</li>
 </ul>
 <table>
 <thead>
@@ -3369,39 +3369,39 @@ whichever trains that library faster at that number of seeds.</p>
 <td>PPO</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">1</td>
-<td>161,987 (four CPU cores, one program)</td>
+<td>169,300 (four CPU cores, one program)</td>
 <td>PureJaxRL, 166,151 (four CPU cores, one program)</td>
-<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">1.02</td>
 </tr>
 <tr>
 <td>PPO</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">10</td>
-<td>712,611 (one L40S, one program)</td>
+<td>988,856 (one L40S, one program)</td>
 <td>PureJaxRL, 912,574 (one L40S, one program)</td>
-<td style="text-align: right;">0.78</td>
+<td style="text-align: right;">1.08</td>
 </tr>
 <tr>
 <td>PPO</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">50</td>
-<td>3,708,579 (one L40S, one program)</td>
+<td>4,241,906 (one L40S, one program)</td>
 <td>PureJaxRL, 4,152,211 (one L40S, one program)</td>
-<td style="text-align: right;">0.89</td>
+<td style="text-align: right;">1.02</td>
 </tr>
 <tr>
 <td>PPO</td>
 <td>HalfCheetah-v5</td>
 <td style="text-align: right;">1</td>
-<td>1,009 (four CPU cores, one program)</td>
+<td>1,086 (four CPU cores, one program)</td>
 <td>SB3, 1,756 (four CPU cores, one process)</td>
-<td style="text-align: right;">0.57</td>
+<td style="text-align: right;">0.62</td>
 </tr>
 <tr>
 <td>PPO</td>
 <td>HalfCheetah-v5</td>
 <td style="text-align: right;">10</td>
-<td>6,679 (one L40S, one program)</td>
+<td>6,662 (one L40S, one program)</td>
 <td>SB3, 7,093 (four CPU cores, four at a time)</td>
 <td style="text-align: right;">0.94</td>
 </tr>
@@ -3409,7 +3409,7 @@ whichever trains that library faster at that number of seeds.</p>
 <td>PPO</td>
 <td>HalfCheetah-v5</td>
 <td style="text-align: right;">50</td>
-<td>30,029 (one L40S, one program)</td>
+<td>30,005 (one L40S, one program)</td>
 <td>PureJaxRL, 29,489 (one L40S, one program)</td>
 <td style="text-align: right;">1.02</td>
 </tr>
@@ -3417,49 +3417,49 @@ whichever trains that library faster at that number of seeds.</p>
 <td>DQN</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">1</td>
-<td>13,660 (four CPU cores, one program)</td>
+<td>20,168 (one L40S, one program)</td>
 <td>PureJaxRL, 18,221 (one L40S, one program)</td>
-<td style="text-align: right;">0.75</td>
+<td style="text-align: right;">1.11</td>
 </tr>
 <tr>
 <td>DQN</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">10</td>
-<td>160,032 (one L40S, one program)</td>
+<td>262,023 (one L40S, one program)</td>
 <td>PureJaxRL, 207,331 (one L40S, one program)</td>
-<td style="text-align: right;">0.77</td>
+<td style="text-align: right;">1.26</td>
 </tr>
 <tr>
 <td>DQN</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">50</td>
-<td>755,432 (one L40S, one program)</td>
+<td>1,222,678 (one L40S, one program)</td>
 <td>PureJaxRL, 979,100 (one L40S, one program)</td>
-<td style="text-align: right;">0.77</td>
+<td style="text-align: right;">1.25</td>
 </tr>
 <tr>
 <td>PQN</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">1</td>
-<td>243,492 (one L40S, one program)</td>
+<td>284,281 (one L40S, one program)</td>
 <td>purejaxql, 257,118 (one L40S, one program)</td>
-<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">1.11</td>
 </tr>
 <tr>
 <td>PQN</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">10</td>
-<td>2,001,604 (one L40S, one program)</td>
+<td>2,186,004 (one L40S, one program)</td>
 <td>purejaxql, 2,166,592 (one L40S, one program)</td>
-<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">1.01</td>
 </tr>
 <tr>
 <td>PQN</td>
 <td>CartPole-v1</td>
 <td style="text-align: right;">50</td>
-<td>5,600,847 (one L40S, one program)</td>
+<td>5,713,318 (one L40S, one program)</td>
 <td>purejaxql, 6,770,231 (one L40S, one program)</td>
-<td style="text-align: right;">0.83</td>
+<td style="text-align: right;">0.84</td>
 </tr>
 </tbody>
 </table>
@@ -3491,6 +3491,15 @@ whichever trains that library faster at that number of seeds.</p>
   The figure's two exceptions are SBX's SAC with fifty processes, timed
   earlier on shared cores: they need about 100 GB of memory, more than was
   free while the cores were closed. Each record notes how busy its cores were.</li>
+<li><strong>Which Ajax</strong>: its CartPole cells and PPO on HalfCheetah were timed again
+  after three changes to its GPU step (#551, #552, #555); its other cells
+  are from before them. On the GPU, #551 and #555 also made SAC about 3 to
+  4% faster.</li>
+<li><strong>Off by default</strong>: <code>train(unroll_ticks=True)</code> runs an agent that updates
+  every few steps as one GPU graph per update. DQN on CartPole with 10 seeds
+  then trained at about 322,000 environment steps per second on the L40S,
+  against 263,000 by default (#555), and each call compiles about 16 s
+  longer. The figure and table keep the default.</li>
 </ul>
 <p>The settings, the same in every library where it takes them; they are
 CleanRL's and PureJaxRL's defaults for PPO on CartPole and DQN, the defaults

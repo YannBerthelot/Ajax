@@ -296,3 +296,26 @@ def test_time_axis_takes_the_gpu_once_timed_there_and_the_cpu_until_then(
 
     np.testing.assert_allclose(timed["SAC"], [0.0, hours])
     assert label == f"Hours on {where}, from the timing pass on CheetahRun"
+
+
+def test_speed_is_the_stretch_beyond_the_second_pilot_where_timed(tmp_path):
+    """Catches the timed call's whole time used where the record times the
+    stretch beyond the warm pilot, which counts a call's fixed cost."""
+    record = timing_record("gpu", 4000, 10.0, 19.0)
+    record.update({"stretch_steps": 3000, "stretch_s": 5.0})
+
+    assert publish.steps_per_second(record) == 600.0
+
+
+def test_timing_sentence_names_each_columns_physics_and_cpu_devices():
+    """Catches the two columns' physics swapped, or the CPU's devices left out."""
+    records = [
+        dict(timing_record("cpu", 1, 1.0, 1.0), physics="jax", devices=4),
+        dict(timing_record("gpu", 1, 1.0, 1.0), physics="warp", devices=1),
+    ]
+
+    assert publish.setting_sentence(records) == (
+        " On CheetahRun, the CPU column runs MJX's pure-JAX physics, the GPU"
+        " column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX"
+        " devices, one per core (`JAX_NUM_CPU_DEVICES`)."
+    )

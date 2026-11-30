@@ -137,7 +137,11 @@ def read_timings(directory: pathlib.Path = TIMING) -> dict[tuple, dict]:
 
 def steps_per_second(record: dict) -> float:
     """A timing record's steps per second per seed, from its unrounded
-    parts: the record's own rate keeps one decimal, too few below one."""
+    parts: the record's own rate keeps one decimal, too few below one. The
+    stretch beyond the second pilot, where the record has one (a call's
+    fixed cost cancels), else the timed call."""
+    if "stretch_s" in record:
+        return record["stretch_steps"] / record["stretch_s"]
     return record["timed_steps"] / record["exec_s"]
 
 
@@ -336,9 +340,44 @@ def timing_block(runs: list[Run], timings: dict) -> str:
         " in all. Each is timed on a segment of training once the agent's"
         " updates run, without evaluations; the compile seconds are those of"
         f" the run's first call. {where}, at {commit} {' and '.join(commits)}"
-        f" ([records]({RECORDS_URL}/timing-0.6))."
+        f" ([records]({RECORDS_URL}/timing-0.6)).{setting_sentence(records)}"
     )
     return "\n".join(lines)
+
+
+#: The physics a timing record names, in words.
+PHYSICS_NAMES = {"jax": "MJX's pure-JAX physics", "warp": "MuJoCo Warp"}
+
+
+def setting_sentence(records: list[dict]) -> str:
+    """Each column's MuJoCo physics and the CPU's devices, as the records
+    name them; nothing for records from before they named either."""
+    named = [record for record in records if record.get("physics")]
+    columns = []
+    for machine in ("cpu", "gpu"):
+        physics = ordered(
+            PHYSICS_NAMES[record["physics"]]
+            for record in named
+            if record["machine"] == machine
+        )
+        if physics:
+            columns.append(f"the {machine.upper()} column runs {' and '.join(physics)}")
+    sentence = ""
+    if columns:
+        tasks = ordered(suite_and_task(record["env"])[1] for record in named)
+        sentence += f" On {' and '.join(tasks)}, {', '.join(columns)}."
+    devices = ordered(
+        record["devices"]
+        for record in records
+        if record["machine"] == "cpu" and record.get("devices", 1) > 1
+    )
+    if devices:
+        counts = " or ".join(str(count) for count in devices)
+        sentence += (
+            f" The CPU column splits the seeds over {counts} JAX devices, one per"
+            " core (`JAX_NUM_CPU_DEVICES`)."
+        )
+    return sentence
 
 
 def seed_passes(directory: pathlib.Path = TIMING) -> dict[int, dict]:

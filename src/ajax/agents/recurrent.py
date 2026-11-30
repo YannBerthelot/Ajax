@@ -71,7 +71,8 @@ from ajax.networks.networks import (
 )
 from ajax.networks.sharing import with_critic_encoder
 from ajax.networks.utils import RLKIT_FANIN, TORCH_LINEAR
-from ajax.state import BaseAgentState, LoadedTrainState, Transition
+from ajax.networks.values import critic_input
+from ajax.state import BaseAgentState, LoadedTrainState, Transition, network_variables
 from ajax.types import BufferType
 
 # ----------------------------------------------------------------------------
@@ -894,10 +895,28 @@ def policy_and_values_on_minibatch(
     (predict_values_on_minibatch) at the minibatch's observations, for a loss
     of both networks. An actor sharing the critic's encoder reads it from
     critic_params (with_critic_encoder), so the gradient of such a loss with
-    respect to critic_params trains the encoder through both."""
+    respect to critic_params trains the encoder through both.
+
+    A shared encoder without memory runs once, both heads reading its
+    features. Run once per network, it would take one weight gradient per
+    run in the backward pass, which XLA sums but does not merge (twice a
+    CNN's costliest kernel). The values are the two runs': both networks read
+    the observations normalised alike (mirror_obs_norm) through one encoder.
+    With memory each network replays its own carries, so each runs it."""
     actor_state = with_critic_encoder(actor_state, critic_params)
-    policy = get_policy_on_minibatch(actor_state, actor_params, minibatch)
-    return policy, predict_values_on_minibatch(critic_state, critic_params, minibatch)
+    if actor_state.shared_params is None or actor_state.hidden_state is not None:
+        policy = get_policy_on_minibatch(actor_state, actor_params, minibatch)
+        values = predict_values_on_minibatch(critic_state, critic_params, minibatch)
+        return policy, values
+    critic_variables = network_variables(critic_state, critic_params)
+    observations = critic_input(critic_state, minibatch["obs"])
+    features = critic_state.apply_fn(critic_variables, observations, method="encode")
+    policy = actor_state.apply(actor_params, features, method="policy_from_features")
+    values = critic_state.apply_fn(
+        critic_variables, features, method="values_from_features"
+    )
+    # The single critic still has the ensemble's leading axis.
+    return policy, values.squeeze(0)
 
 
 # ----------------------------------------------------------------------------

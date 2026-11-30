@@ -62,9 +62,7 @@ def test_APO_entropy_bonus_is_its_reference_codes(env_id: str) -> None:
 
     def loss(p: Any) -> jax.Array:
         return compute_policy_loss(
-            p,
-            actor,
-            obs,
+            get_pi(actor, p, obs)[0],
             actions,
             old,
             gae=jnp.zeros((B, 1)),
@@ -145,9 +143,7 @@ def test_APO_steps_its_whole_model_with_one_clipped_adam(options: dict) -> None:
 
     def loss(params: tuple, minibatch: dict) -> jax.Array:
         policy, _ = compute_policy_loss(
-            params[0],
-            actor,
-            minibatch["obs"],
+            get_pi(actor, params[0], minibatch["obs"])[0],
             minibatch["actions"],
             minibatch["log_probs"],
             minibatch["gae"],

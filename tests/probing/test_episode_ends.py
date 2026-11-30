@@ -934,7 +934,7 @@ def test_q1_apo_value_loss_pulls_values_towards_zero() -> None:
     values = predict_value(critic, critic.params, obs).squeeze(0)
 
     def loss(p: Any) -> jax.Array:
-        return compute_value_loss(p, critic, obs, values, nu, 1.0)[0]
+        return compute_value_loss(predict_value(critic, p, obs)[0], values, nu, 1.0)[0]
 
     grads = jax.grad(loss)(critic.params)
     new = jax.tree.map(lambda p, g: p - 1e-3 * g, critic.params, grads)

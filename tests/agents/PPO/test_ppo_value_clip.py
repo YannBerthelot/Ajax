@@ -19,6 +19,7 @@ import jax.numpy as jnp
 import pytest
 
 from ajax.agents.PPO.PPO import PPO, compute_value_loss
+from ajax.networks.networks import predict_value
 
 SMALL: dict[str, Any] = {
     "n_steps": 8,
@@ -56,9 +57,8 @@ def _loss_and_slope(value: float, collected: float, target: float, clip: Any) ->
     targets = jnp.full((4, 1), target)
 
     def loss(params: Any) -> jax.Array:
-        return compute_value_loss(params, critic, minibatch, targets, clip_range=clip)[
-            0
-        ]
+        values = predict_value(critic, params, minibatch["obs"]).squeeze(0)
+        return compute_value_loss(values, minibatch, targets, clip_range=clip)[0]
 
     value_loss, grads = jax.value_and_grad(loss)(critic.params)
     slope = jax.tree_util.tree_leaves(grads["params"]["ensemble"]["model"]["bias"])[0]

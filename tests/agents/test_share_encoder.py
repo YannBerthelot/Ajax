@@ -32,11 +32,11 @@ import ajax
 from ajax.agents.APO.APO import APO
 from ajax.agents.cloning import pre_train
 from ajax.agents.PPO.PPO import PPO
-from ajax.agents.recurrent import sample_replay
+from ajax.agents.recurrent import policy_and_values_on_minibatch, sample_replay
 from ajax.agents.TD3.TD3 import compute_td3_td_target
-from ajax.agents.update_steps import compute_actor_critic_gradients
 from ajax.checkpoint import restore_into, save_checkpoint
 from ajax.environments.interaction import get_pi
+from ajax.environments.utils import get_state_action_shapes
 from ajax.extensions.observe import PreviousAction
 from ajax.networks.memory import MemoryConfig
 from ajax.networks.networks import predict_value
@@ -142,37 +142,79 @@ def test_the_policy_loss_alone_trains_a_shared_encoder(share_encoder):
     assert not any(jax.tree.leaves(moved["ensemble"]))  # the value head: no gradient
 
 
-def test_the_encoders_gradient_is_the_summed_losses():
-    """Oracle: jax.grad of policy_loss + value_loss over both networks'
-    parameters at once, ppo2's one network."""
-    state, _ = _init(PPO(env_id="Pendulum-v1", share_encoder=True, **SMALL))
+#: The networks policy_and_values_on_minibatch runs: an encoder shared by an
+#: MLP actor and critic, by a squashed actor, by a CNN's on MinAtar's images
+#: (a discrete actor), and each network with its own encoder.
+NETWORKS = {
+    "shared-mlp": {"share_encoder": True},
+    "shared-squashed": {"share_encoder": True, "squash": True},
+    "shared-cnn": {
+        "env_id": "Breakout-MinAtar",
+        "cnn_image_shape": (10, 10, 4),
+        "share_encoder": True,
+    },
+    "own-encoders": {"share_encoder": False},
+}
+
+
+@pytest.mark.parametrize("network", NETWORKS.values(), ids=NETWORKS.keys())
+def test_the_forward_of_both_networks_gives_the_summed_losses_gradient(network):
+    """The gradient of a loss of the policy and the values that
+    policy_and_values_on_minibatch gives is ppo2's (one network, one summed
+    loss, ppo2/model.py:75-107): each head's is its own loss's, and a shared
+    encoder's the sum of both losses'.
+
+    Oracle: each network run on its own, as it acts (get_pi on the actor
+    reading the critic's encoder, predict_value on the critic), and each loss
+    differentiated on its own. Catches a forward that drops one loss's
+    gradient from the encoder, or a head reading other features than its
+    network's."""
+    agent = PPO(**{**SMALL, "env_id": "Pendulum-v1", **network})
+    state, _ = _init(agent)
     actor, critic = state.actor_state, state.critic_state
-    actions = jnp.full((4, 1), 0.3)
+    obs_shape, _ = get_state_action_shapes(agent.env_args.env)
+    observations = jax.random.uniform(jax.random.PRNGKey(1), (4, *obs_shape))
 
-    def policy_loss(actor_params, critic_params):
-        policy, _ = get_pi(with_critic_encoder(actor, critic_params), actor_params, OBS)
-        loss = -policy.log_prob(actions).mean()
-        return loss, loss
+    def own_policy(actor_params, critic_params):
+        reading = with_critic_encoder(actor, critic_params)
+        return get_pi(reading, actor_params, observations)[0]
 
-    def value_loss(critic_params):
-        loss = jnp.mean(predict_value(critic, critic_params, OBS) ** 2)
-        return loss, loss
+    actions = own_policy(actor.params, critic.params).sample(seed=jax.random.PRNGKey(2))
 
-    actor_grads, critic_grads, _, _ = compute_actor_critic_gradients(
-        policy_loss, value_loss, actor, critic
-    )
+    def policy_loss(policy):
+        return -jnp.mean(policy.log_prob(actions))
 
-    def summed(actor_params, critic_params):
-        return (
-            policy_loss(actor_params, critic_params)[0] + value_loss(critic_params)[0]
+    def value_loss(values):
+        return jnp.mean(values**2)
+
+    def summed_loss(params):
+        actor_params, critic_params = params
+        policy, values = policy_and_values_on_minibatch(
+            actor, actor_params, critic, critic_params, {"obs": observations}
         )
+        return policy_loss(policy) + value_loss(values)
 
-    expected_actor, expected_critic = jax.grad(summed, argnums=(0, 1))(
-        actor.params, critic.params
+    loss, (actor_grads, critic_grads) = jax.value_and_grad(summed_loss)(
+        (actor.params, critic.params)
     )
-    # float32, a few dozen terms per entry: rounding only
+
+    expected_policy_loss, (expected_actor, encoder_through_actor) = jax.value_and_grad(
+        lambda a, c: policy_loss(own_policy(a, c)), argnums=(0, 1)
+    )(actor.params, critic.params)
+    expected_value_loss, through_critic = jax.value_and_grad(
+        lambda c: value_loss(predict_value(critic, c, observations).squeeze(0))
+    )(critic.params)
+    # The critic's gradient: the value loss's, plus the policy loss's through
+    # a shared encoder (zero without one: the policy then reads none of it).
+    expected_critic = jax.tree.map(jnp.add, through_critic, encoder_through_actor)
+    # float32: one pass through the encoder sums the two heads' gradients
+    # before its backward, two passes after it, so the sums are rounded
+    # apart; a CNN's weight gradient sums a few thousand terms.
+    np.testing.assert_allclose(
+        loss, expected_policy_loss + expected_value_loss, rtol=1e-6
+    )
     jax.tree.map(
-        lambda a, b: np.testing.assert_allclose(a, b, rtol=1e-6, atol=1e-7),
+        lambda a, b: np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-6),
         (actor_grads, critic_grads),
         (expected_actor, expected_critic),
     )

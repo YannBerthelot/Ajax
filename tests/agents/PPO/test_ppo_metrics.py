@@ -81,18 +81,17 @@ def test_ppo_losses_report_kl_std_and_explained_variance() -> None:
         "log_probs": log_probs,
         "raw_actions": None,
     }
-    _, (p_aux, _) = compute_policy_loss(
-        actor.params, actor, minibatch, gae, 0.2, 0.0, True
-    )
     pi, _ = get_pi(actor, actor.params, obs)
+    _, (p_aux, _) = compute_policy_loss(pi, minibatch, gae, 0.2, 0.0, True)
     log_ratio = np.asarray(recompute_log_prob(pi, actions, None) - log_probs)
     np.testing.assert_allclose(
         p_aux.approx_kl, np.mean(np.expm1(log_ratio) - log_ratio), rtol=1e-5
     )
     np.testing.assert_allclose(p_aux.policy_std, np.mean(pi.stddev()), rtol=1e-6)
 
-    _, (v_aux, _) = compute_value_loss(critic.params, critic, minibatch, targets)
-    v = np.asarray(predict_value(critic, critic.params, obs).squeeze(0))
+    values = predict_value(critic, critic.params, obs).squeeze(0)
+    _, (v_aux, _) = compute_value_loss(values, minibatch, targets)
+    v = np.asarray(values)
     t = np.asarray(targets)
     np.testing.assert_allclose(
         v_aux.explained_variance, 1 - np.var(t - v) / np.var(t), rtol=1e-5
@@ -141,14 +140,12 @@ def test_a_ppo_update_logs_each_networks_norm_before_the_clip() -> None:
     }
 
     def value_loss(p):
-        return compute_value_loss(
-            p, critic, minibatch, targets, vf_coef=config.vf_coef
-        )[0]
+        values = predict_value(critic, p, rollout.obs).squeeze(0)
+        return compute_value_loss(values, minibatch, targets, vf_coef=config.vf_coef)[0]
 
     def policy_loss(p):
         return compute_policy_loss(
-            p,
-            actor,
+            get_pi(actor, p, rollout.obs)[0],
             minibatch,
             gae,
             config.clip_range,
@@ -191,7 +188,11 @@ def test_apo_steps_report_the_value_bias_rate_and_gradient_norms() -> None:
     critic = state.critic_state
     v_grads = jax.grad(
         lambda p: apo_module.compute_value_loss(
-            p, critic, obs, targets, agent.nu, b, agent.vf_coef
+            predict_value(critic, p, obs).squeeze(0),
+            targets,
+            agent.nu,
+            b,
+            agent.vf_coef,
         )[0]
     )(critic.params)
     np.testing.assert_allclose(v_aux.grad_norm, optax.global_norm(v_grads), rtol=1e-6)
@@ -207,7 +208,14 @@ def test_apo_steps_report_the_value_bias_rate_and_gradient_norms() -> None:
     clip = at(agent.clip_range, state.collector_state.timestep)
     p_grads = jax.grad(
         lambda p: apo_module.compute_policy_loss(
-            p, actor, obs, actions, log_probs, gae, clip, agent.ent_coef, None, KEY
+            get_pi(actor, p, obs)[0],
+            actions,
+            log_probs,
+            gae,
+            clip,
+            agent.ent_coef,
+            None,
+            KEY,
         )[0]
     )(actor.params)
     np.testing.assert_allclose(p_aux.grad_norm, optax.global_norm(p_grads), rtol=1e-6)
@@ -301,7 +309,8 @@ def test_the_entropy_bonus_lowers_the_policy_loss() -> None:
 
     def loss(ent_coef: float) -> tuple:
         args = (minibatch, gae, 0.2, ent_coef, True)
-        total, (aux, _) = compute_policy_loss(actor.params, actor, *args)
+        policy, _ = get_pi(actor, actor.params, obs)
+        total, (aux, _) = compute_policy_loss(policy, *args)
         return float(total), float(aux.entropy)
 
     (with_bonus, entropy), (without, _) = loss(0.1), loss(0.0)

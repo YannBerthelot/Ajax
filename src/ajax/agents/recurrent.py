@@ -8,9 +8,9 @@ Two kinds of agent use it:
   2019): sample_and_burnin_sequences draws the windows, and actor_dist and
   q_values run the networks over them. Their networks are Ni et al.'s (the
   section below).
-- PPO computes its values on a rollout with compute_rollout_values, and its
-  losses run its networks with get_policy_on_minibatch and
-  predict_values_on_minibatch, each for a network with or without memory
+- PPO computes its values on a rollout with compute_rollout_values, and
+  PPO and APO run their networks for their losses with
+  policy_and_values_on_minibatch, for networks with or without memory
   (the on-policy section).
 
 How an off-policy agent trains its memory:
@@ -881,6 +881,23 @@ def predict_values_on_minibatch(
             minibatch["critic_hidden"],
         )
     return value_preds.squeeze(0)
+
+
+def policy_and_values_on_minibatch(
+    actor_state: LoadedTrainState,
+    actor_params: Any,
+    critic_state: LoadedTrainState,
+    critic_params: Any,
+    minibatch: dict,
+) -> tuple[Any, jax.Array]:
+    """The actor's policy (get_policy_on_minibatch) and the critic's values
+    (predict_values_on_minibatch) at the minibatch's observations, for a loss
+    of both networks. An actor sharing the critic's encoder reads it from
+    critic_params (with_critic_encoder), so the gradient of such a loss with
+    respect to critic_params trains the encoder through both."""
+    actor_state = with_critic_encoder(actor_state, critic_params)
+    policy = get_policy_on_minibatch(actor_state, actor_params, minibatch)
+    return policy, predict_values_on_minibatch(critic_state, critic_params, minibatch)
 
 
 # ----------------------------------------------------------------------------

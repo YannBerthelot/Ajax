@@ -88,9 +88,9 @@ def test_ppo_reshuffles_every_epoch(
     seen: list[np.ndarray] = []
     value_loss = ppo_module.compute_value_loss
 
-    def spy(params: Any, critic: Any, minibatch: dict, *args: Any, **kw: Any) -> Any:
+    def spy(value_preds: Any, minibatch: dict, *args: Any, **kw: Any) -> Any:
         _record(seen, minibatch["obs"])
-        return value_loss(params, critic, minibatch, *args, **kw)
+        return value_loss(value_preds, minibatch, *args, **kw)
 
     monkeypatch.setattr(ppo_module, "compute_value_loss", spy)
     _, context = agent.make_context(1_000)

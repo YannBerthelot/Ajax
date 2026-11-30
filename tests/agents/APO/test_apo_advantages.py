@@ -145,7 +145,8 @@ def test_a_time_limited_step_leaves_the_loss(monkeypatch: pytest.MonkeyPatch) ->
     valid = jnp.array([[1.0], [1.0], [0.0]])
 
     def loss(targets: jax.Array) -> float:
-        args = (critic.params, critic, obs, targets, 0.1, 0.5, 1.0, valid)
+        values = predict_value(critic, critic.params, obs).squeeze(0)
+        args = (values, targets, 0.1, 0.5, 1.0, valid)
         return float(apo_module.compute_value_loss(*args)[0])
 
     assert loss(jnp.array([[1.0], [2.0], [3.0]])) == loss(

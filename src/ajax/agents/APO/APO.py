@@ -31,7 +31,6 @@ import distrax
 import jax
 import jax.numpy as jnp
 from flax import struct
-from flax.core import FrozenDict
 
 from ajax.agents.diagnostics import approximate_kl, explained_variance, mean_policy_std
 from ajax.agents.families import (
@@ -50,13 +49,13 @@ from ajax.agents.minibatch import (
     run_epochs,
 )
 from ajax.agents.PPO.PPO import clipped_surrogate
+from ajax.agents.recurrent import policy_and_values_on_minibatch
 from ajax.agents.returns import compute_gae
 from ajax.agents.update_steps import (
     apply_gradients_clipped_together,
     compute_gradients,
     derive_extensions_key,
 )
-from ajax.environments.interaction import get_pi
 from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
@@ -65,7 +64,7 @@ from ajax.networks.sharing import with_critic_encoder
 from ajax.networks.utils import TORCH_LINEAR
 from ajax.random_keys import derive_key, split_by_index
 from ajax.schedule import Schedule, at
-from ajax.state import BaseAgentState, LoadedTrainState, Transition
+from ajax.state import BaseAgentState, Transition
 from ajax.types import Architecture, FloatOrCallable, InitializationFunction
 
 
@@ -403,13 +402,14 @@ class APO(
 
         def summed_loss(params: tuple) -> Tuple[jax.Array, AuxiliaryLogs]:
             actor_params, critic_params = params
+            policy, value_preds = policy_and_values_on_minibatch(
+                actor_state, actor_params, critic_state, critic_params, minibatch
+            )
             # An actor sharing the critic's encoder reads it from
-            # critic_params, so the policy's terms train it too.
+            # critic_params, so the extensions' policy terms train it too.
             actor = with_critic_encoder(actor_state, critic_params)
             policy_loss, (policy_aux, pi_mean) = compute_policy_loss(
-                actor_params,
-                actor,
-                observations=minibatch["obs"],
+                policy,
                 actions=minibatch["actions"],
                 log_probs=minibatch["log_probs"],
                 gae=minibatch["gae"],
@@ -420,9 +420,7 @@ class APO(
                 valid=minibatch.get("valid"),
             )
             value_loss, value_aux = compute_value_loss(
-                critic_params,
-                critic_state,
-                minibatch["obs"],
+                value_preds,
                 minibatch["targets"],
                 self.nu,
                 value_bias,
@@ -513,9 +511,7 @@ def valid_mean(row_values: jax.Array, valid: Optional[jax.Array]) -> jax.Array:
 
 
 def compute_policy_loss(
-    actor_params: FrozenDict,
-    actor_state: LoadedTrainState,
-    observations: jax.Array,
+    policy: distrax.Distribution,
     actions: jax.Array,
     log_probs: jax.Array,
     gae: jax.Array,
@@ -529,8 +525,8 @@ def compute_policy_loss(
     exact; a squashed policy's executed action's, sampled with
     entropy_key), each averaged over the valid rows (appo.py:149-158);
     also returns the policy mean for extensions (None for a discrete
-    policy, which has no mean action)."""
-    policy, _ = get_pi(actor_state, actor_params, observations)
+    policy, which has no mean action). policy is the actor's at the
+    minibatch's observations (policy_and_values_on_minibatch)."""
     new_log_probs = recompute_log_prob(policy, actions, raw_actions)
     entropy = policy_entropy(policy, entropy_key)
     ratio = jnp.exp(new_log_probs - log_probs)
@@ -553,9 +549,7 @@ def compute_policy_loss(
 
 
 def compute_value_loss(
-    critic_params: FrozenDict,
-    critic_state: LoadedTrainState,
-    observations: jax.Array,
+    value_preds: jax.Array,
     value_targets: jax.Array,
     nu: float,
     value_bias: float | jax.Array,
@@ -563,7 +557,8 @@ def compute_value_loss(
     valid: Optional[jax.Array] = None,
 ) -> Tuple[jax.Array, ValueAuxiliaries]:
     """The differential value loss vf_coef 0.5 (V(s) - (target - nu b))^2,
-    b the value bias.
+    b the value bias, value_preds the critic's values V(s) at the
+    minibatch's observations (policy_and_values_on_minibatch).
 
     APO's official code (xtma/apo, apo/algos/apg/) subtracts
     nu b from the critic's target, so with b the mean value each fit
@@ -572,8 +567,6 @@ def compute_value_loss(
     vf_coef is its value_loss_coeff (appo.py:152-153), the mean
     over the valid rows.
     """
-    # The single critic still has the ensemble's leading axis.
-    value_preds = predict_value(critic_state, critic_params, observations).squeeze(0)
     targets = value_targets - nu * value_bias
     loss = vf_coef * 0.5 * valid_mean((value_preds - targets) ** 2, valid)
     return loss, ValueAuxiliaries(

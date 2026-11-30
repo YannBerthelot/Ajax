@@ -3220,6 +3220,16 @@ PyPI as <code>ajax-rl</code>.</p>
   steps a timed call trains beyond a shorter, warm one. It used to time one
   resumed call whole, counting its fixed cost (about 2.3 s a call with Warp)
   and the first resumed call's one-off work as training.</li>
+<li><strong>Two more speed figures, in the README and the guide, light and dark.</strong>
+  The wall clock each library takes to train every seed for 1,000,000 steps
+  with 1, 10 and 50 seeds, Ajax on HalfCheetah both on MuJoCo Warp and on
+  MJX's pure JAX; and a table of Ajax's speed over each library's with as
+  many seeds ("45× faster", "1.5× slower"), each library on its faster
+  device. A new "How long a run takes" section sets full 1,000,000-step
+  runs of SAC against the figure (within 5%, within 2% from 10 seeds) and
+  gives Ajax's start-up, cold and warm, for each cell
+  (<code>benchmarks/speed/speed_figure.py</code>; <code>drive.py --mjx</code> times either
+  physics).</li>
 <li><strong>On a GPU, off-policy agents plan their updates before they run.</strong>
   Which steps update follows from <code>learning_starts</code>, <code>train_frequency</code> and
   the steps each tick collects. On a GPU the training loop now works it

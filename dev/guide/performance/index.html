@@ -858,6 +858,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#how-long-a-run-takes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How long a run takes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#one-seed-and-many" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3064,6 +3075,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#how-long-a-run-takes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How long a run takes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#one-seed-and-many" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3283,6 +3305,15 @@ seeds, where a library that runs one seed per process stops at one process
 per core. With one seed it can be slower (<a href="#one-seed-and-many">One seed and
 many</a>).</p>
 <p><img alt="Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device" src="../performance-figures/speed-by-family.svg" /></p>
+<p>How long that takes: the wall clock to train every seed for 1,000,000 steps
+at those speeds, each library on its faster device. On HalfCheetah, Warp is
+MuJoCo Warp, which runs on the L40S only, and MJX is MJX's pure-JAX physics;
+Ajax has a line for each, each on its faster device.</p>
+<p><img alt="The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds" src="../performance-figures/time-to-train-by-family-light.svg#only-light" />
+<img alt="The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds" src="../performance-figures/time-to-train-by-family-dark.svg#only-dark" /></p>
+<p>And Ajax against each library, with as many seeds:</p>
+<p><img alt="How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device" src="../performance-figures/speed-vs-each-library-light.svg#only-light" />
+<img alt="How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device" src="../performance-figures/speed-vs-each-library-dark.svg#only-dark" /></p>
 <!-- speed-by-family:start -->
 <p>With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:</p>
 <ul>
@@ -3584,6 +3615,259 @@ PQN:</p>
 </details>
 <p><a href="https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/speed">benchmarks/speed</a>
 has the method, each library's versions, the scripts and the records.</p>
+<h3 id="how-long-a-run-takes">How long a run takes<a class="headerlink" href="#how-long-a-run-takes" title="Permanent link">&para;</a></h3>
+<p>The time figure takes each speed out to 1,000,000 steps per seed. Full runs
+of Ajax's SAC, timed from launch to end with start-up included, land within
+5% of it (within 2% from 10 seeds), and the speed holds as the replay buffers
+fill:</p>
+<!-- speed-full-runs:start -->
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Seeds</th>
+<th style="text-align: right;">Projected from the timed stretch (min)</th>
+<th style="text-align: right;">Full run, launch to end (min)</th>
+<th style="text-align: right;">Its last 99% ÷ 11 times its first 9% (time over time)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">25.6</td>
+<td style="text-align: right;">26.7</td>
+<td style="text-align: right;">0.99</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">30.0</td>
+<td style="text-align: right;">30.5</td>
+<td style="text-align: right;">0.97</td>
+</tr>
+<tr>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">54.1</td>
+<td style="text-align: right;">53.8</td>
+<td style="text-align: right;">0.98</td>
+</tr>
+</tbody>
+</table>
+<p>SAC on HalfCheetah-v5, 1,000,000 steps per seed, MuJoCo Warp on one NVIDIA L40S, no evaluation.</p>
+<!-- speed-full-runs:end -->
+
+<p>The time figure leaves each library's start-up out. Ajax's, from launch to
+the end of a first call that runs through the first update (imports,
+building the environment, compiling), on each cell's shown device: cold,
+with empty compile caches as on a first run, and warm, with the caches Ajax
+and MuJoCo Warp keep by default filled by an earlier run:</p>
+<!-- speed-startup:start -->
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Task</th>
+<th style="text-align: right;">Seeds</th>
+<th>Device</th>
+<th style="text-align: right;">Cold (s)</th>
+<th style="text-align: right;">Warm (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SAC</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">1</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>SAC</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">23</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td>SAC</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">24</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>SAC</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">1</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">61</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
+<td>SAC</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">54</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
+<td>SAC</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">52</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">1</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">23</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>Pendulum-v1</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">23</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">1</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">51</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
+<td>TD3</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">51</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">1</td>
+<td>four CPU cores</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">1</td>
+<td>four CPU cores</td>
+<td style="text-align: right;">31</td>
+<td style="text-align: right;">21</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">37</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>HalfCheetah-v5</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">39</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
+<td>DQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">1</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td>DQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td>DQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">18</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td>PQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">1</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>PQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">10</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>PQN</td>
+<td>CartPole-v1</td>
+<td style="text-align: right;">50</td>
+<td>one NVIDIA L40S</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">4</td>
+</tr>
+</tbody>
+</table>
+<!-- speed-startup:end -->
+
 <h3 id="one-seed-and-many">One seed and many<a class="headerlink" href="#one-seed-and-many" title="Permanent link">&para;</a></h3>
 <p>PPO on HalfCheetah shows both sides. With one seed, SB3 trains faster: 1,756
 environment steps per second on four CPU cores, against Ajax's 1,208 there

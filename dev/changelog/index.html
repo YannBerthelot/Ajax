@@ -3283,11 +3283,21 @@ PyPI as <code>ajax-rl</code>.</p>
   the agent and its seeds. The images are 32 x 64 with a channel per frame;
   <code>cnn_image_shape=(32, 64, 4)</code> reads them with a CNN. They come with the
   new <code>octax</code> extra.</li>
-<li><strong>An environment can declare its image network.</strong> An environment whose
-  <code>reference_cnn_spec</code> holds a <code>CNNSpec</code> gets that network from every agent
-  that reads images, unless the call passes <code>cnn_spec</code>. octax's games
-  declare octax's own (three convolutions, then 256 units), so DQN, PQN,
-  PPO and UDRL train with it there by default.</li>
+<li><strong>An environment can declare its networks.</strong> An environment whose
+  <code>reference_networks</code> holds a <code>ReferenceNetworks</code> gives each agent the
+  entry for its class, else its default, unless the call passes
+  <code>cnn_spec</code>, <code>head_architecture</code> or <code>head_kernel_init</code>. octax's games
+  declare the networks octax's agents use: PPO's shared convolutions with
+  256 units per head, PQN's 256 units with a LayerNorm, and 256 units for
+  the other agents.</li>
+<li><strong>Head layers as arguments.</strong> Every agent whose networks Ajax assembles
+  takes <code>head_architecture</code> and <code>head_kernel_init</code>: hidden layers between
+  each network's trunk and its outputs, now in DQN's and PQN's Q-networks
+  too. APG, DreamerV3 and TD-MPC2 refuse them. Left out, each agent keeps
+  its reference's heads.</li>
+<li><strong>A CNN's dense layers.</strong> <code>CNNSpec(dense_architecture=...)</code> sets the
+  layers after the convolutions, written as an MLP's, <code>()</code> for none; left
+  out, the projection stays as before.</li>
 </ul>
 <h2 id="070">0.7.0<a class="headerlink" href="#070" title="Permanent link">&para;</a></h2>
 <p>2026-11-30. What a user of 0.6.0 meets:</p>

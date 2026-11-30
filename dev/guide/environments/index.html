@@ -3656,13 +3656,35 @@ describes each one.</p>
 <li>Every episode starts from the same screen; the reset's key seeds the
   game's random numbers.</li>
 </ul>
-<p>Agents that read images (DQN, PQN, PPO and UDRL) build octax's own
-network on these games unless you pass <code>cnn_spec</code>: the network of octax's
-agents, three ReLU convolutions (32 channels of 8 x 4 kernels at strides 4
-and 2, 64 of 4 x 4 at stride 2, 64 of 3 x 3 at stride 1, all with SAME
-padding), then 256 ReLU units, at flax's default initialisation. The heads
-after it are each agent's own. <code>cnn_spec</code> builds another network, such as
-MinAtar's:</p>
+<p>Agents that read images build the networks octax's own agents use unless
+you pass <code>cnn_spec</code>, <code>head_architecture</code> or <code>head_kernel_init</code>: three ReLU
+convolutions (32 channels of 8 x 4 kernels at strides 4 and 2, 64 of 4 x 4
+at stride 2, 64 of 3 x 3 at stride 1, all with SAME padding), then 256
+units, at flax's default initialisation.</p>
+<table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>After the convolutions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PPO</td>
+<td>the actor and the critic share the convolutions, then each has 256 ReLU units of its own, as octax's PPO</td>
+</tr>
+<tr>
+<td>PQN</td>
+<td>256 units, a LayerNorm and a ReLU, as octax's PQN</td>
+</tr>
+<tr>
+<td>DQN, UDRL</td>
+<td>256 ReLU units</td>
+</tr>
+</tbody>
+</table>
+<p>The output layers are each agent's own. To build another network, such as
+MinAtar's, pass it:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PQN</span>
 <a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.networks.networks</span><span class="w"> </span><span class="kn">import</span> <span class="n">MINATAR_CNN</span>
 <a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>

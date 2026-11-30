@@ -4,6 +4,15 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
+## Unreleased
+
+- **octax's arcade games.** `"octax:<game>"`, such as `"octax:brix"`, builds
+  one of [octax](https://github.com/riiswa/octax)'s CHIP-8 games, emulated
+  in JAX, as a gymnax environment: it trains in the same compiled program as
+  the agent and its seeds. The images are 32 x 64 with a channel per frame;
+  `cnn_image_shape=(32, 64, 4)` reads them with a CNN. They come with the
+  new `octax` extra.
+
 ## 0.7.0
 
 2026-11-30. What a user of 0.6.0 meets:

@@ -86,6 +86,11 @@ manifolds = [
     { name = "phate" },
     { name = "umap-learn" },
 ]
+octax = [
+    { name = "octax" },
+    { name = "opencv-python-headless" },
+    { name = "pillow" },
+]
 playground = [
     { name = "brax" },
     { name = "mujoco" },
@@ -108,7 +113,7 @@ wandb = [
 [package.dev-dependencies]
 dev = [
     { name = "adastop" },
-    { name = "ajax-rl", extra = ["gymnasium", "gymnasium-mjx", "manifolds", "playground", "render"] },
+    { name = "ajax-rl", extra = ["gymnasium", "gymnasium-mjx", "manifolds", "octax", "playground", "render"] },
     { name = "coverage" },
     { name = "matplotlib" },
     { name = "mypy" },
@@ -161,9 +166,12 @@ requires-dist = [
     { name = "mujoco", marker = "extra == 'playground'", specifier = ">=3.7,<3.16" },
     { name = "mujoco-mjx", extras = ["warp"], marker = "extra == 'playground'", specifier = ">=3.7,<3.16" },
     { name = "numpy", specifier = ">=2.1,<3" },
+    { name = "octax", marker = "extra == 'octax'", specifier = ">=0.1.1" },
+    { name = "opencv-python-headless", marker = "extra == 'octax'", specifier = ">=4.10.0.84" },
     { name = "optax", specifier = ">=0.2.6,<0.3" },
     { name = "pandas", marker = "extra == 'reproduction'", specifier = ">=2.2,<3" },
     { name = "phate", marker = "extra == 'manifolds'", specifier = ">=2.0" },
+    { name = "pillow", marker = "extra == 'octax'", specifier = ">=10.1" },
     { name = "playground", marker = "extra == 'playground'", specifier = ">=0.2.0,<0.3" },
     { name = "pyarrow", marker = "extra == 'reproduction'", specifier = ">=15" },
     { name = "tensorboardx", specifier = ">=2.6.4,<3" },
@@ -171,7 +179,7 @@ requires-dist = [
     { name = "umap-learn", marker = "extra == 'manifolds'", specifier = ">=0.5.7" },
     { name = "wandb", marker = "extra == 'wandb'", specifier = ">=0.19.9" },
 ]
-provides-extras = ["cuda", "compare", "reproduction", "manifolds", "brax", "playground", "gymnasium", "gymnasium-mjx", "render", "wandb"]
+provides-extras = ["cuda", "compare", "reproduction", "manifolds", "brax", "playground", "gymnasium", "gymnasium-mjx", "octax", "render", "wandb"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -179,6 +187,7 @@ dev = [
     { name = "ajax-rl", extras = ["gymnasium"] },
     { name = "ajax-rl", extras = ["gymnasium-mjx"] },
     { name = "ajax-rl", extras = ["manifolds"] },
+    { name = "ajax-rl", extras = ["octax"] },
     { name = "ajax-rl", extras = ["playground"] },
     { name = "ajax-rl", extras = ["render"] },
     { name = "coverage", extras = ["toml"], specifier = ">=7.8.0,<8" },
@@ -2416,6 +2425,41 @@ dependencies = [
 wheels = [
     { url = "https://files.pythonhosted.org/packages/92/62/ec1c9a367ede1ac030b5c2fa37caeaf33c6841beb9c3665497e8bbf70194/nvidia_nvshmem_cu12-3.8.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:313ba41c8aacf03f9524ca83ddb2c62e7b3d82f71af815a35e3739f3d64452b2", size = 280599580, upload-time = "2026-09-22T19:27:39.556Z" },
     { url = "https://files.pythonhosted.org/packages/42/1d/3ffe6972761c9e77d6bf3cc15d0cea27ac23341de5436e091c6c965c3886/nvidia_nvshmem_cu12-3.8.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:b2e5760d6158aefe7bb74348d5128bb1b46a7dd1fd4b7b1e6fe55b4b07888f70", size = 280800183, upload-time = "2026-09-22T19:28:53.747Z" },
+]
+
+[[package]]
+name = "octax"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "flax" },
+    { name = "jax" },
+    { name = "jaxlib" },
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/29/93/6fdc6a99a154a53744d7bd6925e06275388a1b83ee26a36c170c7462c6e2/octax-0.1.1.tar.gz", hash = "sha256:97a5252770746afbbef19a7bde5103ebc6293e56f21d01dc0a74e41206a2c33b", size = 64478, upload-time = "2026-04-19T23:20:19.278Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2b/09/558db9c58b3d0f0404bcf5dae53e1a14aa0839d01d5166196198e2caec2f/octax-0.1.1-py3-none-any.whl", hash = "sha256:77a3606921763ad022be7969c1a2006e88ea5fc2105ba875bfd5d7170ce8009b", size = 83003, upload-time = "2026-04-19T23:20:18.073Z" },
+]
+
+[[package]]
+name = "opencv-python-headless"
+version = "5.1.0.95"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6b/51/33b8c7255f3bdd920d6238aa478faf1e2136d5a51f17d826c13902ca7195/opencv_python_headless-5.1.0.95.tar.gz", hash = "sha256:9002add14b121b9a0d64dcaff48e5cac69a7987efcf2847f7db075c2d3b9633b", size = 83423991, upload-time = "2026-11-17T18:19:14.93Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a7/76/95bb6ecdb317bf839fc653d26055df7355b9290876ffebc0a8a68f0c8740/opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_arm64.whl", hash = "sha256:512f5c704eeedd0c550cf2daca42e4312f6d30bb047680f1563c661eb9ee7e82", size = 25824488, upload-time = "2026-11-17T17:40:36.008Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/ba/e4773fad5195bbb33e4acbec6710315e90b487c23d101f8b886d8341ed7c/opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_x86_64.whl", hash = "sha256:1193ffb8a60d0496dbac652f052791dc0f0da6a298e215c93d1d8c9dd67b89e9", size = 47012519, upload-time = "2026-11-17T17:40:59.708Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/2a/e42c34358d69a26bd5e88ba9241437c58b78876cf0d13ecc09df9042ed4f/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:58835db7491d6564e816c4fbbedffe72afa3976dc19ccd7439916ec0e534f6c2", size = 35797194, upload-time = "2026-11-17T18:17:12.136Z" },
+    { url = "https://files.pythonhosted.org/packages/37/63/6f18cf6b25aca818c5432317f9c9db3ee87d9f03d576d1e5953910429be3/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:93cc83677f07791a9d3284bb6b9bbf7c2ffcca05aabcee239e68ca4abaf50aa1", size = 57722171, upload-time = "2026-11-17T18:17:22.507Z" },
+    { url = "https://files.pythonhosted.org/packages/26/db/73313673e5c07eb4023c929022e6ef5f7cfd7885f7ea14019b1e1f74540a/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:11d9753e15b8b3c56e6aa765139f722ca19ff26016d43bc81035f5d122731a81", size = 40022516, upload-time = "2026-11-17T18:17:30.669Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/be/cdf44e32b580af6c0e8f237665c538e6a5a37872f865e92e08fb854d5fd9/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:7d387d4a64abe0c737440d38b5a90822f9bbcc10c8ce06a35904d6ecf7a2fb30", size = 63704594, upload-time = "2026-11-17T18:17:50.623Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/fb/2a03c688595f0c1541c31fe5a767072102f7bed82e3122e9348723c347fb/opencv_python_headless-5.1.0.95-cp37-abi3-win32.whl", hash = "sha256:3d57365e8050a968a60095fa78a108f765b094914f5ad863c45ff5cef8844069", size = 37076072, upload-time = "2026-11-17T14:37:37.864Z" },
+    { url = "https://files.pythonhosted.org/packages/26/d1/a52c8d8e1cecf86725930170dfba1c7c1f59674ac8f131e96583aa41433d/opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl", hash = "sha256:2fd11ce2e88feb28869ad5762a31546ce0062e7c55c130c425ccd3918a19e4fa", size = 47789463, upload-time = "2026-11-17T14:37:33.153Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/72/0af4755ec5ea9fd7d478900405193f6e2d895383f26a31875e7fc7d22a12/opencv_python_headless-5.1.0.95-cp37-abi3-win_arm64.whl", hash = "sha256:a508c7c30815ccb5990d15427daf1397e33c850d8aab6efc3a5eaff035bebc80", size = 15631616, upload-time = "2026-11-17T14:37:27.735Z" },
 ]
 
 [[package]]

@@ -28,7 +28,7 @@ runtime alone:
 
 | Group | Default | What it adds |
 | --- | --- | --- |
-| `dev` | yes | pytest, coverage, pre-commit, ruff, mypy, adastop, the probing environments the tests train on, and the `playground`, `gymnasium`, `gymnasium-mjx`, `render` and `manifolds` extras |
+| `dev` | yes | pytest, coverage, pre-commit, ruff, mypy, adastop, the probing environments the tests train on, and the `playground`, `gymnasium`, `gymnasium-mjx`, `octax`, `render` and `manifolds` extras |
 | `wandb` | no | the `wandb` extra |
 | `plane` | no | [TargetGym](https://github.com/YannBerthelot/TargetGym), for the Plane3DCircle scenario of the speed benchmark (`benchmarks/perf_bench.py`) |
 | `docs` | no | MkDocs and its plugins, to build the documentation site |

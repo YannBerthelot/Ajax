@@ -5,7 +5,7 @@ the CHANGELOG's "Clearer errors and checks"):
   - ``ObservationWrapper`` applies its ``observation`` to what reset and
     step return and to the finished episode's last observation in the info;
   - an unknown environment id is refused naming the closest known ids, an
-    unknown prefix naming the two prefixes, and an unknown agent argument
+    unknown prefix naming the prefixes, and an unknown agent argument
     naming the arguments it resembles;
   - an agent on the wrong kind of actions names the agents acting in them;
   - ``predict`` refuses an observation of another shape than the
@@ -16,8 +16,9 @@ the CHANGELOG's "Clearer errors and checks"):
     warns, naming the shape, and one with another shape is refused;
   - a budget below one rollout warns that no evaluation is recorded;
   - a Gymnasium environment whose package Ajax's extra does not hold is
-    not answered with that extra, and a ``mujoco:`` id without MuJoCo names
-    the playground extra;
+    not answered with that extra, a ``mujoco:`` id without MuJoCo names
+    the playground extra, and an ``octax:`` id without octax the octax
+    extra;
   - (docs/guide/expert-guidance.md, "The expert", convention 3) an expert
     keeps its action's last axis: one that drops it is refused, naming the
     expert, where Ajax first calls it;
@@ -115,8 +116,8 @@ def test_an_unknown_environment_id_names_the_closest():
         PPO("CartPole-v2")
 
 
-def test_an_unknown_prefix_names_the_two_prefixes():
-    with pytest.raises(ValueError, match=r"'gymnasium:'.*'mujoco:'"):
+def test_an_unknown_prefix_names_the_prefixes():
+    with pytest.raises(ValueError, match=r"'gymnasium:'.*'mujoco:'.*'octax:'"):
         PPO("gym:Zzz")
 
 
@@ -262,6 +263,14 @@ def test_a_mujoco_id_without_its_package_names_the_gymnasium_mjx_extra(monkeypat
     monkeypatch.setitem(sys.modules, "gymnasium_mjx", None)
     with pytest.raises(ImportError, match=r"ajax-rl\[gymnasium-mjx\]"):
         build_env_from_id("mujoco:Reacher-v5")
+
+
+def test_an_octax_id_without_its_package_names_the_octax_extra(monkeypatch):
+    # None in sys.modules makes the import fail as a missing package does.
+    monkeypatch.setitem(sys.modules, "octax", None)
+    monkeypatch.setitem(sys.modules, "octax.environments", None)
+    with pytest.raises(ImportError, match=r"ajax-rl\[octax\]"):
+        build_env_from_id("octax:brix")
 
 
 def torque_of_one(obs):

@@ -3444,7 +3444,9 @@ only in their output layers, as in ppo2's shared network:</p>
   refreshes after every update and every critic step.</li>
 <li><strong>PPO and APO</strong> train it with both losses: its gradient is the sum of the
   value loss's and the policy loss's, as in one network trained down the
-  summed loss. One encoder needs one architecture: <code>actor_architecture</code> and
+  summed loss. Each minibatch runs it once, both heads reading its features
+  (with memory, once per network, each replaying its own memory). One
+  encoder needs one architecture: <code>actor_architecture</code> and
   <code>critic_architecture</code> must be equal (a CNN replaces both).</li>
 <li><strong>The off-policy agents</strong> (SAC, TD3, REDQ, TQC, ASAC, RVI-SAC, AVG, IQL)
   train it with the critic's loss alone; the actor reads it without a

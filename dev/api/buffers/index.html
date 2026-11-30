@@ -3180,6 +3180,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.recurrent.policy_and_values_on_minibatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_and_values_on_minibatch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.recurrent.unsupported_recurrent_options" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3938,6 +3949,17 @@
     <span class="md-ellipsis">
       
         predict_values_on_minibatch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.recurrent.policy_and_values_on_minibatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_and_values_on_minibatch
       
     </span>
   </a>
@@ -4930,9 +4952,9 @@ transformer or Mamba; a network's memory is also called its carry).</p>
   2019): sample_and_burnin_sequences draws the windows, and actor_dist and
   q_values run the networks over them. Their networks are Ni et al.'s (the
   section below).
-- PPO computes its values on a rollout with compute_rollout_values, and its
-  losses run its networks with get_policy_on_minibatch and
-  predict_values_on_minibatch, each for a network with or without memory
+- PPO computes its values on a rollout with compute_rollout_values, and
+  PPO and APO run their networks for their losses with
+  policy_and_values_on_minibatch, for networks with or without memory
   (the on-policy section).</p>
 <p>How an off-policy agent trains its memory:
 1. Sample, for each environment, a window of burn_in + sequence_length + 1
@@ -5497,6 +5519,42 @@ observations that start an episode.</p>
 for an on-policy loss: one critic, so without the ensemble's axis.</p>
 <p>A critic with memory replays the minibatch's sequences from critic_hidden,
 as get_policy_on_minibatch replays the actor's.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.recurrent.policy_and_values_on_minibatch" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">policy_and_values_on_minibatch</span>
+
+
+<a href="#ajax.agents.recurrent.policy_and_values_on_minibatch" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_and_values_on_minibatch</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">actor_state</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">actor_params</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">critic_state</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">critic_params</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">minibatch</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The actor's policy (get_policy_on_minibatch) and the critic's values
+(predict_values_on_minibatch) at the minibatch's observations, for a loss
+of both networks. An actor sharing the critic's encoder reads it from
+critic_params (with_critic_encoder), so the gradient of such a loss with
+respect to critic_params trains the encoder through both.</p>
+<p>A shared encoder without memory runs once, both heads reading its
+features. Run once per network, it would take one weight gradient per
+run in the backward pass, which XLA sums but does not merge (twice a
+CNN's costliest kernel). The values are the two runs': both networks read
+the observations normalised alike (mirror_obs_norm) through one encoder.
+With memory each network replays its own carries, so each runs it.</p>
 
 
     </div>

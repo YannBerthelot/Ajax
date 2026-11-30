@@ -4019,10 +4019,10 @@ GAE inside its loss and stops the gradient there instead).</p>
     <div class="doc doc-contents ">
 
         <p>One gradient step of the critic and one of the actor on the
-minibatch. Both gradients are taken at the parameters this step starts
-from, then clipped together and applied. That is ppo2's single step
-down the sum of the two losses (compute_actor_critic_gradients),
-with or without a shared encoder.</p>
+minibatch: the gradient of the sum of the two losses, ppo2's single
+loss, taken at the parameters this step starts from, then clipped
+together and applied. Without a shared encoder each network's
+gradient is that of its own loss; a shared encoder's is both's.</p>
 
 
     </div>

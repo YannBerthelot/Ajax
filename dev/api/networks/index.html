@@ -2697,6 +2697,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Actor">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.Actor.policy_from_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_from_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2707,6 +2724,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Squashed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.Squashed.policy_from_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_from_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -2777,6 +2811,28 @@
     <span class="md-ellipsis">
       
         quantiles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.MultiCritic.encode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        encode
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.MultiCritic.values_from_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        values_from_features
       
     </span>
   </a>
@@ -4528,6 +4584,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Actor">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.Actor.policy_from_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_from_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4538,6 +4611,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Squashed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.Squashed.policy_from_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_from_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -4608,6 +4698,28 @@
     <span class="md-ellipsis">
       
         quantiles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.MultiCritic.encode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        encode
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.MultiCritic.values_from_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        values_from_features
       
     </span>
   </a>
@@ -6419,6 +6531,29 @@ not in the architecture, which keeps the policy unconstrained.</p>
 
 
 
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.networks.networks.Actor.policy_from_features" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">policy_from_features</span>
+
+
+<a href="#ajax.networks.networks.Actor.policy_from_features" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_from_features</span><span class="p">(</span><span class="n">embedding</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The policy at the features of its encoder (and memory block):
+the layers after them. Also read alone, on a shared encoder's
+features computed once for the actor and the critic
+(recurrent.policy_and_values_on_minibatch).</p>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -6468,6 +6603,26 @@ share one scope, so the parameters are <code>actor</code>'s alone.</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.networks.networks.Squashed.policy_from_features" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">policy_from_features</span>
+
+
+<a href="#ajax.networks.networks.Squashed.policy_from_features" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_from_features</span><span class="p">(</span><span class="n">features</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>actor</code>'s policy at its encoder's features, squashed.</p>
+
+
+    </div>
+
+</div>
 
 
 
@@ -6638,6 +6793,49 @@ share one scope, so the parameters are <code>actor</code>'s alone.</p>
     <div class="doc doc-contents ">
 
         <p>Every member's quantiles, the ensemble axis first.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.networks.networks.MultiCritic.encode" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">encode</span>
+
+
+<a href="#ajax.networks.networks.MultiCritic.encode" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">encode</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The shared encoder's features at x (share_encoder, without
+memory), which values_from_features and the actor's
+policy_from_features read: one pass for both networks
+(recurrent.policy_and_values_on_minibatch).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.networks.networks.MultiCritic.values_from_features" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">values_from_features</span>
+
+
+<a href="#ajax.networks.networks.MultiCritic.values_from_features" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">values_from_features</span><span class="p">(</span><span class="n">features</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Every member's value at the shared encoder's features (encode).</p>
 
 
     </div>

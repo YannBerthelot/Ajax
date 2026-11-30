@@ -86,6 +86,44 @@ uv run python benchmarks/reference/refcmp_publish.py mujoco
 The last command writes [`docs/reproduction/mujoco.md`](../../docs/reproduction/mujoco.md):
 the tests, both sides' wall and CPU time, and the curves.
 
+### Results, 2026-11-30
+
+Final returns, 50 seeds a side (margin set before the runs):
+
+| Comparison | SB3 | Ajax | Difference [90% interval] | Margin | Verdict |
+|---|---|---|---|---|---|
+| PPO-Hopper | 917 | 900 | -17 [-106, +72] | ±46 | inconclusive |
+| PPO-HalfCheetah | 5582 | 5478 | -104 [-368, +160] | ±279 | inconclusive |
+| SAC-Hopper | 2788 | 3111 | +324 [+79, +568] | ±139 | inconclusive, Ajax higher |
+| SAC-HalfCheetah | 10676 | 10885 | +208 [-79, +496] | ±534 | similar |
+
+The mean curves overlap for both PPO tasks and SAC-HalfCheetah; on SAC-Hopper
+Ajax learns faster and ends about 12% higher. The two PPO tests are
+inconclusive because the seed spread is wide, not because the means differ.
+
+PPO-Hopper stays near 900-1000 on both sides, below the Zoo's published 2410
+(one seed, Hopper-v3). Running the Zoo's own `train.py` at the pinned commit
+(`--algo ppo --env Hopper-v4`, seeds 0-2, SB3 2.9.2) gave 1014, 1002 and 993,
+so the harness reproduces what the Zoo's settings do today.
+
+Time. The batch times in `docs/reproduction/mujoco.md` ran on shared hosts:
+SB3 25 seeds at a time on bob (AMD EPYC 9454, load 140-200 on 168-192
+threads) and, for SAC-HalfCheetah, on flanders (Xeon Gold 6134, 25 processes
+on 16 physical cores); Ajax ran all 50 seeds in one program on one L40S. Clean
+SB3 seed times were measured separately on an otherwise idle flanders, 3 seeds
+per comparison, one process per physical core (12 of 16, load about 12 then 6):
+
+| Comparison | SB3, one seed on one core | SB3, 50 seeds on 16 cores (4 rounds) | Ajax, 50 seeds on one L40S | Ratio |
+|---|---|---|---|---|
+| PPO-Hopper | 32 min | 128 min | 73 min | 1.8x |
+| PPO-HalfCheetah | 36 min | 146 min | 37 min | 3.9x |
+| SAC-Hopper | 232 min | 928 min | 91 min | 10x |
+| SAC-HalfCheetah | 219 min | 876 min | 55 min | 16x |
+
+The 16-core column is the clean one-seed time times four rounds; the ratio is
+that column over Ajax's. Ajax's time was measured only at 50 seeds, so the
+seed count where it starts to beat SB3 is not measured here.
+
 The records in `results/*.jsonl` and `refcmp_report.py` are an earlier
 recording, made before the protocol, while SB3 still trained on
 Gymnasium's own environments; the sections below describe them.

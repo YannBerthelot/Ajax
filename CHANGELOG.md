@@ -6,6 +6,15 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A logging worker that dies no longer hangs the end of training.**
+  Stopping the worker waited for it to handle every message, which a dead
+  worker never does: one that died as training ended, such as a worker
+  importing a script that trains without `if __name__ == "__main__":`,
+  hung `train` for good. The stop now waits on the worker's process, at
+  most 300 s for it to write and close its backends, and warns that the
+  logs are missing when the worker died. A program whose dead worker left
+  more unwritten logs than a pipe holds no longer hangs at exit either.
+  0.6.0 had both hangs.
 - **The GPU-gain timings run MuJoCo on Warp, and the gain by seeds moves to
   HalfCheetah.** The performance guide's gain of one L40S over four CPU
   cores with 1, 10 and 50 seeds is now timed on HalfCheetah-v5 through

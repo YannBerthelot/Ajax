@@ -190,7 +190,7 @@ def new_run_id() -> str:
 # so 'fork' would copy a live CUDA context into the child and cause crashes.
 _mp_ctx = mp.get_context("spawn")
 
-_log_queue: Optional[Any] = None  # _mp_ctx.JoinableQueue at runtime
+_log_queue: Optional[Any] = None  # _mp_ctx.Queue at runtime
 _log_process: Optional[Any] = None  # _mp_ctx.Process at runtime
 _pending_init_msgs: list = []  # messages buffered before worker starts
 # The backends sent to the worker, each at the index the worker holds it at.
@@ -228,13 +228,11 @@ def _logging_worker(q: Any) -> None:
         except Exception as exc:
             # A message this process cannot unpickle, such as a backend whose
             # class it cannot import (one defined in a notebook): reported
-            # and dropped, and counted done so that stopping does not hang.
+            # and dropped.
             print(f"[logging worker] dropped a message it cannot read: {exc}")
-            q.task_done()
             continue
 
         if item is None:  # poison pill — close every backend and shut down
-            q.task_done()
             break
 
         kind = item[0]
@@ -250,7 +248,6 @@ def _logging_worker(q: Any) -> None:
             _, run_id, metrics, step = item
             for backend in routes.get(run_id, []):
                 _call(backend, "log", run_id, step, metrics)
-        q.task_done()
 
     for backend in backends.values():
         _call(backend, "close")
@@ -268,7 +265,7 @@ def start_async_logging() -> None:
     """Spawn the logging process (once; no-op if already running)."""
     global _log_queue, _log_process, _pending_init_msgs
     if _log_process is None or not _log_process.is_alive():
-        _log_queue = _mp_ctx.JoinableQueue()
+        _log_queue = _mp_ctx.Queue()
         # Force CPU in the child: importing this module imports ajax, and so
         # jax, which would otherwise pre-allocate GPU memory in the worker.
         _old = os.environ.get("JAX_PLATFORMS")
@@ -306,34 +303,46 @@ def _restore_platforms(old: Optional[str]) -> None:
 def stop_async_logging() -> None:
     """Drain the queue, then stop the logging process."""
     global _log_queue, _log_process, _pending_init_msgs
-    if _log_process is not None and _log_process.exitcode not in (None, 0):
-        # The worker died before its poison pill: nothing it held was written.
-        warn_user(
-            f"The logging process stopped early (exit code"
-            f" {_log_process.exitcode}): this run's logs are missing or"
-            f" incomplete; train's evaluations are whole. {UNGUARDED_SCRIPT}"
-        )
-    if _log_process is not None and _log_process.is_alive() and _log_queue is not None:
-        _log_queue.put(None)  # poison pill
-        try:
-            _log_queue.join()  # wait until all task_done() calls balance put() calls
-        except Exception:
-            pass
-        _log_process.join(timeout=300)
-        if _log_process.is_alive():
-            _log_process.terminate()
+    if _log_process is not None and _log_queue is not None:
+        stop_logging_worker(_log_process, _log_queue)
     _log_queue = None
     _log_process = None
     _pending_init_msgs.clear()
     _sent_backends.clear()
 
 
+def stop_logging_worker(process: Any, log_queue: Any) -> None:
+    """Stop the logging worker running in process and reading log_queue: the
+    poison pill, then up to 300 s for the process to end, after which it is
+    terminated. A worker that exited non-zero is reported.
+
+    The worker ends once it has taken the pill, after every earlier message,
+    so its end is the end of the drain. The wait is on the process, not the
+    queue: a worker that dies first, such as one importing a script that
+    trains at its top level, never takes the pill, and a wait for the queue
+    to empty never ended.
+    """
+    if process.is_alive():
+        log_queue.put(None)  # poison pill
+        process.join(timeout=300)
+    if process.is_alive():
+        process.terminate()
+    elif process.exitcode not in (None, 0):
+        warn_user(
+            f"The logging process stopped early (exit code"
+            f" {process.exitcode}): this run's logs are missing or"
+            f" incomplete; train's evaluations are whole. {UNGUARDED_SCRIPT}"
+        )
+    # What the worker left unread has no reader: exiting must not wait to
+    # flush it into the pipe, which it can fill.
+    log_queue.cancel_join_thread()
+
+
 def _send(message: tuple) -> None:
     """A backend or a run to the worker, or held until it starts.
 
     Checked to pickle here, before training: the queue pickles in a thread
-    of its own, where a failure is only printed, and stopping the worker
-    then waits forever for the message.
+    of its own, where a failure is only printed and the message lost.
     """
     try:
         pickle.dumps(message)

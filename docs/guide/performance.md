@@ -29,14 +29,17 @@ many](#one-seed-and-many)).
 ![Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device](performance-figures/speed-by-family.svg)
 
 How long that takes: the wall clock to train every seed for 1,000,000 steps
-at those speeds, each library on its faster device (MJX: MuJoCo Warp on the
-L40S, pure JAX on the CPU).
+at those speeds, each library on its faster device. On HalfCheetah, Warp is
+MuJoCo Warp, which runs on the L40S only, and MJX is MJX's pure-JAX physics;
+Ajax has a line for each, each on its faster device.
 
-![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family.svg)
+![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family-light.svg#only-light)
+![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family-dark.svg#only-dark)
 
 And Ajax against each library, with as many seeds:
 
-![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library.svg)
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-light.svg#only-light)
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-dark.svg#only-dark)
 
 <!-- speed-by-family:start -->
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
@@ -159,6 +162,58 @@ PQN:
 
 [benchmarks/speed](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/speed)
 has the method, each library's versions, the scripts and the records.
+
+### How long a run takes
+
+The time figure takes each speed out to 1,000,000 steps per seed. Full runs
+of Ajax's SAC, timed from launch to end with start-up included, land within
+5% of it (within 2% from 10 seeds), and the speed holds as the replay buffers
+fill:
+
+<!-- speed-full-runs:start -->
+| Seeds | Projected from the timed stretch (min) | Full run, launch to end (min) | Its last 99% ÷ 11 times its first 9% (time over time) |
+|---:|---:|---:|---:|
+| 1 | 25.6 | 26.7 | 0.99 |
+| 10 | 30.0 | 30.5 | 0.97 |
+| 50 | 54.1 | 53.8 | 0.98 |
+
+SAC on HalfCheetah-v5, 1,000,000 steps per seed, MuJoCo Warp on one NVIDIA L40S, no evaluation.
+<!-- speed-full-runs:end -->
+
+The time figure leaves each library's start-up out. Ajax's, from launch to
+the end of a first call that runs through the first update (imports,
+building the environment, compiling), on each cell's shown device: cold,
+with empty compile caches as on a first run, and warm, with the caches Ajax
+and MuJoCo Warp keep by default filled by an earlier run:
+
+<!-- speed-startup:start -->
+| Algorithm | Task | Seeds | Device | Cold (s) | Warm (s) |
+|---|---|---:|---|---:|---:|
+| SAC | Pendulum-v1 | 1 | one NVIDIA L40S | 22 | 5 |
+| SAC | Pendulum-v1 | 10 | one NVIDIA L40S | 23 | 6 |
+| SAC | Pendulum-v1 | 50 | one NVIDIA L40S | 24 | 5 |
+| SAC | HalfCheetah-v5 | 1 | one NVIDIA L40S | 61 | 14 |
+| SAC | HalfCheetah-v5 | 10 | one NVIDIA L40S | 54 | 14 |
+| SAC | HalfCheetah-v5 | 50 | one NVIDIA L40S | 52 | 14 |
+| TD3 | Pendulum-v1 | 1 | one NVIDIA L40S | 22 | 5 |
+| TD3 | Pendulum-v1 | 10 | one NVIDIA L40S | 23 | 5 |
+| TD3 | Pendulum-v1 | 50 | one NVIDIA L40S | 23 | 5 |
+| TD3 | HalfCheetah-v5 | 1 | one NVIDIA L40S | 48 | 14 |
+| TD3 | HalfCheetah-v5 | 10 | one NVIDIA L40S | 51 | 14 |
+| TD3 | HalfCheetah-v5 | 50 | one NVIDIA L40S | 51 | 15 |
+| PPO | CartPole-v1 | 1 | four CPU cores | 6 | 3 |
+| PPO | CartPole-v1 | 10 | one NVIDIA L40S | 16 | 5 |
+| PPO | CartPole-v1 | 50 | one NVIDIA L40S | 16 | 5 |
+| PPO | HalfCheetah-v5 | 1 | four CPU cores | 31 | 21 |
+| PPO | HalfCheetah-v5 | 10 | one NVIDIA L40S | 37 | 14 |
+| PPO | HalfCheetah-v5 | 50 | one NVIDIA L40S | 39 | 14 |
+| DQN | CartPole-v1 | 1 | one NVIDIA L40S | 17 | 6 |
+| DQN | CartPole-v1 | 10 | one NVIDIA L40S | 17 | 6 |
+| DQN | CartPole-v1 | 50 | one NVIDIA L40S | 18 | 5 |
+| PQN | CartPole-v1 | 1 | one NVIDIA L40S | 14 | 4 |
+| PQN | CartPole-v1 | 10 | one NVIDIA L40S | 16 | 4 |
+| PQN | CartPole-v1 | 50 | one NVIDIA L40S | 15 | 4 |
+<!-- speed-startup:end -->
 
 ### One seed and many
 

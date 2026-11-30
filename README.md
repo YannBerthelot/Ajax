@@ -65,6 +65,12 @@ compile into one program that stays on the CPU or the GPU from start to
 end. Gymnasium's MuJoCo tasks also run in JAX, with the `gymnasium-mjx`
 extra: `SAC("mujoco:HalfCheetah-v5")`
 ([Environments](https://yannberthelot.github.io/Ajax/latest/guide/environments/#gymnasiums-mujoco-tasks-in-jax)).
+On an NVIDIA GPU, `mujoco:` and Playground tasks step MuJoCo Warp by
+default, which trained about five times faster than MJX's pure-JAX physics
+on an L40S; to keep pure JAX, build the environment with
+`build_env_from_id(env_id, n_envs=..., physics="jax")` and pass it to the
+agent with the same `n_envs`
+([MuJoCo Warp on a GPU](https://yannberthelot.github.io/Ajax/latest/guide/environments/#mujoco-warp-on-a-gpu)).
 Any [Gymnasium](https://gymnasium.farama.org) environment runs too, with
 `PPO("gymnasium:CartPole-v1")`; it steps in Python, so training is slower
 and a GPU does not help
@@ -94,15 +100,15 @@ them instead.
 
 ## Speed
 
-The environment, the agent and every seed compile into one program, so many seeds train at once on one device. With few seeds, a library stepping C MuJoCo can be faster: on HalfCheetah, SB3 trains PPO faster with up to ten seeds, Ajax on one L40S from about a dozen. With 10 seeds, one NVIDIA L40S ran SAC 15 times as fast as four CPU cores, and CrossQ, REDQ, DreamerV3 and TD-MPC2 about 80 to 110 times ([speeds](https://yannberthelot.github.io/Ajax/latest/guide/performance/#cpu-or-gpu)).
+The environment, the agent and every seed compile into one program, so many seeds train at once on one device. With few seeds, a library stepping C MuJoCo can be faster: on HalfCheetah, SB3 trains PPO faster with up to ten seeds, Ajax on one L40S from about a dozen. With 10 seeds on CheetahRun, one NVIDIA L40S ran SAC 26 times as fast as four CPU cores, and REDQ, CrossQ and TD-MPC2 65 to 101 times ([speeds](https://yannberthelot.github.io/Ajax/latest/guide/performance/#cpu-or-gpu)).
 
 <!-- speed-by-family:start -->
 Ajax's speed over the fastest other library on each task, each library on its faster device (four CPU cores or one NVIDIA L40S): with 10 seeds, SAC and TD3 8.3 to 76.7 times, PPO 0.9 to 1.1 times, DQN and PQN 1.0 to 1.3 times; with 50 seeds, SAC and TD3 8.3 to 81.6 times, PPO 1.0 times, DQN and PQN 0.8 to 1.2 times. On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the GPU and MJX's pure JAX on the CPU, the others C MuJoCo ([figure and settings](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries)).
 <!-- speed-by-family:end -->
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-10-50-dark.svg">
-  <img alt="How many times as fast Ajax trains as each library, with 10 and 50 seeds, each on its faster device" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-10-50-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-wide-dark.svg">
+  <img alt="How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-wide-light.svg">
 </picture>
 
 <picture>

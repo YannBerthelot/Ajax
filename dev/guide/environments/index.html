@@ -3656,16 +3656,17 @@ describes each one.</p>
 <li>Every episode starts from the same screen; the reset's key seeds the
   game's random numbers.</li>
 </ul>
-<p>DQN and PQN read these images through MinAtar's network, as they do on
-MinAtar: Mnih et al.'s needs 36 pixels a side. octax's own agents use
-three convolutions with wider kernels and strides; <code>cnn_spec</code> takes those
-instead:</p>
+<p>Agents that read images (DQN, PQN, PPO and UDRL) build octax's own
+network on these games unless you pass <code>cnn_spec</code>: the network of octax's
+agents, three ReLU convolutions (32 channels of 8 x 4 kernels at strides 4
+and 2, 64 of 4 x 4 at stride 2, 64 of 3 x 3 at stride 1, all with SAME
+padding), then 256 ReLU units, at flax's default initialisation. The heads
+after it are each agent's own. <code>cnn_spec</code> builds another network, such as
+MinAtar's:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PQN</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.networks.networks</span><span class="w"> </span><span class="kn">import</span> <span class="n">CNNSpec</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.networks.networks</span><span class="w"> </span><span class="kn">import</span> <span class="n">MINATAR_CNN</span>
 <a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="c1"># The convolutions of octax&#39;s agents (octax/agents/pqn.py), then 256 units.</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="n">octax_cnn</span> <span class="o">=</span> <span class="n">CNNSpec</span><span class="p">((</span><span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="p">((</span><span class="mi">8</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">256</span><span class="p">,</span> <span class="s2">&quot;SAME&quot;</span><span class="p">)</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PQN</span><span class="p">(</span><span class="s2">&quot;octax:brix&quot;</span><span class="p">,</span> <span class="n">cnn_image_shape</span><span class="o">=</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">cnn_spec</span><span class="o">=</span><span class="n">octax_cnn</span><span class="p">)</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PQN</span><span class="p">(</span><span class="s2">&quot;octax:brix&quot;</span><span class="p">,</span> <span class="n">cnn_image_shape</span><span class="o">=</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">cnn_spec</span><span class="o">=</span><span class="n">MINATAR_CNN</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="diverging-simulators">Diverging simulators<a class="headerlink" href="#diverging-simulators" title="Permanent link">&para;</a></h3>
 <p>A simulator can diverge: Playground's humanoid tasks do, rarely, after a

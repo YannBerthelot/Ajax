@@ -3323,7 +3323,11 @@ sets the convolutions:</p>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_048</span><span class="p">)</span>
 </code></pre></div>
 <p>DQN and PQN default to their reference codes' networks (see their pages),
-PPO and UDRL to <code>CNNSpec()</code>:</p>
+PPO and UDRL to <code>CNNSpec()</code>. An environment can declare the network it is
+meant to be trained with, as a <code>reference_cnn_spec</code> attribute holding a
+<code>CNNSpec</code>; without a <code>cnn_spec</code>, every agent then builds that one. octax's
+games declare octax's own network
+(<a href="../environments/#octaxs-arcade-games">octax's arcade games</a>).</p>
 <table>
 <thead>
 <tr>

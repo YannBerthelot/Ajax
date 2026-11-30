@@ -781,6 +781,70 @@ def tint(ratio: float, theme: dict) -> str:
     return colours.to_hex([x + (y - x) * depth for x, y in zip(a, b, strict=True)])
 
 
+def kept_ratios(speeds: dict, seed_counts: tuple) -> list:
+    """table_rows at the given seed counts only, without the libraries that
+    have none of them."""
+    columns = [specs.SEEDS.index(seeds) for seeds in seed_counts]
+    rows = []
+    for algorithm, task, library, ratios in table_rows(speeds):
+        kept = [ratios[column] for column in columns]
+        if any(ratio is not None for ratio in kept):
+            rows.append((algorithm, task, library, kept))
+    return rows
+
+
+def table_canvas(plt, width: float, height: float, margin: float):
+    """A table's figure and its axes, in inches from the top left, with the
+    margin above for the caption."""
+    figure = plt.figure(figsize=(width + 0.2, height + margin))
+    axis = figure.add_axes(
+        (
+            0.1 / (width + 0.2),
+            0.05 / (height + margin),
+            width / (width + 0.2),
+            height / (height + margin),
+        )
+    )
+    axis.set_xlim(0, width)
+    axis.set_ylim(height, 0)
+    axis.axis("off")
+    return figure, axis
+
+
+def table_cell(
+    axis, left: float, top: float, width: float, height: float, ratio, theme: dict
+) -> None:
+    """One cell: Ajax's speed over the library's in words on its tint, or a
+    dash where the library has no record at that seed count."""
+    import matplotlib.patches as patches
+
+    x, y = left + width / 2, top + height / 2
+    if ratio is None:
+        axis.text(
+            x, y, DASH, ha="center", va="center", fontsize=7.5, color=theme["muted"]
+        )
+        return
+    axis.add_patch(
+        patches.FancyBboxPatch(
+            (left + 0.06, top + 0.04),
+            width - 0.12,
+            height - 0.08,
+            boxstyle="round,pad=0,rounding_size=0.06",
+            facecolor=tint(ratio, theme),
+            edgecolor="none",
+        )
+    )
+    axis.text(
+        x,
+        y,
+        verdict(ratio),
+        ha="center",
+        va="center",
+        fontsize=7.5,
+        color=theme["text"],
+    )
+
+
 def draw_table(
     speeds: dict,
     theme_name: str = "light",
@@ -791,35 +855,17 @@ def draw_table(
     algorithm and task, a column per seed count, each cell Ajax's speed over
     the library's in words and in a tint. A figure, as Markdown cannot merge
     cells and GitHub strips the colours of HTML tables."""
-    import matplotlib.patches as patches
-
     theme = THEMES[theme_name]
     path = path or TABLE_FIGURE.with_name(f"speed-vs-each-library-{theme_name}.svg")
     plt = pyplot()
-    columns = [specs.SEEDS.index(seeds) for seeds in seed_counts]
-    rows = []
-    for algorithm, task, library, ratios in table_rows(speeds):
-        kept = [ratios[column] for column in columns]
-        if any(ratio is not None for ratio in kept):
-            rows.append((algorithm, task, library, kept))
+    rows = kept_ratios(speeds, seed_counts)
     widths = [1.7, 1.6, *[1.2] * len(seed_counts)]
     row_height, head_height, gap, margin = 0.3, 0.5, 0.08, 0.75
     groups = len({row[:2] for row in rows})
     width = sum(widths)
     height = head_height + row_height * len(rows) + gap * (groups - 1)
     with plt.rc_context(theme_style(theme)):
-        figure = plt.figure(figsize=(width + 0.2, height + margin))
-        axis = figure.add_axes(
-            (
-                0.1 / (width + 0.2),
-                0.05 / (height + margin),
-                width / (width + 0.2),
-                height / (height + margin),
-            )
-        )
-        axis.set_xlim(0, width)
-        axis.set_ylim(height, 0)
-        axis.axis("off")
+        figure, axis = table_canvas(plt, width, height, margin)
         lefts = [sum(widths[:column]) for column in range(len(widths))]
         heads = ["algorithm · task", "library"]
         heads += [f"{seeds} seed{'' if seeds == 1 else 's'}" for seeds in seed_counts]
@@ -839,36 +885,8 @@ def draw_table(
         for index, (algorithm, task, library, ratios) in enumerate(rows):
             for slot, ratio in enumerate(ratios):
                 column = 2 + slot
-                middle = lefts[column] + widths[column] / 2
-                if ratio is None:
-                    axis.text(
-                        middle,
-                        top + row_height / 2,
-                        DASH,
-                        ha="center",
-                        va="center",
-                        fontsize=7.5,
-                        color=theme["muted"],
-                    )
-                    continue
-                axis.add_patch(
-                    patches.FancyBboxPatch(
-                        (lefts[column] + 0.06, top + 0.04),
-                        widths[column] - 0.12,
-                        row_height - 0.08,
-                        boxstyle="round,pad=0,rounding_size=0.06",
-                        facecolor=tint(ratio, theme),
-                        edgecolor="none",
-                    )
-                )
-                axis.text(
-                    middle,
-                    top + row_height / 2,
-                    verdict(ratio),
-                    ha="center",
-                    va="center",
-                    fontsize=7.5,
-                    color=theme["text"],
+                table_cell(
+                    axis, lefts[column], top, widths[column], row_height, ratio, theme
                 )
             axis.text(
                 lefts[1] + 0.1,
@@ -904,6 +922,94 @@ def draw_table(
             va="top",
         )
         path.parent.mkdir(parents=True, exist_ok=True)
+        figure.savefig(path, metadata={"Date": None})
+        plt.close(figure)
+
+
+def draw_wide_table(
+    speeds: dict, theme_name: str, path: pathlib.Path, seed_counts: tuple = (10, 50)
+) -> None:
+    """The README's table, laid out wide: a row per algorithm and task, a
+    column per library and seed count, blank where the library lacks the
+    algorithm. Wide, the guide's table of three seed counts would not fit a
+    page."""
+    theme = THEMES[theme_name]
+    plt = pyplot()
+    ratios = {}
+    for algorithm, task, library, kept in kept_ratios(speeds, seed_counts):
+        ratios[(algorithm, task, library)] = kept
+    libraries = []
+    for _, _, library in ratios:
+        if library not in libraries:
+            libraries.append(library)
+    shown = {key[:2] for key in ratios}
+    rows = [
+        (algorithm, task)
+        for _, algorithm, task in cells()
+        if (algorithm, task) in shown
+    ]
+    label_width, cell_width = 1.55, 0.85
+    row_height, head_height, margin = 0.3, 0.62, 0.55
+    width = label_width + cell_width * len(libraries) * len(seed_counts)
+    height = head_height + row_height * len(rows)
+    with plt.rc_context(theme_style(theme)):
+        figure, axis = table_canvas(plt, width, height, margin)
+        axis.text(
+            0.1,
+            head_height * 0.3,
+            tracked("algorithm · task"),
+            va="center",
+            fontsize=7.5,
+            color=theme["muted"],
+        )
+        for number, library in enumerate(libraries):
+            left = label_width + cell_width * len(seed_counts) * number
+            axis.text(
+                left + cell_width * len(seed_counts) / 2,
+                head_height * 0.3,
+                tracked(library),
+                ha="center",
+                va="center",
+                fontsize=7.5,
+                color=theme["text"],
+            )
+            for slot, seeds in enumerate(seed_counts):
+                axis.text(
+                    left + cell_width * (slot + 0.5),
+                    head_height * 0.75,
+                    f"{seeds} seed{'' if seeds == 1 else 's'}",
+                    ha="center",
+                    va="center",
+                    fontsize=6.5,
+                    color=theme["muted"],
+                )
+        for line, (algorithm, task) in enumerate(rows):
+            top = head_height + row_height * line
+            axis.text(
+                0.1,
+                top + row_height / 2,
+                f"{algorithm} · {task}",
+                va="center",
+                fontsize=8,
+                color=theme["accent"],
+            )
+            for number, library in enumerate(libraries):
+                kept = ratios.get((algorithm, task, library))
+                if kept is None:
+                    continue
+                for slot, ratio in enumerate(kept):
+                    left = label_width + cell_width * (len(seed_counts) * number + slot)
+                    table_cell(axis, left, top, cell_width, row_height, ratio, theme)
+        figure.text(
+            0.01,
+            1 - 0.14 / (height + margin),
+            "Ajax against each library with as many seeds, each on its faster device.\n"
+            "On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the L40S and"
+            " MJX's pure JAX on the CPU, the others C MuJoCo.",
+            fontsize=7.5,
+            color=theme["muted"],
+            va="top",
+        )
         figure.savefig(path, metadata={"Date": None})
         plt.close(figure)
 
@@ -996,9 +1102,9 @@ def main() -> None:
     for theme in THEMES:
         draw_wall_clock(speeds, theme)
         draw_table(speeds, theme)
-        # The README's: two columns, as 32 rows of three are long there.
+        # The README's: 10 and 50 seeds, wide, as 32 rows are long there.
         short = TABLE_FIGURE.with_name(f"speed-vs-each-library-10-50-{theme}.svg")
-        draw_table(speeds, theme, short, seed_counts=(10, 50))
+        draw_wide_table(speeds, theme, short)
     page = replace_block(PAGE.read_text(), "speed-by-family", table(speeds))
     page = replace_block(page, "speed-full-runs", full_runs_block(speeds))
     page = replace_block(page, "speed-startup", startup_block())

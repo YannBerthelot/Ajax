@@ -101,6 +101,7 @@ from ajax.networks.memory import (
 )
 from ajax.networks.networks import (
     CNNSpec,
+    ReferenceNetwork,
     action_value,
     get_initialized_actor_critic,
     state_value,
@@ -294,8 +295,8 @@ class ImageObservations:
         cnn_extra_obs_dim: The features after the image, read beside the
             encoder's output.
         cnn_spec: The encoder's layers (CNNSpec); None: the network the
-            environment declares (its ``reference_cnn_spec``, as octax's
-            games do), else the agent's own default.
+            environment declares for the agent (its ``reference_networks``,
+            as octax's games do), else the agent's own default.
     """
 
     cnn_image_shape: Optional[tuple[int, int, int]] = None
@@ -314,7 +315,8 @@ class NetworkHeads:
     Args:
         head_architecture: Those layers, written as an architecture is
             (``("256", "relu")``); ``()`` reads the trunk's features
-            linearly. None: the agent's reference.
+            linearly. None: the network the environment declares for the
+            agent (``reference_networks``), else the agent's reference.
         head_kernel_init: Their kernel initializer, named as the other
             ``*_kernel_init`` are. None: as head_architecture's default,
             else the encoder's.
@@ -634,36 +636,36 @@ class DeclaredAgent(ActorCritic):
             if share_encoder is None:
                 share_encoder = self.reference_share_encoder()
             self.network_args = self.network_args.replace(share_encoder=share_encoder)
-        self._use_the_environments_cnn()
-        self._use_the_callers_heads()
+        self._use_the_reference_networks()
         self._build_family()
         self.setup()
         self._check_image_encoder()
         object.__setattr__(self, "_built", True)
 
-    def _use_the_environments_cnn(self) -> None:
-        """The image network the environment declares, a CNNSpec as its
-        ``reference_cnn_spec`` (octax's games: their authors' network), in
-        place of the agent's default, its layers and initialisation as
-        declared: read after the environment is built, which the agent's
-        own default (actor_critic_args) comes before. A cnn_spec the caller
-        passes is kept."""
-        if not isinstance(self, ImageObservations) or self.cnn_image_shape is None:
-            return
-        declared = getattr(get_raw_env(self.env_args.env), "reference_cnn_spec", None)
-        if self.cnn_spec is None and declared is not None:
-            self.network_args = self.network_args.replace(cnn_spec=declared)
-
-    def _use_the_callers_heads(self) -> None:
-        """The head layers and init the caller passes, each over the
-        agent's reference's (network_settings)."""
-        if not isinstance(self, NetworkHeads):
-            return
+    def _use_the_reference_networks(self) -> None:
+        """The network the environment declares for this agent (its
+        ``reference_networks``, ReferenceNetworks.for_agent; octax's games:
+        their authors' networks) over the agent's own reference, field by
+        field, and the caller's cnn_spec, head_architecture and
+        head_kernel_init over both. Read after the environment is built,
+        which the agent's own reference (actor_critic_args) comes before."""
+        declared = getattr(get_raw_env(self.env_args.env), "reference_networks", None)
+        reference = (
+            ReferenceNetwork() if declared is None else declared.for_agent(type(self))
+        )
         settings: dict[str, Any] = {}
-        if self.head_architecture is not None:
-            settings["head_architecture"] = tuple(self.head_architecture)
-        if self.head_kernel_init is not None:
-            settings["head_kernel_init"] = self.head_kernel_init
+        if isinstance(self, ImageObservations) and self.cnn_image_shape is not None:
+            if self.cnn_spec is None and reference.cnn_spec is not None:
+                settings["cnn_spec"] = reference.cnn_spec
+        if isinstance(self, NetworkHeads):
+            for name in ("head_architecture", "head_kernel_init"):
+                value = getattr(self, name)
+                if value is None:
+                    value = getattr(reference, name)
+                if value is not None:
+                    settings[name] = value
+        if "head_architecture" in settings:
+            settings["head_architecture"] = tuple(settings["head_architecture"])
         if settings:
             self.network_args = self.network_args.replace(**settings)
 

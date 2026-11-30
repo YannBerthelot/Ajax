@@ -460,8 +460,8 @@ class NetworkConfig(Replaceable):
     # with share_encoder the actor and the critic part after the trunk, as
     # in PureJaxRL's recurrent PPO; a Q-network's sit between its encoder
     # and its Q-values. The agent's head_architecture argument, else the
-    # agent's reference (network_settings). A PID actor, having no layers,
-    # takes none.
+    # environment's reference network, else the agent's reference
+    # (network_settings). A PID actor, having no layers, takes none.
     head_architecture: Tuple[str, ...] = ()
     # Their kernel init, as encoder_kernel_init is read; None: the encoder's.
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None

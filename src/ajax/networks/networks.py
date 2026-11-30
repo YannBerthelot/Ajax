@@ -308,6 +308,41 @@ def head_layers(
     )
 
 
+class ReferenceNetwork(NamedTuple):
+    """The network an environment's authors train an agent with, as an
+    environment declares it (:class:`ReferenceNetworks`); a field left None
+    keeps the agent's own reference.
+
+    Args:
+        cnn_spec: The image encoder (read with ``cnn_image_shape``).
+        head_architecture: Each network's hidden layers after its trunk.
+        head_kernel_init: Their kernel initializer.
+    """
+
+    cnn_spec: Optional[CNNSpec] = None
+    head_architecture: Optional[Tuple[str, ...]] = None
+    head_kernel_init: Optional[str] = None
+
+
+class ReferenceNetworks(NamedTuple):
+    """The networks an environment declares as its ``reference_networks``
+    attribute (octax's games do): ``default``, and an entry for each agent
+    its authors train their own way, as ``(agent class name, network)``
+    pairs. An agent takes the entry of its class, or of the nearest parent
+    class holding one (a subclass of PQN takes PQN's), else ``default``,
+    whole; the arguments its caller passes win over it."""
+
+    default: ReferenceNetwork = ReferenceNetwork()
+    by_agent: Tuple[Tuple[str, ReferenceNetwork], ...] = ()
+
+    def for_agent(self, agent_class: type) -> ReferenceNetwork:
+        entries = dict(self.by_agent)
+        for cls in agent_class.__mro__:
+            if cls.__name__ in entries:
+                return entries[cls.__name__]
+        return self.default
+
+
 class CNNEncoder(nn.Module):
     """Conv encoder for image observations packed flat as ``(H*W*C + extra_dim,)``.
 

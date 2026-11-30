@@ -233,13 +233,20 @@ The games keep octax's settings:
 - Every episode starts from the same screen; the reset's key seeds the
   game's random numbers.
 
-Agents that read images (DQN, PQN, PPO and UDRL) build octax's own
-network on these games unless you pass `cnn_spec`: the network of octax's
-agents, three ReLU convolutions (32 channels of 8 x 4 kernels at strides 4
-and 2, 64 of 4 x 4 at stride 2, 64 of 3 x 3 at stride 1, all with SAME
-padding), then 256 ReLU units, at flax's default initialisation. The heads
-after it are each agent's own. `cnn_spec` builds another network, such as
-MinAtar's:
+Agents that read images build the networks octax's own agents use unless
+you pass `cnn_spec`, `head_architecture` or `head_kernel_init`: three ReLU
+convolutions (32 channels of 8 x 4 kernels at strides 4 and 2, 64 of 4 x 4
+at stride 2, 64 of 3 x 3 at stride 1, all with SAME padding), then 256
+units, at flax's default initialisation.
+
+| Agent | After the convolutions |
+| --- | --- |
+| PPO | the actor and the critic share the convolutions, then each has 256 ReLU units of its own, as octax's PPO |
+| PQN | 256 units, a LayerNorm and a ReLU, as octax's PQN |
+| DQN, UDRL | 256 ReLU units |
+
+The output layers are each agent's own. To build another network, such as
+MinAtar's, pass it:
 
 ```python
 from ajax import PQN

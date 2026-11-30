@@ -127,9 +127,10 @@ agent = SAC(
 
 Left out, each agent keeps its reference's: none, except recurrent PPO,
 which has PureJaxRL's 128-unit ReLU heads
-([A shared encoder](#a-shared-encoder)). APG, DreamerV3 and TD-MPC2 build
-their own networks and take no `head_architecture`, and a PID policy,
-which has no hidden layers, refuses head layers.
+([A shared encoder](#a-shared-encoder)), and the networks an environment
+declares ([below](#networks-an-environment-declares)). APG, DreamerV3 and
+TD-MPC2 build their own networks and take no `head_architecture`, and a
+PID policy, which has no hidden layers, refuses head layers.
 
 ### The policy head
 
@@ -203,11 +204,8 @@ state, _ = agent.train(seed=0, n_timesteps=2_048)
 ```
 
 DQN and PQN default to their reference codes' networks (see their pages),
-PPO and UDRL to `CNNSpec()`. An environment can declare the network it is
-meant to be trained with, as a `reference_cnn_spec` attribute holding a
-`CNNSpec`; without a `cnn_spec`, every agent then builds that one. octax's
-games declare octax's own network
-([octax's arcade games](environments.md#octaxs-arcade-games)).
+PPO and UDRL to `CNNSpec()`, unless the environment declares one
+([below](#networks-an-environment-declares)).
 
 
 | `CNNSpec` field | Default | Meaning |
@@ -222,6 +220,27 @@ games declare octax's own network
 The image is read in height, width, channels order. On a gymnax
 environment, a `cnn_image_shape` other than the environment's raises an
 error, and leaving it out warns that an MLP reads the flattened image.
+
+### Networks an environment declares
+
+An environment can declare the networks it is meant to be trained with, as
+a `reference_networks` attribute holding a `ReferenceNetworks`: a default
+`ReferenceNetwork` and one per agent class, each with a `cnn_spec`,
+`head_architecture` and `head_kernel_init`. An agent takes the entry of its
+class, or of the nearest parent class that has one, else the default, and
+uses its fields over its own reference's; what you pass wins over both.
+octax's games declare the networks octax's agents use
+([octax's arcade games](environments.md#octaxs-arcade-games)).
+
+```python
+from ajax.networks.networks import CNNSpec, ReferenceNetwork, ReferenceNetworks
+
+convolutions = CNNSpec((32, 64), (4, 3), (2, 2), dense_architecture=())
+reference_networks = ReferenceNetworks(
+    default=ReferenceNetwork(cnn_spec=convolutions._replace(dense_architecture=("256", "relu"))),
+    by_agent=(("PPO", ReferenceNetwork(cnn_spec=convolutions, head_architecture=("256", "relu"))),),
+)
+```
 
 ## A shared encoder
 

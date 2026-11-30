@@ -14,8 +14,9 @@ riiswa/octax 3aa53b5; gymnax 1.0's step; docs/guide/environments.md):
 - the time limit truncates and does not terminate;
 - an unknown game is refused naming octax's games, and action repeat is
   refused;
-- PQN trains two seeds in one program through octax's own network, its
-  default there (tests/agents/test_default_cnn.py holds the choice).
+- PQN trains two seeds in one program, and PPO trains, through the networks
+  octax's own agents use, their defaults there
+  (tests/agents/test_reference_networks.py holds the choice).
 """
 
 import chex
@@ -26,7 +27,7 @@ import pytest
 
 octax_games = pytest.importorskip("octax.environments")
 
-from ajax import PQN  # noqa: E402
+from ajax import PPO, PQN  # noqa: E402
 from ajax.environments.create import build_env_from_id  # noqa: E402
 from ajax.environments.octax import OctaxGame  # noqa: E402
 from ajax.environments.utils import get_raw_env  # noqa: E402
@@ -111,9 +112,22 @@ def test_action_repeat_is_refused():
         build_env_from_id("octax:brix", action_repeat=2)
 
 
-def test_pqn_trains_two_seeds_through_octaxs_network():
-    """Catches an image env the agents' CNN path cannot train on, and a
-    declared network that never reaches the network built."""
+# octax's convolutions on a (32, 64, 4) image, SAME padding: 32 (8, 4) kernels
+# on 4 channels (4,128 parameters with biases), 64 of 4 x 4 on 32 (32,832), 64
+# of 3 x 3 on 64 (36,928): 73,888, leaving 8 x 32 then 4 x 16 cells of 64
+# channels, 4,096 features. 256 units on them: 4,096 * 256 + 256 = 1,048,832.
+CONVOLUTIONS = 73_888
+DENSE_256 = 1_048_832
+
+
+def _parameters(params) -> int:
+    return sum(leaf.size for leaf in jax.tree.leaves(params))
+
+
+def test_pqn_trains_two_seeds_through_octaxs_pqn_network():
+    """Catches an image env the agents' CNN path cannot train on, and
+    octax's PQN network (its 256 units' LayerNorm) not reaching the network
+    built."""
     agent = PQN("octax:brix", cnn_image_shape=IMAGE, n_envs=4, num_minibatches=8)
 
     state, _ = agent.train(seed=[0, 1], n_timesteps=256, logging_config=None)
@@ -121,10 +135,25 @@ def test_pqn_trains_two_seeds_through_octaxs_network():
     # 256 steps of 4 envs x 32 steps: two iterations per seed.
     np.testing.assert_array_equal(state.n_updates, [2, 2])
     chex.assert_tree_all_finite(state.actor_state.params)
-    # octax's network on a (32, 64, 4) image, SAME padding: 32 (8, 4) kernels
-    # on 4 channels (4,128 weights with biases), 64 of 4 x 4 on 32 (32,832),
-    # 64 of 3 x 3 on 64 (36,928), leaving 8 x 32 then 4 x 16 cells of 64
-    # channels; 4,096 features into 256 units (1,048,832); PQN's Q head, 256
-    # units into 3 actions (771). Per seed: 1,123,491.
-    sizes = [leaf.size for leaf in jax.tree.leaves(state.actor_state.params)]
-    assert sum(sizes) == 2 * 1_123_491
+    # The convolutions, 256 units, their LayerNorm (2 * 256), and the Q-values,
+    # 256 units into 3 actions (771). Per seed: 1,124,003.
+    assert _parameters(state.actor_state.params) == 2 * (
+        CONVOLUTIONS + DENSE_256 + 512 + 771
+    )
+
+
+def test_ppo_trains_through_octaxs_ppo_network():
+    """Catches octax's PPO network not reaching the networks built: the
+    shared convolutions (the critic's, PPO sharing its encoder on images),
+    then 256 units of each network's own."""
+    agent = PPO(
+        "octax:brix", cnn_image_shape=IMAGE, n_envs=2, n_steps=16, batch_size=16
+    )
+
+    state, _ = agent.train(seed=0, n_timesteps=32, logging_config=None)
+
+    chex.assert_tree_all_finite(state.critic_state.params)
+    # The critic: the convolutions, its 256 units, the value (257).
+    assert _parameters(state.critic_state.params) == CONVOLUTIONS + DENSE_256 + 257
+    # The actor: its 256 units and 3 actions' logits (771).
+    assert _parameters(state.actor_state.params) == DENSE_256 + 771

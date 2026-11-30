@@ -118,6 +118,13 @@ class CNNSpec(NamedTuple):
     it, ``"torch_linear"`` drawing kernel and bias uniform in
     ``+-1/sqrt(fan_in)`` (torch's and Torch7's default); None is flax's
     lecun_normal with zero biases.
+
+    ``dense_architecture`` replaces the projection (``feature_dim`` units
+    and a ReLU) with the layers it names after the flattened convolutions,
+    written as an MLP architecture is: ``("256", "layernorm", "relu")``,
+    or ``()`` for the convolutions' features as they are. Its widths start
+    at ``kernel_init``, and ``layer_norm`` then covers the convolutions
+    only; a ``"layernorm"`` token puts one where it is wanted.
     """
 
     channels: Tuple[int, ...] = (16, 32)
@@ -127,6 +134,7 @@ class CNNSpec(NamedTuple):
     padding: str = "SAME"
     layer_norm: bool = False
     kernel_init: Optional[str] = None
+    dense_architecture: Optional[Tuple[str, ...]] = None
 
 
 #: Mnih et al. (2015)'s network: google-deepmind/dqn @9d9b1d1
@@ -283,16 +291,53 @@ def head_layers(
     architecture: Sequence[Union[str, ActivationFunction]],
     kernel_init: Optional[Union[str, InitializationFunction]],
     encoder_kernel_init: Optional[Union[str, InitializationFunction]],
+    default_kernel_init: Optional[InitializationFunction] = None,
 ) -> Callable[[jax.Array], jax.Array]:
     """The hidden layers a network's output layers read its trunk (encoder,
     then memory block) through (NetworkConfig.head_architecture), started
-    with ``kernel_init``, else the encoder's; none: the features as they
-    are. Built in the network's setup, so they are the network's own."""
+    with ``kernel_init``, else the encoder's, else ``default_kernel_init``
+    (the network's own convention; None: parse_layer's); none: the features
+    as they are. Built in the network's setup, so they are the network's
+    own."""
     if not architecture:
         return lambda features: features
     if kernel_init is None:
         kernel_init = encoder_kernel_init
-    return nn.Sequential(parse_architecture(architecture, kernel_init))
+    return nn.Sequential(
+        parse_architecture(architecture, kernel_init, None, None, default_kernel_init)
+    )
+
+
+class ReferenceNetwork(NamedTuple):
+    """The network an environment's authors train an agent with, as an
+    environment declares it (:class:`ReferenceNetworks`): ``cnn_spec``, the
+    image encoder (read with ``cnn_image_shape``), ``head_architecture``,
+    each network's hidden layers after its trunk, and ``head_kernel_init``,
+    their kernel initializer. A field left None keeps the agent's own
+    reference."""
+
+    cnn_spec: Optional[CNNSpec] = None
+    head_architecture: Optional[Tuple[str, ...]] = None
+    head_kernel_init: Optional[str] = None
+
+
+class ReferenceNetworks(NamedTuple):
+    """The networks an environment declares as its ``reference_networks``
+    attribute (octax's games do): ``default``, and an entry for each agent
+    its authors train their own way, as ``(agent class name, network)``
+    pairs. An agent takes the entry of its class, or of the nearest parent
+    class holding one (a subclass of PQN takes PQN's), else ``default``,
+    whole; the arguments its caller passes win over it."""
+
+    default: ReferenceNetwork = ReferenceNetwork()
+    by_agent: Tuple[Tuple[str, ReferenceNetwork], ...] = ()
+
+    def for_agent(self, agent_class: type) -> ReferenceNetwork:
+        entries = dict(self.by_agent)
+        for cls in agent_class.__mro__:
+            if cls.__name__ in entries:
+                return entries[cls.__name__]
+        return self.default
 
 
 class CNNEncoder(nn.Module):
@@ -340,8 +385,17 @@ class CNNEncoder(nn.Module):
             img = nn.relu(_maybe_norm(spec, img))
         # Flatten the spatial+channel dims while preserving leading batch dims.
         img = img.reshape(*img.shape[:-3], -1)
-        feat = dense(spec.feature_dim, spec.kernel_init, None, lecun_normal())(img)
-        feat = nn.relu(_maybe_norm(spec, feat))
+        if spec.dense_architecture is None:
+            feat = dense(spec.feature_dim, spec.kernel_init, None, lecun_normal())(img)
+            feat = nn.relu(_maybe_norm(spec, feat))
+        else:
+            feat = img
+            for layer in parse_architecture(
+                spec.dense_architecture,
+                spec.kernel_init,
+                default_kernel_init=lecun_normal(),
+            ):
+                feat = layer(feat)
         if extra is not None:
             feat = jnp.concatenate([feat, extra], axis=-1)
         return feat
@@ -990,6 +1044,12 @@ def get_initialized_actor_critic(
         pass
     elif isinstance(network_config.actor_architecture, PIDPolicy):
         check_pid_actor(continuous, memory)
+        if network_config.head_architecture:
+            raise ValueError(
+                "A PID actor has no layers to put head_architecture"
+                f" {tuple(network_config.head_architecture)} after: pass"
+                " head_architecture=(), or hidden layers as actor_architecture."
+            )
         # The agent's mean and log-std settings (kernel inits, log_std_init)
         # are for its Gaussian MLP actor's head, often its reference code's:
         # the PID actor in its place has one learned log-std parameter and

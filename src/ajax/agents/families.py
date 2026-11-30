@@ -101,6 +101,7 @@ from ajax.networks.memory import (
 )
 from ajax.networks.networks import (
     CNNSpec,
+    ReferenceNetwork,
     action_value,
     get_initialized_actor_critic,
     state_value,
@@ -294,13 +295,35 @@ class ImageObservations:
         cnn_extra_obs_dim: The features after the image, read beside the
             encoder's output.
         cnn_spec: The encoder's layers (CNNSpec); None: the network the
-            environment declares (its ``reference_cnn_spec``, as octax's
-            games do), else the agent's own default.
+            environment declares for the agent (its ``reference_networks``,
+            as octax's games do), else the agent's own default.
     """
 
     cnn_image_shape: Optional[tuple[int, int, int]] = None
     cnn_extra_obs_dim: int = 0
     cnn_spec: Optional[CNNSpec] = None
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class NetworkHeads:
+    """Each network's own hidden layers after its trunk
+    (NetworkConfig.head_architecture), for the agents whose networks Ajax
+    assembles: the actor's and each critic's, between the trunk (the
+    encoder, then the memory block; shared with share_encoder) and the
+    output layers; a Q-network's, between its encoder and its Q-values.
+
+    Args:
+        head_architecture: Those layers, written as an architecture is
+            (``("256", "relu")``); ``()`` reads the trunk's features
+            linearly. None: the network the environment declares for the
+            agent (``reference_networks``), else the agent's reference.
+        head_kernel_init: Their kernel initializer, named as the other
+            ``*_kernel_init`` are. None: as head_architecture's default,
+            else the encoder's.
+    """
+
+    head_architecture: Optional[tuple[str, ...]] = None
+    head_kernel_init: Optional[str] = None
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -613,24 +636,38 @@ class DeclaredAgent(ActorCritic):
             if share_encoder is None:
                 share_encoder = self.reference_share_encoder()
             self.network_args = self.network_args.replace(share_encoder=share_encoder)
-        self._use_the_environments_cnn()
+        self._use_the_reference_networks()
         self._build_family()
         self.setup()
         self._check_image_encoder()
         object.__setattr__(self, "_built", True)
 
-    def _use_the_environments_cnn(self) -> None:
-        """The image network the environment declares, a CNNSpec as its
-        ``reference_cnn_spec`` (octax's games: their authors' network), in
-        place of the agent's default, its layers and initialisation as
-        declared: read after the environment is built, which the agent's
-        own default (actor_critic_args) comes before. A cnn_spec the caller
-        passes is kept."""
-        if not isinstance(self, ImageObservations) or self.cnn_image_shape is None:
-            return
-        declared = getattr(get_raw_env(self.env_args.env), "reference_cnn_spec", None)
-        if self.cnn_spec is None and declared is not None:
-            self.network_args = self.network_args.replace(cnn_spec=declared)
+    def _use_the_reference_networks(self) -> None:
+        """The network the environment declares for this agent (its
+        ``reference_networks``, ReferenceNetworks.for_agent; octax's games:
+        their authors' networks) over the agent's own reference, field by
+        field, and the caller's cnn_spec, head_architecture and
+        head_kernel_init over both. Read after the environment is built,
+        which the agent's own reference (actor_critic_args) comes before."""
+        declared = getattr(get_raw_env(self.env_args.env), "reference_networks", None)
+        reference = (
+            ReferenceNetwork() if declared is None else declared.for_agent(type(self))
+        )
+        settings: dict[str, Any] = {}
+        if isinstance(self, ImageObservations) and self.cnn_image_shape is not None:
+            if self.cnn_spec is None and reference.cnn_spec is not None:
+                settings["cnn_spec"] = reference.cnn_spec
+        if isinstance(self, NetworkHeads):
+            for name in ("head_architecture", "head_kernel_init"):
+                value = getattr(self, name)
+                if value is None:
+                    value = getattr(reference, name)
+                if value is not None:
+                    settings[name] = value
+        if "head_architecture" in settings:
+            settings["head_architecture"] = tuple(settings["head_architecture"])
+        if settings:
+            self.network_args = self.network_args.replace(**settings)
 
     def _check_image_encoder(self) -> None:
         """Says when a gymnax environment's image observations are read
@@ -1075,7 +1112,7 @@ def reads_last_rollout(extensions: Iterable[Extension]) -> bool:
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class ReplayAgent(DeclaredAgent):
+class ReplayAgent(NetworkHeads, DeclaredAgent):
     """An off-policy agent on a replay of transitions
     (TrainLoop.off_policy): one step per env per iteration and, from
     learning_starts, one update every train_frequency steps; offline
@@ -1426,7 +1463,7 @@ class RecurrentReplayAgent(ReplayAgent):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class IncrementalAgent(DeclaredAgent):
+class IncrementalAgent(NetworkHeads, DeclaredAgent):
     """An agent learning from each step as it comes, without a replay
     (TrainLoop.off_policy): one step per env per iteration, then one update
     on that step alone, for each step collected from learning_starts on, so
@@ -1532,7 +1569,7 @@ class IncrementalAgent(DeclaredAgent):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class OnPolicyAgent(DeclaredAgent):
+class OnPolicyAgent(NetworkHeads, DeclaredAgent):
     """An on-policy agent (TrainLoop.on_policy): each iteration
     collects n_steps per env with the current policy, then one
     update on that rollout, n_epochs passes over its

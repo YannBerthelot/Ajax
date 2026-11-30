@@ -52,6 +52,7 @@ from ajax.agents.families import (
     ExpertGuided,
     GradientClipping,
     ImageObservations,
+    NetworkHeads,
     ObservationNormalization,
     OwnIterationAgent,
     RewardNormalization,
@@ -104,6 +105,7 @@ class UDRL(
     ObservationNormalization,
     RewardNormalization,
     ImageObservations,
+    NetworkHeads,
     ExpertGuided,
     OwnIterationAgent,
 ):

@@ -432,6 +432,7 @@
 "ajax.agents.families:GradientClipping",
 "ajax.agents.families:ImageObservations",
 "ajax.agents.families:IncrementalAgent",
+"ajax.agents.families:NetworkHeads",
 "ajax.agents.families:ObservationNormalization",
 "ajax.agents.families:OnPolicyAgent",
 "ajax.agents.families:OwnIterationAgent",

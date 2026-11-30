@@ -166,6 +166,8 @@ ELSEWHERE = {
     "alpha_learning_rate": "agents/CrossQ/test_CrossQ.py",
     "observation_clip": "environments/test_observation_clip.py",
     "share_encoder": "agents/test_share_encoder.py",
+    "head_architecture": "agents/test_network_heads.py",
+    "head_kernel_init": "agents/test_network_heads.py",
     # None resolves to the reference's, with memory or without.
     "batch_size": "agents/test_ni_recurrent_replay.py",
     "policy_delay": "agents/TD3/test_TD3.py",

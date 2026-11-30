@@ -310,14 +310,11 @@ def head_layers(
 
 class ReferenceNetwork(NamedTuple):
     """The network an environment's authors train an agent with, as an
-    environment declares it (:class:`ReferenceNetworks`); a field left None
-    keeps the agent's own reference.
-
-    Args:
-        cnn_spec: The image encoder (read with ``cnn_image_shape``).
-        head_architecture: Each network's hidden layers after its trunk.
-        head_kernel_init: Their kernel initializer.
-    """
+    environment declares it (:class:`ReferenceNetworks`): ``cnn_spec``, the
+    image encoder (read with ``cnn_image_shape``), ``head_architecture``,
+    each network's hidden layers after its trunk, and ``head_kernel_init``,
+    their kernel initializer. A field left None keeps the agent's own
+    reference."""
 
     cnn_spec: Optional[CNNSpec] = None
     head_architecture: Optional[Tuple[str, ...]] = None

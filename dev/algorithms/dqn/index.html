@@ -3592,7 +3592,8 @@ skip and stack, no-op starts and reward clipping are the environment's.</p>
   none) and a linear head. As in the authors' Torch7 code, every layer
   starts as <code>nn.Linear</code> does, kernel and bias uniform in
   <code>±1/sqrt(fan_in)</code>.</li>
-<li><strong>Images.</strong> With <code>cnn_image_shape</code> and no <code>cnn_spec</code>, DQN builds Mnih et
+<li><strong>Images.</strong> With an image (<code>cnn_image_shape</code>, which MinAtar's and
+  octax's ids declare themselves) and no <code>cnn_spec</code>, DQN builds Mnih et
   al.'s network (<code>MNIH_CNN</code>: 32, 64 and 64 channels, kernels 8, 4 and 3,
   strides 4, 2 and 1, no padding, then 512 units) when the image is at
   least 36 pixels a side, the smallest it fits. Smaller images, such as
@@ -3643,7 +3644,7 @@ compares its speed with the other agents'.</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">train_frequency</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">cnn_image_shape</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">cnn_image_shape</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">cnn_extra_obs_dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">cnn_spec</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">expert_policy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>

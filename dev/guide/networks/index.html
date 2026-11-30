@@ -3348,9 +3348,11 @@ the <code>tanh</code> log-det-Jacobian at a sample), as brax's. The functions
 policy, squashed or not.</p>
 <h2 id="image-observations">Image observations<a class="headerlink" href="#image-observations" title="Permanent link">&para;</a></h2>
 <p>PPO, DQN, PQN and UDRL can read images through a convolutional encoder.
-Ajax flattens image observations, so give the image's shape
-<code>(height, width, channels)</code> as <code>cnn_image_shape</code>; the encoder reshapes the
-flat vector back. <code>cnn_extra_obs_dim</code> counts extra scalar entries after the
+Ajax flattens image observations, and <code>cnn_image_shape</code>, the image's
+<code>(height, width, channels)</code>, is what the encoder reshapes the flat vector
+back into. Its default, <code>"auto"</code>, is the image the environment declares
+(<a href="#networks-an-environment-declares">below</a>), and none otherwise; <code>None</code>
+reads the flattened image with an MLP. <code>cnn_extra_obs_dim</code> counts extra scalar entries after the
 image, which join the image features after the convolutions. <code>cnn_spec</code>
 sets the convolutions:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PQN</span>
@@ -3410,23 +3412,27 @@ PPO and UDRL to <code>CNNSpec()</code>, unless the environment declares one
 </table>
 <p>The image is read in height, width, channels order. On a gymnax
 environment, a <code>cnn_image_shape</code> other than the environment's raises an
-error, and leaving it out warns that an MLP reads the flattened image.</p>
+error, and an image environment that declares none warns that an MLP reads
+the flattened image, unless you pass <code>None</code>.</p>
 <h3 id="networks-an-environment-declares">Networks an environment declares<a class="headerlink" href="#networks-an-environment-declares" title="Permanent link">&para;</a></h3>
 <p>An environment can declare the networks it is meant to be trained with, as
-a <code>reference_networks</code> attribute holding a <code>ReferenceNetworks</code>: a default
-<code>ReferenceNetwork</code> and one per agent class, each with a <code>cnn_spec</code>,
-<code>head_architecture</code> and <code>head_kernel_init</code>. An agent takes the entry of its
+a <code>reference_networks</code> attribute holding a <code>ReferenceNetworks</code>: its
+<code>image_shape</code>, a default <code>ReferenceNetwork</code>, and one per agent class, each
+with a <code>cnn_spec</code>, <code>head_architecture</code> and <code>head_kernel_init</code>. An agent
+left at <code>cnn_image_shape="auto"</code> reads the image; it takes the entry of its
 class, or of the nearest parent class that has one, else the default, and
 uses its fields over its own reference's; what you pass wins over both.
 octax's games declare the networks octax's agents use
-(<a href="../environments/#octaxs-arcade-games">octax's arcade games</a>).</p>
+(<a href="../environments/#octaxs-arcade-games">octax's arcade games</a>), and
+MinAtar's games MinAtar's network.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.networks.networks</span><span class="w"> </span><span class="kn">import</span> <span class="n">CNNSpec</span><span class="p">,</span> <span class="n">ReferenceNetwork</span><span class="p">,</span> <span class="n">ReferenceNetworks</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">convolutions</span> <span class="o">=</span> <span class="n">CNNSpec</span><span class="p">((</span><span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="n">dense_architecture</span><span class="o">=</span><span class="p">())</span>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">reference_networks</span> <span class="o">=</span> <span class="n">ReferenceNetworks</span><span class="p">(</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">default</span><span class="o">=</span><span class="n">ReferenceNetwork</span><span class="p">(</span><span class="n">cnn_spec</span><span class="o">=</span><span class="n">convolutions</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">dense_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">))),</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">by_agent</span><span class="o">=</span><span class="p">((</span><span class="s2">&quot;PPO&quot;</span><span class="p">,</span> <span class="n">ReferenceNetwork</span><span class="p">(</span><span class="n">cnn_spec</span><span class="o">=</span><span class="n">convolutions</span><span class="p">,</span> <span class="n">head_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">))),),</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">)</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">image_shape</span><span class="o">=</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">default</span><span class="o">=</span><span class="n">ReferenceNetwork</span><span class="p">(</span><span class="n">cnn_spec</span><span class="o">=</span><span class="n">convolutions</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">dense_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">))),</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">by_agent</span><span class="o">=</span><span class="p">((</span><span class="s2">&quot;PPO&quot;</span><span class="p">,</span> <span class="n">ReferenceNetwork</span><span class="p">(</span><span class="n">cnn_spec</span><span class="o">=</span><span class="n">convolutions</span><span class="p">,</span> <span class="n">head_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">))),),</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="p">)</span>
 </code></pre></div>
 <h2 id="a-shared-encoder">A shared encoder<a class="headerlink" href="#a-shared-encoder" title="Permanent link">&para;</a></h2>
 <p>By default the actor and the critic each have their own encoder: the

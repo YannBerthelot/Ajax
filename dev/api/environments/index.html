@@ -2606,6 +2606,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.environments.create.MinAtarGame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MinAtarGame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.declared_networks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        declared_networks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.environments.create.register_brax_builder" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4017,6 +4039,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.environments.create.MinAtarGame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MinAtarGame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.declared_networks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        declared_networks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.environments.create.register_brax_builder" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5207,6 +5251,86 @@ expert speaks the environment's units, and the agent reads it through
 
 
 
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.environments.create.MinAtarGame" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">MinAtarGame</span>
+
+
+<a href="#ajax.environments.create.MinAtarGame" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">MinAtarGame</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="BinaryObservations (ajax.wrappers.BinaryObservations)" href="#ajax.wrappers.BinaryObservations">BinaryObservations</a></code></p>
+
+
+
+        <p>gymnax's MinAtar game as Ajax builds it: its binary channels declared
+bool (BinaryObservations), and its image and MinAtar's network declared
+(reference_networks): one 3 x 3 convolution of 16 channels, then 128
+units (MINATAR_CNN; Young and Tian, 2019), which MinAtar's DQN and
+actor-critic baselines and purejaxql's PQN build. DQN and PQN keep
+their references' (reference_cnn: MinAtar's network at their own
+initialisation). The channels are the game's: 4 for Breakout, 7 for
+Freeway.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.environments.create.declared_networks" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">declared_networks</span>
+
+
+<a href="#ajax.environments.create.declared_networks" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">declared_networks</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The networks <code>env</code>, an id or an environment, declares: an
+<code>"octax:"</code> id's and a MinAtar id's (read from the id, before any
+environment is built, as an agent's defaults need them first), else
+the <code>reference_networks</code> of the first layer of an environment's
+wrappers that has one; None when it declares none.</p>
+
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-function">
 

@@ -3476,7 +3476,8 @@ its MinAtar configuration is the defaults.</p>
 <li><strong>Initialisation.</strong> As the authors' code, which sets no initialiser:
   every Dense layer, the Q head included, starts with Flax's default
   <code>lecun_normal</code> kernel and a zero bias.</li>
-<li><strong>Images.</strong> With <code>cnn_image_shape</code> and no <code>cnn_spec</code>, PQN builds the
+<li><strong>Images.</strong> With an image (<code>cnn_image_shape</code>, which MinAtar's ids
+  declare themselves) and no <code>cnn_spec</code>, PQN builds the
   authors' image network: Mnih et al.'s (<code>MNIH_CNN</code>) for images of at
   least 36 pixels a side, MinAtar's (<code>MINATAR_CNN</code>) for smaller ones, each
   layer <code>he_normal</code> and followed by a LayerNorm. The image features go
@@ -3534,7 +3535,7 @@ compares its speed with the other agents'.</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">n_epochs</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">num_minibatches</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">expose_recent_rollout</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">cnn_image_shape</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">cnn_image_shape</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">cnn_extra_obs_dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">cnn_spec</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">expert_policy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>

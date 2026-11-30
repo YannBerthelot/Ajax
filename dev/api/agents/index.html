@@ -9049,7 +9049,7 @@ instead, which takes no other part in the run.</p>
 <a href="#ajax.agents.families.ImageObservations" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">ImageObservations</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">cnn_image_shape</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">cnn_image_shape</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">cnn_extra_obs_dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">cnn_spec</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="p">)</span>
@@ -9079,17 +9079,18 @@ encoder (NetworkConfig).</p>
                 <code>cnn_image_shape</code>
             </td>
             <td>
-                  <code><span title="typing.Optional">Optional</span>[<span title="tuple">tuple</span>[<span title="int">int</span>, <span title="int">int</span>, <span title="int">int</span>]]</code>
+                  <code><span title="typing.Union">Union</span>[<span title="tuple">tuple</span>[<span title="int">int</span>, <span title="int">int</span>, <span title="int">int</span>], <span title="typing.Literal">Literal</span>[&#39;auto&#39;], None]</code>
             </td>
             <td>
               <div class="doc-md-description">
                 <p>The image's (height, width, channels), flattened
-first in each observation; None reads the observations with the
-MLP encoder.</p>
+first in each observation. "auto": the image the environment
+declares (octax's games, gymnax's MinAtar games), else none;
+None reads the observations with the MLP encoder.</p>
               </div>
             </td>
             <td>
-                  <code>None</code>
+                  <code>&#39;auto&#39;</code>
             </td>
           </tr>
           <tr class="doc-section-item">

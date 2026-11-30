@@ -3470,9 +3470,13 @@ raises <code>ImportError</code>, naming the extra.</p>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">)</span>  <span class="c1"># gymnax, discrete actions</span>
 </code></pre></div>
 <p>gymnax environments with image observations are flattened to one vector,
-because the networks read flat vectors. An MLP reads that vector, with a
-warning, unless you pass <code>cnn_image_shape</code>, which turns on a
-<a href="../networks/#image-observations">CNN encoder</a> that rebuilds the image.</p>
+because the networks read flat vectors. A
+<a href="../networks/#image-observations">CNN encoder</a> rebuilds the image when the
+environment declares it, as MinAtar's games and octax's do, or when you
+pass <code>cnn_image_shape</code>; otherwise an MLP reads the vector, with a warning.
+MinAtar's games build MinAtar's network: one 3 x 3 convolution of 16
+channels, then 128 units, DQN and PQN at their references'
+initialisations. <code>cnn_image_shape=None</code> keeps the MLP.</p>
 <h3 id="brax-and-playground">Brax and Playground<a class="headerlink" href="#brax-and-playground" title="Permanent link">&para;</a></h3>
 <p>An environment built from a Brax or Playground id takes the agent's
 <code>episode_length</code>, in simulator steps (1,000 by default), and
@@ -3639,8 +3643,9 @@ octax's game names: <code>brix</code>, <code>pong</code>, <code>tetris</code>, <
 describes each one.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PQN</span>
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="c1"># The 64 x 32 screen as 32 rows, a channel for each of a step&#39;s 4 frames.</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PQN</span><span class="p">(</span><span class="s2">&quot;octax:brix&quot;</span><span class="p">,</span> <span class="n">cnn_image_shape</span><span class="o">=</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="c1"># Reads the 64 x 32 screen as a (32, 64, 4) image: 32 rows, a channel for</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># each of a step&#39;s 4 frames.</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PQN</span><span class="p">(</span><span class="s2">&quot;octax:brix&quot;</span><span class="p">)</span>
 </code></pre></div>
 <p>The games keep octax's settings:</p>
 <ul>

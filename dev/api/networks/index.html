@@ -6398,11 +6398,14 @@ reference.</p>
 
 
         <p>The networks an environment declares as its <code>reference_networks</code>
-attribute (octax's games do): <code>default</code>, and an entry for each agent
-its authors train their own way, as <code>(agent class name, network)</code>
-pairs. An agent takes the entry of its class, or of the nearest parent
-class holding one (a subclass of PQN takes PQN's), else <code>default</code>,
-whole; the arguments its caller passes win over it.</p>
+attribute (octax's games and gymnax's MinAtar games do, through
+ajax.environments.create.declared_networks): <code>image_shape</code>, the
+(height, width, channels) image its observations hold, which an agent
+reading images takes for <code>cnn_image_shape="auto"</code>; <code>default</code>; and an
+entry for each agent its authors train their own way, as <code>(agent class
+name, network)</code> pairs. An agent takes the entry of its class, or of
+the nearest parent class holding one (a subclass of PQN takes PQN's),
+else <code>default</code>, whole; the arguments its caller passes win over it.</p>
 
 
 

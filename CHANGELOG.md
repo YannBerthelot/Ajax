@@ -22,9 +22,12 @@ PyPI as `ajax-rl`.
   `train(runs_at_once=...)` trains the seeds in groups.
 - **A progress bar** on a terminal or in a notebook, and less compiling: a
   call's chunks and evaluations compile once each.
-- **Speeds against other libraries**: the performance page times SAC, TD3,
-  PPO, DQN and PQN in Ajax and in Stable-Baselines3, SBX, CleanRL,
-  PureJaxRL, Brax and purejaxql at 1, 10 and 50 seeds.
+- **Speeds against other libraries**, in figures in the README and on the
+  performance page: SAC, TD3, PPO, DQN and PQN timed in Ajax and in
+  Stable-Baselines3, SBX, CleanRL, PureJaxRL, Brax and purejaxql at 1, 10
+  and 50 seeds, and how long a 1,000,000-step run takes.
+- **No hang at the end of training** when a logging worker dies, as 0.6.0
+  could.
 
 The changes in full follow. "Upgrading from 0.6.0", after them, gives what
 to do for each change that can break code or results.

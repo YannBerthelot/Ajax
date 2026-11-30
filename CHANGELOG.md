@@ -4,7 +4,32 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
-## Unreleased
+## 0.7.0
+
+2026-11-30. What a user of 0.6.0 meets:
+
+- **MuJoCo Warp by default on an NVIDIA GPU.** Playground and `"mujoco:"`
+  tasks step MuJoCo Warp there, 15 times faster than pure JAX for 50
+  HalfCheetah-v5 environments on an L40S, so GPU results differ from
+  0.6.0's; `physics="jax"` keeps pure JAX.
+- **Faster training on a GPU.** On-policy rollouts run as one CUDA graph
+  (`uv.lock` installs the CUDA 12.9 runtime), and off-policy agents choose
+  their warm-up action with a select and plan their updates before the run.
+  On an L40S with 10 seeds, PPO on CartPole-v1 went from 707,000 to
+  1,002,000 env steps a second.
+- **Every CPU core and groups of seeds.** With `JAX_NUM_CPU_DEVICES` set,
+  `train` splits a CPU run's seeds over the devices it gives;
+  `train(runs_at_once=...)` trains the seeds in groups.
+- **A progress bar** on a terminal or in a notebook, and less compiling: a
+  call's chunks and evaluations compile once each.
+- **Speeds against other libraries**: the performance page times SAC, TD3,
+  PPO, DQN and PQN in Ajax and in Stable-Baselines3, SBX, CleanRL,
+  PureJaxRL, Brax and purejaxql at 1, 10 and 50 seeds.
+
+The changes in full follow. "Upgrading from 0.6.0", after them, gives what
+to do for each change that can break code or results.
+
+### Changes since 0.6.0
 
 - **A logging worker that dies no longer hangs the end of training.**
   Stopping the worker waited for it to handle every message, which a dead
@@ -49,6 +74,8 @@ PyPI as `ajax-rl`.
   after another, for long GPU runs: DQN then trains 1.64 times as fast as
   before, but each call compiles about 16 s longer. The algorithms are
   unchanged.
+
+  *Upgrading:* off-policy runs on a GPU can change by rounding.
 - **Off-policy agents step faster on a GPU.** The warm-up's choice between
   the uniform action and the policy's is an elementwise select instead of a
   `lax.cond`, which on a GPU was a slow conditional node in every step's
@@ -59,6 +86,11 @@ PyPI as `ajax-rl`.
   unchanged: DQN and TD3 train bit for bit as before, and some runs of the
   SAC family move by float32 rounding. An unlogged run's
   `last_update_metrics` stays NaN.
+
+  *Upgrading:* on a CPU too, runs that pass through the SAC family's
+  policy step can change by rounding: SAC with an expert, an action
+  transform or a warm-up chooser, the warm-ups of ASAC, CrossQ and REDQ,
+  and IQL trained online.
 - **On-policy rollouts run as one CUDA graph on a GPU.** `uv.lock` now
   installs the CUDA 12.9 runtime (12.6 before). Below 12.9, XLA keeps a
   rollout step's writes into the rollout out of the step's CUDA graph, so
@@ -85,10 +117,12 @@ PyPI as `ajax-rl`.
   CPU do not change.
 
   *Upgrading:* a GPU run of these tasks now steps other physics, so its
-  results differ from 0.6.0's; build the environment with
-  `physics="jax"` to keep pure JAX, and pass it to the agent. Warp's
-  contact buffer has a fixed room, so a very large batch of seeds and envs
-  can now stop with an error that names `physics="jax"`.
+  results differ from 0.6.0's. To keep pure JAX, build the environment
+  with `build_env_from_id(env_id, n_envs=..., physics="jax")` and pass it
+  to the agent with the same `n_envs`; resume a GPU run saved under 0.6.0
+  that way too. Warp's contact buffer has a fixed room, so a very large
+  batch of seeds and envs can now stop with an error that names
+  `physics="jax"`.
 - **Every CPU core.** With `JAX_NUM_CPU_DEVICES` set before JAX starts (or
   `jax.config.update("jax_num_cpu_devices", n)` before importing Ajax), JAX
   shows a CPU as several devices, and `train` splits a run's seeds over them
@@ -135,6 +169,23 @@ PyPI as `ajax-rl`.
   agents train about as many steps a second at 50 seeds as at 10; on the
   L40S they train more, so most gains grow with the seeds, SAC's from 15 to
   44 times. The timing script takes `--seeds`.
+- **Docs: speed against other libraries.** The performance page ("Against
+  other libraries") times SAC, TD3, PPO, DQN and PQN in Ajax and in
+  Stable-Baselines3, SBX, CleanRL, PureJaxRL, Brax and purejaxql, with the
+  same settings, at 1, 10 and 50 seeds, each library on four CPU cores or
+  one NVIDIA L40S, whichever trains it faster, on cores no other process
+  used (`benchmarks/speed/`). With 10 seeds Ajax trains SAC and TD3 8.3 to
+  76.7 times as fast as the fastest other library on each task, PPO 0.9 to
+  1.1 times, DQN and PQN 1.0 to 1.3 times. "One seed and many" shows, on
+  PPO HalfCheetah, why SB3 is faster with one seed (a step of MJX's physics
+  takes about 0.6 ms on four CPU cores, one of C MuJoCo's about 0.03 ms)
+  and that Ajax on one L40S passes it from about a dozen seeds. The
+  harness runs Ajax's two timed calls once untimed first on every device,
+  as it already did with several CPU devices: the first resumed call's
+  one-off work had overstated Ajax's single-device speeds, by about 12% for
+  PPO on HalfCheetah with one seed on a CPU. The 48 records it affected
+  were timed again; with one seed on a CPU, PPO on CartPole-v1 now trains
+  at 0.93 times PureJaxRL's speed.
 - **REINFORCE declares `reward_learning`**: it learns from the reward. The
   expert modules that need it (`ExpertActionInput`, `ResidualPolicy`,
   `ExpertGains`, `OuterLoopReference`) are still refused on REINFORCE, now
@@ -149,6 +200,11 @@ PyPI as `ajax-rl`.
   evaluations log `replay/expert_share`, and an extension calling an expert
   of its own reads the raw observations, not the normalised ones it was
   given under `normalize_observations=True`.
+
+  *Upgrading:* IQL runs with an expert and `normalize_observations=True`
+  whose extensions call that expert change. A checkpoint of an IQL run
+  with an expert saved by 0.6.0 restores and resumes with its replay as
+  0.6.0 kept it, without the new fields.
 - **A refusal names the phase that needs the missing capability.** An
   extension acting at `action` on PPO, APO or REINFORCE, which run the
   phase, is refused because the phase needs an off-policy update; the
@@ -180,6 +236,22 @@ PyPI as `ajax-rl`.
   Pendulum-v1 and its evaluation take 732 ms instead of 772 ms at 50
   seeds, 173 ms instead of 180 ms at 10. `on_evaluation` now gets NumPy
   arrays (JAX arrays before), the seeds side by side in their order.
+
+  *Upgrading:* an `on_evaluation` that uses JAX arrays' own methods
+  (`.block_until_ready()`, `.at[...]`, `.devices()`) converts its metrics
+  with `jnp.asarray` first.
+- **Chunks and evaluations compile once per call.** A `train` call that
+  evaluates as it trains compiled its chunk program and its evaluation
+  program twice each: the start state handed the first chunk some leaves
+  (an optimiser's zeros, the evaluation rows, a few Python floats) in
+  another layout than every later chunk returned them. All chunks now get
+  one layout, so each program compiles once: on bob's CPU with 2 seeds at
+  agent_bench's size, SAC, TD3, DQN, APO and CrossQ compile 3 programs a
+  call instead of 5, 2 to 3 s less. With a warm persistent compile cache
+  the saving is smaller. Results are bit for bit as before, but APO's.
+
+  *Upgrading:* APO's runs that evaluate as they train can change by
+  rounding: its first chunk now runs the program the later ones run.
 - **On a CPU, chunks of different lengths share one program.** A run that
   evaluates as it trains trains in chunks between its evaluations, and
   each chunk length compiled a program of its own. Where the last chunk was
@@ -205,6 +277,39 @@ PyPI as `ajax-rl`.
   program instead of two. A one-tick chunk now traces its tick once instead
   of twice, as the bar's last-tick program did: without the bar, APO's and
   PPO's calls take 3-4% less time at that size.
+
+### Upgrading from 0.6.0
+
+The changes above that can break code or results each end with an
+*Upgrading:* note. In brief:
+
+- **A GPU run of a Playground or `"mujoco:"` task steps MuJoCo Warp**, so
+  its results differ from 0.6.0's. *What to do:* build the environment
+  with `build_env_from_id(env_id, n_envs=..., physics="jax")` and pass it
+  to the agent with the same `n_envs`, also to resume a GPU run saved under
+  0.6.0. A very large batch of seeds and envs can stop with an error naming
+  `physics="jax"`: Warp's contact buffer has a fixed room.
+- **`on_evaluation` gets NumPy arrays**, not JAX arrays, with the seeds
+  trained side by side in their order. *What to do:* a callback that uses
+  JAX arrays' own methods converts its metrics with `jnp.asarray`.
+- **IQL with an expert keeps the raw observations and the expert flags in
+  its replay.** Under `normalize_observations=True`, an extension calling
+  that expert now hands it raw observations, so those runs change. An IQL
+  checkpoint saved with an expert by 0.6.0 resumes with 0.6.0's replay,
+  without those fields. *What to do:* compare with runs of this version;
+  retrain rather than resume where the expert's observations matter.
+- **Some results move by float32 rounding**, with the same algorithms:
+  - GPU runs: `uv.lock`'s CUDA 12.9 runtime and its kernels, and the
+    off-policy updates planned before the run;
+  - on a CPU too, runs through the SAC family's policy step (SAC with an
+    expert, an action transform or a warm-up chooser, the warm-ups of
+    ASAC, CrossQ and REDQ, IQL trained online);
+  - a process that already showed several CPU devices, whose CPU runs now
+    split over them (`devices=jax.devices("cpu")[:1]` keeps one);
+  - a CPU call whose chunks differ in length;
+  - APO's runs that evaluate as they train.
+
+  *What to do:* compare with runs of this version.
 
 ## 0.6.0
 

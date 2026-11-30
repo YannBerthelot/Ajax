@@ -100,9 +100,9 @@ The environment, the agent and every seed compile into one program, so many seed
 Ajax's speed over the fastest other library on each task, each library on its faster device (four CPU cores or one NVIDIA L40S): with 10 seeds, SAC and TD3 8.3 to 76.7 times, PPO 0.9 to 1.1 times, DQN and PQN 1.0 to 1.3 times; with 50 seeds, SAC and TD3 8.3 to 81.6 times, PPO 1.0 times, DQN and PQN 0.8 to 1.2 times. On HalfCheetah, Ajax, Brax and PureJaxRL step MJX (MuJoCo Warp on the GPU), the others C MuJoCo ([figure and settings](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries)).
 <!-- speed-by-family:end -->
 
-![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](https://yannberthelot.github.io/Ajax/latest/guide/performance-figures/speed-vs-each-library.svg)
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library.svg)
 
-![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](https://yannberthelot.github.io/Ajax/latest/guide/performance-figures/time-to-train-by-family.svg)
+![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-by-family.svg)
 
 ## Research in a few lines
 

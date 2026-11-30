@@ -926,80 +926,91 @@ def draw_table(
         plt.close(figure)
 
 
+#: Algorithm-and-task groups in a band of the README's table: four, as the
+#: time figure has four panels a row.
+TABLE_BAND = 4
+
+
 def draw_wide_table(
     speeds: dict, theme_name: str, path: pathlib.Path, seed_counts: tuple = (10, 50)
 ) -> None:
-    """The README's table, laid out wide: a row per algorithm and task, a
-    column per library and seed count, blank where the library lacks the
-    algorithm. Wide, the guide's table of three seed counts would not fit a
-    page."""
+    """The README's table, the guide's flipped: under each algorithm and task
+    a column per library that has it, and a row per seed count. The groups
+    wrap in bands of TABLE_BAND, in the time figure's order."""
     theme = THEMES[theme_name]
     plt = pyplot()
-    ratios = {}
+    groups: dict = {}
     for algorithm, task, library, kept in kept_ratios(speeds, seed_counts):
-        ratios[(algorithm, task, library)] = kept
-    libraries = []
-    for _, _, library in ratios:
-        if library not in libraries:
-            libraries.append(library)
-    shown = {key[:2] for key in ratios}
-    rows = [
-        (algorithm, task)
-        for _, algorithm, task in cells()
-        if (algorithm, task) in shown
+        groups.setdefault((algorithm, task), []).append((library, kept))
+    keys = list(groups)
+    bands = [
+        keys[start : start + TABLE_BAND] for start in range(0, len(keys), TABLE_BAND)
     ]
-    label_width, cell_width = 1.55, 0.85
-    row_height, head_height, margin = 0.3, 0.62, 0.55
-    width = label_width + cell_width * len(libraries) * len(seed_counts)
-    height = head_height + row_height * len(rows)
+    label_width, cell_width, group_gap = 0.65, 0.8, 0.14
+    title_height, name_height, row_height, band_gap, margin = (
+        0.28,
+        0.24,
+        0.3,
+        0.22,
+        0.55,
+    )
+    band_height = title_height + name_height + row_height * len(seed_counts)
+    band_widths = [
+        sum(cell_width * len(groups[key]) for key in band) + group_gap * (len(band) - 1)
+        for band in bands
+    ]
+    width = label_width + max(band_widths)
+    height = band_height * len(bands) + band_gap * (len(bands) - 1)
     with plt.rc_context(theme_style(theme)):
         figure, axis = table_canvas(plt, width, height, margin)
-        axis.text(
-            0.1,
-            head_height * 0.3,
-            tracked("algorithm · task"),
-            va="center",
-            fontsize=7.5,
-            color=theme["muted"],
-        )
-        for number, library in enumerate(libraries):
-            left = label_width + cell_width * len(seed_counts) * number
-            axis.text(
-                left + cell_width * len(seed_counts) / 2,
-                head_height * 0.3,
-                tracked(library),
-                ha="center",
-                va="center",
-                fontsize=7.5,
-                color=theme["text"],
-            )
+        for number, band in enumerate(bands):
+            top = (band_height + band_gap) * number
+            rows_top = top + title_height + name_height
             for slot, seeds in enumerate(seed_counts):
                 axis.text(
-                    left + cell_width * (slot + 0.5),
-                    head_height * 0.75,
+                    0.1,
+                    rows_top + row_height * (slot + 0.5),
                     f"{seeds} seed{'' if seeds == 1 else 's'}",
-                    ha="center",
                     va="center",
-                    fontsize=6.5,
+                    fontsize=7.5,
                     color=theme["muted"],
                 )
-        for line, (algorithm, task) in enumerate(rows):
-            top = head_height + row_height * line
-            axis.text(
-                0.1,
-                top + row_height / 2,
-                f"{algorithm} · {task}",
-                va="center",
-                fontsize=8,
-                color=theme["accent"],
-            )
-            for number, library in enumerate(libraries):
-                kept = ratios.get((algorithm, task, library))
-                if kept is None:
-                    continue
-                for slot, ratio in enumerate(kept):
-                    left = label_width + cell_width * (len(seed_counts) * number + slot)
-                    table_cell(axis, left, top, cell_width, row_height, ratio, theme)
+            left = label_width
+            for algorithm, task in band:
+                libraries = groups[(algorithm, task)]
+                span = cell_width * len(libraries)
+                axis.text(
+                    left + span / 2,
+                    top + title_height / 2,
+                    f"{algorithm} · {task}",
+                    ha="center",
+                    va="center",
+                    fontsize=8,
+                    color=theme["accent"],
+                )
+                axis.plot(
+                    [left + 0.06, left + span - 0.06],
+                    [top + title_height - 0.02] * 2,
+                    color=theme["grid"],
+                    linewidth=0.8,
+                )
+                for column, (library, kept) in enumerate(libraries):
+                    x = left + cell_width * column
+                    axis.text(
+                        x + cell_width / 2,
+                        top + title_height + name_height / 2,
+                        library,
+                        ha="center",
+                        va="center",
+                        fontsize=7.5,
+                        color=theme["text"],
+                    )
+                    for slot, ratio in enumerate(kept):
+                        top_of_cell = rows_top + row_height * slot
+                        table_cell(
+                            axis, x, top_of_cell, cell_width, row_height, ratio, theme
+                        )
+                left += span + group_gap
         figure.text(
             0.01,
             1 - 0.14 / (height + margin),
@@ -1102,7 +1113,7 @@ def main() -> None:
     for theme in THEMES:
         draw_wall_clock(speeds, theme)
         draw_table(speeds, theme)
-        # The README's: 10 and 50 seeds, wide, as 32 rows are long there.
+        # The README's: 10 and 50 seeds, flipped, as 32 rows are long there.
         short = TABLE_FIGURE.with_name(f"speed-vs-each-library-10-50-{theme}.svg")
         draw_wide_table(speeds, theme, short)
     page = replace_block(PAGE.read_text(), "speed-by-family", table(speeds))

@@ -40,7 +40,9 @@ more of its runs.
 The second figure follows the interquartile mean through training against the
 hours one NVIDIA L40S takes to reach each evaluation, at the speed the
 [timing pass](../guide/performance.md#cpu-or-gpu) measured rather than each
-run's own wall clock, since the runs used several machines. Its CheetahRun
+run's own wall clock, since the runs used several machines. The timing pass
+steps MuJoCo Warp, Ajax's default on an NVIDIA GPU, where the runs stepped
+MJX's pure JAX. Its CheetahRun
 panel adds the five agents that ran that task only.
 
 ## Setup

@@ -391,14 +391,22 @@ def seed_passes(directory: pathlib.Path = TIMING) -> dict[int, dict]:
     return dict(sorted(passes.items()))
 
 
+#: The suites the gain by seeds is timed on: HalfCheetah through
+#: gymnasium-mjx, the speed comparison's task and physics, and Breakout. The
+#: benchmark's own CheetahRun is timed with 10 seeds only, for the timing
+#: table and the hours of the score-against-time figures.
+GAIN_SUITES = ("Gymnasium MuJoCo", "MinAtar")
+
+
 def gains(passes: dict[int, dict]) -> dict[tuple, tuple[str, dict]]:
-    """For each (agent, suite) that both machines timed: its timing task, and
-    the GPU's gain over four CPU cores for each number of seeds."""
+    """For each (agent, suite) of GAIN_SUITES that both machines timed: its
+    timing task, and the GPU's gain over four CPU cores for each number of
+    seeds."""
     found: dict = {}
     for seeds, timings in passes.items():
         for (agent, suite, machine), gpu in timings.items():
             cpu = timings.get((agent, suite, "cpu"))
-            if machine != "gpu" or cpu is None:
+            if machine != "gpu" or cpu is None or suite not in GAIN_SUITES:
                 continue
             task = suite_and_task(gpu["env"])[1]
             by_seeds = found.setdefault((agent, suite), (task, {}))[1]
@@ -415,9 +423,18 @@ def gain_block(runs: list[Run], by_agent: dict) -> str:
     )
     head = ["Agent", "Task", *(f"{n} seed{'' if n == 1 else 's'}" for n in counts)]
     lines = ["| " + " | ".join(head) + " |", "|---|---|" + "---:|" * len(counts)]
+    # Each suite in its benchmark table's order; a suite without benchmark
+    # runs of its own (HalfCheetah) in the order of all the tables.
+    every = ordered(
+        agent
+        for suite in SUITES
+        for group in split_agents([run for run in runs if run.suite == suite])
+        for agent in group
+    )
     for suite in SUITES:
         members = [run for run in runs if run.suite == suite]
-        for agent in [agent for group in split_agents(members) for agent in group]:
+        order = [agent for group in split_agents(members) for agent in group]
+        for agent in order or every:
             if (agent, suite) not in by_agent:
                 continue
             task, per_seeds = by_agent[(agent, suite)]

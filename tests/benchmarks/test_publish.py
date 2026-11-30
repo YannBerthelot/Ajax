@@ -164,9 +164,11 @@ def test_profile_counts_the_runs_strictly_above_each_threshold():
     np.testing.assert_allclose(fractions, [1.0, 1 / 3, 0.0])
 
 
-def timing_record(machine, timed_steps, exec_s, compile_s, agent="SAC", n_seeds=10):
+def timing_record(
+    machine, timed_steps, exec_s, compile_s, agent="SAC", n_seeds=10, env="CheetahRun"
+):
     manifest = {"commit": "abcdef0", "machine": {"cpu": "A CPU"}, "device": "B"}
-    record = {"agent": agent, "env": "CheetahRun", "machine": machine}
+    record = {"agent": agent, "env": env, "machine": machine}
     record.update({"n_seeds": n_seeds, "timed_steps": timed_steps, "exec_s": exec_s})
     record.update({"compile_s": compile_s, "manifest": manifest})
     return record
@@ -196,10 +198,13 @@ def test_timing_table_writes_a_gain_of_a_hundred_or_more_in_full(tmp_path):
     assert "| SAC | CheetahRun | 1 | 110 | 110 times | 19 / 63 |" in table.splitlines()
 
 
-def write_pass(directory, seeds, cpu_steps, gpu_steps, agent="SAC"):
+HALFCHEETAH = "mujoco:HalfCheetah-v5"
+
+
+def write_pass(directory, seeds, cpu_steps, gpu_steps, agent="SAC", env=HALFCHEETAH):
     """A pass's records: 100 s timed on each machine."""
     records = [
-        timing_record(machine, steps, 100.0, 19.0, agent, n_seeds=seeds)
+        timing_record(machine, steps, 100.0, 19.0, agent, n_seeds=seeds, env=env)
         for machine, steps in (("cpu", cpu_steps), ("gpu", gpu_steps))
         if steps is not None
     ]
@@ -217,7 +222,17 @@ def test_gains_divide_the_gpu_by_the_cpu_for_each_number_of_seeds(tmp_path):
 
     found = publish.gains(publish.seed_passes(tmp_path))
 
-    assert found == {("SAC", "DeepMind Control"): ("CheetahRun", {10: 6.0, 50: 50.0})}
+    assert found == {
+        ("SAC", "Gymnasium MuJoCo"): ("HalfCheetah-v5", {10: 6.0, 50: 50.0})
+    }
+
+
+def test_gains_leave_out_the_benchmarks_cheetah_run(tmp_path):
+    """Catches the 10-seed CheetahRun pass, timed for the timing table and the
+    benchmark's hours, drawn in the gain by seeds (timed on HalfCheetah)."""
+    write_pass(tmp_path, 10, 4000, 24000, env="CheetahRun")
+
+    assert publish.gains(publish.seed_passes(tmp_path)) == {}
 
 
 def test_gain_table_has_a_column_per_number_of_seeds(tmp_path):
@@ -236,9 +251,32 @@ def test_gain_table_has_a_column_per_number_of_seeds(tmp_path):
     assert table.splitlines() == [
         "| Agent | Task | 1 seed | 10 seeds | 50 seeds |",
         "|---|---|---:|---:|---:|",
-        f"| SAC | CheetahRun | 0.5 | 6 | {dash} |",
-        f"| TD3 | CheetahRun | {dash} | {dash} | 50 |",
+        f"| SAC | HalfCheetah-v5 | 0.5 | 6 | {dash} |",
+        f"| TD3 | HalfCheetah-v5 | {dash} | {dash} | 50 |",
     ]
+
+
+def test_speed_is_the_stretch_beyond_the_second_pilot_where_timed(tmp_path):
+    """Catches the timed call's whole time used where the record times the
+    stretch beyond the warm pilot, which counts a call's fixed cost."""
+    record = timing_record("gpu", 4000, 10.0, 19.0)
+    record.update({"stretch_steps": 3000, "stretch_s": 5.0})
+
+    assert publish.steps_per_second(record) == 600.0
+
+
+def test_timing_sentence_names_each_columns_physics_and_cpu_devices():
+    """Catches the two columns' physics swapped, or the CPU's devices left out."""
+    records = [
+        dict(timing_record("cpu", 1, 1.0, 1.0), physics="jax", devices=4),
+        dict(timing_record("gpu", 1, 1.0, 1.0), physics="warp", devices=1),
+    ]
+
+    assert publish.setting_sentence(records) == (
+        " On CheetahRun, the CPU column runs MJX's pure-JAX physics, the GPU"
+        " column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX"
+        " devices, one per core (`JAX_NUM_CPU_DEVICES`)."
+    )
 
 
 def test_timing_table_shows_a_dash_where_the_gpu_has_not_timed_an_agent(tmp_path):
@@ -296,26 +334,3 @@ def test_time_axis_takes_the_gpu_once_timed_there_and_the_cpu_until_then(
 
     np.testing.assert_allclose(timed["SAC"], [0.0, hours])
     assert label == f"Hours on {where}, from the timing pass on CheetahRun"
-
-
-def test_speed_is_the_stretch_beyond_the_second_pilot_where_timed(tmp_path):
-    """Catches the timed call's whole time used where the record times the
-    stretch beyond the warm pilot, which counts a call's fixed cost."""
-    record = timing_record("gpu", 4000, 10.0, 19.0)
-    record.update({"stretch_steps": 3000, "stretch_s": 5.0})
-
-    assert publish.steps_per_second(record) == 600.0
-
-
-def test_timing_sentence_names_each_columns_physics_and_cpu_devices():
-    """Catches the two columns' physics swapped, or the CPU's devices left out."""
-    records = [
-        dict(timing_record("cpu", 1, 1.0, 1.0), physics="jax", devices=4),
-        dict(timing_record("gpu", 1, 1.0, 1.0), physics="warp", devices=1),
-    ]
-
-    assert publish.setting_sentence(records) == (
-        " On CheetahRun, the CPU column runs MJX's pure-JAX physics, the GPU"
-        " column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX"
-        " devices, one per core (`JAX_NUM_CPU_DEVICES`)."
-    )

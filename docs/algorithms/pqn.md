@@ -120,7 +120,8 @@ Atari's frame skip, life loss and reward clipping are the environment's.
 - **Initialisation.** As the authors' code, which sets no initialiser:
   every Dense layer, the Q head included, starts with Flax's default
   `lecun_normal` kernel and a zero bias.
-- **Images.** With `cnn_image_shape` and no `cnn_spec`, PQN builds the
+- **Images.** With an image (`cnn_image_shape`, which MinAtar's ids
+  declare themselves) and no `cnn_spec`, PQN builds the
   authors' image network: Mnih et al.'s (`MNIH_CNN`) for images of at
   least 36 pixels a side, MinAtar's (`MINATAR_CNN`) for smaller ones, each
   layer `he_normal` and followed by a LayerNorm. The image features go

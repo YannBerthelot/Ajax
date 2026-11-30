@@ -12,8 +12,9 @@ the CHANGELOG's "Clearer errors and checks"):
     environment's, ``policy`` and ``predict`` a seed the state does not
     hold, ``evaluate`` train's evaluations, and ``policy.act`` an
     observation without a row per environment of its carry;
-  - on a gymnax image environment, an agent without ``cnn_image_shape``
-    warns, naming the shape, and one with another shape is refused;
+  - on a gymnax image environment that declares no image, an agent left
+    at ``cnn_image_shape="auto"`` warns, naming the shape, one passing None
+    does not, and one with another shape is refused;
   - a budget below one rollout warns that no evaluation is recorded;
   - a Gymnasium environment whose package Ajax's extra does not hold is
     not answered with that extra, a ``mujoco:`` id without MuJoCo names
@@ -221,9 +222,10 @@ def test_act_refuses_an_observation_without_a_row_per_environment(trained):
 
 
 def test_images_read_by_an_mlp_warn_naming_the_shape_to_pass():
-    """MinAtar's Breakout observes 10 x 10 images of 4 channels."""
-    with pytest.warns(UserWarning, match=r"cnn_image_shape=\(10, 10, 4\)"):
-        PQN("Breakout-MinAtar")
+    """gymnax's Pong-misc observes 30 x 40 images of 3 channels and declares
+    no network (MinAtar's games declare theirs)."""
+    with pytest.warns(UserWarning, match=r"cnn_image_shape=\(30, 40, 3\)"):
+        PQN("Pong-misc")
 
 
 def test_an_image_shape_in_another_order_is_refused():
@@ -232,9 +234,12 @@ def test_an_image_shape_in_another_order_is_refused():
 
 
 def test_the_environments_image_shape_and_plain_vectors_do_not_warn():
+    """Nor does a declared image, nor an MLP the caller chooses (None)."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         PQN("Breakout-MinAtar", cnn_image_shape=(10, 10, 4))
+        PQN("Breakout-MinAtar")
+        PQN("Pong-misc", cnn_image_shape=None)
         PQN("CartPole-v1")
 
 

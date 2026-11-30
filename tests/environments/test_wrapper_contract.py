@@ -35,7 +35,12 @@ from mujoco_playground._src.mjx_env import State as PlaygroundState
 import ajax.environments
 import ajax.wrappers as W
 from ajax.environments import interaction
-from ajax.environments.create import WARP_MIN_MUJOCO, add_ajax_wrappers, warp_supported
+from ajax.environments.create import (
+    WARP_MIN_MUJOCO,
+    MinAtarGame,
+    add_ajax_wrappers,
+    warp_supported,
+)
 from ajax.environments.model_reference import (
     LinearReferenceModel,
     ModelReferenceWrapper,
@@ -174,6 +179,7 @@ class Doubled(W.ObservationWrapper):
 
 ROWS = {
     W.BinaryObservations: lambda: W.BinaryObservations(IdentityEnv()),
+    MinAtarGame: lambda: MinAtarGame(IdentityEnv()),
     W.ObservationWrapper: lambda: Doubled(IdentityEnv()),
     W.FlattenObservationWrapper: lambda: W.FlattenObservationWrapper(IdentityEnv()),
     W.ClipAction: lambda: W.ClipAction(IdentityEnv()),

@@ -35,7 +35,7 @@ import inspect
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import KW_ONLY, dataclass
 from functools import partial, wraps
-from typing import Any, ClassVar, Optional, Self, TypeVar, Union, cast
+from typing import Any, ClassVar, Literal, Optional, Self, TypeVar, Union, cast
 
 import jax
 import jax.numpy as jnp
@@ -83,6 +83,7 @@ from ajax.controller import (
     make_scored_actions,
     policy_action_dim,
 )
+from ajax.environments.create import declared_networks
 from ajax.environments.interaction import init_collector_state
 from ajax.environments.row_collector import resume_tick
 from ajax.environments.utils import (
@@ -290,8 +291,9 @@ class ImageObservations:
 
     Args:
         cnn_image_shape: The image's (height, width, channels), flattened
-            first in each observation; None reads the observations with the
-            MLP encoder.
+            first in each observation. "auto": the image the environment
+            declares (octax's games, gymnax's MinAtar games), else none;
+            None reads the observations with the MLP encoder.
         cnn_extra_obs_dim: The features after the image, read beside the
             encoder's output.
         cnn_spec: The encoder's layers (CNNSpec); None: the network the
@@ -299,7 +301,7 @@ class ImageObservations:
             as octax's games do), else the agent's own default.
     """
 
-    cnn_image_shape: Optional[tuple[int, int, int]] = None
+    cnn_image_shape: Union[tuple[int, int, int], Literal["auto"], None] = "auto"
     cnn_extra_obs_dim: int = 0
     cnn_spec: Optional[CNNSpec] = None
 
@@ -580,6 +582,13 @@ class DeclaredAgent(ActorCritic):
             if field.init
         }
         self.config.update({"algo_name": self.name})
+        # Before anything reads the image (actor_critic_args): from the id,
+        # as the environment is built later.
+        self._reference_networks = declared_networks(self.env_id)
+        if isinstance(self, ImageObservations) and self.cnn_image_shape == "auto":
+            networks = self._reference_networks
+            image = None if networks is None else networks.image_shape
+            object.__setattr__(self, "cnn_image_shape", image)
         names = self.field_names()
         if "discounted" in self.capabilities and "gamma" not in names:
             raise TypeError(
@@ -645,11 +654,11 @@ class DeclaredAgent(ActorCritic):
     def _use_the_reference_networks(self) -> None:
         """The network the environment declares for this agent (its
         ``reference_networks``, ReferenceNetworks.for_agent; octax's games:
-        their authors' networks) over the agent's own reference, field by
-        field, and the caller's cnn_spec, head_architecture and
+        their authors' networks; MinAtar's: MinAtar's) over the agent's own
+        reference, field by field, and the caller's cnn_spec, head_architecture and
         head_kernel_init over both. Read after the environment is built,
         which the agent's own reference (actor_critic_args) comes before."""
-        declared = getattr(get_raw_env(self.env_args.env), "reference_networks", None)
+        declared = self._reference_networks
         reference = (
             ReferenceNetwork() if declared is None else declared.for_agent(type(self))
         )
@@ -671,7 +680,7 @@ class DeclaredAgent(ActorCritic):
 
     def _check_image_encoder(self) -> None:
         """Says when a gymnax environment's image observations are read
-        without the CNN encoder, which nothing turns on by itself, and
+        without the CNN encoder, unless the caller chose it (None), and
         refuses an image shape other than the environment's."""
         env = self.env_args.env
         if not isinstance(self, ImageObservations) or get_env_type(env) != "gymnax":
@@ -681,6 +690,8 @@ class DeclaredAgent(ActorCritic):
         if len(image) != 3:
             return
         if self.cnn_image_shape is None:
+            if self.config.get("cnn_image_shape") is None:
+                return
             warn_user(
                 f"The observations are images of shape {image}, read here by an"
                 " MLP on the flattened image. Pass"

@@ -52,9 +52,13 @@ agent = PPO("CartPole-v1")  # gymnax, discrete actions
 ```
 
 gymnax environments with image observations are flattened to one vector,
-because the networks read flat vectors. An MLP reads that vector, with a
-warning, unless you pass `cnn_image_shape`, which turns on a
-[CNN encoder](networks.md#image-observations) that rebuilds the image.
+because the networks read flat vectors. A
+[CNN encoder](networks.md#image-observations) rebuilds the image when the
+environment declares it, as MinAtar's games and octax's do, or when you
+pass `cnn_image_shape`; otherwise an MLP reads the vector, with a warning.
+MinAtar's games build MinAtar's network: one 3 x 3 convolution of 16
+channels, then 128 units, DQN and PQN at their references'
+initialisations. `cnn_image_shape=None` keeps the MLP.
 
 ### Brax and Playground
 
@@ -215,8 +219,9 @@ describes each one.
 ```python
 from ajax import PQN
 
-# The 64 x 32 screen as 32 rows, a channel for each of a step's 4 frames.
-agent = PQN("octax:brix", cnn_image_shape=(32, 64, 4))
+# Reads the 64 x 32 screen as a (32, 64, 4) image: 32 rows, a channel for
+# each of a step's 4 frames.
+agent = PQN("octax:brix")
 ```
 
 The games keep octax's settings:

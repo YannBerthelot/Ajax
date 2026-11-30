@@ -22,6 +22,7 @@ from ajax.environments.utils import (
     get_raw_env,
     wrapper_chain,
 )
+from ajax.networks.networks import MINATAR_CNN, ReferenceNetwork, ReferenceNetworks
 from ajax.types import EnvNormalizationInfo
 from ajax.wrappers import (
     AutoResetWrapper,
@@ -47,6 +48,50 @@ GYMNASIUM_PREFIX = "gymnasium:"
 MUJOCO_PREFIX = "mujoco:"
 #: octax's arcade games, CHIP-8 programs emulated in JAX (the octax package).
 OCTAX_PREFIX = "octax:"
+
+
+class MinAtarGame(BinaryObservations):
+    """gymnax's MinAtar game as Ajax builds it: its binary channels declared
+    bool (BinaryObservations), and its image and MinAtar's network declared
+    (reference_networks): one 3 x 3 convolution of 16 channels, then 128
+    units (MINATAR_CNN; Young and Tian, 2019), which MinAtar's DQN and
+    actor-critic baselines and purejaxql's PQN build. DQN and PQN keep
+    their references' (reference_cnn: MinAtar's network at their own
+    initialisation). The channels are the game's: 4 for Breakout, 7 for
+    Freeway."""
+
+    @property
+    def reference_networks(self) -> ReferenceNetworks:
+        image = self._env.observation_space(self._env.default_params).shape
+        return ReferenceNetworks(
+            image_shape=tuple(image),
+            default=ReferenceNetwork(cnn_spec=MINATAR_CNN),
+            by_agent=(("DQN", ReferenceNetwork()), ("PQN", ReferenceNetwork())),
+        )
+
+
+def declared_networks(env: Union[str, EnvType]) -> Optional[ReferenceNetworks]:
+    """The networks ``env``, an id or an environment, declares: an
+    ``"octax:"`` id's and a MinAtar id's (read from the id, before any
+    environment is built, as an agent's defaults need them first), else
+    the ``reference_networks`` of the first layer of an environment's
+    wrappers that has one; None when it declares none."""
+    if isinstance(env, str):
+        if env.startswith(OCTAX_PREFIX):
+            from ajax.environments.octax import OctaxGame
+
+            return OctaxGame.reference_networks
+        if env.endswith("-MinAtar") and env in gymnax.registered_envs:
+            return MinAtarGame(gymnax.make(env)[0]).reference_networks
+        return None
+    for layer in wrapper_chain(env):
+        # The class's attribute or the layer's own, not one a wrapper's
+        # __getattr__ forwards from the layers under it.
+        if hasattr(type(layer), "reference_networks") or (
+            "reference_networks" in getattr(layer, "__dict__", {})
+        ):
+            return layer.reference_networks
+    return None
 
 
 def _gymnasium_mjx() -> Any:
@@ -668,7 +713,7 @@ def build_env_from_id(
             )
         env, env_params = gymnax.make(env_id)
         if env_id.endswith("-MinAtar"):
-            env = BinaryObservations(env)
+            env = MinAtarGame(env)
         # Ajax's actor/critic heads consume a flat observation vector: a Dense
         # layer applied to an unflattened (H, W, C) observation produces one
         # action distribution *per spatial cell* instead of one per env. That

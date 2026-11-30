@@ -173,8 +173,10 @@ class PQN(
         # The image network of PQN's reference, purejaxql: Mnih et al.'s, or
         # MinAtar's for images too small for it (reference_cnn), each layer
         # he_normal and followed by a LayerNorm.
-        if self.cnn_image_shape is not None and self.cnn_spec is None:
-            args["cnn_spec"] = reference_cnn(self.cnn_image_shape)._replace(
+        # The image is resolved by now ("auto" read); str narrows the type.
+        image = self.cnn_image_shape
+        if image is not None and not isinstance(image, str) and self.cnn_spec is None:
+            args["cnn_spec"] = reference_cnn(image)._replace(
                 kernel_init="he_normal", layer_norm=True
             )
         return args

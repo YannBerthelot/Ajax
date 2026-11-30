@@ -18,8 +18,9 @@ uses the first match:
 2. MuJoCo Playground: `"CheetahRun"`, `"CartpoleBalance"`, ...
 3. Brax: `"ant"`, `"halfcheetah"`, ...
 
-Two prefixes choose a source outright: `"mujoco:<id>"` for
-[Gymnasium's MuJoCo tasks in JAX](#gymnasiums-mujoco-tasks-in-jax), and
+Three prefixes choose a source outright: `"mujoco:<id>"` for
+[Gymnasium's MuJoCo tasks in JAX](#gymnasiums-mujoco-tasks-in-jax),
+`"octax:<game>"` for [octax's arcade games](#octaxs-arcade-games), and
 `"gymnasium:<id>"` for [Gymnasium environments](#gymnasium-environments).
 The agent builds `n_envs` copies, which step in parallel.
 
@@ -29,12 +30,13 @@ The agent builds `n_envs` copies, which step in parallel.
 | MuJoCo Playground | `mujoco_playground.registry.ALL_ENVS` | the `playground` extra |
 | Brax | the modules of [`brax.envs`](https://github.com/google/brax/tree/main/brax/envs) | the `brax` or `playground` extra |
 | `mujoco:` | `gymnasium_mjx.TASKS`, [listed below](#gymnasiums-mujoco-tasks-in-jax) | the `gymnasium-mjx` extra |
+| `octax:` | octax's games, [listed below](#octaxs-arcade-games) | the `octax` extra |
 | `gymnasium:` | any id `gymnasium.make` takes | nothing more; the `gymnasium` extra for MuJoCo's tasks |
 
 [Installation](../getting-started/installation.md#extras) lists the extras.
 An unknown id raises `ValueError`, naming the closest ids and the extras
-that are not installed; a `"mujoco:"` id without its package raises
-`ImportError`, naming the extra.
+that are not installed; a `"mujoco:"` or `"octax:"` id without its package
+raises `ImportError`, naming the extra.
 
 ```python
 import gymnax
@@ -196,6 +198,53 @@ from gymnasium_mjx.playground import PlaygroundTask
 from ajax import SAC
 
 agent = SAC(PlaygroundTask(gymnasium_mjx.make("Swimmer-v5", ctrl_cost_weight=1e-3)))
+```
+
+### octax's arcade games
+
+`"octax:<game>"` builds one of [octax](https://github.com/riiswa/octax)'s
+games, CHIP-8 arcade games emulated in JAX, which the `octax` extra
+installs. As a gymnax environment does, the game runs in the compiled
+program with the agent and every seed, on a CPU or a GPU. The ids are
+octax's game names: `brix`, `pong`, `tetris`, `worm`, `blinky`,
+`airplane`, ...; a game with levels takes the level's number, as in
+`"octax:space_flight3"`. octax's
+[game reference](https://riiswa.github.io/octax/environments/games.html)
+describes each one.
+
+```python
+from ajax import PQN
+
+# The 64 x 32 screen as 32 rows, a channel for each of a step's 4 frames.
+agent = PQN("octax:brix", cnn_image_shape=(32, 64, 4))
+```
+
+The games keep octax's settings:
+
+- A step holds the action's key down for 4 frames, and the observation is
+  those 4 frames, as a (32, 64, 4) image of 0s and 1s, flattened as other
+  gymnax images are. There is no frame stacking on top, and `action_repeat`
+  is refused.
+- The actions are the keys the game uses and a last one that presses no
+  key: 3 to 5 actions.
+- The reward is the change in the game's score, unclipped.
+- An episode terminates when the game is over, and is truncated after
+  4,500 steps (five minutes of play) unless you pass `episode_length`.
+- Every episode starts from the same screen; the reset's key seeds the
+  game's random numbers.
+
+DQN and PQN read these images through MinAtar's network, as they do on
+MinAtar: Mnih et al.'s needs 36 pixels a side. octax's own agents use
+three convolutions with wider kernels and strides; `cnn_spec` takes those
+instead:
+
+```python
+from ajax import PQN
+from ajax.networks.networks import CNNSpec
+
+# The convolutions of octax's agents (octax/agents/pqn.py), then 256 units.
+octax_cnn = CNNSpec((32, 64, 64), ((8, 4), 4, 3), ((4, 2), 2, 1), 256, "SAME")
+agent = PQN("octax:brix", cnn_image_shape=(32, 64, 4), cnn_spec=octax_cnn)
 ```
 
 ### Diverging simulators

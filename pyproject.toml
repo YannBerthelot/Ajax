@@ -89,6 +89,13 @@ gymnasium = ["gymnasium[mujoco]>=1.0"]
 # gymnasium-mjx package: `uv sync --extra gymnasium-mjx`, or depend on
 # `ajax-rl[gymnasium-mjx]`.
 gymnasium-mjx = ["ajax-rl[playground]", "gymnasium-mjx[playground]>=0.3"]
+# octax's arcade games, CHIP-8 programs emulated in JAX ("octax:brix", ...,
+# see ajax.environments.octax): `uv sync --extra octax`, or depend on
+# `ajax-rl[octax]`. A workaround: octax 0.1.1 imports OpenCV and Pillow
+# when imported (octax/rendering.py), but lists them only in its gui extra,
+# which also brings pygame, with no wheels for Python 3.14. The headless
+# OpenCV is enough; 4.10.0.84 is its first build for NumPy 2.
+octax = ["octax>=0.1.1", "opencv-python-headless>=4.10.0.84", "pillow>=10.1"]
 # agent.render's gymnax drawings (ajax.render): `uv sync --extra render`, or
 # depend on `ajax-rl[render]`. gymnax draws with matplotlib, and its classic
 # control tasks (CartPole, Pendulum, ...) through Gymnasium's drawings, which
@@ -107,10 +114,11 @@ Issues = "https://github.com/YannBerthelot/Ajax/issues"
 
 [dependency-groups]
 dev = [
-    # The tests build Brax, MuJoCo Playground and Gymnasium environments.
+    # The tests build Brax, MuJoCo Playground, Gymnasium and octax environments.
     "ajax-rl[playground]",
     "ajax-rl[gymnasium]",
     "ajax-rl[gymnasium-mjx]",
+    "ajax-rl[octax]",
     # The tests and the docs' examples draw episodes (agent.render).
     "ajax-rl[render]",
     "mypy>=1.4.1,<2",

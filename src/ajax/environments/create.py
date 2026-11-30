@@ -45,6 +45,8 @@ from ajax.wrappers import (
 GYMNASIUM_PREFIX = "gymnasium:"
 #: Gymnasium's MuJoCo tasks stepped by MJX (the gymnasium-mjx package).
 MUJOCO_PREFIX = "mujoco:"
+#: octax's arcade games, CHIP-8 programs emulated in JAX (the octax package).
+OCTAX_PREFIX = "octax:"
 
 
 def _gymnasium_mjx() -> Any:
@@ -116,8 +118,9 @@ def _unknown_env(env_id: str) -> ValueError:
     example = "CartPole-v1" if ":" in env_id else env_id
     message += (
         f" The prefixes are {GYMNASIUM_PREFIX!r} for a Gymnasium environment,"
-        f" stepped in Python ({GYMNASIUM_PREFIX + example!r}), and"
-        f" {MUJOCO_PREFIX!r} for Gymnasium's MuJoCo tasks in JAX."
+        f" stepped in Python ({GYMNASIUM_PREFIX + example!r}),"
+        f" {MUJOCO_PREFIX!r} for Gymnasium's MuJoCo tasks in JAX, and"
+        f" {OCTAX_PREFIX!r} for octax's arcade games ({OCTAX_PREFIX + 'brix'!r})."
     )
     missing = [
         f"{name} (ajax-rl[{extra}])"
@@ -556,6 +559,13 @@ def build_env_from_id(
     steps in Python (:class:`ajax.environments.gymnasium.GymnasiumEnv`); the
     keywords below other than ``action_repeat`` do not concern it.
 
+    ``"octax:<game>"`` builds octax's arcade game ``<game>`` (such as
+    ``"octax:brix"``) as a gymnax env
+    (:class:`ajax.environments.octax.OctaxGame`), from the octax package
+    (the ``octax`` extra); ``episode_length`` defaults to octax's 4,500
+    steps, and ``action_repeat`` is refused, octax's own frame skip being
+    one already.
+
     ``fresh_reset`` only concerns mujoco_playground envs (see
     ``_build_playground_env``); gymnax and Ajax's brax stack already draw a
     new initial state for every episode.
@@ -622,6 +632,20 @@ def build_env_from_id(
             episode_keys=episode_keys,
             physics=_resolve_physics(physics, differentiable_reset),
         ), None
+    if env_id.startswith(OCTAX_PREFIX):
+        if action_repeat > 1:
+            raise NotImplementedError(
+                f"action_repeat={action_repeat} is not supported on octax games"
+                f" ({env_id!r}): each step already holds the action for octax's"
+                " 4 frames."
+            )
+        from ajax.environments.octax import OctaxGame
+
+        game = OctaxGame(env_id.removeprefix(OCTAX_PREFIX), episode_length)
+        # Flat, as every gymnax image env (below): cnn_image_shape rebuilds it.
+        return with_episode_keys(
+            FlattenObservationWrapper(game), episode_keys
+        ), game.default_params
     episode_length = episode_length or 1000
     if env_id.startswith(GYMNASIUM_PREFIX):
         # Opt-in only: an id without the prefix never falls back to Gymnasium.

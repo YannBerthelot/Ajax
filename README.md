@@ -28,6 +28,7 @@
 pip install ajax-rl                    # imports as ajax; Python 3.12 or newer
 pip install "ajax-rl[playground]"      # adds Brax and MuJoCo Playground environments
 pip install "ajax-rl[gymnasium-mjx]"   # adds Gymnasium's MuJoCo tasks (HalfCheetah-v5, ...) in JAX
+pip install "ajax-rl[octax]"           # adds octax's arcade games (Brix, Pong, Tetris, ...) in JAX
 pip install "ajax-rl[cuda]"            # adds CUDA, on Linux with an NVIDIA GPU
 ```
 

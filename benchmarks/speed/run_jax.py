@@ -110,6 +110,55 @@ def _mjx_wrapper(base):
     return MjxGymnaxWrapper
 
 
+#: MinAtar's image shape, which PureJaxRL's scripts flatten.
+MINATAR_IMAGE = (10, 10, 4)
+
+
+def _minatar_cnn(x):
+    """MinAtar's network (speed_specs.MINATAR) on a flattened image: the
+    image restored, a 3x3 convolution of 16 channels, 128 units."""
+    import flax.linen as nn
+
+    x = x.reshape((*x.shape[:-1], *MINATAR_IMAGE)).astype(jnp.float32)
+    batch = x.shape[:-3]
+    x = x.reshape((-1, *MINATAR_IMAGE))
+    x = nn.relu(nn.Conv(16, (3, 3), padding="VALID")(x))
+    x = nn.relu(nn.Dense(128)(x.reshape((x.shape[0], -1))))
+    return x.reshape((*batch, 128))
+
+
+def _minatar_networks(module, algorithm: str) -> None:
+    """PureJaxRL's DQN or PPO network swapped for MinAtar's (EXCEPTIONS):
+    PPO's actor and critic share it, as the PPO paper's Atari network."""
+    import distrax
+    import flax.linen as nn
+
+    if algorithm == "DQN":
+
+        class QNetwork(nn.Module):
+            action_dim: int
+
+            @nn.compact
+            def __call__(self, x):
+                return nn.Dense(self.action_dim)(_minatar_cnn(x))
+
+        module.QNetwork = QNetwork
+        return
+
+    class ActorCritic(nn.Module):
+        action_dim: int
+        activation: str = "relu"
+
+        @nn.compact
+        def __call__(self, x):
+            hidden = _minatar_cnn(x)
+            logits = nn.Dense(self.action_dim)(hidden)
+            value = nn.Dense(1)(hidden)
+            return distrax.Categorical(logits=logits), jnp.squeeze(value, axis=-1)
+
+    module.ActorCritic = ActorCritic
+
+
 def _purejaxrl(algorithm: str, task: str):
     """The PureJaxRL module and its config for ``steps`` steps per seed."""
     for name in ("wandb", "navix"):  # imported, used only by other entry points
@@ -128,6 +177,8 @@ def _purejaxrl(algorithm: str, task: str):
         from gymnax.wrappers.purerl import LogWrapper
 
         module.LogWrapper = lambda env: _FiveValueStep(LogWrapper(env))
+        if s.get("cnn") == "minatar":
+            _minatar_networks(module, algorithm)
         start, end, fraction = s["epsilon"]
         return module, lambda steps: {
             "NUM_ENVS": s["n_envs"],
@@ -147,7 +198,7 @@ def _purejaxrl(algorithm: str, task: str):
             "ENV_NAME": task,
             "WANDB_MODE": "disabled",
         }
-    if task == "CartPole-v1":
+    if task in ("CartPole-v1", "Breakout-MinAtar"):
         import gymnax
         import ppo as module
 
@@ -156,6 +207,8 @@ def _purejaxrl(algorithm: str, task: str):
             return _OneDoneStep(env), params
 
         module.gymnax = types.SimpleNamespace(make=make)
+        if s.get("cnn") == "minatar":
+            _minatar_networks(module, algorithm)
     else:
         import ppo_continuous_action as module
 
@@ -178,6 +231,44 @@ def _purejaxrl(algorithm: str, task: str):
         "ANNEAL_LR": True,
         "NORMALIZE_ENV": s["normalize"],
         "DEBUG": False,
+    }
+
+
+def _purejaxql_minatar(task: str, n_seeds: int):
+    """purejaxql's pqn_minatar.py and pqn_minatar.yaml (47af6d7), unmodified,
+    with the comparison's settings (the yaml's) and its tests off."""
+    from gymnax.wrappers.purerl import LogWrapper
+
+    load_purejaxql()  # the vendored folder on the path; hydra, wandb stubbed
+    import pqn_minatar
+
+    pqn_minatar.LogWrapper = lambda env: _FiveValueStep(LogWrapper(env))
+    s = settings("PQN", task)
+    start, end, fraction = s["epsilon"]
+    return pqn_minatar, lambda steps: {
+        "TOTAL_TIMESTEPS": steps,
+        "TOTAL_TIMESTEPS_DECAY": steps,
+        "NUM_ENVS": s["n_envs"],
+        "NUM_STEPS": s["n_steps"],
+        "EPS_START": start,
+        "EPS_FINISH": end,
+        "EPS_DECAY": fraction,
+        "NUM_MINIBATCHES": s["n_minibatches"],
+        "NUM_EPOCHS": s["n_epochs"],
+        "NORM_TYPE": "layer_norm",
+        "LR": s["learning_rate"],
+        "MAX_GRAD_NORM": s["max_grad_norm"],
+        "LR_LINEAR_DECAY": True,
+        "GAMMA": s["gamma"],
+        "LAMBDA": s["q_lambda"],
+        "ENV_NAME": task,
+        "ENV_KWARGS": {},
+        "TEST_DURING_TRAINING": False,
+        "TEST_INTERVAL": 0.05,
+        "TEST_NUM_ENVS": s["n_envs"],
+        "EPS_TEST": 0.0,
+        "NUM_SEEDS": n_seeds,
+        "WANDB_MODE": "disabled",
     }
 
 
@@ -234,7 +325,9 @@ def time_program(module, config, n_seeds: int, steps: int) -> dict:
 def main() -> None:
     library, algorithm, task = sys.argv[1:4]
     n_seeds, warmup, segment = map(int, sys.argv[4:7])
-    if library == "purejaxql":
+    if library == "purejaxql" and task == "Breakout-MinAtar":
+        module, config = _purejaxql_minatar(task, n_seeds)
+    elif library == "purejaxql":
         module, config = _purejaxql(task, n_seeds)
     else:
         module, config = _purejaxrl(algorithm, task)

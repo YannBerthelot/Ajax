@@ -10,9 +10,9 @@ table; `results/speed.jsonl` holds the records.
 |---|---|---|---|
 | SAC and TD3 | SAC | Pendulum-v1, HalfCheetah-v5 | Ajax, SB3, SBX, CleanRL, Brax |
 | | TD3 | Pendulum-v1, HalfCheetah-v5 | Ajax, SB3, SBX, CleanRL |
-| PPO | PPO | CartPole-v1, HalfCheetah-v5 | Ajax, SB3, SBX, CleanRL, PureJaxRL, Brax (HalfCheetah only: no discrete actions) |
-| DQN and PQN | DQN | CartPole-v1 | Ajax, SB3, SBX, CleanRL, PureJaxRL |
-| | PQN | CartPole-v1 | Ajax, CleanRL, purejaxql |
+| PPO | PPO | CartPole-v1, HalfCheetah-v5, Breakout-MinAtar | Ajax, SB3, SBX, CleanRL, PureJaxRL, Brax (HalfCheetah only: no discrete actions) |
+| DQN and PQN | DQN | CartPole-v1, Breakout-MinAtar | Ajax, SB3, SBX, CleanRL, PureJaxRL |
+| | PQN | CartPole-v1, Breakout-MinAtar | Ajax, CleanRL, purejaxql |
 
 ## The same work in every library
 
@@ -21,8 +21,10 @@ library under its own names: the number of environments, rollout and batch
 sizes, epochs, minibatches, network sizes, how often the networks update. They
 are CleanRL's defaults where its scripts and PureJaxRL's agree (PPO on
 CartPole, DQN), the defaults SB3 and CleanRL share for SAC, TD3 and PPO on
-MuJoCo, and purejaxql's configuration for PQN. `EXCEPTIONS` lists what a
-library cannot change and keeps of its own. Nothing was tuned towards Ajax:
+MuJoCo, and purejaxql's configuration for PQN; on Breakout-MinAtar, MinAtar's DQN
+(Young and Tian, 2019), the PPO paper's Atari settings as CleanRL's
+`ppo_atari.py` has them, and purejaxql's `pqn_minatar.yaml`. `EXCEPTIONS`
+lists what a library cannot change and keeps of its own. Nothing was tuned towards Ajax:
 the settings were fixed before any timing. No library evaluates during the
 timed stretch.
 
@@ -32,8 +34,8 @@ timed stretch.
 |---|---|---|
 | Ajax | `train(seed=...)` | one program, the seeds vmapped; on the CPU also with a JAX device per core (`JAX_NUM_CPU_DEVICES=4`), the seeds split over them |
 | PureJaxRL, purejaxql | `jax.jit(jax.vmap(make_train(config)))` | one program, the seeds vmapped |
-| SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv | on the CPU, all the processes at once or four at a time, torch at one thread each |
-| CleanRL | its single-file scripts, unmodified (`../reference/vendor/cleanrl`): JAX versions for TD3 and DQN, which its docs call faster | on the CPU, all the processes at once or four at a time, torch at one thread each |
+| SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv; on Breakout-MinAtar `"CnnPolicy"`, MinAtar's network its features extractor | on the CPU, all the processes at once or four at a time, torch at one thread each |
+| CleanRL | its single-file scripts (`../reference/vendor/cleanrl`), unmodified but on Breakout-MinAtar, where copies take MinAtar's network (`*_minatar.py`): JAX versions for TD3 and DQN, which its docs call faster | on the CPU, all the processes at once or four at a time, torch at one thread each |
 | Brax | `brax.training.agents.{sac,ppo}.train` | on the CPU, all the processes at once or four at a time |
 
 Four at a time is one process per core: the four-process run's speed stands
@@ -92,6 +94,14 @@ does: gymnax 1.0's step returns `terminated, truncated`, and PureJaxRL and
 purejaxql, written for gymnax 0.0, get one `done`; PureJaxRL's `dqn.py` calls
 `jax.tree_map`, which JAX 0.6 removed, and gets `jax.tree.map`, the same
 function.
+
+On Breakout-MinAtar, every library reads the image with MinAtar's network:
+PureJaxRL's network classes are replaced at import (`run_jax.py`), purejaxql
+runs its own `pqn_minatar.py`, CleanRL runs copies of its scripts with that
+network, each headed with what changed (`*_minatar.py`), and SB3 and SBX take
+it as their `CnnPolicy`'s features extractor (`run_sb3.py`). SB3, SBX and
+CleanRL step MinAtar's NumPy original (`minatar` 1.0.15, in their projects),
+with the three actions and the 1,000-step cut gymnax has (`speed_clock.py`).
 
 ## How a stretch is timed
 

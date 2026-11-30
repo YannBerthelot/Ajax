@@ -27,6 +27,10 @@ PyPI as `ajax-rl`.
 - **A CNN's dense layers.** `CNNSpec(dense_architecture=...)` sets the
   layers after the convolutions, written as an MLP's, `()` for none; left
   out, the projection stays as before.
+- **Breakout-MinAtar in the speed comparison.** DQN, PPO and PQN on
+  Breakout-MinAtar with 1, 10 and 50 seeds, every library with MinAtar's
+  network; SB3, SBX and CleanRL step MinAtar's NumPy original
+  (`benchmarks/speed`, figures in the README and the guide).
 
 ## 0.7.0
 

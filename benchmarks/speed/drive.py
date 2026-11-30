@@ -79,6 +79,39 @@ def command(args, seed: int, record: str) -> list[str]:
             flags += ["--learning-starts", str(s["learning_starts"])]
         if a == "SAC":  # an actor and temperature step per critic step, as SB3's
             flags += ["--policy-frequency", "1", "--q-lr", str(s["learning_rate"])]
+        if a == "DQN" and s.get("cnn"):  # its defaults are CartPole's
+            start, final, fraction = s["epsilon"]
+            dqn = {
+                "buffer-size": s["buffer_size"],
+                "batch-size": s["batch_size"],
+                "train-frequency": s["train_frequency"],
+                "target-network-frequency": s["target_update"],
+                "learning-rate": s["learning_rate"],
+                "gamma": s["gamma"],
+                "start-e": start,
+                "end-e": final,
+                "exploration-fraction": fraction,
+            }
+            flags += [
+                x for name, value in dqn.items() for x in (f"--{name}", str(value))
+            ]
+        if a == "PPO" and s.get("cnn"):
+            ppo = {
+                "num-envs": s["n_envs"],
+                "num-steps": s["n_steps"],
+                "num-minibatches": s["n_minibatches"],
+                "update-epochs": s["n_epochs"],
+                "learning-rate": s["learning_rate"],
+                "clip-coef": s["clip_range"],
+                "ent-coef": s["ent_coef"],
+                "vf-coef": s["vf_coef"],
+                "max-grad-norm": s["max_grad_norm"],
+                "gamma": s["gamma"],
+                "gae-lambda": s["gae_lambda"],
+            }
+            flags += [
+                x for name, value in ppo.items() for x in (f"--{name}", str(value))
+            ]
         if a == "PQN":
             _, final, fraction = s["epsilon"]
             pqn = {

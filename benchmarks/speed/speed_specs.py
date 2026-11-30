@@ -24,13 +24,13 @@ FAMILIES = {
 TASKS = {
     "SAC": ("Pendulum-v1", "HalfCheetah-v5"),
     "TD3": ("Pendulum-v1", "HalfCheetah-v5"),
-    "PPO": ("CartPole-v1", "HalfCheetah-v5"),
-    "DQN": ("CartPole-v1",),
-    "PQN": ("CartPole-v1",),
+    "PPO": ("CartPole-v1", "HalfCheetah-v5", "Breakout-MinAtar"),
+    "DQN": ("CartPole-v1", "Breakout-MinAtar"),
+    "PQN": ("CartPole-v1", "Breakout-MinAtar"),
 }
 
 #: Algorithm -> the libraries that have it. Brax's PPO has no discrete
-#: actions, so it skips CartPole (UNSUPPORTED).
+#: actions, so it skips CartPole and Breakout-MinAtar (UNSUPPORTED).
 LIBRARIES = {
     "SAC": ("Ajax", "SB3", "SBX", "CleanRL", "Brax"),
     "TD3": ("Ajax", "SB3", "SBX", "CleanRL"),
@@ -38,7 +38,7 @@ LIBRARIES = {
     "DQN": ("Ajax", "SB3", "SBX", "CleanRL", "PureJaxRL"),
     "PQN": ("Ajax", "CleanRL", "purejaxql"),
 }
-UNSUPPORTED = {("PPO", "CartPole-v1", "Brax")}
+UNSUPPORTED = {("PPO", "CartPole-v1", "Brax"), ("PPO", "Breakout-MinAtar", "Brax")}
 
 #: Libraries that train every seed in one compiled program; the others run
 #: one seed per process.
@@ -63,6 +63,10 @@ CLEANRL_SCRIPTS = {
     "PPO-HalfCheetah-v5": "ppo_continuous_action.py",
     "DQN": "dqn_jax.py",
     "PQN": "pqn.py",
+    # Copies with MinAtar's network in place of the MLP (EXCEPTIONS).
+    "DQN-Breakout-MinAtar": "dqn_jax_minatar.py",
+    "PPO-Breakout-MinAtar": "ppo_minatar.py",
+    "PQN-Breakout-MinAtar": "pqn_minatar.py",
 }
 
 _OFF_POLICY = {
@@ -146,11 +150,65 @@ SETTINGS = {
     },
 }
 
+#: Breakout-MinAtar's network for every library, MinAtar's own (Young and
+#: Tian, 2019, as purejaxql's pqn_minatar.py and Ajax use it): a 3x3
+#: convolution of 16 channels, a dense layer of 128 units, ReLU after each.
+MINATAR = {"cnn": "minatar", "hidden": (128,), "activation": "relu"}
+SETTINGS[("DQN", "Breakout-MinAtar")] = {
+    # MinAtar's DQN (Young and Tian, 2019): an update every step, a target
+    # every 1,000, epsilon to 0.1 over its first 100,000 of 5,000,000 frames.
+    **MINATAR,
+    "n_envs": 1,
+    "buffer_size": 100_000,
+    "batch_size": 32,
+    "train_frequency": 1,
+    "target_update": 1_000,
+    "learning_rate": 2.5e-4,
+    "gamma": 0.99,
+    "epsilon": (1.0, 0.1, 0.02),
+    "learning_starts": 5_000,
+}
+SETTINGS[("PPO", "Breakout-MinAtar")] = {
+    # The PPO paper's Atari settings, as CleanRL's ppo_atari has them.
+    **_PPO,
+    **MINATAR,
+    "n_envs": 8,
+    "n_steps": 128,
+    "n_epochs": 4,
+    "n_minibatches": 4,
+    "learning_rate": 2.5e-4,
+    "clip_range": 0.1,
+    "ent_coef": 0.01,
+    "normalize": False,
+}
+SETTINGS[("PQN", "Breakout-MinAtar")] = {
+    # purejaxql's pqn_minatar.yaml (47af6d7), layer norm in the network.
+    **MINATAR,
+    "n_envs": 128,
+    "n_steps": 32,
+    "n_epochs": 2,
+    "n_minibatches": 32,
+    "layer_norm": True,
+    "learning_rate": 5e-4,
+    "gamma": 0.99,
+    "q_lambda": 0.65,
+    "max_grad_norm": 10.0,
+    "epsilon": (1.0, 0.05, 0.1),
+}
+
 #: (algorithm, library) -> what the library keeps of its own.
 EXCEPTIONS = {
-    ("PQN", "CleanRL"): "120-84 layers with layer norm (fixed in pqn.py)",
+    ("PQN", "CleanRL"): "120-84 layers with layer norm (fixed in pqn.py); on"
+    " Breakout-MinAtar, MinAtar's network with layer norm (pqn_minatar.py)",
     ("PPO", "PureJaxRL"): "256-256 layers on HalfCheetah (fixed in"
-    " ppo_continuous_action.py)",
+    " ppo_continuous_action.py); on Breakout-MinAtar, MinAtar's network in"
+    " place of its MLP, the image its scripts flatten restored in the network",
+    ("DQN", "PureJaxRL"): "on Breakout-MinAtar, MinAtar's network in place of"
+    " its MLP, the image its script flattens restored in the network",
+    ("DQN", "CleanRL"): "on Breakout-MinAtar, dqn_jax.py with MinAtar's"
+    " network in place of its MLP (dqn_jax_minatar.py)",
+    ("PPO", "CleanRL"): "on Breakout-MinAtar, ppo.py with MinAtar's network,"
+    " one shared by the actor and the critic as in ppo_atari.py (ppo_minatar.py)",
     ("PPO", "Brax"): "minibatches of whole 64-step unrolls, GAE within each,"
     " observations normalised but not rewards (Brax has no reward normaliser)",
 }
@@ -158,7 +216,14 @@ EXCEPTIONS = {
 #: Environment ids. The Gymnasium libraries step C MuJoCo; CleanRL's scripts
 #: need Gymnasium 0.29's vector API, which has HalfCheetah-v4, the same model.
 #: Ajax, Brax and PureJaxRL step gymnasium-mjx's HalfCheetah-v5 on MJX.
-GYMNASIUM_IDS = {"CleanRL": {"HalfCheetah-v5": "HalfCheetah-v4"}}
+#: SB3, SBX and CleanRL step MinAtar's original NumPy Breakout, its minimal
+#: action set (the three gymnax has), registered by speed_clock.
+_MINATAR_IDS = {"Breakout-MinAtar": "BreakoutMinAtar-v1"}
+GYMNASIUM_IDS = {
+    "CleanRL": {"HalfCheetah-v5": "HalfCheetah-v4", **_MINATAR_IDS},
+    "SB3": _MINATAR_IDS,
+    "SBX": _MINATAR_IDS,
+}
 AJAX_IDS = {"HalfCheetah-v5": "mujoco:HalfCheetah-v5"}
 
 
@@ -206,6 +271,9 @@ WARMUP = {
     "PPO-CartPole-v1": 2_048,
     "PPO-HalfCheetah-v5": 4_096,
     "PQN-CartPole-v1": 4_096,
+    "DQN-Breakout-MinAtar": 6_000,
+    "PPO-Breakout-MinAtar": 2_048,
+    "PQN-Breakout-MinAtar": 8_192,
 }
 #: (algorithm, task, "python" | "compiled", seeds, device) -> the timed
 #: stretch, in steps per seed: about a minute for the slowest library of its
@@ -262,6 +330,25 @@ SEGMENTS = {
     ("DQN", "CartPole-v1", "compiled", 10, "gpu"): 471_000,
     ("PQN", "CartPole-v1", "compiled", 1, "gpu"): 6_449_152,
     ("PQN", "CartPole-v1", "compiled", 10, "gpu"): 5_588_992,
+    # Breakout-MinAtar, from a calibration pass on 2026-11-30 (smoke/minatar).
+    ("DQN", "Breakout-MinAtar", "python", 1, "cpu"): 15_000,
+    ("DQN", "Breakout-MinAtar", "python", 10, "cpu"): 4_200,
+    ("DQN", "Breakout-MinAtar", "compiled", 1, "cpu"): 26_000,
+    ("DQN", "Breakout-MinAtar", "compiled", 10, "cpu"): 3_200,
+    ("DQN", "Breakout-MinAtar", "compiled", 1, "gpu"): 174_000,
+    ("DQN", "Breakout-MinAtar", "compiled", 10, "gpu"): 122_000,
+    ("PPO", "Breakout-MinAtar", "python", 1, "cpu"): 200_704,
+    ("PPO", "Breakout-MinAtar", "python", 10, "cpu"): 56_320,
+    ("PPO", "Breakout-MinAtar", "compiled", 1, "cpu"): 173_056,
+    ("PPO", "Breakout-MinAtar", "compiled", 10, "cpu"): 19_456,
+    ("PPO", "Breakout-MinAtar", "compiled", 1, "gpu"): 2_176_000,
+    ("PPO", "Breakout-MinAtar", "compiled", 10, "gpu"): 1_039_360,
+    ("PQN", "Breakout-MinAtar", "python", 1, "cpu"): 548_864,
+    ("PQN", "Breakout-MinAtar", "python", 10, "cpu"): 155_648,
+    ("PQN", "Breakout-MinAtar", "compiled", 1, "cpu"): 389_120,
+    ("PQN", "Breakout-MinAtar", "compiled", 10, "cpu"): 36_864,
+    ("PQN", "Breakout-MinAtar", "compiled", 1, "gpu"): 14_000_128,
+    ("PQN", "Breakout-MinAtar", "compiled", 10, "gpu"): 3_641_344,
 }
 
 

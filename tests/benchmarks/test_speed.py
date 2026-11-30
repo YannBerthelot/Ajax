@@ -168,27 +168,43 @@ def test_a_family_headline_spans_its_tasks_at_one_seed_count(tmp_path):
     assert speed_figure.headlines(speeds, 50) == {"SAC": (9000.0, 9000.0)}
 
 
-def test_relative_speed_is_over_cleanrls_shown_speed_at_as_many_seeds(tmp_path):
-    """Catches the relative figure dividing by CleanRL's speed at another
-    seed count, or by a CleanRL run that is not its fastest way there."""
+def test_wall_clock_is_every_seeds_steps_at_the_shown_speed(tmp_path):
+    """Catches the wall clock taken for one seed, or at another seed count's
+    speed: ten seeds of a million steps at 2,000 env steps per second (all
+    seeds together) take 5,000 s."""
+    path = tmp_path / "speed.jsonl"
+    write(
+        path,
+        [record("Ajax", 10, 2000.0, "program"), record("Ajax", 1, 500.0, "program")],
+    )
+    speeds = speed_figure.read(path)
+
+    assert speed_figure.wall_clock(speeds, "SAC", "Pendulum-v1", "Ajax", 10) == 5000.0
+    assert speed_figure.wall_clock(speeds, "SAC", "Pendulum-v1", "SB3", 10) is None
+
+
+def test_table_says_how_many_times_faster_or_slower_ajax_is():
+    """Catches a ratio below 1 written as "faster", or one near 1 called
+    faster or slower."""
+    assert speed_figure.verdict(45.2) == "45x faster"
+    assert speed_figure.verdict(2.04) == "2.0x faster"
+    assert speed_figure.verdict(1 / 1.5) == "1.5x slower"
+    assert speed_figure.verdict(1.03) == "as fast"
+    assert speed_figure.verdict(1 / 1.03) == "as fast"
+
+
+def test_table_rows_divide_ajax_by_each_library_at_as_many_seeds(tmp_path):
+    """Catches the ratio inverted, a seed count mixed up, or a library with no
+    record given a row."""
     path = tmp_path / "speed.jsonl"
     write(
         path,
         [
-            record("CleanRL", 1, 100.0, "processes"),
-            record("CleanRL", 10, 600.0, "processes"),
-            record("Ajax", 1, 50.0, "program"),
             record("Ajax", 10, 1800.0, "program"),
             record("SB3", 10, 900.0, "processes"),
         ],
     )
-    speeds = speed_figure.read(path)
+    rows = speed_figure.table_rows(speed_figure.read(path))
 
-    def ratio(library, seeds):
-        return speed_figure.over_reference(speeds, "SAC", "Pendulum-v1", library, seeds)
-
-    # CleanRL at 10 seeds: ten processes at once (600) beat one after another (100).
-    assert ratio("Ajax", 1) == 0.5
-    assert ratio("Ajax", 10) == 3.0
-    assert ratio("SB3", 10) == 1.5
-    assert ratio("Ajax", 50) is None  # Ajax has no 50-seed record
+    sac = [row for row in rows if row[:2] == ("SAC", "Pendulum-v1")]
+    assert sac == [("SAC", "Pendulum-v1", "SB3", [None, 2.0, None])]

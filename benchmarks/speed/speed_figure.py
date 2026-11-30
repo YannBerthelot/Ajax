@@ -31,9 +31,25 @@ RECORDS = HERE / "results" / "speed.jsonl"
 PAGE = ROOT / "docs" / "guide" / "performance.md"
 README = ROOT / "README.md"
 FIGURE = ROOT / "docs" / "guide" / "performance-figures" / "speed-by-family.svg"
-RELATIVE_FIGURE = FIGURE.with_name("speed-relative-to-cleanrl.svg")
-#: The library the relative figure divides by: it has a record in every cell.
-REFERENCE = "CleanRL"
+CLOCK_FIGURE = FIGURE.with_name("time-to-train-by-family.svg")
+TABLE_FIGURE = FIGURE.with_name("speed-vs-each-library.svg")
+#: Steps per seed of the run the time figure shows.
+RUN_STEPS = 1_000_000
+#: The time figure's ticks: seconds and their labels.
+CLOCK_TICKS = {
+    1: "1 s",
+    10: "10 s",
+    60: "1 min",
+    600: "10 min",
+    3600: "1 h",
+    36000: "10 h",
+    360000: "100 h",
+}
+#: Within this factor of each other, the table calls two speeds the same.
+AS_FAST = 1.05
+#: The table's colours (RGB): Ajax faster, slower, about as fast.
+FASTER, SLOWER, SAME = (0.18, 0.62, 0.36), (0.89, 0.29, 0.28), (0.94, 0.94, 0.93)
+DASH = "\u2013"
 RECORDS_URL = "https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl"
 PAGE_URL = "https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries"
 #: Ajax in the benchmark figures' blue, every other library in grey: each
@@ -462,55 +478,55 @@ def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
     figure.savefig(path, metadata={"Date": None})
 
 
-def times(ratio: float) -> str:
-    """A ratio as the figure writes it: 0.41x, 3.2x, 15x."""
-    return f"{ratio:.2g}x" if ratio < 10 else f"{ratio:.0f}x"
-
-
-def over_reference(speeds: dict, algorithm: str, task: str, library: str, seeds: int):
-    """library's shown speed over the reference library's in the same cell
-    and with as many seeds, or None when either has no record there."""
-    mine = speeds.get((algorithm, task, library, seeds))
-    theirs = speeds.get((algorithm, task, REFERENCE, seeds))
-    if mine is None or theirs is None:
+def wall_clock(speeds: dict, algorithm: str, task: str, library: str, seeds: int):
+    """Seconds to train every seed for RUN_STEPS steps at the library's shown
+    speed with that many seeds (its faster way), or None without a record."""
+    shown = speeds.get((algorithm, task, library, seeds))
+    if shown is None:
         return None
-    return mine[0] / theirs[0]
+    return seeds * RUN_STEPS / shown[0]
 
 
-def draw_relative(speeds: dict, path: pathlib.Path = RELATIVE_FIGURE) -> None:
-    """The speed figure's panels with each library's shown speed over
-    REFERENCE's in the same cell and with as many seeds, on a log scale
-    around 1: above the line, faster than the reference."""
+def clock(seconds: float) -> str:
+    """A wall clock as the time figure writes it: 45 s, 27 min, 1.4 h."""
+    if seconds < 60:
+        return f"{seconds:.0f} s"
+    if seconds < 3600:
+        return f"{seconds / 60:.0f} min"
+    return f"{seconds / 3600:.2g} h"
+
+
+def draw_wall_clock(speeds: dict, path: pathlib.Path = CLOCK_FIGURE) -> None:
+    """A panel per algorithm and task, a line per library: the wall clock to
+    train every seed for RUN_STEPS steps against the number of seeds, Ajax's
+    times above the panel."""
     plt = pyplot()
     figure, axes = plt.subplots(2, 4, figsize=(12, 6.6), sharex=True)
     for (_, algorithm, task), axis in zip(cells(), axes.flat, strict=True):
-        axis.axhline(1, color=MUTED, linewidth=1, linestyle="--", zorder=1)
         ends = []
         for library in specs.LIBRARIES[algorithm]:
-            if library == REFERENCE:
-                continue
             points = []
             for seeds in specs.SEEDS:
-                ratio = over_reference(speeds, algorithm, task, library, seeds)
-                if ratio is not None:
+                seconds = wall_clock(speeds, algorithm, task, library, seeds)
+                if seconds is not None:
                     device = speeds[(algorithm, task, library, seeds)][1]
-                    points.append((seeds, ratio, device))
+                    points.append((seeds, seconds, device))
             if not points:
                 continue
             colour = plot_library(axis, points, library == "Ajax")
             x, y, _ = points[-1]
-            name = f"{library_name(task, library)} {times(y)}"
-            ends.append((x, math.log10(y), name, colour))
+            ends.append((x, math.log10(y), library_name(task, library), colour))
         seed_axis(axis)
-        low, high = axis.get_ylim()
-        axis.set_ylim(min(low, 0.8), max(high, 1.25))
         label_ends(axis, ends)
-        axis.yaxis.set_major_formatter(lambda value, _: f"{value:g}x")
+        low, high = axis.get_ylim()
+        ticks = [tick for tick in CLOCK_TICKS if low <= tick <= high]
+        axis.set_yticks(ticks, [CLOCK_TICKS[tick] for tick in ticks])
+        axis.minorticks_off()
         ajax = []
         for seeds in specs.SEEDS:
-            ratio = over_reference(speeds, algorithm, task, "Ajax", seeds)
-            if ratio is not None:
-                ajax.append(f"{times(ratio)} at {seeds}")
+            seconds = wall_clock(speeds, algorithm, task, "Ajax", seeds)
+            if seconds is not None:
+                ajax.append(clock(seconds))
         axis.set_title(
             f"{algorithm}, {task}", fontsize=8.5, loc="left", fontweight="bold", pad=14
         )
@@ -518,7 +534,7 @@ def draw_relative(speeds: dict, path: pathlib.Path = RELATIVE_FIGURE) -> None:
             axis.text(
                 0.0,
                 1.0,
-                "Ajax: " + ", ".join(ajax) + " seeds",
+                "Ajax: " + " / ".join(ajax),
                 transform=axis.transAxes,
                 fontsize=7,
                 color=AJAX,
@@ -527,31 +543,173 @@ def draw_relative(speeds: dict, path: pathlib.Path = RELATIVE_FIGURE) -> None:
         axis.grid(axis="y", color="#e5e4e0", linewidth=0.6)
         axis.set_axisbelow(True)
     for axis in axes[-1]:
-        axis.set_xlabel("Seeds")
+        axis.set_xlabel("Seeds trained together")
     for axis in axes[:, 0]:
-        axis.set_ylabel(f"Speed ÷ {REFERENCE}'s\n(above 1: faster than {REFERENCE})")
-    reference = plt.Line2D(
-        [], [], color=MUTED, linewidth=1, linestyle="--", label=f"{REFERENCE} (1x)"
-    )
+        axis.set_ylabel(f"Wall clock to train every\nseed for {RUN_STEPS:,} steps")
     figure.legend(
-        handles=[*device_keys(plt), reference],
+        handles=device_keys(plt),
         loc="upper right",
-        ncol=5,
+        ncol=4,
         frameon=False,
         labelcolor=MUTED,
     )
     figure.text(
         0.01,
         0.985,
-        f"Each library's speed over {REFERENCE}'s on the same task with as many"
-        " seeds, each on its faster device",
+        "MJX: MuJoCo Warp on the L40S, pure JAX on the CPU",
         fontsize=7.5,
-        color=AJAX,
+        color=MUTED,
         va="top",
     )
     figure.tight_layout(rect=(0, 0, 1, 0.95), h_pad=2.5)
     path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(path, metadata={"Date": None})
+
+
+def verdict(ratio: float) -> str:
+    """Ajax's speed over a library's in words: 45x faster, 1.5x slower, or as
+    fast within AS_FAST."""
+    if 1 / AS_FAST < ratio < AS_FAST:
+        return "as fast"
+    times = ratio if ratio > 1 else 1 / ratio
+    number = f"{times:.0f}" if times >= 10 else f"{times:.1f}"
+    return f"{number}x {'faster' if ratio > 1 else 'slower'}"
+
+
+def tint(ratio: float) -> tuple:
+    """A cell's colour: green where Ajax is faster, red where it is slower,
+    grey within AS_FAST, deeper with the ratio on a log scale (full at 100
+    times). The cell's words say the same, for readers who cannot tell the
+    two hues apart."""
+    if 1 / AS_FAST < ratio < AS_FAST:
+        return SAME
+    depth = min(abs(math.log10(ratio)) / 2, 1)
+    strength = 0.18 + 0.6 * depth
+    base = FASTER if ratio > 1 else SLOWER
+    return tuple(1 - strength * (1 - channel) for channel in base)
+
+
+def table_rows(speeds: dict) -> list:
+    """(algorithm, task, library, Ajax's speed over the library's at each
+    seed count or None), for every library with a record in the cell."""
+    rows = []
+    for _, algorithm, task in cells():
+        for library in specs.LIBRARIES[algorithm]:
+            if library == "Ajax":
+                continue
+            ratios = []
+            for seeds in specs.SEEDS:
+                ajax = speeds.get((algorithm, task, "Ajax", seeds))
+                theirs = speeds.get((algorithm, task, library, seeds))
+                ratios.append(ajax[0] / theirs[0] if ajax and theirs else None)
+            if any(ratio is not None for ratio in ratios):
+                rows.append((algorithm, task, library, ratios))
+    return rows
+
+
+def draw_table(speeds: dict, path: pathlib.Path = TABLE_FIGURE) -> None:
+    """Ajax against each library as a table: a row per library, grouped by
+    algorithm and task, a column per seed count, each cell Ajax's speed over
+    the library's in words and in colour. A figure, as Markdown cannot merge
+    cells and GitHub strips the colours of HTML tables."""
+    plt = pyplot()
+    rows = table_rows(speeds)
+    widths = [1.55, 1.55, *[1.15] * len(specs.SEEDS)]
+    row_height, head_height, margin = 0.25, 0.42, 0.45
+    width, height = sum(widths), head_height + row_height * len(rows)
+    figure = plt.figure(figsize=(width + 0.1, height + margin))
+    axis = figure.add_axes(
+        (
+            0.05 / (width + 0.1),
+            0.05 / (height + margin),
+            width / (width + 0.1),
+            height / (height + margin),
+        )
+    )
+    axis.set_xlim(0, width)
+    axis.set_ylim(height, 0)
+    axis.axis("off")
+    lefts = [sum(widths[:column]) for column in range(len(widths))]
+    heads = ["Algorithm, task", "Library"]
+    heads += [f"{seeds} seed{'' if seeds == 1 else 's'}" for seeds in specs.SEEDS]
+    for column, head in enumerate(heads):
+        centred = column >= 2
+        x = lefts[column] + (widths[column] / 2 if centred else 0.08)
+        axis.text(
+            x,
+            head_height / 2,
+            head,
+            ha="center" if centred else "left",
+            va="center",
+            fontsize=8.5,
+            fontweight="bold",
+        )
+    axis.plot([0, width], [head_height, head_height], color=OTHER, linewidth=1)
+    first_of_group = 0
+    for index, (algorithm, task, library, ratios) in enumerate(rows):
+        top = head_height + row_height * index
+        for slot, ratio in enumerate(ratios):
+            column = 2 + slot
+            middle = lefts[column] + widths[column] / 2
+            if ratio is None:
+                axis.text(
+                    middle,
+                    top + row_height / 2,
+                    DASH,
+                    ha="center",
+                    va="center",
+                    fontsize=7.5,
+                    color=MUTED,
+                )
+                continue
+            axis.add_patch(
+                plt.Rectangle(
+                    (lefts[column] + 0.03, top + 0.02),
+                    widths[column] - 0.06,
+                    row_height - 0.04,
+                    color=tint(ratio),
+                    linewidth=0,
+                )
+            )
+            axis.text(
+                middle,
+                top + row_height / 2,
+                verdict(ratio),
+                ha="center",
+                va="center",
+                fontsize=7.5,
+            )
+        axis.text(
+            lefts[1] + 0.08,
+            top + row_height / 2,
+            library_name(task, library),
+            va="center",
+            fontsize=7.5,
+        )
+        next_group = rows[index + 1][:2] if index + 1 < len(rows) else None
+        if next_group != (algorithm, task):
+            group_middle = head_height + row_height * (first_of_group + index + 1) / 2
+            axis.text(
+                0.08,
+                group_middle,
+                f"{algorithm}, {task}",
+                va="center",
+                fontsize=8,
+                fontweight="bold",
+            )
+            bottom = top + row_height
+            axis.plot([0, width], [bottom, bottom], color="#c9c8c2", linewidth=0.8)
+            first_of_group = index + 1
+    figure.text(
+        0.01,
+        1 - 0.12 / (height + margin),
+        "Ajax against each library with as many seeds, each on its faster device",
+        fontsize=8,
+        color=MUTED,
+        va="top",
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(path, metadata={"Date": None}, facecolor="white")
 
 
 def replace_block(text: str, marker: str, block: str) -> str:
@@ -573,7 +731,8 @@ def replace_block(text: str, marker: str, block: str) -> str:
 def main() -> None:
     speeds = read()
     draw(speeds)
-    draw_relative(speeds)
+    draw_wall_clock(speeds)
+    draw_table(speeds)
     page = replace_block(PAGE.read_text(), "speed-by-family", table(speeds))
     PAGE.write_text(replace_block(page, "speed-settings", settings_block()))
     README.write_text(

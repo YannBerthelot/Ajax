@@ -18,9 +18,10 @@ PyPI as `ajax-rl`.
   steps a timed call trains beyond a shorter, warm one. It used to time one
   resumed call whole, counting its fixed cost (about 2.3 s a call with Warp)
   and the first resumed call's one-off work as training.
-- **A speed figure relative to CleanRL.** The performance guide's speed
-  comparison also shows each library's speed over CleanRL's, on the same
-  task with as many seeds, each library on its faster device
+- **Two more speed figures, in the README and the guide.** The wall clock
+  each library takes to train every seed for 1,000,000 steps with 1, 10 and
+  50 seeds, and a table of Ajax's speed over each library's with as many
+  seeds ("45x faster", "1.5x slower"), each library on its faster device
   (`benchmarks/speed/speed_figure.py`).
 - **On a GPU, off-policy agents plan their updates before they run.**
   Which steps update follows from `learning_starts`, `train_frequency` and

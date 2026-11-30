@@ -28,11 +28,15 @@ many](#one-seed-and-many)).
 
 ![Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device](performance-figures/speed-by-family.svg)
 
-The same speeds over CleanRL's, which has a record in every cell: above the
-dashed line at 1, a library trains faster than CleanRL on that task with as
-many seeds, each library on its faster device.
+How long that takes: the wall clock to train every seed for 1,000,000 steps
+at those speeds, each library on its faster device (MJX: MuJoCo Warp on the
+L40S, pure JAX on the CPU).
 
-![Each library's speed over CleanRL's on the same task with as many seeds, by algorithm and task, on its faster device](performance-figures/speed-relative-to-cleanrl.svg)
+![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family.svg)
+
+And Ajax against each library, with as many seeds:
+
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library.svg)
 
 <!-- speed-by-family:start -->
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:

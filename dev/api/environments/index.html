@@ -2815,6 +2815,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ajax.environments.octax" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        octax
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="octax">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.octax.OctaxState" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OctaxState
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.octax.OctaxGame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OctaxGame
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ajax.wrappers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4187,6 +4226,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ajax.environments.octax" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        octax
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="octax">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.octax.OctaxState" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OctaxState
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.octax.OctaxGame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OctaxGame
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ajax.wrappers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5090,7 +5168,8 @@
 <h1 id="environments-and-wrappers">Environments and wrappers<a class="headerlink" href="#environments-and-wrappers" title="Permanent link">&para;</a></h1>
 <p>Agents take a gymnax, Brax or MuJoCo Playground environment, or its id, and
 wrap it themselves; a Gymnasium environment, which steps in Python, comes in
-through <code>"gymnasium:&lt;id&gt;"</code> or <code>GymnasiumEnv</code>. Every continuous agent acts in <code>[-1, 1]</code>, and
+through <code>"gymnasium:&lt;id&gt;"</code> or <code>GymnasiumEnv</code>, and octax's arcade games through
+<code>"octax:&lt;game&gt;"</code>. Every continuous agent acts in <code>[-1, 1]</code>, and
 <code>agent_action_to_env</code> maps its action onto the environment's bounds; an
 expert speaks the environment's units, and the agent reads it through
 <code>ExpertInAgentUnits</code>. See <a href="../../guide/environments/">Environments</a> and
@@ -5319,6 +5398,12 @@ for every other id.</p>
 <p><code>"gymnasium:&lt;id&gt;"</code> builds the Gymnasium environment <code>&lt;id&gt;</code>, which
 steps in Python (:class:<code>ajax.environments.gymnasium.GymnasiumEnv</code>); the
 keywords below other than <code>action_repeat</code> do not concern it.</p>
+<p><code>"octax:&lt;game&gt;"</code> builds octax's arcade game <code>&lt;game&gt;</code> (such as
+<code>"octax:brix"</code>) as a gymnax env
+(:class:<code>ajax.environments.octax.OctaxGame</code>), from the octax package
+(the <code>octax</code> extra); <code>episode_length</code> defaults to octax's 4,500
+steps, and <code>action_repeat</code> is refused, octax's own frame skip being
+one already.</p>
 <p><code>fresh_reset</code> only concerns mujoco_playground envs (see
 <code>_build_playground_env</code>); gymnax and Ajax's brax stack already draw a
 new initial state for every episode.</p>
@@ -5722,6 +5807,159 @@ with <code>render_mode="rgb_array"</code>.</p>
     </div>
 
 </div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="ajax.environments.octax" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.environments.octax</span>
+
+
+<a href="#ajax.environments.octax" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>octax's arcade games as gymnax environments: CHIP-8 programs emulated in
+JAX (Radji et al., 2025, https://github.com/riiswa/octax). Ajax builds one
+from an <code>"octax:&lt;game&gt;"</code> id; the package comes with the <code>octax</code> extra.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.environments.octax.OctaxState" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">OctaxState</span>
+
+
+<a href="#ajax.environments.octax.OctaxState" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="gymnax.environments.environment.EnvState">EnvState</span></code></p>
+
+
+
+        <p>octax's emulator state, and the frames of the last observation, which
+get_obs reads (the emulator keeps only the screen of the last one).</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.environments.octax.OctaxGame" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">OctaxGame</span>
+
+
+<a href="#ajax.environments.octax.OctaxGame" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">OctaxGame</span><span class="p">(</span><span class="n">game</span><span class="p">,</span> <span class="n">episode_length</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="gymnax.environments.environment.Environment">Environment</span></code></p>
+
+
+
+        <p>One octax game with octax's own settings: <code>game</code> as octax's
+create_environment reads it (<code>"brix"</code>, <code>"pong"</code>; a game with levels
+takes the level's number, <code>"space_flight3"</code>).</p>
+<p>A step holds the action's key down for 4 frames (octax's frame skip),
+and the observation is those 4 frames of the 64 x 32 screen as a
+(32, 64, 4) image (height, width, frames) of 0.0s and 1.0s. Its space
+says bool, as MinAtar's does (BinaryObservations), so a replay keeps it
+in a byte. The last action presses no key. The reward is the change in
+the game's score, unclipped. An episode is terminated when the game is
+over and truncated after <code>episode_length</code> steps (None: octax's 4,500,
+five minutes of play). Every episode starts from the same screen; the
+reset's key seeds the CHIP-8's random-number instruction.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
 
 
 

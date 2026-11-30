@@ -190,7 +190,7 @@ def new_run_id() -> str:
 # so 'fork' would copy a live CUDA context into the child and cause crashes.
 _mp_ctx = mp.get_context("spawn")
 
-_log_queue: Optional[Any] = None  # _mp_ctx.JoinableQueue at runtime
+_log_queue: Optional[Any] = None  # _mp_ctx.Queue at runtime
 _log_process: Optional[Any] = None  # _mp_ctx.Process at runtime
 _pending_init_msgs: list = []  # messages buffered before worker starts
 # The backends sent to the worker, each at the index the worker holds it at.
@@ -228,13 +228,11 @@ def _logging_worker(q: Any) -> None:
         except Exception as exc:
             # A message this process cannot unpickle, such as a backend whose
             # class it cannot import (one defined in a notebook): reported
-            # and dropped, and counted done so that stopping does not hang.
+            # and dropped.
             print(f"[logging worker] dropped a message it cannot read: {exc}")
-            q.task_done()
             continue
 
         if item is None:  # poison pill — close every backend and shut down
-            q.task_done()
             break
 
         kind = item[0]
@@ -250,7 +248,6 @@ def _logging_worker(q: Any) -> None:
             _, run_id, metrics, step = item
             for backend in routes.get(run_id, []):
                 _call(backend, "log", run_id, step, metrics)
-        q.task_done()
 
     for backend in backends.values():
         _call(backend, "close")
@@ -268,7 +265,7 @@ def start_async_logging() -> None:
     """Spawn the logging process (once; no-op if already running)."""
     global _log_queue, _log_process, _pending_init_msgs
     if _log_process is None or not _log_process.is_alive():
-        _log_queue = _mp_ctx.JoinableQueue()
+        _log_queue = _mp_ctx.Queue()
         # Force CPU in the child: importing this module imports ajax, and so
         # jax, which would otherwise pre-allocate GPU memory in the worker.
         _old = os.environ.get("JAX_PLATFORMS")

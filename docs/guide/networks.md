@@ -261,7 +261,9 @@ state, _ = agent.train(seed=0, n_timesteps=64)
   refreshes after every update and every critic step.
 - **PPO and APO** train it with both losses: its gradient is the sum of the
   value loss's and the policy loss's, as in one network trained down the
-  summed loss. One encoder needs one architecture: `actor_architecture` and
+  summed loss. Each minibatch runs it once, both heads reading its features
+  (with memory, once per network, each replaying its own memory). One
+  encoder needs one architecture: `actor_architecture` and
   `critic_architecture` must be equal (a CNN replaces both).
 - **The off-policy agents** (SAC, TD3, REDQ, TQC, ASAC, RVI-SAC, AVG, IQL)
   train it with the critic's loss alone; the actor reads it without a

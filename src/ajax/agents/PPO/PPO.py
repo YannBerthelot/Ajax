@@ -62,13 +62,12 @@ from ajax.agents.minibatch import (
 from ajax.agents.presets import Preset
 from ajax.agents.recurrent import (
     compute_rollout_values,
-    get_policy_on_minibatch,
-    predict_values_on_minibatch,
+    policy_and_values_on_minibatch,
 )
 from ajax.agents.returns import compute_gae
 from ajax.agents.update_steps import (
     apply_gradients_clipped_together,
-    compute_actor_critic_gradients,
+    compute_gradients,
     derive_extensions_key,
 )
 from ajax.environments.utils import check_if_environment_has_continuous_actions
@@ -527,10 +526,10 @@ class PPO(
         context: TrainContext,
     ) -> tuple[PPOState, AuxiliaryLogs]:
         """One gradient step of the critic and one of the actor on the
-        minibatch. Both gradients are taken at the parameters this step starts
-        from, then clipped together and applied. That is ppo2's single step
-        down the sum of the two losses (compute_actor_critic_gradients),
-        with or without a shared encoder."""
+        minibatch: the gradient of the sum of the two losses, ppo2's single
+        loss, taken at the parameters this step starts from, then clipped
+        together and applied. Without a shared encoder each network's
+        gradient is that of its own loss; a shared encoder's is both's."""
         # The minibatch's key: a squashed policy's entropy is sampled with it,
         # and the extensions' keys below are derived from it.
         entropy_key = minibatch["entropy_key"]
@@ -540,12 +539,6 @@ class PPO(
         # The extensions' target and loss terms, each on a key of its own.
         target_key, critic_key, actor_key = jax.random.split(
             derive_extensions_key(entropy_key), 3
-        )
-        compute_extensions_critic_loss = _make_extensions_critic_loss(
-            extensions, agent_state, critic_key, total_timesteps
-        )
-        compute_extensions_actor_loss = _make_extensions_actor_loss(
-            extensions, agent_state, actor_key, total_timesteps, minibatch["raw_obs"]
         )
 
         if split.advantages_per_minibatch:
@@ -571,32 +564,48 @@ class PPO(
         if self.clips_value_loss():
             value_clip_range = at(self.clip_range, agent_state.collector_state.timestep)
 
-        def value_loss(critic_params: FrozenDict) -> tuple:
-            return compute_value_loss(
-                critic_params,
-                critic,
+        def summed_loss(params: tuple) -> tuple:
+            actor_params, critic_params = params
+            policy, value_preds = policy_and_values_on_minibatch(
+                actor, actor_params, critic, critic_params, minibatch
+            )
+            value_loss, value_out = compute_value_loss(
+                value_preds,
                 minibatch,
                 value_targets,
                 vf_coef=self.vf_coef,
-                compute_extensions_loss=compute_extensions_critic_loss,
+                compute_extensions_loss=_make_extensions_critic_loss(
+                    extensions,
+                    agent_state,
+                    critic_key,
+                    total_timesteps,
+                    critic_params,
+                    critic,
+                ),
                 clip_range=value_clip_range,
             )
-
-        def policy_loss(actor_params: FrozenDict, critic_params: FrozenDict) -> tuple:
-            return compute_policy_loss(
-                actor_params,
-                with_critic_encoder(actor, critic_params),
+            policy_loss, policy_out = compute_policy_loss(
+                policy,
                 minibatch,
                 gae,
                 clip_coef=at(self.clip_range, agent_state.collector_state.timestep),
                 ent_coef=self.ent_coef,
                 normalize_advantage=self.normalize_advantage,
-                compute_extensions_loss=compute_extensions_actor_loss,
+                compute_extensions_loss=_make_extensions_actor_loss(
+                    extensions,
+                    agent_state,
+                    actor_key,
+                    total_timesteps,
+                    actor_params,
+                    with_critic_encoder(actor, critic_params),
+                    minibatch["raw_obs"],
+                ),
                 entropy_key=entropy_key,
             )
+            return policy_loss + value_loss, (policy_out, value_out)
 
-        policy_grads, value_grads, policy_out, value_out = (
-            compute_actor_critic_gradients(policy_loss, value_loss, actor, critic)
+        (policy_grads, value_grads), (policy_out, value_out) = compute_gradients(
+            summed_loss, (actor.params, critic.params)
         )
         (policy_aux, policy_metrics), (value_aux, value_metrics) = policy_out, value_out
         actor, critic, policy_grad_norm, value_grad_norm = (
@@ -652,22 +661,21 @@ class PPO(
 # Not jitted on its own: gamma and gae_lambda may be a sweep member's traced
 # values (ActorCritic.train's sweep); the training program compiles it.
 def compute_value_loss(
-    critic_params: FrozenDict,
-    critic_state: LoadedTrainState,
+    value_preds: jax.Array,
     minibatch: dict,
     value_targets: jax.Array,
     vf_coef: float = 1.0,
     compute_extensions_loss: Optional[Callable] = None,
     clip_range: Optional[float] = None,
 ) -> Tuple[jax.Array, Tuple[ValueAuxiliaries, dict]]:
-    """vf_coef * 0.5 * MSE(V(s), value_targets) over the minibatch's
-    observations (obs), plus the extensions' term (compute_extensions_loss),
-    with the metrics and the extensions' ({} without them). With clip_range,
-    each squared error is the larger of its own and that of V(s) clipped to
-    clip_range around the minibatch's collected values (ppo2's,
-    model.py:66-75). A critic with memory replays the minibatch's sequences
-    (predict_values_on_minibatch)."""
-    value_preds = predict_values_on_minibatch(critic_state, critic_params, minibatch)
+    """vf_coef * 0.5 * MSE(V(s), value_targets), value_preds the critic's
+    values V(s) at the minibatch's observations (obs;
+    policy_and_values_on_minibatch), plus the extensions' term
+    (compute_extensions_loss: (observations, value_targets) -> (term,
+    metrics)), with the metrics and the extensions' ({} without them). With
+    clip_range, each squared error is the larger of its own and that of V(s)
+    clipped to clip_range around the minibatch's collected values (ppo2's,
+    model.py:66-75)."""
     squared_errors = (value_preds - value_targets) ** 2
     if clip_range is not None:
         collected = minibatch["values"]
@@ -677,7 +685,7 @@ def compute_value_loss(
     metrics: dict = {}
     if compute_extensions_loss is not None:
         extensions_loss, metrics = compute_extensions_loss(
-            critic_params, critic_state, minibatch["obs"], value_targets
+            minibatch["obs"], value_targets
         )
         loss = loss + extensions_loss
 
@@ -691,8 +699,7 @@ def compute_value_loss(
 
 
 def compute_policy_loss(
-    actor_params: FrozenDict,
-    actor_state: LoadedTrainState,
+    policy: distrax.Distribution,
     minibatch: dict,
     gae: jax.Array,
     clip_coef: float,
@@ -702,13 +709,12 @@ def compute_policy_loss(
     entropy_key: Optional[jax.Array] = None,
 ) -> Tuple[jax.Array, Tuple[PolicyAuxiliaries, dict]]:
     """The clipped surrogate minus ent_coef times the entropy bonus, plus the
-    extensions' term (compute_extensions_loss); with normalize_advantage the
-    advantages are normalised per minibatch. The minibatch holds the
-    observations (obs), the actions taken, their log-probabilities when
-    collected, and a squashed policy's actions before the squash
-    (raw_actions). An actor with memory replays the minibatch's sequences
-    (get_policy_on_minibatch)."""
-    policy = get_policy_on_minibatch(actor_state, actor_params, minibatch)
+    extensions' term (compute_extensions_loss: (observations, pi_mean) ->
+    (term, metrics)); with normalize_advantage the advantages are normalised
+    per minibatch. policy is the actor's at the minibatch's observations
+    (obs; policy_and_values_on_minibatch); the minibatch also holds the
+    actions taken, their log-probabilities when collected, and a squashed
+    policy's actions before the squash (raw_actions)."""
     actions, log_probs = minibatch["actions"], minibatch["log_probs"]
     new_log_probs = recompute_log_prob(policy, actions, minibatch["raw_actions"])
     ratio = jnp.exp(new_log_probs - log_probs)
@@ -724,9 +730,7 @@ def compute_policy_loss(
     if compute_extensions_loss is not None:
         # A discrete policy has no mean action.
         pi_mean = None if isinstance(policy, distrax.Categorical) else policy.mean()
-        extensions_loss, metrics = compute_extensions_loss(
-            actor_params, actor_state, minibatch["obs"], pi_mean
-        )
+        extensions_loss, metrics = compute_extensions_loss(minibatch["obs"], pi_mean)
         total_loss = total_loss + extensions_loss
 
     aux = PolicyAuxiliaries(
@@ -759,19 +763,18 @@ def _make_extensions_critic_loss(
     agent_state: PPOState,
     key: jax.Array,
     total_timesteps: int,
+    critic_params: FrozenDict,
+    critic_state: LoadedTrainState,
 ) -> Optional[Callable]:
-    """The extensions' additive critic-loss term on key, as
-    compute_value_loss's compute_extensions_loss: (critic_params,
-    critic_state, observations, value_targets) -> (term, metrics);
-    None without extensions. The extensions read their state from
-    agent_state.
+    """The extensions' additive critic-loss term on key for the critic at
+    critic_params, as compute_value_loss's compute_extensions_loss:
+    (observations, value_targets) -> (term, metrics); None without
+    extensions. The extensions read their state from agent_state.
     """
     if not extensions:
         return None
 
-    def compute_extensions_critic_loss(
-        critic_params, critic_state, observations, value_targets
-    ):
+    def compute_extensions_critic_loss(observations, value_targets):
         critic_batch = {
             "observations": observations,
             "targets": value_targets,
@@ -794,16 +797,18 @@ def _make_extensions_actor_loss(
     agent_state: PPOState,
     key: jax.Array,
     total_timesteps: int,
+    actor_params: FrozenDict,
+    actor_state: LoadedTrainState,
     raw_observations: Optional[jax.Array] = None,
 ) -> Optional[Callable]:
-    """The extensions' additive actor-loss term on key, as
-    compute_policy_loss's compute_extensions_loss: (actor_params,
-    actor_state, observations, pi_mean) -> (term, metrics), the minibatch's
+    """The extensions' additive actor-loss term on key for the actor at
+    actor_params, as compute_policy_loss's compute_extensions_loss:
+    (observations, pi_mean) -> (term, metrics), the minibatch's
     raw_observations beside them; None without extensions."""
     if not extensions:
         return None
 
-    def compute_extensions_actor_loss(actor_params, actor_state, observations, pi_mean):
+    def compute_extensions_actor_loss(observations, pi_mean):
         actor_batch = {
             "observations": observations,
             "raw_observations": raw_observations,

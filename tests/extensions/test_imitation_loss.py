@@ -403,9 +403,6 @@ def _ppo_update(stack: ExtensionStack) -> Any:
     state = agent.init(KEY, agent.make_context(1)[1])
     state = _ext_state(state, stack)
     obs, actor = _obs(agent), state.actor_state
-    extra = ppo_module._make_extensions_actor_loss(
-        stack, state, KEY, 1, raw_observations=obs
-    )
 
     minibatch = {
         "obs": obs,
@@ -415,9 +412,11 @@ def _ppo_update(stack: ExtensionStack) -> Any:
     }
 
     def loss(params: Any) -> Any:
+        extra = ppo_module._make_extensions_actor_loss(
+            stack, state, KEY, 1, params, actor, raw_observations=obs
+        )
         return ppo_module.compute_policy_loss(
-            params,
-            actor,
+            get_pi(actor, params, obs)[0],
             minibatch,
             gae=jnp.ones((BATCH, 1)),
             clip_coef=0.2,

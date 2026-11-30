@@ -572,7 +572,11 @@ class Actor(nn.Module):
                 ],
             )
 
-    def _distribution(self, embedding) -> distrax.Distribution:
+    def policy_from_features(self, embedding) -> distrax.Distribution:
+        """The policy at the features of its encoder (and memory block):
+        the layers after them. Also read alone, on a shared encoder's
+        features computed once for the actor and the critic
+        (recurrent.policy_and_values_on_minibatch)."""
         embedding = self.head_layers(embedding)
         if self.continuous:
             mean = self.mean(embedding)
@@ -598,8 +602,8 @@ class Actor(nn.Module):
             hidden_state, embedding = self.memory_cell(hidden_state, embedding, done)
             if self.input_embedding:
                 embedding = self.head(join_after_memory(self, embedding, obs))
-            return self._distribution(embedding), hidden_state
-        return self._distribution(embedding)
+            return self.policy_from_features(embedding), hidden_state
+        return self.policy_from_features(embedding)
 
 
 class Squashed(nn.Module):
@@ -620,6 +624,11 @@ class Squashed(nn.Module):
             policy = squash(out[0], self.log_det_eps, self.sigma_point_mean)
             return (policy, *out[1:])
         return squash(out, self.log_det_eps, self.sigma_point_mean)
+
+    def policy_from_features(self, features: jax.Array) -> distrax.Distribution:
+        """``actor``'s policy at its encoder's features, squashed."""
+        policy = self.actor.policy_from_features(features)
+        return squash(policy, self.log_det_eps, self.sigma_point_mean)
 
 
 class Critic(nn.Module):
@@ -869,6 +878,17 @@ class MultiCritic(nn.Module):
             carry, features = self.memory_cell(carry, features, done)
             hidden_state = jax.tree.map(lambda leaf: leaf[None], carry)
         return join_after_memory(self, features, x, action), hidden_state
+
+    def encode(self, x: jax.Array) -> jax.Array:
+        """The shared encoder's features at x (share_encoder, without
+        memory), which values_from_features and the actor's
+        policy_from_features read: one pass for both networks
+        (recurrent.policy_and_values_on_minibatch)."""
+        return self._shared_features(x, None, None)[0]
+
+    def values_from_features(self, features: jax.Array) -> jax.Array:
+        """Every member's value at the shared encoder's features (encode)."""
+        return self.ensemble(features)
 
     def apply_encoder_ensemble(self, x: jax.Array) -> jax.Array:
         """Per-ensemble-member encoder features, shape ``(num, ..., d)``

@@ -31,6 +31,17 @@ PyPI as `ajax-rl`.
   Breakout-MinAtar with 1, 10 and 50 seeds, every library with MinAtar's
   network; SB3, SBX and CleanRL step MinAtar's NumPy original
   (`benchmarks/speed`, figures in the README and the guide).
+- **A shared encoder runs once per minibatch.** With `share_encoder=True`,
+  PPO's and APO's updates run the encoder once for both heads instead of
+  once per network; networks with memory still run it once each. The
+  maths is the same, rounding aside. PPO shares its CNN on images by
+  default: on Breakout-MinAtar, 10 seeds on an L40S, it goes from 329,000
+  to 506,000 env steps per second (PureJaxRL's PPO: 559,000). Code that
+  calls the losses itself: PPO's and APO's `compute_policy_loss` and
+  `compute_value_loss` take the policy and the values, as
+  `policy_and_values_on_minibatch` gives them, instead of each network's
+  parameters and state, and `compute_actor_critic_gradients` is gone (take
+  one gradient of the summed loss with `compute_gradients`).
 
 ## 0.7.0
 

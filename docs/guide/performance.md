@@ -436,82 +436,91 @@ On four CPU cores and on one GPU, on CheetahRun (top) and Breakout-MinAtar
 <!-- agent-timing:start -->
 | Agent | Task | Four CPU cores | One NVIDIA L40S | Gain | Compile s, CPU / GPU |
 |---|---|---:|---:|---:|---:|
-| SAC | CheetahRun | 41 | 608 | 15 times | 19 / 36 |
-| TD3 | CheetahRun | 51 | 656 | 13 times | 17 / 36 |
-| ASAC | CheetahRun | 34 | 615 | 18 times | 28 / 36 |
-| RVI-SAC | CheetahRun | 42 | 603 | 14 times | 21 / 38 |
-| AVG | CheetahRun | 171 | 670 | 3.9 times | 20 / 32 |
-| APO | CheetahRun | 1,066 | 6,026 | 5.7 times | 29 / 35 |
-| PPO | CheetahRun | 1,269 | 866 | 0.68 times | 29 / 34 |
-| REDQ | CheetahRun | 0.71 | 56 | 80 times | 26 / 40 |
-| TQC | CheetahRun | 3.1 | 157 | 51 times | 20 / 39 |
-| CrossQ | CheetahRun | 0.98 | 88 | 90 times | 21 / 38 |
+| SAC | CheetahRun | 45 | 1,171 | 26 times | 51 / 26 |
+| TD3 | CheetahRun | 62 | 1,351 | 22 times | 50 / 26 |
+| ASAC | CheetahRun | 42 | 1,155 | 27 times | 60 / 26 |
+| RVI-SAC | CheetahRun | 47 | 1,149 | 24 times | 58 / 32 |
+| AVG | CheetahRun | 592 | 1,640 | 2.8 times | 59 / 10 |
+| APO | CheetahRun | 7,849 | 13,268 | 1.7 times | 58 / 16 |
+| PPO | CheetahRun | 4,539 | 1,762 | 0.39 times | 62 / 14 |
+| REDQ | CheetahRun | 0.97 | 63 | 65 times | 56 / 32 |
+| TQC | CheetahRun | 3 | 181 | 61 times | 62 / 32 |
+| CrossQ | CheetahRun | 1 | 97 | 94 times | 68 / 32 |
 | DreamerV3 | CheetahRun | 0.064 | 7.1 | 110 times | 51 / 169 |
-| TD-MPC2 | CheetahRun | 0.3 | 34 | 111 times | 34 / 105 |
-| DQN | Breakout | 2,926 | 12,678 | 4.3 times | 4 / 8 |
-| PQN | Breakout | 14,045 | 405,168 | 29 times | 3 / 7 |
-| PPO | Breakout | 4,622 | 80,044 | 17 times | 5 / 10 |
-| UDRL | Breakout | 545 | 6,455 | 12 times | 5 / 8 |
+| TD-MPC2 | CheetahRun | 0.38 | 38 | 101 times | 120 / 129 |
+| DQN | Breakout | 4,629 | 17,027 | 3.7 times | 10 / 5 |
+| PQN | Breakout | 24,766 | 433,098 | 17 times | 10 / 13 |
+| PPO | Breakout | 8,413 | 87,183 | 10 times | 16 / 18 |
+| UDRL | Breakout | 1,156 | 7,132 | 6.2 times | 13 / 12 |
 
-Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits `7687a4d` and `7bc8b3c` ([records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6)).
+Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits `aade1b5` and `7687a4d` and `7bc8b3c` ([records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6)). On CheetahRun and HalfCheetah-v5, the CPU column runs MJX's pure-JAX physics, the GPU column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX devices, one per core (`JAX_NUM_CPU_DEVICES`).
 <!-- agent-timing:end -->
 
-Each agent has the [benchmark's](../reproduction/benchmark.md) settings, with
-MJX's pure-JAX physics on CheetahRun, except that the off-policy agents
-started their updates by step 256 in these runs, so that the timed segment
-trains throughout. The benchmark's
-[score against time](../reproduction/benchmark.md#at-a-glance) turns these
-speeds into hours.
+Each agent has the [benchmark's](../reproduction/benchmark.md) settings,
+except that the off-policy agents started their updates by step 256 in these
+runs, so that the timed segments train throughout. Each speed is that of the
+steps a timed call trains beyond a shorter, warm one, so a call's fixed cost
+(about 2.3 s with MuJoCo Warp) is left out. On CheetahRun, the GPU column
+steps MuJoCo Warp, the default on an NVIDIA GPU, and the CPU column MJX's
+pure-JAX physics, its seeds split over one JAX device per core
+([Every CPU core](#every-cpu-core)). DreamerV3's row is still the 0.6.0
+timing (pure-JAX physics on both, one CPU device): at 10 seeds its replay
+takes over 100 GB of host memory, which this pass could not spare. The
+benchmark's [score against time](../reproduction/benchmark.md#at-a-glance)
+turns these speeds into hours.
 
 A GPU gains most where updates take the time: many critics, wide networks
-and world models (REDQ, TQC, CrossQ, DreamerV3, TD-MPC2) train about 50 to
+and world models (REDQ, TQC, CrossQ, DreamerV3, TD-MPC2) train about 60 to
 110 times as fast on the L40S. It gains little on one simulator step per seed:
-AVG, APO and DQN gain 4 to 6 times, and PPO on CheetahRun runs faster on the
-four CPU cores: with one environment per seed, the card steps only 10
+AVG, APO and DQN gain 1.7 to 3.7 times, and PPO on CheetahRun runs faster on
+the four CPU cores: with one environment per seed, the card steps only 10
 simulations at a time.
 
-How the gain changes with the number of seeds trained together, on the
-same tasks and machines. DreamerV3 stops at 10 seeds: at 50, its replay would
-need about 500 GB of memory.
+How the gain changes with the number of seeds trained together, on
+HalfCheetah-v5 through gymnasium-mjx, the
+[speed comparison's](#against-other-libraries) task (MuJoCo Warp on the GPU,
+pure JAX on the CPU, the seeds split over one device per core), and on
+Breakout-MinAtar, timed the same way. DreamerV3 has one seed only: at 10 its
+replay takes over 100 GB of host memory, which this pass could not spare,
+and at 50 about 500 GB.
 
 ![How many times as fast one GPU trains each agent as four CPU cores, against the number of seeds trained together](../reproduction/benchmark-figures/gain-by-seeds.svg)
 
 <!-- agent-gain-by-seeds:start -->
 | Agent | Task | 1 seed | 10 seeds | 50 seeds |
 |---|---|---:|---:|---:|
-| SAC | CheetahRun | 3.2 | 15 | 44 |
-| TD3 | CheetahRun | 2.4 | 13 | 39 |
-| ASAC | CheetahRun | 4 | 18 | 49 |
-| RVI-SAC | CheetahRun | 5 | 14 | 47 |
-| AVG | CheetahRun | 1.3 | 3.9 | 19 |
-| APO | CheetahRun | 0.92 | 5.7 | 9.2 |
-| PPO | CheetahRun | 0.15 | 0.68 | 3 |
-| REDQ | CheetahRun | 30 | 80 | 46 |
-| TQC | CheetahRun | 32 | 51 | 59 |
-| CrossQ | CheetahRun | 60 | 90 | 99 |
-| DreamerV3 | CheetahRun | 75 | 110 | – |
-| TD-MPC2 | CheetahRun | 59 | 111 | 103 |
-| DQN | Breakout | 1.2 | 4.3 | 24 |
-| PQN | Breakout | 12 | 29 | 87 |
-| PPO | Breakout | 2.2 | 17 | 64 |
-| UDRL | Breakout | 6.9 | 12 | 39 |
+| SAC | HalfCheetah-v5 | 2.6 | 12 | 39 |
+| TD3 | HalfCheetah-v5 | 2.2 | 10 | 37 |
+| ASAC | HalfCheetah-v5 | 2.3 | 13 | 36 |
+| RVI-SAC | HalfCheetah-v5 | 2.3 | 13 | 38 |
+| AVG | HalfCheetah-v5 | 2.3 | 1.9 | 8.7 |
+| APO | HalfCheetah-v5 | 5.9 | 21 | 72 |
+| PPO | HalfCheetah-v5 | 0.66 | 1 | 3.1 |
+| REDQ | HalfCheetah-v5 | 28 | 68 | 41 |
+| TQC | HalfCheetah-v5 | 20 | 48 | 55 |
+| CrossQ | HalfCheetah-v5 | 52 | 86 | 86 |
+| DreamerV3 | HalfCheetah-v5 | 140 | – | – |
+| TD-MPC2 | HalfCheetah-v5 | 66 | 101 | 102 |
+| DQN | Breakout | 1 | 3.7 | 20 |
+| PQN | Breakout | 17 | 17 | 49 |
+| PPO | Breakout | 2.7 | 10 | 36 |
+| UDRL | Breakout | 7.5 | 6.2 | 31 |
 <!-- agent-gain-by-seeds:end -->
 
-With one seed, the GPU wins by little where updates are light: 1.2 to 7
-times (PQN 12), and APO and PPO on CheetahRun run faster on the CPU. Agents
-with heavy updates gain 30 to 75 times already.
+With one seed, the GPU wins by little where updates are light: 1 to 7.5
+times (PQN 17), and PPO on HalfCheetah runs faster on the CPU. Agents with
+heavy updates gain 20 to 140 times already.
 
-On the CPU, JAX's one device trains every seed and uses only part of the four
-cores: 1.1 to 3.4 of them in the measurements of
-[Every CPU core](#every-cpu-core), which splits the seeds over one device per
-core. From 10 to 50 seeds, each agent's total stays about the same or falls a
-little (APO's doubles), so each seed runs about five times slower. The L40S
-still has room at 10 seeds for most agents: their total
-grows 2 to 4.6 times by 50 seeds, and their gain with it, SAC's from 15 to 44
-times and PPO's on CheetahRun from 0.68 to 3. TQC, CrossQ and TD-MPC2 fill the
-card by 10 seeds, so their total stays the same at 50. REDQ's total falls,
-from 563 to 360 steps per second, and its gain from 80 to 46 times; a second
-run gave the same speed.
+On the CPU, the four devices are full by 10 seeds: from 10 to 50, each agent's
+total stays about the same or falls (Breakout's by up to 30%; PPO's and APO's
+on HalfCheetah grow about 1.4 times), so each seed runs about five times
+slower. The L40S still has room at 10 seeds for most agents: their total
+grows 2.1 to 4.5 times by 50 seeds, and their gain with it, SAC's from 12 to
+39 times and PPO's on HalfCheetah from 1 to 3.1. TQC, CrossQ and TD-MPC2 fill
+the card by 10 seeds, so their total stays about the same at 50. REDQ's total
+falls, from 591 to 361 steps per second, and its gain from 68 to 41 times:
+past about a dozen seeds its critics outgrow the L40S's L2 cache, which
+[seeds in groups](#seeds-in-groups) works around.
 
 An earlier sweep (2026-11-06, records in `benchmarks/gpu/`) found SAC's total
 levelling off near 8,000 steps per second from 64 seeds, and PPO reaching

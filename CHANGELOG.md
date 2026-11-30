@@ -6,6 +6,18 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **The GPU-gain timings run MuJoCo on Warp, and the gain by seeds moves to
+  HalfCheetah.** The performance guide's gain of one L40S over four CPU
+  cores with 1, 10 and 50 seeds is now timed on HalfCheetah-v5 through
+  gymnasium-mjx, the speed comparison's task, and on Breakout-MinAtar. On
+  MuJoCo, the GPU steps MuJoCo Warp (the default) and the CPU pure JAX, the
+  seeds split over one JAX device per core. The timing table stays on the
+  benchmark's CheetahRun, re-timed the same way with 10 seeds, so the time
+  axes of the benchmark's score-against-hours figures move from pure JAX to
+  Warp. The timing script (`time_agents.py`) now takes each speed from the
+  steps a timed call trains beyond a shorter, warm one. It used to time one
+  resumed call whole, counting its fixed cost (about 2.3 s a call with Warp)
+  and the first resumed call's one-off work as training.
 - **A speed figure relative to CleanRL.** The performance guide's speed
   comparison also shows each library's speed over CleanRL's, on the same
   task with as many seeds, each library on its faster device

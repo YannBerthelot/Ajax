@@ -293,7 +293,9 @@ class ImageObservations:
             MLP encoder.
         cnn_extra_obs_dim: The features after the image, read beside the
             encoder's output.
-        cnn_spec: The encoder's layers (CNNSpec); None: CNNEncoder's default.
+        cnn_spec: The encoder's layers (CNNSpec); None: the network the
+            environment declares (its ``reference_cnn_spec``, as octax's
+            games do), else the agent's own default.
     """
 
     cnn_image_shape: Optional[tuple[int, int, int]] = None
@@ -611,10 +613,24 @@ class DeclaredAgent(ActorCritic):
             if share_encoder is None:
                 share_encoder = self.reference_share_encoder()
             self.network_args = self.network_args.replace(share_encoder=share_encoder)
+        self._use_the_environments_cnn()
         self._build_family()
         self.setup()
         self._check_image_encoder()
         object.__setattr__(self, "_built", True)
+
+    def _use_the_environments_cnn(self) -> None:
+        """The image network the environment declares, a CNNSpec as its
+        ``reference_cnn_spec`` (octax's games: their authors' network), in
+        place of the agent's default, its layers and initialisation as
+        declared: read after the environment is built, which the agent's
+        own default (actor_critic_args) comes before. A cnn_spec the caller
+        passes is kept."""
+        if not isinstance(self, ImageObservations) or self.cnn_image_shape is None:
+            return
+        declared = getattr(get_raw_env(self.env_args.env), "reference_cnn_spec", None)
+        if self.cnn_spec is None and declared is not None:
+            self.network_args = self.network_args.replace(cnn_spec=declared)
 
     def _check_image_encoder(self) -> None:
         """Says when a gymnax environment's image observations are read

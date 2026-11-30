@@ -196,7 +196,12 @@ state, _ = agent.train(seed=0, n_timesteps=2_048)
 ```
 
 DQN and PQN default to their reference codes' networks (see their pages),
-PPO and UDRL to `CNNSpec()`:
+PPO and UDRL to `CNNSpec()`. An environment can declare the network it is
+meant to be trained with, as a `reference_cnn_spec` attribute holding a
+`CNNSpec`; without a `cnn_spec`, every agent then builds that one. octax's
+games declare octax's own network
+([octax's arcade games](environments.md#octaxs-arcade-games)).
+
 
 | `CNNSpec` field | Default | Meaning |
 | --- | --- | --- |

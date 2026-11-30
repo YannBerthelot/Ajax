@@ -9,3 +9,10 @@ unchanged from [vwxyzjn/cleanrl](https://github.com/vwxyzjn/cleanrl) at commit
 --env-id ... --total-timesteps ...`, in the uv project
 `benchmarks/speed/envs/cleanrl`, to time CleanRL's SAC, TD3 (its JAX version),
 PPO, DQN (its JAX version) and PQN.
+
+`dqn_jax_minatar.py`, `ppo_minatar.py` and `pqn_minatar.py` are the speed
+comparison's copies of `dqn_jax.py`, `ppo.py` and `pqn.py` for
+Breakout-MinAtar, changed only in their network: MinAtar's (Young and Tian,
+2019), a 3x3 convolution of 16 channels and 128 units, one network for PPO's
+actor and critic as in CleanRL's `ppo_atari.py`, with layer norm for PQN as in
+purejaxql's `pqn_minatar.py`. Each says so in its first lines.

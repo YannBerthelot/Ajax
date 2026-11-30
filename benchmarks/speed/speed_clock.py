@@ -69,3 +69,18 @@ for _id in IDS:
             kwargs={"env_id": _id},
             disable_env_checker=True,
         )
+
+try:  # MinAtar's original NumPy games, in the environments that have them
+    import minatar.gym
+except ImportError:
+    pass
+else:
+    minatar.gym.register_envs()
+    # Its minimal action set (the three actions gymnax's Breakout-MinAtar
+    # has) and gymnax's 1,000-step episodes; MinAtar's own sets no limit.
+    gym.register(
+        "speed/BreakoutMinAtar-v1",
+        entry_point=_make,
+        kwargs={"env_id": "MinAtar/Breakout-v1", "max_episode_steps": 1000},
+        disable_env_checker=True,
+    )

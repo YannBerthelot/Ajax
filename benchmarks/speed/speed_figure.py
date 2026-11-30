@@ -250,6 +250,7 @@ LABELS = {
     "train_frequency": "Environment steps per update",
     "target_update": "Environment steps per target copy",
     "learning_starts": "Updates start after",
+    "cnn": "Convolution before the hidden layers",
     "hidden": "Hidden layers",
     "activation": "Activation",
     "layer_norm": "Layer norm",
@@ -269,10 +270,16 @@ LABELS = {
 }
 
 
+#: The settings table's name for each network's convolution.
+CNNS = {"minatar": "16 channels, 3x3"}
+
+
 def shown(key: str, s: dict) -> str:
     value = s.get(key)
     if value is None:
         return ""
+    if key == "cnn":
+        return CNNS[value]
     if key == "hidden":
         return "-".join(map(str, value))
     if key == "epsilon":
@@ -296,7 +303,8 @@ def settings_block() -> str:
     columns = [
         c for c in columns if not (c[0] in ("SAC", "TD3") and c[1] != "Pendulum-v1")
     ]
-    names = [f"{a}, {t}" if a == "PPO" else a for a, t in columns]
+    algorithms = [a for a, _ in columns]
+    names = [f"{a}, {t}" if algorithms.count(a) > 1 else a for a, t in columns]
     lines = [
         "| Setting | " + " | ".join(names) + " |",
         "|---" * (len(columns) + 1) + "|",
@@ -327,7 +335,8 @@ def sentence(speeds: dict) -> str:
         " on its faster device (four CPU cores or one NVIDIA L40S): "
         + "; ".join(parts)
         + ". On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the GPU"
-        " and MJX's pure JAX on the CPU, the others C MuJoCo"
+        " and MJX's pure JAX on the CPU, the others C MuJoCo; on Breakout-MinAtar,"
+        " the JAX libraries step gymnax's port and the others MinAtar's NumPy original"
         f" ([figure and settings]({PAGE_URL}))."
     )
 
@@ -339,6 +348,16 @@ def spread(values: list[float], gap: float) -> list[float]:
     for previous, index in itertools.pairwise(order):
         out[index] = max(out[index], out[previous] + gap)
     return out
+
+
+def panel_grid(plt, panels: int):
+    """A figure of four panels a row for ``panels`` panels, the unused ones
+    of the last row hidden."""
+    rows = -(-panels // 4)
+    figure, axes = plt.subplots(rows, 4, figsize=(12, 3.3 * rows), sharex=True)
+    for axis in axes.flat[panels:]:
+        axis.set_visible(False)
+    return figure, axes
 
 
 def pyplot():
@@ -456,8 +475,8 @@ def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
     the number of seeds, filled where it ran on the GPU, hollow on the CPU."""
     plt = pyplot()
     panels = cells()
-    figure, axes = plt.subplots(2, 4, figsize=(12, 6.6), sharex=True)
-    for (_, algorithm, task), axis in zip(panels, axes.flat, strict=True):
+    figure, axes = panel_grid(plt, len(panels))
+    for (_, algorithm, task), axis in zip(panels, axes.flat, strict=False):
         ends = []
         for library in specs.LIBRARIES[algorithm]:
             points = [
@@ -697,8 +716,8 @@ def draw_wall_clock(
         physics = by_physics()
     plt = pyplot()
     with plt.rc_context(theme_style(theme)):
-        figure, axes = plt.subplots(2, 4, figsize=(12, 6.6), sharex=True)
-        for (_, algorithm, task), axis in zip(cells(), axes.flat, strict=True):
+        figure, axes = panel_grid(plt, len(cells()))
+        for (_, algorithm, task), axis in zip(cells(), axes.flat, strict=False):
             split = {}
             for name in ("Warp", "MJX"):
                 points = []
@@ -903,7 +922,8 @@ def draw_table(
             1 - 0.14 / (height + margin),
             "Ajax against each library with as many seeds, each on its faster device.\n"
             "On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the L40S"
-            " and MJX's\npure JAX on the CPU.",
+            " and MJX's\npure JAX on the CPU; on Breakout-MinAtar, the JAX libraries"
+            " step gymnax's port\nand the others MinAtar's NumPy original.",
             fontsize=7.5,
             color=theme["muted"],
             va="top",
@@ -1000,7 +1020,8 @@ def draw_wide_table(
             1 - 0.14 / (height + margin),
             "Ajax against each library with as many seeds, each on its faster device.\n"
             "On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the L40S and"
-            " MJX's pure JAX on the CPU, the others C MuJoCo.",
+            " MJX's pure JAX on the CPU, the others C MuJoCo; on Breakout-MinAtar, the"
+            " JAX libraries step gymnax's port and the others MinAtar's NumPy original.",
             fontsize=7.5,
             color=theme["muted"],
             va="top",
@@ -1097,7 +1118,7 @@ def main() -> None:
     for theme in THEMES:
         draw_wall_clock(speeds, theme)
         draw_table(speeds, theme)
-        # The README's: the same table flipped, as its 29 rows are long there.
+        # The README's: the same table flipped, as its many rows are long there.
         draw_wide_table(speeds, theme)
     page = replace_block(PAGE.read_text(), "speed-by-family", table(speeds))
     page = replace_block(page, "speed-full-runs", full_runs_block(speeds))

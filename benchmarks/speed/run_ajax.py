@@ -34,9 +34,25 @@ def layers(hidden: tuple, activation: str) -> tuple:
     return tuple(x for size in hidden for x in (str(size), activation))
 
 
+#: The image of each MinAtar task, which gymnax hands over flattened.
+IMAGES = {"Breakout-MinAtar": (10, 10, 4)}
+
+
 def keywords(algorithm: str, task: str) -> dict:
+    out = _keywords(algorithm, task)
+    if task in IMAGES:
+        out["cnn_image_shape"] = IMAGES[task]
+    return out
+
+
+def _keywords(algorithm: str, task: str) -> dict:
     s = settings(algorithm, task)
     net = layers(s["hidden"], s["activation"])
+    if s.get("cnn") == "minatar":
+        # The image gymnax flattens, rebuilt for MinAtar's network
+        # (reference_cnn), whose 128 units are the CNN's projection: no MLP
+        # after it.
+        net = ()
     if algorithm in ("SAC", "TD3"):
         out = {
             "n_envs": s["n_envs"],

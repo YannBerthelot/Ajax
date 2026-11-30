@@ -10,6 +10,8 @@ dependencies = [
     "torch==2.15.0",
     "gymnasium[mujoco]==1.4.0",
     "mujoco==3.15.0",
+    # MinAtar's original NumPy games, for Breakout-MinAtar.
+    "minatar==1.0.15",
 ]
 
 [tool.uv]

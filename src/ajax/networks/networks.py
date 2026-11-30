@@ -323,12 +323,16 @@ class ReferenceNetwork(NamedTuple):
 
 class ReferenceNetworks(NamedTuple):
     """The networks an environment declares as its ``reference_networks``
-    attribute (octax's games do): ``default``, and an entry for each agent
-    its authors train their own way, as ``(agent class name, network)``
-    pairs. An agent takes the entry of its class, or of the nearest parent
-    class holding one (a subclass of PQN takes PQN's), else ``default``,
-    whole; the arguments its caller passes win over it."""
+    attribute (octax's games and gymnax's MinAtar games do, through
+    ajax.environments.create.declared_networks): ``image_shape``, the
+    (height, width, channels) image its observations hold, which an agent
+    reading images takes for ``cnn_image_shape="auto"``; ``default``; and an
+    entry for each agent its authors train their own way, as ``(agent class
+    name, network)`` pairs. An agent takes the entry of its class, or of
+    the nearest parent class holding one (a subclass of PQN takes PQN's),
+    else ``default``, whole; the arguments its caller passes win over it."""
 
+    image_shape: Optional[Tuple[int, int, int]] = None
     default: ReferenceNetwork = ReferenceNetwork()
     by_agent: Tuple[Tuple[str, ReferenceNetwork], ...] = ()
 

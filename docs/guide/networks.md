@@ -184,9 +184,11 @@ policy, squashed or not.
 ## Image observations
 
 PPO, DQN, PQN and UDRL can read images through a convolutional encoder.
-Ajax flattens image observations, so give the image's shape
-`(height, width, channels)` as `cnn_image_shape`; the encoder reshapes the
-flat vector back. `cnn_extra_obs_dim` counts extra scalar entries after the
+Ajax flattens image observations, and `cnn_image_shape`, the image's
+`(height, width, channels)`, is what the encoder reshapes the flat vector
+back into. Its default, `"auto"`, is the image the environment declares
+([below](#networks-an-environment-declares)), and none otherwise; `None`
+reads the flattened image with an MLP. `cnn_extra_obs_dim` counts extra scalar entries after the
 image, which join the image features after the convolutions. `cnn_spec`
 sets the convolutions:
 
@@ -219,24 +221,28 @@ PPO and UDRL to `CNNSpec()`, unless the environment declares one
 
 The image is read in height, width, channels order. On a gymnax
 environment, a `cnn_image_shape` other than the environment's raises an
-error, and leaving it out warns that an MLP reads the flattened image.
+error, and an image environment that declares none warns that an MLP reads
+the flattened image, unless you pass `None`.
 
 ### Networks an environment declares
 
 An environment can declare the networks it is meant to be trained with, as
-a `reference_networks` attribute holding a `ReferenceNetworks`: a default
-`ReferenceNetwork` and one per agent class, each with a `cnn_spec`,
-`head_architecture` and `head_kernel_init`. An agent takes the entry of its
+a `reference_networks` attribute holding a `ReferenceNetworks`: its
+`image_shape`, a default `ReferenceNetwork`, and one per agent class, each
+with a `cnn_spec`, `head_architecture` and `head_kernel_init`. An agent
+left at `cnn_image_shape="auto"` reads the image; it takes the entry of its
 class, or of the nearest parent class that has one, else the default, and
 uses its fields over its own reference's; what you pass wins over both.
 octax's games declare the networks octax's agents use
-([octax's arcade games](environments.md#octaxs-arcade-games)).
+([octax's arcade games](environments.md#octaxs-arcade-games)), and
+MinAtar's games MinAtar's network.
 
 ```python
 from ajax.networks.networks import CNNSpec, ReferenceNetwork, ReferenceNetworks
 
 convolutions = CNNSpec((32, 64), (4, 3), (2, 2), dense_architecture=())
 reference_networks = ReferenceNetworks(
+    image_shape=(32, 64, 4),
     default=ReferenceNetwork(cnn_spec=convolutions._replace(dense_architecture=("256", "relu"))),
     by_agent=(("PPO", ReferenceNetwork(cnn_spec=convolutions, head_architecture=("256", "relu"))),),
 )

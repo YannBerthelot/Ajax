@@ -238,7 +238,7 @@ Ajax's PQN against purejaxql 47af6d7: vendor/purejaxql/pqn_gymnax.py with config
 - Evaluation: 128 episodes of the deterministic policy, every 61,440 steps; a seed's score is the last one's mean return.
 - AdaStop: n = 4, K = 24, alpha = 0.05.
 - Margin: ±5% of the reference's mean score.
-- Spec hash: `68359791d5efcf29`.
+- Spec hash: `af6d1a534839b20e`.
 - Reproduce: `uv run python benchmarks/reference/refcmp_protocol.py run PQN-Asterix --cache DIR`
 
 | Reference setting | Value | Ajax setting | Value |
@@ -267,7 +267,7 @@ Ajax's PQN against purejaxql 47af6d7: vendor/purejaxql/pqn_gymnax.py with config
 | `EPS_TEST` | `0.0` | - |  |
 | `WANDB_MODE` | `'disabled'` | - |  |
 
-Ajax settings without a reference counterpart: `architecture=('128', 'relu', '128', 'relu')`, `lr_decay=('linear', 1e-20, 19200)`, `td_loss='half_squared'`.
+Ajax settings without a reference counterpart: `cnn_image_shape=None`, `architecture=('128', 'relu', '128', 'relu')`, `lr_decay=('linear', 1e-20, 19200)`, `td_loss='half_squared'`.
 
 Not matched:
 

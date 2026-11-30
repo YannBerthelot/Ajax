@@ -76,8 +76,11 @@ class OctaxGame(environment.Environment):
     #: at flax's default initialisation (lecun_normal kernels, zero biases).
     #: PPO gives its actor and its critic 256 units each after the shared
     #: convolutions (ppo.py:36-42); PQN puts a LayerNorm before their ReLU
-    #: (pqn.py:37-41). Other agents take those of PPO's networks.
+    #: (pqn.py:37-41). Other agents take those of PPO's networks. The image
+    #: is the 64 x 32 screen as 32 rows, a channel for each of a step's 4
+    #: frames, whatever the game.
     reference_networks = ReferenceNetworks(
+        image_shape=(32, 64, 4),
         default=ReferenceNetwork(
             cnn_spec=OCTAX_CONVOLUTIONS._replace(dense_architecture=("256", "relu"))
         ),

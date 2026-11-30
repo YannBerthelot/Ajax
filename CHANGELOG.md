@@ -6,12 +6,24 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Breaking: MinAtar's games train with MinAtar's network by default.**
+  Ajax read gymnax's images with a CNN only when the call passed
+  `cnn_image_shape`, so `DQN("Breakout-MinAtar")` trained an MLP on the
+  flattened image, as did Ajax's own MinAtar benchmark. An environment now
+  declares its image, which `cnn_image_shape="auto"`, the new default,
+  reads: MinAtar's games declare theirs with MinAtar's network (one 3 x 3
+  convolution of 16 channels, then 128 units; DQN and PQN at their
+  references' initialisations), and octax's games theirs, so
+  `PQN("octax:brix")` needs no shape either. With the image come the
+  agents' other image settings, as a passed `cnn_image_shape` already
+  gave them: DQN's centred RMSProp and Huber loss, and PPO's encoder
+  shared by its actor and critic. Results on MinAtar change.
 - **octax's arcade games.** `"octax:<game>"`, such as `"octax:brix"`, builds
   one of [octax](https://github.com/riiswa/octax)'s CHIP-8 games, emulated
   in JAX, as a gymnax environment: it trains in the same compiled program as
-  the agent and its seeds. The images are 32 x 64 with a channel per frame;
-  `cnn_image_shape=(32, 64, 4)` reads them with a CNN. They come with the
-  new `octax` extra.
+  the agent and its seeds. The images are 32 x 64 with a channel per frame,
+  which agents read with octax's own networks. They come with the new
+  `octax` extra.
 - **An environment can declare its networks.** An environment whose
   `reference_networks` holds a `ReferenceNetworks` gives each agent the
   entry for its class, else its default, unless the call passes
@@ -31,6 +43,11 @@ PyPI as `ajax-rl`.
   Breakout-MinAtar with 1, 10 and 50 seeds, every library with MinAtar's
   network; SB3, SBX and CleanRL step MinAtar's NumPy original
   (`benchmarks/speed`, figures in the README and the guide).
+
+### Upgrading from 0.7.0
+
+- To keep an MLP on MinAtar's flattened images, pass
+  `cnn_image_shape=None`.
 
 ## 0.7.0
 

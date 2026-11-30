@@ -665,7 +665,11 @@ COMPARISONS = {
             "num_minibatches": 32,
             "n_epochs": 2,
             "learning_rate": 5e-4,
-            # pqn_gymnax.py's defaults: two 128-wide LayerNorm ReLU layers.
+            # pqn_gymnax.py's defaults: two 128-wide LayerNorm ReLU layers
+            # (vendor/purejaxql/pqn_gymnax.py:29-58), on the flattened image
+            # (:93), so no CNN, which MinAtar ids otherwise build: the network
+            # version 4 ran, so no new version.
+            "cnn_image_shape": None,
             "architecture": ("128", "relu", "128", "relu"),
             "gamma": 0.99,
             "q_lambda": 0.65,

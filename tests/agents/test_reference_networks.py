@@ -14,7 +14,14 @@ default):
   UDRL 256 units and a ReLU;
 - an environment that declares none leaves the agent's own CNN: DQN and PQN
   take MinAtar's network below 36 pixels a side and Mnih et al.'s from 36;
-- what the caller passes wins over the declared entry.
+- what the caller passes wins over the declared entry;
+- (owner, 2026-11-30) an environment declares its image too, which an agent
+  left at cnn_image_shape="auto" reads, so an octax id and a MinAtar id
+  build their declared CNN with no arguments: MinAtar's network for every
+  agent, DQN and PQN at their references' initialisations, the channels
+  the game's; an environment object declares the same; None keeps the
+  MLP; a shape the caller passes is the one checked; vector environments
+  are untouched.
 """
 
 import dataclasses
@@ -22,6 +29,7 @@ import dataclasses
 import pytest
 
 from ajax import DQN, PPO, PQN, UDRL
+from ajax.environments.create import build_env_from_id
 from ajax.networks.networks import MINATAR_CNN, MNIH_CNN, CNNSpec
 from ajax.networks.utils import TORCH_LINEAR
 
@@ -84,7 +92,7 @@ def test_a_subclass_takes_its_parents_entry():
     [
         (
             PQN,
-            {"env_id": "Breakout-MinAtar", "cnn_image_shape": (10, 10, 4)},
+            {"env_id": "CartPole-v1", "cnn_image_shape": (10, 10, 4)},
             (MINATAR_CNN._replace(kernel_init="he_normal", layer_norm=True), (), None),
         ),
         (
@@ -94,7 +102,7 @@ def test_a_subclass_takes_its_parents_entry():
         ),
         (
             DQN,
-            {"env_id": "Breakout-MinAtar", "cnn_image_shape": (10, 10, 4)},
+            {"env_id": "CartPole-v1", "cnn_image_shape": (10, 10, 4)},
             (MINATAR_CNN._replace(kernel_init=TORCH_LINEAR), (), None),
         ),
         (
@@ -103,13 +111,13 @@ def test_a_subclass_takes_its_parents_entry():
             (MNIH_CNN._replace(kernel_init=TORCH_LINEAR), (), None),
         ),
     ],
-    ids=["pqn-minatar", "pqn-atari", "dqn-minatar", "dqn-atari"],
+    ids=["pqn-minatar-size", "pqn-atari-size", "dqn-minatar-size", "dqn-atari-size"],
 )
 def test_an_environment_declaring_no_networks_leaves_the_agents_own(
     Agent, arguments, expected
 ):
     """Catches a declared network reaching environments that declare none
-    (gymnax's MinAtar, and an image size of Atari's)."""
+    (CartPole, with images of MinAtar's size and of Atari's)."""
     assert _networks(Agent(**arguments)) == expected
 
 
@@ -125,3 +133,85 @@ def test_the_callers_arguments_win_over_the_declared_networks():
     )
 
     assert _networks(agent) == (MINATAR_CNN, ("8", "tanh"), "orthogonal(1)")
+
+
+def _image_network(agent) -> tuple:
+    return agent.network_args.cnn_image_shape, agent.network_args.cnn_spec
+
+
+@pytest.mark.parametrize(
+    ("Agent", "env_id", "expected"),
+    [
+        (
+            DQN,
+            "Breakout-MinAtar",
+            ((10, 10, 4), MINATAR_CNN._replace(kernel_init=TORCH_LINEAR)),
+        ),
+        (
+            PQN,
+            "Breakout-MinAtar",
+            (
+                (10, 10, 4),
+                MINATAR_CNN._replace(kernel_init="he_normal", layer_norm=True),
+            ),
+        ),
+        (PPO, "Breakout-MinAtar", ((10, 10, 4), MINATAR_CNN)),
+        (UDRL, "Breakout-MinAtar", ((10, 10, 4), MINATAR_CNN)),
+        # Freeway has 7 channels.
+        (PPO, "Freeway-MinAtar", ((10, 10, 7), MINATAR_CNN)),
+    ],
+    ids=["dqn", "pqn", "ppo", "udrl", "ppo-freeway"],
+)
+def test_a_minatar_id_builds_minatars_cnn_with_no_arguments(Agent, env_id, expected):
+    """Catches MinAtar's images read by an MLP again (the image not read
+    from the environment), a channel count not the game's, and DQN's and
+    PQN's own initialisations lost."""
+    assert _image_network(Agent(env_id)) == expected
+
+
+def test_an_octax_id_builds_octaxs_cnn_with_no_arguments():
+    """Catches octax's image left to the caller to pass."""
+    pytest.importorskip("octax.environments")
+
+    agent = PQN("octax:brix")
+
+    assert _image_network(agent) == (
+        (32, 64, 4),
+        CONVOLUTIONS._replace(dense_architecture=("256", "layernorm", "relu")),
+    )
+
+
+def test_a_built_minatar_environment_declares_its_image_too():
+    """Catches the declaration read from ids only."""
+    env, env_params = build_env_from_id("Breakout-MinAtar")
+
+    agent = PPO(env, env_params=env_params)
+
+    assert _image_network(agent) == ((10, 10, 4), MINATAR_CNN)
+
+
+@pytest.mark.parametrize("env_id", ["Breakout-MinAtar", "CartPole-v1"])
+def test_none_keeps_the_mlp(env_id):
+    """Catches the opt-out read as "auto"."""
+    assert _image_network(DQN(env_id, cnn_image_shape=None)) == (None, None)
+
+
+def test_a_passed_image_shape_is_the_one_checked():
+    """Catches the declared image replacing the caller's: 5 channels on
+    Breakout's 4 are refused, naming the environment's."""
+    with pytest.raises(ValueError, match=r"pass cnn_image_shape=\(10, 10, 4\)"):
+        DQN("Breakout-MinAtar", cnn_image_shape=(10, 10, 5))
+
+
+def test_a_passed_cnn_spec_wins_on_minatar():
+    """Catches MinAtar's declared network replacing the caller's."""
+    assert _image_network(PPO("Breakout-MinAtar", cnn_spec=CNNSpec())) == (
+        (10, 10, 4),
+        CNNSpec(),
+    )
+
+
+@pytest.mark.parametrize("Agent", [DQN, PQN, PPO, UDRL])
+def test_vector_environments_are_untouched(Agent):
+    """Catches an image read where the environment declares none."""
+    assert _image_network(Agent("CartPole-v1")) == (None, None)

@@ -199,10 +199,10 @@ class DQN(
         }
         # The image network of the reference: Mnih et al.'s, or MinAtar's for
         # images too small for it (reference_cnn), at Torch7's initialisation.
-        if self.cnn_image_shape is not None and self.cnn_spec is None:
-            args["cnn_spec"] = reference_cnn(self.cnn_image_shape)._replace(
-                kernel_init=TORCH_LINEAR
-            )
+        # The image is resolved by now ("auto" read); str narrows the type.
+        image = self.cnn_image_shape
+        if image is not None and not isinstance(image, str) and self.cnn_spec is None:
+            args["cnn_spec"] = reference_cnn(image)._replace(kernel_init=TORCH_LINEAR)
         return args
 
     def optimizer_settings(self) -> dict[str, Any]:

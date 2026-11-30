@@ -10,6 +10,8 @@ import jax.numpy as jnp
 from flax import struct
 from gymnax.environments import environment, spaces
 
+from ajax.networks.networks import CNNSpec
+
 
 def _octax_games() -> Any:
     """octax's games module; an ImportError naming the extra when octax, or
@@ -59,6 +61,20 @@ class OctaxGame(environment.Environment):
     five minutes of play). Every episode starts from the same screen; the
     reset's key seeds the CHIP-8's random-number instruction.
     """
+
+    #: The image network octax's agents train with, which agents building a
+    #: CNN take by default (riiswa/octax @3aa53b5, octax/agents/ppo.py:18-42,
+    #: the same in pqn.py): three convolutions at flax's SAME padding, 32
+    #: channels of (8, 4) kernels at (4, 2) strides, 64 of 4 at 2 and 64 of
+    #: 3 at 1, each followed by a ReLU, then 256 units and a ReLU (rejax
+    #: v0.1.2's MLP, src/rejax/networks.py:11-21), every layer at flax's
+    #: default initialisation (lecun_normal kernels, zero biases). Where the
+    #: 256 units sit is each agent's: octax's PPO gives its actor and its
+    #: critic 256 each after shared convolutions, and octax's PQN puts a
+    #: LayerNorm before their ReLU.
+    reference_cnn_spec = CNNSpec(
+        (32, 64, 64), ((8, 4), 4, 3), ((4, 2), 2, 1), 256, "SAME"
+    )
 
     def __init__(self, game: str, episode_length: Optional[int] = None):
         games = _octax_games()

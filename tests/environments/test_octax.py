@@ -14,8 +14,8 @@ riiswa/octax 3aa53b5; gymnax 1.0's step; docs/guide/environments.md):
 - the time limit truncates and does not terminate;
 - an unknown game is refused naming octax's games, and action repeat is
   refused;
-- PQN reads the images through MinAtar's network, Mnih et al.'s needing 36
-  pixels a side, and trains two seeds in one program.
+- PQN trains two seeds in one program through octax's own network, its
+  default there (tests/agents/test_default_cnn.py holds the choice).
 """
 
 import chex
@@ -30,7 +30,6 @@ from ajax import PQN  # noqa: E402
 from ajax.environments.create import build_env_from_id  # noqa: E402
 from ajax.environments.octax import OctaxGame  # noqa: E402
 from ajax.environments.utils import get_raw_env  # noqa: E402
-from ajax.networks.networks import MINATAR_CNN  # noqa: E402
 
 #: The image of a step: 32 rows of the 64 x 32 screen, a channel per frame.
 IMAGE = (32, 64, 4)
@@ -112,16 +111,20 @@ def test_action_repeat_is_refused():
         build_env_from_id("octax:brix", action_repeat=2)
 
 
-def test_pqn_trains_two_seeds_through_minatars_network():
+def test_pqn_trains_two_seeds_through_octaxs_network():
     """Catches an image env the agents' CNN path cannot train on, and a
-    network choice other than MinAtar's below 36 pixels a side."""
+    declared network that never reaches the network built."""
     agent = PQN("octax:brix", cnn_image_shape=IMAGE, n_envs=4, num_minibatches=8)
 
     state, _ = agent.train(seed=[0, 1], n_timesteps=256, logging_config=None)
 
-    assert agent.network_args.cnn_spec == MINATAR_CNN._replace(
-        kernel_init="he_normal", layer_norm=True
-    )
     # 256 steps of 4 envs x 32 steps: two iterations per seed.
     np.testing.assert_array_equal(state.n_updates, [2, 2])
     chex.assert_tree_all_finite(state.actor_state.params)
+    # octax's network on a (32, 64, 4) image, SAME padding: 32 (8, 4) kernels
+    # on 4 channels (4,128 weights with biases), 64 of 4 x 4 on 32 (32,832),
+    # 64 of 3 x 3 on 64 (36,928), leaving 8 x 32 then 4 x 16 cells of 64
+    # channels; 4,096 features into 256 units (1,048,832); PQN's Q head, 256
+    # units into 3 actions (771). Per seed: 1,123,491.
+    sizes = [leaf.size for leaf in jax.tree.leaves(state.actor_state.params)]
+    assert sum(sizes) == 2 * 1_123_491

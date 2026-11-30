@@ -12,6 +12,11 @@ PyPI as `ajax-rl`.
   the agent and its seeds. The images are 32 x 64 with a channel per frame;
   `cnn_image_shape=(32, 64, 4)` reads them with a CNN. They come with the
   new `octax` extra.
+- **An environment can declare its image network.** An environment whose
+  `reference_cnn_spec` holds a `CNNSpec` gets that network from every agent
+  that reads images, unless the call passes `cnn_spec`. octax's games
+  declare octax's own (three convolutions, then 256 units), so DQN, PQN,
+  PPO and UDRL train with it there by default.
 
 ## 0.7.0
 

@@ -118,6 +118,13 @@ class CNNSpec(NamedTuple):
     it, ``"torch_linear"`` drawing kernel and bias uniform in
     ``+-1/sqrt(fan_in)`` (torch's and Torch7's default); None is flax's
     lecun_normal with zero biases.
+
+    ``dense_architecture`` replaces the projection (``feature_dim`` units
+    and a ReLU) with the layers it names after the flattened convolutions,
+    written as an MLP architecture is: ``("256", "layernorm", "relu")``,
+    or ``()`` for the convolutions' features as they are. Its widths start
+    at ``kernel_init``, and ``layer_norm`` then covers the convolutions
+    only; a ``"layernorm"`` token puts one where it is wanted.
     """
 
     channels: Tuple[int, ...] = (16, 32)
@@ -127,6 +134,7 @@ class CNNSpec(NamedTuple):
     padding: str = "SAME"
     layer_norm: bool = False
     kernel_init: Optional[str] = None
+    dense_architecture: Optional[Tuple[str, ...]] = None
 
 
 #: Mnih et al. (2015)'s network: google-deepmind/dqn @9d9b1d1
@@ -340,8 +348,17 @@ class CNNEncoder(nn.Module):
             img = nn.relu(_maybe_norm(spec, img))
         # Flatten the spatial+channel dims while preserving leading batch dims.
         img = img.reshape(*img.shape[:-3], -1)
-        feat = dense(spec.feature_dim, spec.kernel_init, None, lecun_normal())(img)
-        feat = nn.relu(_maybe_norm(spec, feat))
+        if spec.dense_architecture is None:
+            feat = dense(spec.feature_dim, spec.kernel_init, None, lecun_normal())(img)
+            feat = nn.relu(_maybe_norm(spec, feat))
+        else:
+            feat = img
+            for layer in parse_architecture(
+                spec.dense_architecture,
+                spec.kernel_init,
+                default_kernel_init=lecun_normal(),
+            ):
+                feat = layer(feat)
         if extra is not None:
             feat = jnp.concatenate([feat, extra], axis=-1)
         return feat

@@ -206,10 +206,11 @@ games declare octax's own network
 | `CNNSpec` field | Default | Meaning |
 | --- | --- | --- |
 | `channels`, `kernel_sizes`, `strides` | `(16, 32)`, `(4, 3)`, `(2, 2)` | the ReLU convolutions |
-| `feature_dim` | `128` | the dense layer after them |
+| `feature_dim` | `128` | the dense layer after them, with a ReLU |
 | `padding` | `"SAME"` | flax's padding (`"VALID"` for none) |
-| `layer_norm` | `False` | a LayerNorm after every layer, before its ReLU |
+| `layer_norm` | `False` | a LayerNorm after every layer, before its ReLU; with `dense_architecture`, after every convolution only |
 | `kernel_init` | `None` | the initialiser of every layer, named as the network's other `*_kernel_init` settings are; `None` is flax's default |
+| `dense_architecture` | `None` | the layers after the convolutions in place of `feature_dim`'s, written as `actor_architecture` is: `("256", "layernorm", "relu")`, or `()` for none |
 
 The image is read in height, width, channels order. On a gymnax
 environment, a `cnn_image_shape` other than the environment's raises an

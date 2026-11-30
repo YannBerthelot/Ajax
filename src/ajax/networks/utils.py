@@ -423,9 +423,11 @@ def parse_layer(
     kernel_init: Optional[Union[str, InitializationFunction]] = None,
     bias_init: Optional[Union[str, InitializationFunction]] = None,
     dtype: Optional[Any] = None,
+    default_kernel_init: Optional[InitializationFunction] = None,
 ) -> Union[nn.Module, ActivationFunction]:
     """Parse one architecture token: a width such as ``"256"`` gives a Dense
-    layer (:func:`dense`, kernel ``orthogonal(1.0)`` by default),
+    layer (:func:`dense`, kernel ``default_kernel_init`` for None, itself
+    ``orthogonal(1.0)`` for None),
     ``"layernorm"`` a new LayerNorm with its own scale and bias, any other
     name or a callable an :class:`Activation` (:func:`parse_activation`).
 
@@ -439,7 +441,7 @@ def parse_layer(
             int(cast("str", layer)),
             kernel_init,
             bias_init,
-            orthogonal(1.0),
+            default_kernel_init or orthogonal(1.0),
             dtype=dtype,
         )
     if layer == "layernorm":
@@ -553,10 +555,14 @@ def parse_architecture(
     kernel_init: Optional[Union[str, InitializationFunction]] = None,
     bias_init: Optional[Union[str, InitializationFunction]] = None,
     dtype: Optional[Any] = None,
+    default_kernel_init: Optional[InitializationFunction] = None,
 ) -> Sequence[Union[nn.Module, ActivationFunction]]:
     """Parse a list of string/module architecture into a list of jax modules,
     computing in ``dtype`` (None: float32; :func:`parse_layer`)."""
-    return [parse_layer(layer, kernel_init, bias_init, dtype) for layer in architecture]
+    return [
+        parse_layer(layer, kernel_init, bias_init, dtype, default_kernel_init)
+        for layer in architecture
+    ]
 
 
 #: The kernel-initializer name that builds :class:`TorchLinear` layers.

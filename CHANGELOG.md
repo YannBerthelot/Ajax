@@ -17,6 +17,9 @@ PyPI as `ajax-rl`.
   that reads images, unless the call passes `cnn_spec`. octax's games
   declare octax's own (three convolutions, then 256 units), so DQN, PQN,
   PPO and UDRL train with it there by default.
+- **A CNN's dense layers.** `CNNSpec(dense_architecture=...)` sets the
+  layers after the convolutions, written as an MLP's, `()` for none; left
+  out, the projection stays as before.
 
 ## 0.7.0
 

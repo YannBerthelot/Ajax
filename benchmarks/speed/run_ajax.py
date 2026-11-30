@@ -42,6 +42,12 @@ def keywords(algorithm: str, task: str) -> dict:
     out = _keywords(algorithm, task)
     if task in IMAGES:
         out["cnn_image_shape"] = IMAGES[task]
+        if algorithm == "PPO":
+            # DQN and PQN build MinAtar's network from the image's size
+            # (reference_cnn); PPO's default CNN is another, so it is named.
+            from ajax.networks.networks import MINATAR_CNN
+
+            out["cnn_spec"] = MINATAR_CNN
     return out
 
 

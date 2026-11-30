@@ -1593,9 +1593,9 @@ L 615.006732 457.730738
 " style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="line2d_174">
-    <path d="M 472.409805 371.242547 
-L 527.211357 325.900578 
-L 565.515999 304.703874 
+    <path d="M 472.409805 358.546455 
+L 527.211357 322.75254 
+L 565.515999 308.512983 
 " clip-path="url(#p319afdaf5f)" style="fill: none; stroke: #2a78d6; stroke-opacity: 0.8; stroke-width: 2; stroke-linecap: square"/>
    </g>
    <g id="line2d_175">
@@ -1659,7 +1659,7 @@ L 565.515999 304.703874
     </g>
    </g>
    <g id="text_60">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="571.760271" y="306.522507" transform="rotate(-0 571.760271 306.522507)">Ajax</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="571.760271" y="310.331616" transform="rotate(-0 571.760271 310.331616)">Ajax</text>
    </g>
    <g id="patch_38">
     <path d="M 571.527326 402.807813 
@@ -1676,27 +1676,27 @@ Q 569.955516 404.338846 568.383707 405.869879
     <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="571.760271" y="410.718848" transform="rotate(-0 571.760271 410.718848)">CleanRL</text>
    </g>
    <g id="text_64">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="571.760271" y="293.530482" transform="rotate(-0 571.760271 293.530482)">PureJaxRL</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="571.760271" y="294.199535" transform="rotate(-0 571.760271 294.199535)">PureJaxRL</text>
    </g>
    <g id="text_65">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="463.920938" y="282.825747" transform="rotate(-0 463.920938 282.825747)">Ajax: 0.6x at 10, 0.7x at 50 seeds</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="463.920938" y="282.825747" transform="rotate(-0 463.920938 282.825747)">Ajax: 0.7x at 10, 0.6x at 50 seeds</text>
    </g>
    <g id="text_66">
     <text style="font-weight: 700; font-size: 8.5px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="463.920938" y="270.507387" transform="rotate(-0 463.920938 270.507387)">PPO, Breakout-MinAtar</text>
    </g>
    <g id="line2d_187">
     <g clip-path="url(#p319afdaf5f)">
-     <use xlink:href="#mdeca475cc3" x="472.409805" y="371.242547" style="fill: #2a78d6; stroke: #2a78d6; stroke-width: 1.1"/>
+     <use xlink:href="#mdeca475cc3" x="472.409805" y="358.546455" style="fill: #2a78d6; stroke: #2a78d6; stroke-width: 1.1"/>
     </g>
    </g>
    <g id="line2d_188">
     <g clip-path="url(#p319afdaf5f)">
-     <use xlink:href="#mdeca475cc3" x="527.211357" y="325.900578" style="fill: #2a78d6; stroke: #2a78d6; stroke-width: 1.1"/>
+     <use xlink:href="#mdeca475cc3" x="527.211357" y="322.75254" style="fill: #2a78d6; stroke: #2a78d6; stroke-width: 1.1"/>
     </g>
    </g>
    <g id="line2d_189">
     <g clip-path="url(#p319afdaf5f)">
-     <use xlink:href="#mdeca475cc3" x="565.515999" y="304.703874" style="fill: #2a78d6; stroke: #2a78d6; stroke-width: 1.1"/>
+     <use xlink:href="#mdeca475cc3" x="565.515999" y="308.512983" style="fill: #2a78d6; stroke: #2a78d6; stroke-width: 1.1"/>
     </g>
    </g>
   </g>

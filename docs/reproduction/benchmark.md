@@ -26,6 +26,9 @@ tasks. `benchmarks/suite/publish.py` draws them from the records.
 
 === "MinAtar"
 
+    These MinAtar runs, and the MinAtar results below, trained an MLP on
+    the flattened image, not MinAtar's CNN, and will be re-run with the CNN.
+
     ![MinAtar: interquartile mean and performance profile of the normalised final returns](benchmark-figures/minatar-scores.svg)
 
     ![MinAtar: interquartile mean of the normalised returns against hours on one GPU](benchmark-figures/minatar-time.svg)

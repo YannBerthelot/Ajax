@@ -515,6 +515,9 @@ On four CPU cores and on one GPU, on CheetahRun (top) and Breakout-MinAtar
 Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits `aade1b5` and `7687a4d` and `7bc8b3c` ([records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6)). On CheetahRun and HalfCheetah-v5, the CPU column runs MJX's pure-JAX physics, the GPU column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX devices, one per core (`JAX_NUM_CPU_DEVICES`).
 <!-- agent-timing:end -->
 
+The Breakout rows, here and by seeds below, timed an MLP on the flattened
+image, not MinAtar's CNN, and will be re-timed with the CNN.
+
 Each agent has the [benchmark's](../reproduction/benchmark.md) settings,
 except that the off-policy agents started their updates by step 256 in these
 runs, so that the timed segments train throughout. Each speed is that of the

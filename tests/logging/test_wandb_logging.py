@@ -1,4 +1,5 @@
 import json
+import multiprocessing
 import re
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from ajax.logging.wandb_logging import (
     new_run_id,
     start_async_logging,
     stop_async_logging,
+    stop_logging_worker,
     vmap_log,
 )
 
@@ -93,3 +95,49 @@ def test_async_tensorboard_logging_round_trip(tmp_path):
     assert "not_ready" not in scalars
     with open(log_dir / "config.json") as fh:
         assert json.load(fh) == {"lr": 0.1, "seed": 3, "run_id": run_id}
+
+
+def _dies_on_the_poison_pill(log_queue) -> None:
+    """A logging worker alive when its stop begins that dies on the pill,
+    without handling it, as one importing an unguarded script dies."""
+    log_queue.get()
+    sys.exit(3)
+
+
+def test_a_worker_dying_during_its_stop_ends_the_stop_with_the_missing_logs_warning():
+    """Bug caught (slow tier, 2026-11-30): the stop read the worker's exit
+    code once, then waited on the queue for the worker to handle its pill;
+    a worker that died in between hung the stop forever."""
+    context = multiprocessing.get_context("spawn")
+    log_queue = context.Queue()
+    worker = context.Process(
+        target=_dies_on_the_poison_pill, args=(log_queue,), daemon=True
+    )
+    worker.start()
+    with pytest.warns(UserWarning, match=r"logs are missing.*__main__"):
+        stop_logging_worker(worker, log_queue)
+    assert worker.exitcode == 3  # it died on the pill, not on starting
+
+
+DEAD_WORKER_WITH_UNREAD_MESSAGES = """
+import multiprocessing, sys
+from ajax.logging.wandb_logging import stop_logging_worker
+context = multiprocessing.get_context("spawn")
+log_queue = context.Queue()
+worker = context.Process(target=sys.exit, args=(3,))
+worker.start()
+worker.join()
+log_queue.put(bytes(1 << 23))  # 8 MB, past any pipe's buffer
+stop_logging_worker(worker, log_queue)
+"""
+
+
+def test_a_dead_workers_unread_messages_do_not_hang_the_exit():
+    """Bug caught: what a dead worker never read stayed queued, and the
+    training process, flushing it into the full pipe at exit, never ended."""
+    subprocess.run(
+        [sys.executable, "-W", "ignore", "-c", DEAD_WORKER_WITH_UNREAD_MESSAGES],
+        check=True,
+        capture_output=True,
+        timeout=120,
+    )

@@ -290,9 +290,9 @@ def spread(values: list[float], gap: float) -> list[float]:
     return out
 
 
-def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
-    """A panel per algorithm and task: each library's fastest speed against
-    the number of seeds, filled where it ran on the GPU, hollow on the CPU."""
+def pyplot():
+    """matplotlib's pyplot, styled for the speed figures (no date or random
+    ids in the SVG, so a rerun on the same records writes the same file)."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -307,70 +307,114 @@ def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
             "axes.spines.right": False,
         }
     )
+    return plt
+
+
+def plot_library(axis, points: list, ajax: bool) -> str:
+    """One library's line through (seeds, value, device) points, its markers
+    filled where it ran on the GPU, hollow on the CPU; returns its colour."""
+    colour = AJAX if ajax else OTHER
+    xs = [seeds for seeds, _, _ in points]
+    ys = [value for _, value, _ in points]
+    axis.plot(
+        xs,
+        ys,
+        color=colour,
+        linewidth=2 if ajax else 1,
+        alpha=0.8,
+        zorder=3 if ajax else 2,
+    )
+    for x, y, device in points:
+        face = colour if device == "gpu" else "white"
+        axis.plot(
+            x,
+            y,
+            "o",
+            markersize=4.5,
+            color=colour,
+            markerfacecolor=face,
+            markeredgewidth=1.1,
+            zorder=4 if ajax else 3,
+        )
+    return colour
+
+
+def label_ends(axis, ends: list) -> None:
+    """Each line's (x, log10 y, label, colour) written past its end, pushed
+    apart so labels do not overlap, the y axis stretched to fit them."""
+    low, high = (math.log10(v) for v in axis.get_ylim())
+    placed = spread([y for _, y, _, _ in ends], 0.075 * (high - low))
+    for (x, end, name, colour), y in zip(ends, placed, strict=True):
+        # A label pushed off its line's end gets a leader line back to it.
+        leader = {
+            "arrowstyle": "-",
+            "color": colour,
+            "linewidth": 0.5,
+            "shrinkB": 4,
+        }
+        axis.annotate(
+            name,
+            (x, 10**end),
+            xytext=(x * 1.3, 10**y),
+            va="center",
+            fontsize=7,
+            color=colour,
+            arrowprops=leader if abs(y - end) > 0.02 * (high - low) else None,
+        )
+    axis.set_ylim(10**low, 10 ** max(high, max(placed, default=high) + 0.05))
+
+
+def seed_axis(axis) -> None:
+    axis.set_xscale("log")
+    axis.set_yscale("log")
+    axis.set_xticks(specs.SEEDS, [str(s) for s in specs.SEEDS])
+    axis.minorticks_off()
+    axis.set_xlim(0.7, 400)
+
+
+def device_keys(plt) -> list:
+    return [
+        plt.Line2D([], [], color=AJAX, linewidth=2, label="Ajax"),
+        plt.Line2D([], [], color=OTHER, linewidth=1, label="other libraries"),
+        plt.Line2D([], [], marker="o", linestyle="", color=OTHER, label="one L40S"),
+        plt.Line2D(
+            [],
+            [],
+            marker="o",
+            linestyle="",
+            color=OTHER,
+            markerfacecolor="white",
+            label="four CPU cores",
+        ),
+    ]
+
+
+def library_name(task: str, library: str) -> str:
+    physics = specs.physics(task, library)
+    return library + (f" ({physics})" if physics else "")
+
+
+def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
+    """A panel per algorithm and task: each library's fastest speed against
+    the number of seeds, filled where it ran on the GPU, hollow on the CPU."""
+    plt = pyplot()
     panels = cells()
     figure, axes = plt.subplots(2, 4, figsize=(12, 6.6), sharex=True)
     for (_, algorithm, task), axis in zip(panels, axes.flat, strict=True):
         ends = []
         for library in specs.LIBRARIES[algorithm]:
             points = [
-                (seeds, speeds[(algorithm, task, library, seeds)])
+                (seeds, *speeds[(algorithm, task, library, seeds)][:2])
                 for seeds in specs.SEEDS
                 if (algorithm, task, library, seeds) in speeds
             ]
             if not points:
                 continue
-            ajax = library == "Ajax"
-            colour = AJAX if ajax else OTHER
-            xs = [seeds for seeds, _ in points]
-            ys = [value[0] for _, value in points]
-            axis.plot(
-                xs,
-                ys,
-                color=colour,
-                linewidth=2 if ajax else 1,
-                alpha=0.8,
-                zorder=3 if ajax else 2,
-            )
-            for x, (y, device, _) in points:
-                face = colour if device == "gpu" else "white"
-                axis.plot(
-                    x,
-                    y,
-                    "o",
-                    markersize=4.5,
-                    color=colour,
-                    markerfacecolor=face,
-                    markeredgewidth=1.1,
-                    zorder=4 if ajax else 3,
-                )
-            physics = specs.physics(task, library)
-            name = library + (f" ({physics})" if physics else "")
-            ends.append((xs[-1], math.log10(ys[-1]), name, colour))
-        axis.set_xscale("log")
-        axis.set_yscale("log")
-        axis.set_xticks(specs.SEEDS, [str(s) for s in specs.SEEDS])
-        axis.minorticks_off()
-        axis.set_xlim(0.7, 400)
-        low, high = (math.log10(v) for v in axis.get_ylim())
-        placed = spread([y for _, y, _, _ in ends], 0.075 * (high - low))
-        for (x, end, name, colour), y in zip(ends, placed, strict=True):
-            # A label pushed off its line's end gets a leader line back to it.
-            leader = {
-                "arrowstyle": "-",
-                "color": colour,
-                "linewidth": 0.5,
-                "shrinkB": 4,
-            }
-            axis.annotate(
-                name,
-                (x, 10**end),
-                xytext=(x * 1.3, 10**y),
-                va="center",
-                fontsize=7,
-                color=colour,
-                arrowprops=leader if abs(y - end) > 0.02 * (high - low) else None,
-            )
-        axis.set_ylim(10**low, 10 ** max(high, max(placed, default=high) + 0.05))
+            colour = plot_library(axis, points, library == "Ajax")
+            x, y, _ = points[-1]
+            ends.append((x, math.log10(y), library_name(task, library), colour))
+        seed_axis(axis)
+        label_ends(axis, ends)
         factors = []
         for seeds in specs.SEEDS[1:]:
             ratio, _ = factor(speeds, algorithm, task, seeds)
@@ -394,22 +438,12 @@ def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
         axis.set_xlabel("Seeds")
     for axis in axes[:, 0]:
         axis.set_ylabel("Environment steps per second, all seeds")
-    keys = [
-        plt.Line2D([], [], color=AJAX, linewidth=2, label="Ajax"),
-        plt.Line2D([], [], color=OTHER, linewidth=1, label="other libraries"),
-        plt.Line2D([], [], marker="o", linestyle="", color=OTHER, label="one L40S"),
-        plt.Line2D(
-            [],
-            [],
-            marker="o",
-            linestyle="",
-            color=OTHER,
-            markerfacecolor="white",
-            label="four CPU cores",
-        ),
-    ]
     figure.legend(
-        handles=keys, loc="upper right", ncol=4, frameon=False, labelcolor=MUTED
+        handles=device_keys(plt),
+        loc="upper right",
+        ncol=4,
+        frameon=False,
+        labelcolor=MUTED,
     )
     figure.text(
         0.01,

@@ -2873,6 +2873,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.logging.wandb_logging.stop_logging_worker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        stop_logging_worker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.logging.wandb_logging.init_logging" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3611,6 +3622,17 @@
     <span class="md-ellipsis">
       
         stop_async_logging
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.logging.wandb_logging.stop_logging_worker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        stop_logging_worker
       
     </span>
   </a>
@@ -4603,6 +4625,33 @@ several agents' runs.</p>
     <div class="doc doc-contents ">
 
         <p>Drain the queue, then stop the logging process.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.logging.wandb_logging.stop_logging_worker" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">stop_logging_worker</span>
+
+
+<a href="#ajax.logging.wandb_logging.stop_logging_worker" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">stop_logging_worker</span><span class="p">(</span><span class="n">process</span><span class="p">,</span> <span class="n">log_queue</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Stop the logging worker running in process and reading log_queue: the
+poison pill, then up to 300 s for the process to end, after which it is
+terminated. A worker that exited non-zero is reported.</p>
+<p>The worker ends once it has taken the pill, after every earlier message,
+so its end is the end of the drain. The wait is on the process, not the
+queue: a worker that dies first, such as one importing a script that
+trains at its top level, never takes the pill, and a wait for the queue
+to empty never ended.</p>
 
 
     </div>

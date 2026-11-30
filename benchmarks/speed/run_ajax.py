@@ -128,11 +128,13 @@ def main() -> None:
     # The fewest steps a call can take: a rollout, or one update's steps.
     unit = s["n_envs"] * s.get("n_steps", s.get("train_frequency", 1))
     env = AJAX_IDS.get(task, task)
-    if env.startswith("mujoco:") and os.environ["SPEED_MJX"] == "warp":
-        # Warp is chosen by building the env (docs/guide/environments.md).
+    if env.startswith("mujoco:"):
+        # The physics is named, not "auto", which would pick Warp on any GPU:
+        # pure JAX on the GPU is timed too (docs/guide/environments.md).
         from ajax.environments.create import build_env_from_id
 
-        env, _ = build_env_from_id(env, n_envs=s["n_envs"], physics="warp")
+        physics = os.environ["SPEED_MJX"]
+        env, _ = build_env_from_id(env, n_envs=s["n_envs"], physics=physics)
     agent = getattr(ajax, algorithm)(env, **keywords(algorithm, task))
     seed = 0 if n_seeds == 1 else list(range(n_seeds))
     run = {"total_timesteps": warmup + segment, "logging_config": None}

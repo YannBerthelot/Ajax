@@ -97,8 +97,18 @@ them instead.
 The environment, the agent and every seed compile into one program, so many seeds train at once on one device. With few seeds, a library stepping C MuJoCo can be faster: on HalfCheetah, SB3 trains PPO faster with up to ten seeds, Ajax on one L40S from about a dozen. With 10 seeds, one NVIDIA L40S ran SAC 15 times as fast as four CPU cores, and CrossQ, REDQ, DreamerV3 and TD-MPC2 about 80 to 110 times ([speeds](https://yannberthelot.github.io/Ajax/latest/guide/performance/#cpu-or-gpu)).
 
 <!-- speed-by-family:start -->
-Ajax's speed over the fastest other library on each task, each library on its faster device (four CPU cores or one NVIDIA L40S): with 10 seeds, SAC and TD3 8.3 to 76.7 times, PPO 0.9 to 1.1 times, DQN and PQN 1.0 to 1.3 times; with 50 seeds, SAC and TD3 8.3 to 81.6 times, PPO 1.0 times, DQN and PQN 0.8 to 1.2 times. On HalfCheetah, Ajax, Brax and PureJaxRL step MJX (MuJoCo Warp on the GPU), the others C MuJoCo ([figure and settings](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries)).
+Ajax's speed over the fastest other library on each task, each library on its faster device (four CPU cores or one NVIDIA L40S): with 10 seeds, SAC and TD3 8.3 to 76.7 times, PPO 0.9 to 1.1 times, DQN and PQN 1.0 to 1.3 times; with 50 seeds, SAC and TD3 8.3 to 81.6 times, PPO 1.0 times, DQN and PQN 0.8 to 1.2 times. On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the GPU and MJX's pure JAX on the CPU, the others C MuJoCo ([figure and settings](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries)).
 <!-- speed-by-family:end -->
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-10-50-dark.svg">
+  <img alt="How many times as fast Ajax trains as each library, with 10 and 50 seeds, each on its faster device" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-10-50-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-by-family-dark.svg">
+  <img alt="The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-by-family-light.svg">
+</picture>
 
 ## Research in a few lines
 

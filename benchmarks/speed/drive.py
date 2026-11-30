@@ -121,7 +121,8 @@ def environment(args, barrier: str, record: str) -> dict:
             "SPEED_BARRIER": barrier,
             "SPEED_RECORD": record,
             "SPEED_PROCESSES": str(args.seeds if args.mode == "processes" else 1),
-            "SPEED_MJX": specs.mjx_impl("cpu" if args.gpu is None else "gpu"),
+            "SPEED_MJX": args.mjx
+            or specs.mjx_impl("cpu" if args.gpu is None else "gpu"),
         }
     )
     if args.library == "CleanRL":
@@ -295,6 +296,11 @@ def main() -> int:
         type=int,
         default=1,
         help="Ajax's CPU as this many JAX devices, its seeds split over them",
+    )
+    parser.add_argument(
+        "--mjx",
+        choices=("warp", "jax"),
+        help="MJX's implementation; without it, the faster where it runs",
     )
     parser.add_argument("--out", type=pathlib.Path, default=RECORDS)
     args = parser.parse_args()

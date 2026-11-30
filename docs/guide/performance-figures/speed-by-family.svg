@@ -483,7 +483,7 @@ L 354.776467 61.346776
     </g>
    </g>
    <g id="text_13">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="361.02074" y="63.165408" transform="rotate(-0 361.02074 63.165408)">Ajax (MJX)</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="361.02074" y="63.165408" transform="rotate(-0 361.02074 63.165408)">Ajax (Warp)</text>
    </g>
    <g id="patch_10">
     <path d="M 361.63808 183.494095 
@@ -505,12 +505,12 @@ Q 367.318994 176.009303 358.309685 180.800771
     <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="361.02074" y="192.160003" transform="rotate(-0 361.02074 192.160003)">CleanRL (C MuJoCo)</text>
    </g>
    <g id="patch_12">
-    <path d="M 373.062735 158.980526 
-Q 365.260044 167.621701 357.457352 176.262876 
+    <path d="M 375.059345 158.911544 
+Q 366.330428 167.656569 357.601512 176.401593 
 " style="fill: none; stroke: #5f5e5a; stroke-width: 0.5; stroke-linecap: round"/>
    </g>
    <g id="text_17">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="361.02074" y="153.81319" transform="rotate(-0 361.02074 153.81319)">Brax (MJX)</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="361.02074" y="153.81319" transform="rotate(-0 361.02074 153.81319)">Brax (Warp)</text>
    </g>
    <g id="text_18">
     <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="253.181406" y="51.918359" transform="rotate(-0 253.181406 51.918359)">Ajax: 13.4x at 10, 37.3x at 50 seeds</text>
@@ -893,7 +893,7 @@ L 776.25553 61.346776
     </g>
    </g>
    <g id="text_30">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="782.499802" y="63.165408" transform="rotate(-0 782.499802 63.165408)">Ajax (MJX)</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="782.499802" y="63.165408" transform="rotate(-0 782.499802 63.165408)">Ajax (Warp)</text>
    </g>
    <g id="patch_21">
     <path d="M 790.766696 191.44408 
@@ -1428,12 +1428,12 @@ L 354.776467 285.932441
     </g>
    </g>
    <g id="patch_32">
-    <path d="M 366.088334 280.287688 
-Q 362.220593 282.217736 358.352851 284.147784 
+    <path d="M 367.460101 280.217467 
+Q 362.940627 282.253845 358.421154 284.290223 
 " style="fill: none; stroke: #2a78d6; stroke-width: 0.5; stroke-linecap: round"/>
    </g>
    <g id="text_57">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="361.02074" y="275.714652" transform="rotate(-0 361.02074 275.714652)">Ajax (MJX)</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #2a78d6" x="361.02074" y="275.714652" transform="rotate(-0 361.02074 275.714652)">Ajax (Warp)</text>
    </g>
    <g id="patch_33">
     <path d="M 374.860305 340.363074 
@@ -1455,7 +1455,7 @@ Q 363.227688 352.918541 358.692152 353.877679
     <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="361.02074" y="347.863198" transform="rotate(-0 361.02074 347.863198)">CleanRL (C MuJoCo)</text>
    </g>
    <g id="text_61">
-    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="361.02074" y="287.75354" transform="rotate(-0 361.02074 287.75354)">PureJaxRL (MJX)</text>
+    <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="361.02074" y="287.75354" transform="rotate(-0 361.02074 287.75354)">PureJaxRL (Warp)</text>
    </g>
    <g id="text_62">
     <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #5f5e5a" x="361.02074" y="380.084258" transform="rotate(-0 361.02074 380.084258)">Brax (MJX)</text>

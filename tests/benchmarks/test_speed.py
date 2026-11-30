@@ -38,6 +38,10 @@ def test_docs_and_readme_match_the_records():
     block = speed_figure.replace_block(
         page, "speed-by-family", speed_figure.table(speeds)
     )
+    full = speed_figure.full_runs_block(speeds)
+    block = speed_figure.replace_block(block, "speed-full-runs", full)
+    startup = speed_figure.startup_block()
+    block = speed_figure.replace_block(block, "speed-startup", startup)
     settings = speed_figure.settings_block()
     assert speed_figure.replace_block(block, "speed-settings", settings) == page
     readme = speed_figure.README.read_text()
@@ -166,3 +170,89 @@ def test_a_family_headline_spans_its_tasks_at_one_seed_count(tmp_path):
     speeds = speed_figure.read(path)
     assert speed_figure.headlines(speeds, 10) == {"SAC and TD3": (0.5, 3.0)}
     assert speed_figure.headlines(speeds, 50) == {"SAC": (9000.0, 9000.0)}
+
+
+def test_wall_clock_is_every_seeds_steps_at_the_shown_speed(tmp_path):
+    """Catches the wall clock taken for one seed, or at another seed count's
+    speed: ten seeds of a million steps at 2,000 env steps per second (all
+    seeds together) take 5,000 s."""
+    path = tmp_path / "speed.jsonl"
+    write(
+        path,
+        [record("Ajax", 10, 2000.0, "program"), record("Ajax", 1, 500.0, "program")],
+    )
+    speeds = speed_figure.read(path)
+
+    assert speed_figure.wall_clock(speeds, "SAC", "Pendulum-v1", "Ajax", 10) == 5000.0
+    assert speed_figure.wall_clock(speeds, "SAC", "Pendulum-v1", "SB3", 10) is None
+
+
+def test_table_says_how_many_times_faster_or_slower_ajax_is():
+    """Catches a ratio below 1 written as "faster", or one near 1 called
+    faster or slower."""
+    assert speed_figure.verdict(45.2) == "45\u00d7 faster"
+    assert speed_figure.verdict(2.04) == "2.0\u00d7 faster"
+    assert speed_figure.verdict(1 / 1.5) == "1.5\u00d7 slower"
+    assert speed_figure.verdict(1.03) == "as fast"
+    assert speed_figure.verdict(1 / 1.03) == "as fast"
+
+
+def test_table_rows_divide_ajax_by_each_library_at_as_many_seeds(tmp_path):
+    """Catches the ratio inverted, a seed count mixed up, or a library with no
+    record given a row."""
+    path = tmp_path / "speed.jsonl"
+    write(
+        path,
+        [
+            record("Ajax", 10, 1800.0, "program"),
+            record("SB3", 10, 900.0, "processes"),
+        ],
+    )
+    rows = speed_figure.table_rows(speed_figure.read(path))
+
+    sac = [row for row in rows if row[:2] == ("SAC", "Pendulum-v1")]
+    assert sac == [("SAC", "Pendulum-v1", "SB3", [None, 2.0, None])]
+
+
+def test_ajax_on_each_physics_at_its_faster_device(tmp_path):
+    """Catches pure JAX on the GPU taking Warp's place as the speed Ajax is
+    shown with, or MJX's line not taking its faster device (here the CPU)."""
+    path = tmp_path / "speed.jsonl"
+    warp = dict(
+        record("Ajax", 10, 5000.0, "program", device="gpu"), physics="MJX, warp"
+    )
+    gpu_jax = dict(
+        record("Ajax", 10, 1000.0, "program", device="gpu"), physics="MJX, jax"
+    )
+    cpu_jax = dict(record("Ajax", 10, 1500.0, "program"), physics="MJX, jax")
+    write(path, [warp, gpu_jax, cpu_jax])
+
+    shown = speed_figure.read(path)[("SAC", "Pendulum-v1", "Ajax", 10)]
+    assert shown == (5000.0, "gpu", "one program")
+    physics = speed_figure.by_physics(path)
+    assert physics[("SAC", "Pendulum-v1", "Ajax", 10, "Warp")] == (5000.0, "gpu")
+    assert physics[("SAC", "Pendulum-v1", "Ajax", 10, "MJX")] == (1500.0, "cpu")
+
+
+def test_full_run_is_set_against_its_projection_and_its_early_pace(tmp_path):
+    """Catches the projection taken for one seed, minutes mixed with seconds,
+    or the pace ratio not set over ten times the early stretch."""
+    path = tmp_path / "speed.jsonl"
+    write(path, [record("Ajax", 10, 2000.0, "program")])  # 10 x 1M / 2,000 = 5,000 s
+    speeds = speed_figure.read(path)
+    # Ticks: 1% at t=100 s, 10% at t=190 s (90 s for 9%), 100% at t=1,180 s
+    # (1,080 s for 99%, against 11 x 90 = 990 s at the early pace).
+    ticks = [(100.0, 0.01), (190.0, 0.1), (1180.0, 1.0)]
+    run = {
+        "algorithm": "SAC",
+        "task": "Pendulum-v1",
+        "seeds": 10,
+        "launch": 40.0,
+        "ended": 1240.0,
+        "ticks": ticks,
+    }
+
+    seeds, projected, measured, pace = speed_figure.full_run_row(speeds, run)
+
+    assert (seeds, projected, measured) == (10, 5000 / 60, 1200 / 60)
+    assert abs(pace - 1080 / 990) < 1e-12

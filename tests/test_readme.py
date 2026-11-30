@@ -26,7 +26,9 @@ DOCS = ROOT / "docs"
 
 # A Markdown link or image target, or an HTML href or src, up to an anchor, a
 # quote or a space.
-LINK = re.compile(r'\]\(([^)\s#]+)|(?:href|src)="([^"#]+)"')
+# A Markdown link or image, or an HTML href, src or srcset (a <picture>'s
+# dark source).
+LINK = re.compile(r'\]\(([^)\s#]+)|(?:href|srcset|src)="([^"#]+)"')
 # PyPI shows the README as the project page, where relative links and images
 # break: a link into the repository takes one of these absolute forms.
 REPOSITORY_FILES = (

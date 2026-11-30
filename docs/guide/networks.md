@@ -106,23 +106,30 @@ penultimate features instead, as their papers do, whatever the setting.
 
 By default the output layers read the encoder's features, or the memory's,
 directly. `head_architecture` puts hidden layers in between, written as
-`actor_architecture` is. Each network gets its own copy, and so does each
-critic of an ensemble; with a shared encoder, the actor and the critic
-separate after it. `head_kernel_init` sets their initialiser; `None` uses
-the encoder's. Recurrent PPO sets PureJaxRL's by default
-([A shared encoder](#a-shared-encoder)); the other actor-critic agents read
-it from the network configuration:
+`actor_architecture` is: widths, `"layernorm"` and activations. Each
+network gets its own copy, and so does each critic of an ensemble; with a
+shared encoder, the actor and the critic separate after it. In DQN's and
+PQN's Q-networks, the head layers sit between the encoder and the
+Q-values, and both of a dueling network's streams read them.
+`head_kernel_init` sets their initialiser; `None` uses the encoder's.
 
 ```python
 from ajax import SAC
 from ajax.networks.memory import MemoryConfig
 
-agent = SAC("Pendulum-v1", memory=MemoryConfig("gru", 32), learning_starts=500)
-agent.network_args = agent.network_args.replace(head_architecture=("64", "relu"))
+agent = SAC(
+    "Pendulum-v1",
+    memory=MemoryConfig("gru", 32),
+    head_architecture=("64", "relu"),
+    learning_starts=500,
+)
 ```
 
-DQN's, PQN's and APG's networks do not read it yet, and a PID policy, which
-has no hidden layers, gets no head layers.
+Left out, each agent keeps its reference's: none, except recurrent PPO,
+which has PureJaxRL's 128-unit ReLU heads
+([A shared encoder](#a-shared-encoder)). APG, DreamerV3 and TD-MPC2 build
+their own networks and take no `head_architecture`, and a PID policy,
+which has no hidden layers, refuses head layers.
 
 ### The policy head
 

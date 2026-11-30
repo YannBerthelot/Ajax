@@ -16,7 +16,7 @@ import jax
 import jax.numpy as jnp
 from flax.linen.initializers import lecun_normal
 
-from ajax.networks.networks import CNNEncoder, CNNSpec
+from ajax.networks.networks import CNNEncoder, CNNSpec, head_layers
 from ajax.networks.q_networks import GreedyQPolicy
 from ajax.networks.utils import dense, parse_activation
 from ajax.types import ActivationFunction, InitializationFunction
@@ -47,9 +47,13 @@ class PQNNetwork(nn.Module):
     cnn_image_shape: Optional[Tuple[int, int, int]] = None
     cnn_extra_obs_dim: int = 0
     cnn_spec: Optional[CNNSpec] = None
-    # The hidden layers' and the Q head's kernel inits, as QNetwork's; None
-    # keeps the reference code's below.
+    # The hidden layers' and the Q-value layer's kernel inits, as QNetwork's;
+    # None keeps the reference code's below.
     kernel_init: Optional[Union[str, InitializationFunction]] = None
+    output_kernel_init: Optional[Union[str, InitializationFunction]] = None
+    # The layers between the features and the Q-values, as QNetwork's; None
+    # init: the hidden layers', else the reference code's lecun_normal.
+    head_architecture: Sequence[Union[str, ActivationFunction]] = ()
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # The MLP stack's compute dtype (NetworkConfig.compute_dtype); its
     # features return in float32. The CNN front-end stays float32.
@@ -83,7 +87,13 @@ class PQNNetwork(nn.Module):
         # plasticity/conditioning probes. sow is a no-op unless the
         # caller marks "intermediates" mutable -- zero training cost.
         self.sow("intermediates", "encoder_features", features)
-        q_values = dense(self.n_actions, self.head_kernel_init, None, lecun_normal())(
+        features = head_layers(
+            self.head_architecture,
+            self.head_kernel_init,
+            self.kernel_init,
+            lecun_normal(),
+        )(features)
+        q_values = dense(self.n_actions, self.output_kernel_init, None, lecun_normal())(
             features
         )
         return GreedyQPolicy(q_values)

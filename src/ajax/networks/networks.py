@@ -291,16 +291,21 @@ def head_layers(
     architecture: Sequence[Union[str, ActivationFunction]],
     kernel_init: Optional[Union[str, InitializationFunction]],
     encoder_kernel_init: Optional[Union[str, InitializationFunction]],
+    default_kernel_init: Optional[InitializationFunction] = None,
 ) -> Callable[[jax.Array], jax.Array]:
     """The hidden layers a network's output layers read its trunk (encoder,
     then memory block) through (NetworkConfig.head_architecture), started
-    with ``kernel_init``, else the encoder's; none: the features as they
-    are. Built in the network's setup, so they are the network's own."""
+    with ``kernel_init``, else the encoder's, else ``default_kernel_init``
+    (the network's own convention; None: parse_layer's); none: the features
+    as they are. Built in the network's setup, so they are the network's
+    own."""
     if not architecture:
         return lambda features: features
     if kernel_init is None:
         kernel_init = encoder_kernel_init
-    return nn.Sequential(parse_architecture(architecture, kernel_init))
+    return nn.Sequential(
+        parse_architecture(architecture, kernel_init, None, None, default_kernel_init)
+    )
 
 
 class CNNEncoder(nn.Module):
@@ -1007,6 +1012,12 @@ def get_initialized_actor_critic(
         pass
     elif isinstance(network_config.actor_architecture, PIDPolicy):
         check_pid_actor(continuous, memory)
+        if network_config.head_architecture:
+            raise ValueError(
+                "A PID actor has no layers to put head_architecture"
+                f" {tuple(network_config.head_architecture)} after: pass"
+                " head_architecture=(), or hidden layers as actor_architecture."
+            )
         # The agent's mean and log-std settings (kernel inits, log_std_init)
         # are for its Gaussian MLP actor's head, often its reference code's:
         # the PID actor in its place has one learned log-std parameter and

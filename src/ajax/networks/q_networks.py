@@ -21,7 +21,13 @@ from flax.serialization import to_state_dict
 from ajax.controller import feature_width
 from ajax.environments.obs_norm import apply_obs_norm
 from ajax.environments.utils import get_state_action_shapes
-from ajax.networks.networks import CNNEncoder, CNNSpec, Encoder, init_network_state
+from ajax.networks.networks import (
+    CNNEncoder,
+    CNNSpec,
+    Encoder,
+    head_layers,
+    init_network_state,
+)
 from ajax.networks.utils import dense, get_adam_tx
 from ajax.state import (
     EnvironmentConfig,
@@ -111,17 +117,27 @@ class QNetwork(nn.Module):
     cnn_image_shape: Optional[Tuple[int, int, int]] = None
     cnn_extra_obs_dim: int = 0
     cnn_spec: Optional[CNNSpec] = None
-    # The MLP encoder's and the Q head's kernel inits (the network config's
-    # encoder_kernel_init and value_kernel_init); None keeps parse_layer's
-    # default and orthogonal(1.0).
+    # The MLP encoder's and the Q-value layer's kernel inits (the network
+    # config's encoder_kernel_init and value_kernel_init); None keeps
+    # parse_layer's default and orthogonal(1.0).
     kernel_init: Optional[Union[str, InitializationFunction]] = None
+    output_kernel_init: Optional[Union[str, InitializationFunction]] = None
+    # The hidden layers between the encoder and the Q-values
+    # (NetworkConfig.head_architecture) and their kernel init (None: the
+    # encoder's).
+    head_architecture: Sequence[Union[str, ActivationFunction]] = ()
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # The MLP encoder's compute dtype (NetworkConfig.compute_dtype).
     compute_dtype: Optional[str] = None
 
     def setup(self):
         self.encoder = _build_q_encoder(self)
-        self.head = dense(self.n_actions, self.head_kernel_init, None, orthogonal(1.0))
+        self.head_layers = head_layers(
+            self.head_architecture, self.head_kernel_init, self.kernel_init
+        )
+        self.head = dense(
+            self.n_actions, self.output_kernel_init, None, orthogonal(1.0)
+        )
 
     def __call__(self, obs: jax.Array) -> GreedyQPolicy:
         features = self.encoder(obs)
@@ -129,7 +145,7 @@ class QNetwork(nn.Module):
         # probes. `sow` is a no-op unless the caller marks "intermediates"
         # mutable, so it costs nothing during training.
         self.sow("intermediates", "encoder_features", features)
-        return GreedyQPolicy(self.head(features))
+        return GreedyQPolicy(self.head(self.head_layers(features)))
 
 
 class DuelingQNetwork(QNetwork):
@@ -146,15 +162,20 @@ class DuelingQNetwork(QNetwork):
 
     def setup(self):
         self.encoder = _build_q_encoder(self)
-        self.value_head = dense(1, self.head_kernel_init, None, orthogonal(1.0))
+        # Both streams read the head layers.
+        self.head_layers = head_layers(
+            self.head_architecture, self.head_kernel_init, self.kernel_init
+        )
+        self.value_head = dense(1, self.output_kernel_init, None, orthogonal(1.0))
         self.advantage_head = dense(
-            self.n_actions, self.head_kernel_init, None, orthogonal(1.0)
+            self.n_actions, self.output_kernel_init, None, orthogonal(1.0)
         )
 
     def __call__(self, obs: jax.Array) -> GreedyQPolicy:
         features = self.encoder(obs)
         # See QNetwork.__call__: zero-cost probe seam for conditioning metrics.
         self.sow("intermediates", "encoder_features", features)
+        features = self.head_layers(features)
         value = self.value_head(features)
         advantage = self.advantage_head(features)
         q_values = value + advantage - jnp.mean(advantage, axis=-1, keepdims=True)
@@ -209,7 +230,9 @@ def get_initialized_q_network(
         cnn_extra_obs_dim=network_config.cnn_extra_obs_dim + features,
         cnn_spec=network_config.cnn_spec,
         kernel_init=network_config.encoder_kernel_init,
-        head_kernel_init=network_config.value_kernel_init,
+        output_kernel_init=network_config.value_kernel_init,
+        head_architecture=network_config.head_architecture,
+        head_kernel_init=network_config.head_kernel_init,
         compute_dtype=network_config.compute_dtype,
     )
     tx = get_adam_tx(**to_state_dict(optimizer_config))

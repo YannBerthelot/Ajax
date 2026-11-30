@@ -304,6 +304,27 @@ class ImageObservations:
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
+class NetworkHeads:
+    """Each network's own hidden layers after its trunk
+    (NetworkConfig.head_architecture), for the agents whose networks Ajax
+    assembles: the actor's and each critic's, between the trunk (the
+    encoder, then the memory block; shared with share_encoder) and the
+    output layers; a Q-network's, between its encoder and its Q-values.
+
+    Args:
+        head_architecture: Those layers, written as an architecture is
+            (``("256", "relu")``); ``()`` reads the trunk's features
+            linearly. None: the agent's reference.
+        head_kernel_init: Their kernel initializer, named as the other
+            ``*_kernel_init`` are. None: as head_architecture's default,
+            else the encoder's.
+    """
+
+    head_architecture: Optional[tuple[str, ...]] = None
+    head_kernel_init: Optional[str] = None
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
 class EncoderSharing:
     """An actor and a critic that may read their observations through one
     encoder.
@@ -614,6 +635,7 @@ class DeclaredAgent(ActorCritic):
                 share_encoder = self.reference_share_encoder()
             self.network_args = self.network_args.replace(share_encoder=share_encoder)
         self._use_the_environments_cnn()
+        self._use_the_callers_heads()
         self._build_family()
         self.setup()
         self._check_image_encoder()
@@ -631,6 +653,19 @@ class DeclaredAgent(ActorCritic):
         declared = getattr(get_raw_env(self.env_args.env), "reference_cnn_spec", None)
         if self.cnn_spec is None and declared is not None:
             self.network_args = self.network_args.replace(cnn_spec=declared)
+
+    def _use_the_callers_heads(self) -> None:
+        """The head layers and init the caller passes, each over the
+        agent's reference's (network_settings)."""
+        if not isinstance(self, NetworkHeads):
+            return
+        settings: dict[str, Any] = {}
+        if self.head_architecture is not None:
+            settings["head_architecture"] = tuple(self.head_architecture)
+        if self.head_kernel_init is not None:
+            settings["head_kernel_init"] = self.head_kernel_init
+        if settings:
+            self.network_args = self.network_args.replace(**settings)
 
     def _check_image_encoder(self) -> None:
         """Says when a gymnax environment's image observations are read
@@ -1075,7 +1110,7 @@ def reads_last_rollout(extensions: Iterable[Extension]) -> bool:
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class ReplayAgent(DeclaredAgent):
+class ReplayAgent(NetworkHeads, DeclaredAgent):
     """An off-policy agent on a replay of transitions
     (TrainLoop.off_policy): one step per env per iteration and, from
     learning_starts, one update every train_frequency steps; offline
@@ -1426,7 +1461,7 @@ class RecurrentReplayAgent(ReplayAgent):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class IncrementalAgent(DeclaredAgent):
+class IncrementalAgent(NetworkHeads, DeclaredAgent):
     """An agent learning from each step as it comes, without a replay
     (TrainLoop.off_policy): one step per env per iteration, then one update
     on that step alone, for each step collected from learning_starts on, so
@@ -1532,7 +1567,7 @@ class IncrementalAgent(DeclaredAgent):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class OnPolicyAgent(DeclaredAgent):
+class OnPolicyAgent(NetworkHeads, DeclaredAgent):
     """An on-policy agent (TrainLoop.on_policy): each iteration
     collects n_steps per env with the current policy, then one
     update on that rollout, n_epochs passes over its

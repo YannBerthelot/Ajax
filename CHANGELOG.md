@@ -17,6 +17,11 @@ PyPI as `ajax-rl`.
   that reads images, unless the call passes `cnn_spec`. octax's games
   declare octax's own (three convolutions, then 256 units), so DQN, PQN,
   PPO and UDRL train with it there by default.
+- **Head layers as arguments.** Every agent whose networks Ajax assembles
+  takes `head_architecture` and `head_kernel_init`: hidden layers between
+  each network's trunk and its outputs, now in DQN's and PQN's Q-networks
+  too. APG, DreamerV3 and TD-MPC2 refuse them. Left out, each agent keeps
+  its reference's heads.
 - **A CNN's dense layers.** `CNNSpec(dense_architecture=...)` sets the
   layers after the convolutions, written as an MLP's, `()` for none; left
   out, the projection stays as before.

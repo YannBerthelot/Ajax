@@ -45,13 +45,13 @@ And Ajax against each library, with as many seeds:
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
 - **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 76.7 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 0.6 times PureJaxRL's speed (PPO, Breakout-MinAtar) to 1.1 times PureJaxRL's speed (PPO, CartPole-v1)
+- **PPO**: 0.7 times PureJaxRL's speed (PPO, Breakout-MinAtar) to 1.1 times PureJaxRL's speed (PPO, CartPole-v1)
 - **DQN and PQN**: 1.0 times purejaxql's speed (PQN, Breakout-MinAtar) to 1.3 times PureJaxRL's speed (DQN, CartPole-v1)
 
 With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
 - **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 81.6 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 0.7 times PureJaxRL's speed (PPO, Breakout-MinAtar) to 1.0 times PureJaxRL's speed (PPO, CartPole-v1)
+- **PPO**: 0.6 times PureJaxRL's speed (PPO, Breakout-MinAtar) to 1.0 times PureJaxRL's speed (PPO, CartPole-v1)
 - **DQN and PQN**: 0.8 times purejaxql's speed (PQN, CartPole-v1) to 1.5 times PureJaxRL's speed (DQN, Breakout-MinAtar)
 
 | Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together) | Fastest other (env steps/s, all seeds together) | Ajax ÷ fastest other (above 1: Ajax faster) |
@@ -74,9 +74,9 @@ With 50 seeds, against the fastest other library on each task, each library on i
 | PPO | HalfCheetah-v5 | 1 | 1,208 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.69 |
 | PPO | HalfCheetah-v5 | 10 | 6,589 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.93 |
 | PPO | HalfCheetah-v5 | 50 | 29,491 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.00 |
-| PPO | Breakout-MinAtar | 1 | 72,640 (one L40S, one program) | PureJaxRL, 105,458 (one L40S, one program) | 0.69 |
-| PPO | Breakout-MinAtar | 10 | 325,828 (one L40S, one program) | PureJaxRL, 552,843 (one L40S, one program) | 0.59 |
-| PPO | Breakout-MinAtar | 50 | 657,203 (one L40S, one program) | PureJaxRL, 988,196 (one L40S, one program) | 0.67 |
+| PPO | Breakout-MinAtar | 1 | 110,584 (one L40S, one program) | PureJaxRL, 105,458 (one L40S, one program) | 1.05 |
+| PPO | Breakout-MinAtar | 10 | 361,612 (one L40S, one program) | PureJaxRL, 552,843 (one L40S, one program) | 0.65 |
+| PPO | Breakout-MinAtar | 50 | 579,351 (one L40S, one program) | PureJaxRL, 988,196 (one L40S, one program) | 0.59 |
 | DQN | CartPole-v1 | 1 | 20,328 (one L40S, one program) | PureJaxRL, 18,221 (one L40S, one program) | 1.12 |
 | DQN | CartPole-v1 | 10 | 267,494 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 1.29 |
 | DQN | CartPole-v1 | 50 | 1,209,215 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 1.24 |

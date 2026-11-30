@@ -107,8 +107,8 @@ Ajax's speed over the fastest other library on each task, each library on its fa
 <!-- speed-by-family:end -->
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-10-50-dark.svg">
-  <img alt="How many times as fast Ajax trains as each library, with 10 and 50 seeds, each on its faster device" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-10-50-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-wide-dark.svg">
+  <img alt="How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-wide-light.svg">
 </picture>
 
 <picture>

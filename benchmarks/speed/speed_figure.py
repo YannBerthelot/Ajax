@@ -781,18 +781,6 @@ def tint(ratio: float, theme: dict) -> str:
     return colours.to_hex([x + (y - x) * depth for x, y in zip(a, b, strict=True)])
 
 
-def kept_ratios(speeds: dict, seed_counts: tuple) -> list:
-    """table_rows at the given seed counts only, without the libraries that
-    have none of them."""
-    columns = [specs.SEEDS.index(seeds) for seeds in seed_counts]
-    rows = []
-    for algorithm, task, library, ratios in table_rows(speeds):
-        kept = [ratios[column] for column in columns]
-        if any(ratio is not None for ratio in kept):
-            rows.append((algorithm, task, library, kept))
-    return rows
-
-
 def table_canvas(plt, width: float, height: float, margin: float):
     """A table's figure and its axes, in inches from the top left, with the
     margin above for the caption."""
@@ -849,7 +837,6 @@ def draw_table(
     speeds: dict,
     theme_name: str = "light",
     path: pathlib.Path | None = None,
-    seed_counts: tuple = tuple(specs.SEEDS),
 ) -> None:
     """Ajax against each library as a table: a row per library, grouped by
     algorithm and task, a column per seed count, each cell Ajax's speed over
@@ -858,8 +845,8 @@ def draw_table(
     theme = THEMES[theme_name]
     path = path or TABLE_FIGURE.with_name(f"speed-vs-each-library-{theme_name}.svg")
     plt = pyplot()
-    rows = kept_ratios(speeds, seed_counts)
-    widths = [1.7, 1.6, *[1.2] * len(seed_counts)]
+    rows = table_rows(speeds)
+    widths = [1.7, 1.6, *[1.2] * len(specs.SEEDS)]
     row_height, head_height, gap, margin = 0.3, 0.5, 0.08, 0.75
     groups = len({row[:2] for row in rows})
     width = sum(widths)
@@ -868,7 +855,7 @@ def draw_table(
         figure, axis = table_canvas(plt, width, height, margin)
         lefts = [sum(widths[:column]) for column in range(len(widths))]
         heads = ["algorithm · task", "library"]
-        heads += [f"{seeds} seed{'' if seeds == 1 else 's'}" for seeds in seed_counts]
+        heads += [f"{seeds} seed{'' if seeds == 1 else 's'}" for seeds in specs.SEEDS]
         for column, head in enumerate(heads):
             centred = column >= 2
             x = lefts[column] + (widths[column] / 2 if centred else 0.1)
@@ -932,29 +919,26 @@ TABLE_BAND = 4
 
 
 def draw_wide_table(
-    speeds: dict, theme_name: str, path: pathlib.Path, seed_counts: tuple = (10, 50)
+    speeds: dict, theme_name: str = "light", path: pathlib.Path | None = None
 ) -> None:
     """The README's table, the guide's flipped: under each algorithm and task
     a column per library that has it, and a row per seed count. The groups
     wrap in bands of TABLE_BAND, in the time figure's order."""
     theme = THEMES[theme_name]
+    path = path or TABLE_FIGURE.with_name(
+        f"speed-vs-each-library-wide-{theme_name}.svg"
+    )
     plt = pyplot()
     groups: dict = {}
-    for algorithm, task, library, kept in kept_ratios(speeds, seed_counts):
-        groups.setdefault((algorithm, task), []).append((library, kept))
+    for algorithm, task, library, ratios in table_rows(speeds):
+        groups.setdefault((algorithm, task), []).append((library, ratios))
     keys = list(groups)
     bands = [
         keys[start : start + TABLE_BAND] for start in range(0, len(keys), TABLE_BAND)
     ]
-    label_width, cell_width, group_gap = 0.65, 0.8, 0.14
-    title_height, name_height, row_height, band_gap, margin = (
-        0.28,
-        0.24,
-        0.3,
-        0.22,
-        0.55,
-    )
-    band_height = title_height + name_height + row_height * len(seed_counts)
+    label_width, cell_width, group_gap, margin = 0.65, 0.8, 0.14, 0.55
+    title_height, name_height, row_height, band_gap = 0.28, 0.24, 0.3, 0.22
+    band_height = title_height + name_height + row_height * len(specs.SEEDS)
     band_widths = [
         sum(cell_width * len(groups[key]) for key in band) + group_gap * (len(band) - 1)
         for band in bands
@@ -966,7 +950,7 @@ def draw_wide_table(
         for number, band in enumerate(bands):
             top = (band_height + band_gap) * number
             rows_top = top + title_height + name_height
-            for slot, seeds in enumerate(seed_counts):
+            for slot, seeds in enumerate(specs.SEEDS):
                 axis.text(
                     0.1,
                     rows_top + row_height * (slot + 0.5),
@@ -994,7 +978,7 @@ def draw_wide_table(
                     color=theme["grid"],
                     linewidth=0.8,
                 )
-                for column, (library, kept) in enumerate(libraries):
+                for column, (library, ratios) in enumerate(libraries):
                     x = left + cell_width * column
                     axis.text(
                         x + cell_width / 2,
@@ -1005,7 +989,7 @@ def draw_wide_table(
                         fontsize=7.5,
                         color=theme["text"],
                     )
-                    for slot, ratio in enumerate(kept):
+                    for slot, ratio in enumerate(ratios):
                         top_of_cell = rows_top + row_height * slot
                         table_cell(
                             axis, x, top_of_cell, cell_width, row_height, ratio, theme
@@ -1113,9 +1097,8 @@ def main() -> None:
     for theme in THEMES:
         draw_wall_clock(speeds, theme)
         draw_table(speeds, theme)
-        # The README's: 10 and 50 seeds, flipped, as 32 rows are long there.
-        short = TABLE_FIGURE.with_name(f"speed-vs-each-library-10-50-{theme}.svg")
-        draw_wide_table(speeds, theme, short)
+        # The README's: the same table flipped, as its 29 rows are long there.
+        draw_wide_table(speeds, theme)
     page = replace_block(PAGE.read_text(), "speed-by-family", table(speeds))
     page = replace_block(page, "speed-full-runs", full_runs_block(speeds))
     page = replace_block(page, "speed-startup", startup_block())

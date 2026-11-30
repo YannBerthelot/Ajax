@@ -31,6 +31,9 @@ RECORDS = HERE / "results" / "speed.jsonl"
 PAGE = ROOT / "docs" / "guide" / "performance.md"
 README = ROOT / "README.md"
 FIGURE = ROOT / "docs" / "guide" / "performance-figures" / "speed-by-family.svg"
+RELATIVE_FIGURE = FIGURE.with_name("speed-relative-to-cleanrl.svg")
+#: The library the relative figure divides by: it has a record in every cell.
+REFERENCE = "CleanRL"
 RECORDS_URL = "https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl"
 PAGE_URL = "https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries"
 #: Ajax in the benchmark figures' blue, every other library in grey: each
@@ -459,6 +462,98 @@ def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
     figure.savefig(path, metadata={"Date": None})
 
 
+def times(ratio: float) -> str:
+    """A ratio as the figure writes it: 0.41x, 3.2x, 15x."""
+    return f"{ratio:.2g}x" if ratio < 10 else f"{ratio:.0f}x"
+
+
+def over_reference(speeds: dict, algorithm: str, task: str, library: str, seeds: int):
+    """library's shown speed over the reference library's in the same cell
+    and with as many seeds, or None when either has no record there."""
+    mine = speeds.get((algorithm, task, library, seeds))
+    theirs = speeds.get((algorithm, task, REFERENCE, seeds))
+    if mine is None or theirs is None:
+        return None
+    return mine[0] / theirs[0]
+
+
+def draw_relative(speeds: dict, path: pathlib.Path = RELATIVE_FIGURE) -> None:
+    """The speed figure's panels with each library's shown speed over
+    REFERENCE's in the same cell and with as many seeds, on a log scale
+    around 1: above the line, faster than the reference."""
+    plt = pyplot()
+    figure, axes = plt.subplots(2, 4, figsize=(12, 6.6), sharex=True)
+    for (_, algorithm, task), axis in zip(cells(), axes.flat, strict=True):
+        axis.axhline(1, color=MUTED, linewidth=1, linestyle="--", zorder=1)
+        ends = []
+        for library in specs.LIBRARIES[algorithm]:
+            if library == REFERENCE:
+                continue
+            points = []
+            for seeds in specs.SEEDS:
+                ratio = over_reference(speeds, algorithm, task, library, seeds)
+                if ratio is not None:
+                    device = speeds[(algorithm, task, library, seeds)][1]
+                    points.append((seeds, ratio, device))
+            if not points:
+                continue
+            colour = plot_library(axis, points, library == "Ajax")
+            x, y, _ = points[-1]
+            name = f"{library_name(task, library)} {times(y)}"
+            ends.append((x, math.log10(y), name, colour))
+        seed_axis(axis)
+        low, high = axis.get_ylim()
+        axis.set_ylim(min(low, 0.8), max(high, 1.25))
+        label_ends(axis, ends)
+        axis.yaxis.set_major_formatter(lambda value, _: f"{value:g}x")
+        ajax = []
+        for seeds in specs.SEEDS:
+            ratio = over_reference(speeds, algorithm, task, "Ajax", seeds)
+            if ratio is not None:
+                ajax.append(f"{times(ratio)} at {seeds}")
+        axis.set_title(
+            f"{algorithm}, {task}", fontsize=8.5, loc="left", fontweight="bold", pad=14
+        )
+        if ajax:
+            axis.text(
+                0.0,
+                1.0,
+                "Ajax: " + ", ".join(ajax) + " seeds",
+                transform=axis.transAxes,
+                fontsize=7,
+                color=AJAX,
+                va="bottom",
+            )
+        axis.grid(axis="y", color="#e5e4e0", linewidth=0.6)
+        axis.set_axisbelow(True)
+    for axis in axes[-1]:
+        axis.set_xlabel("Seeds")
+    for axis in axes[:, 0]:
+        axis.set_ylabel(f"Speed ÷ {REFERENCE}'s\n(above 1: faster than {REFERENCE})")
+    reference = plt.Line2D(
+        [], [], color=MUTED, linewidth=1, linestyle="--", label=f"{REFERENCE} (1x)"
+    )
+    figure.legend(
+        handles=[*device_keys(plt), reference],
+        loc="upper right",
+        ncol=5,
+        frameon=False,
+        labelcolor=MUTED,
+    )
+    figure.text(
+        0.01,
+        0.985,
+        f"Each library's speed over {REFERENCE}'s on the same task with as many"
+        " seeds, each on its faster device",
+        fontsize=7.5,
+        color=AJAX,
+        va="top",
+    )
+    figure.tight_layout(rect=(0, 0, 1, 0.95), h_pad=2.5)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(path, metadata={"Date": None})
+
+
 def replace_block(text: str, marker: str, block: str) -> str:
     """``text`` with ``block`` between the marker comments, indented as the
     start marker is (inside an admonition, say)."""
@@ -478,6 +573,7 @@ def replace_block(text: str, marker: str, block: str) -> str:
 def main() -> None:
     speeds = read()
     draw(speeds)
+    draw_relative(speeds)
     page = replace_block(PAGE.read_text(), "speed-by-family", table(speeds))
     PAGE.write_text(replace_block(page, "speed-settings", settings_block()))
     README.write_text(

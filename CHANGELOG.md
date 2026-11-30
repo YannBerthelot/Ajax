@@ -6,6 +6,10 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A speed figure relative to CleanRL.** The performance guide's speed
+  comparison also shows each library's speed over CleanRL's, on the same
+  task with as many seeds, each library on its faster device
+  (`benchmarks/speed/speed_figure.py`).
 - **On a GPU, off-policy agents plan their updates before they run.**
   Which steps update follows from `learning_starts`, `train_frequency` and
   the steps each tick collects. On a GPU the training loop now works it

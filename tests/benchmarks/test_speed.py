@@ -166,3 +166,29 @@ def test_a_family_headline_spans_its_tasks_at_one_seed_count(tmp_path):
     speeds = speed_figure.read(path)
     assert speed_figure.headlines(speeds, 10) == {"SAC and TD3": (0.5, 3.0)}
     assert speed_figure.headlines(speeds, 50) == {"SAC": (9000.0, 9000.0)}
+
+
+def test_relative_speed_is_over_cleanrls_shown_speed_at_as_many_seeds(tmp_path):
+    """Catches the relative figure dividing by CleanRL's speed at another
+    seed count, or by a CleanRL run that is not its fastest way there."""
+    path = tmp_path / "speed.jsonl"
+    write(
+        path,
+        [
+            record("CleanRL", 1, 100.0, "processes"),
+            record("CleanRL", 10, 600.0, "processes"),
+            record("Ajax", 1, 50.0, "program"),
+            record("Ajax", 10, 1800.0, "program"),
+            record("SB3", 10, 900.0, "processes"),
+        ],
+    )
+    speeds = speed_figure.read(path)
+
+    def ratio(library, seeds):
+        return speed_figure.over_reference(speeds, "SAC", "Pendulum-v1", library, seeds)
+
+    # CleanRL at 10 seeds: ten processes at once (600) beat one after another (100).
+    assert ratio("Ajax", 1) == 0.5
+    assert ratio("Ajax", 10) == 3.0
+    assert ratio("SB3", 10) == 1.5
+    assert ratio("Ajax", 50) is None  # Ajax has no 50-seed record

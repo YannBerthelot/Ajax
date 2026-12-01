@@ -9,7 +9,8 @@ PyPI as `ajax-rl`.
 2026-12-01. What a user of 0.7.0 meets:
 
 - **MinAtar's games train with MinAtar's network by default**, so MinAtar
-  results differ from 0.7.0's; `cnn_image_shape=None` keeps the MLP.
+  results differ from 0.7.0's; `cnn_image_shape=None` keeps the MLP. The
+  benchmark's MinAtar results were run again with it.
 - **octax's arcade games**, `"octax:<game>"` with the `octax` extra, each
   agent with the network octax's own agents use.
 - **Network options as arguments:** `head_architecture` and
@@ -167,6 +168,15 @@ to do for each change that can break code or results.
   timed again after #577 and #580, and the comparison's GPU runs keep JAX's
   default memory preallocation (`benchmarks/speed`, figures in the README
   and the guide).
+- **The benchmark's MinAtar results train MinAtar's network.** DQN, PQN,
+  PPO and UDRL ran their 16 MinAtar cells again (10 seeds, 5,242,880 steps)
+  with MinAtar's network, their default since #572, in place of an MLP on
+  the flattened image; the MLP's records moved to each cell's `mlp/`
+  folder. PQN's ran after it divided the image by 255 (#575) and UDRL's
+  after its image fix (#576). UDRL's MinAtar cells now run with 16 envs:
+  with one, its policy turned deterministic within 80,000 steps and stopped
+  improving. It learns Breakout and SpaceInvaders that way but not Asterix
+  or Freeway. The benchmark page compares the two networks' scores.
 - **The performance page's Breakout timings train MinAtar's network.** Its
   CPU-or-GPU and gain-by-seeds tables timed DQN, PQN, PPO and UDRL on
   Breakout with an MLP on the flattened image; they now time Ajax's default,

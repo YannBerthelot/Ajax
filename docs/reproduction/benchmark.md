@@ -1,7 +1,8 @@
 # Agent benchmark
 
 Every agent at its default settings, with 10 seeds each, apart from `n_envs`,
-which follows each agent's paper. DreamerV3 also keeps its replay in host
+which follows each agent's paper (UDRL's paper gives none; it runs 16 on
+MinAtar, as [below](#what-minatars-network-changed) explains). DreamerV3 also keeps its replay in host
 memory (`replay_on_host=True`), which gives the same numbers with less GPU
 memory. PPO, APO, DQN, PQN and REDQ were rerun from 2026-11-14 at the defaults
 they have had since 2026-11-13, and the four MinAtar games again on 2026-12-01
@@ -28,8 +29,8 @@ tasks. `benchmarks/suite/publish.py` draws them from the records.
 === "MinAtar"
 
     The second figure's hours come from the timing pass's Breakout rows,
-    which timed an MLP on the flattened image, not MinAtar's network; they
-    will be timed again with the network.
+    which timed an MLP on the flattened image, not MinAtar's network, and
+    UDRL with one env; they will be timed again as the runs above ran.
 
     ![MinAtar: interquartile mean and performance profile of the normalised final returns](benchmark-figures/minatar-scores.svg)
 
@@ -65,7 +66,8 @@ panel adds the five agents that ran that task only.
   DreamerV3 trained one seed at a time.
 - **Code.** PPO on DeepMind Control, APO and REDQ: the main branch at
   `2ef57fe`. The MinAtar cells: the main branch at `ccbd850`, PQN's at
-  `b282564`, after its image division by 255. The other
+  `b282564`, after its image division by 255, and UDRL's at `bab8cfc`,
+  after its image fix, with 16 envs. The other
   agents: the main branch at `acd1626`, after 0.5.0, for the CPU cells, and
   at `e7647bc` for the GPU cells. TD-MPC2 moved to `eeb029d` after its first
   32,768 steps, which only changed how often it evaluates.
@@ -122,10 +124,10 @@ from the records.
 
     | Game | DQN | PQN | PPO | UDRL |
     |---|---|---|---|---|
-    | Breakout | 57.1 ± 15.6 | 66.2 ± 12.7 | **82.6 ± 15.0** | 0.7 ± 0.7 |
+    | Breakout | 57.1 ± 15.6 | 66.2 ± 12.7 | **82.6 ± 15.0** | 14.2 ± 5.8 |
     | Asterix | 51.3 ± 8.2 | **68.3 ± 3.6** | 19.5 ± 3.1 | 0.5 ± 0.3 |
-    | Freeway | 59.7 ± 3.4 | **65.2 ± 1.6** | 59.3 ± 1.5 | 0.0 ± 0.0 |
-    | SpaceInvaders | 121.0 ± 44.5 | **159.1 ± 5.4** | 143.4 ± 35.1 | 1.7 ± 1.9 |
+    | Freeway | 59.7 ± 3.4 | **65.2 ± 1.6** | 59.3 ± 1.5 | 1.2 ± 2.0 |
+    | SpaceInvaders | 121.0 ± 44.5 | **159.1 ± 5.4** | 143.4 ± 35.1 | 51.9 ± 29.0 |
 
     ![MinAtar: final returns, each task scaled to its best mean](benchmark-figures/minatar-heatmap.svg)
 
@@ -151,6 +153,8 @@ from the records.
   except the twelve SAC, TD3, RVI-SAC and ASAC cells on HopperStand,
   FingerSpin and FingerTurnHard, where XLA fails to compile them together
   with that pass turned off.
+- **UDRL did not learn Asterix or Freeway**: every seed ended below 1 on
+  Asterix, and six of ten at 0 on Freeway.
 
 ## What the new defaults changed
 
@@ -185,16 +189,17 @@ image. They now use MinAtar's network (Young and Tian,
 with 16 channels and a 128-unit layer, the default on MinAtar's games
 since then. On images, DQN also switches to Mnih et al.'s optimiser
 (centred RMSProp) and the Huber loss, PQN reads the image divided by 255
-as its reference's network does, and PPO's actor and critic share the
-encoder, so for those three the change is more than the network. Final
-returns with the MLP, then with MinAtar's network, on the same seeds:
+as its reference's network does, PPO's actor and critic share the
+encoder, and UDRL runs 16 envs instead of one, so for those four the
+change is more than the network. Final returns with the MLP, then with
+MinAtar's network, on the same seeds:
 
 | Game | DQN | PQN | PPO | UDRL |
 |---|---|---|---|---|
-| Breakout | 50.3 → 57.1 | 70.7 → 66.2 | 28.8 → 82.6 | 4.0 → 0.7 |
+| Breakout | 50.3 → 57.1 | 70.7 → 66.2 | 28.8 → 82.6 | 4.0 → 14.2 |
 | Asterix | 2.1 → 51.3 | 18.7 → 68.3 | 3.4 → 19.5 | 0.4 → 0.5 |
-| Freeway | 55.8 → 59.7 | 65.1 → 65.2 | 24.1 → 59.3 | 2.7 → 0.0 |
-| SpaceInvaders | 150.1 → 121.0 | 154.7 → 159.1 | 141.0 → 143.4 | 8.9 → 1.7 |
+| Freeway | 55.8 → 59.7 | 65.1 → 65.2 | 24.1 → 59.3 | 2.7 → 1.2 |
+| SpaceInvaders | 150.1 → 121.0 | 154.7 → 159.1 | 141.0 → 143.4 | 8.9 → 51.9 |
 
 - **Asterix** moved most: DQN from 2.1 to 51.3 and PQN from 18.7 to 68.3.
 - **PPO** rose on Breakout, Freeway and Asterix, and stayed level on
@@ -204,8 +209,12 @@ returns with the MLP, then with MinAtar's network, on the same seeds:
   (63.8 against 72.9 at the same budget).
 - **DQN fell on SpaceInvaders** (150.1 to 121.0): seven seeds ended above
   130 and three at 94, 71 and 22.
-- **UDRL** learned little with either network, and ends near zero on all
-  four games with MinAtar's.
+- **UDRL** rose on Breakout and SpaceInvaders and still did not learn
+  Asterix or Freeway. With one env, its policy turned deterministic within
+  80,000 steps on every game and stopped improving: its defaults (64 steps,
+  then 64 batches of 64, per iteration, and a replay of 64 segments) make
+  one gradient step per collected step with one env, and one per 16 with
+  16 envs.
 
 ## Agents not in the tables
 

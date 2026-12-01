@@ -114,10 +114,11 @@ from . import readouts as R
 # PQN's image divided by 255 (two faults): faults/ + 2, this + 2 (this note, the budget's).
 # UDRL's command before its hidden layers on images: faults/ + 1, this + 2.
 # UDRL's episode loop: agents.py + 1, test_extensions + 4, this + 1 (12-01).
+# UDRL's paper batch, its replay, layers and evaluation: faults/ + 16, this + 1.
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 175, "runs.py": 250}
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 490})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 506})
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 355, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 356, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})

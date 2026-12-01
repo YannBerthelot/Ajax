@@ -61,6 +61,7 @@ import jax.numpy as jnp
 
 from ajax.latent import LatentEncoder, LatentPredictor, concat_inputs, simnorm
 from ajax.networks.blocks import NormedMLP, linear
+from ajax.networks.ensembles import stacked
 from ajax.user_warnings import warn_user
 
 if TYPE_CHECKING:
@@ -223,9 +224,9 @@ class QFunction(nn.Module):
 class QEnsemble(nn.Module):
     """``num_q`` Q members stacked on a leading axis; logits ``[num_q, ..., num_bins]``.
 
-    ``nn.vmap`` over members with the input broadcast, split ``params`` (each
-    member initialised from its own key) and split ``dropout`` (an independent
-    mask per member and call), as the reference's
+    :func:`ajax.networks.ensembles.stacked` members with the input broadcast,
+    each initialised from its own key and with its own dropout mask per call,
+    as the reference's
     ``torch.vmap(..., randomness='different')`` (``layers.py:7-24``).
     ``deterministic=False`` applies dropout and needs a ``'dropout'`` RNG.
     At 5f6fade the dropout is active in every pass, eval mode included (see
@@ -250,13 +251,8 @@ class QEnsemble(nn.Module):
         deterministic: bool = True,
     ) -> jax.Array:
         x = concat_inputs(z, task_emb, action)
-        members = nn.vmap(
-            QFunction,
-            variable_axes={"params": 0, "intermediates": 0},
-            split_rngs={"params": True, "dropout": True},
-            in_axes=(None, None),
-            out_axes=0,
-            axis_size=self.num_q,
+        members = stacked(
+            QFunction, self.num_q, in_axes=(None, None), split_dropout=True
         )
         return members(
             self.mlp_dim, self.num_bins, self.dropout, self.dtype, name="members"

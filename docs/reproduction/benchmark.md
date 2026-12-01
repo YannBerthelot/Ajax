@@ -4,7 +4,8 @@ Every agent at its default settings, with 10 seeds each, apart from `n_envs`,
 which follows each agent's paper. DreamerV3 also keeps its replay in host
 memory (`replay_on_host=True`), which gives the same numbers with less GPU
 memory. PPO, APO, DQN, PQN and REDQ were rerun from 2026-11-14 at the defaults
-they have had since 2026-11-13; the other agents' rows
+they have had since 2026-11-13, and the four MinAtar games again on 2026-12-01
+with MinAtar's network, their default since then; the other agents' rows
 are from the earlier commits named below. How Ajax's agents
 compare with other implementations is in the [results](results.md).
 
@@ -25,9 +26,6 @@ tasks. `benchmarks/suite/publish.py` draws them from the records.
     ![DeepMind Control: interquartile mean of the normalised returns against hours on one GPU](benchmark-figures/control-time.svg)
 
 === "MinAtar"
-
-    These MinAtar runs, and the MinAtar results below, trained an MLP on
-    the flattened image, not MinAtar's CNN, and will be re-run with the CNN.
 
     ![MinAtar: interquartile mean and performance profile of the normalised final returns](benchmark-figures/minatar-scores.svg)
 
@@ -54,14 +52,15 @@ panel adds the five agents that ran that task only.
   1,048,576 steps (APO 1,000,000, a whole number of its rollouts), and four
   MinAtar games on gymnax, trained for 5,242,880 steps.
 - **Machines.** Seeds 0 to 9 trained together. Most of the earlier cells
-  ran on 4-core cloud CPUs, and the PPO, APO, DQN and PQN reruns on 4 cores
-  each of a shared 192-core machine (REDQ's rerun on the GPU below). The cells added later ran on one shared NVIDIA L40S GPU: SAC,
+  ran on 4-core cloud CPUs, and the PPO and APO reruns on DeepMind Control on
+  4 cores each of a shared 192-core machine (REDQ's rerun on the GPU below).
+  The cells added later ran on one shared NVIDIA L40S GPU: SAC,
   TD3, RVI-SAC and ASAC on the twelve tasks beyond CheetahRun, WalkerWalk and
-  HopperHop, APO on HumanoidWalk, and the five agents in the second table.
-  The physics is MJX's pure-JAX version on both. DQN on Freeway and
-  SpaceInvaders ran in two halves, for memory, before its rerun, and
-  DreamerV3 one seed at a time.
-- **Code.** PPO, APO, DQN, PQN and REDQ: the main branch at `2ef57fe`. The other
+  HopperHop, APO on HumanoidWalk, the five agents in the second table, and
+  the sixteen MinAtar cells. The physics is MJX's pure-JAX version on both.
+  DreamerV3 trained one seed at a time.
+- **Code.** PPO on DeepMind Control, APO and REDQ: the main branch at
+  `2ef57fe`. The MinAtar cells: the main branch at `ccbd850`. The other
   agents: the main branch at `acd1626`, after 0.5.0, for the CPU cells, and
   at `e7647bc` for the GPU cells. TD-MPC2 moved to `eeb029d` after its first
   32,768 steps, which only changed how often it evaluates.
@@ -73,7 +72,8 @@ panel adds the five agents that ran that task only.
 - **Records.** [`benchmarks/suite`](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite)
   holds the driver and each run's records. The records of PPO, APO, DQN,
   PQN and REDQ at their earlier defaults are in each run's `earlier-defaults`
-  folder.
+  folder, and the MinAtar runs with an MLP on the flattened image in each
+  MinAtar run's `mlp` folder.
 
 ## Results
 
@@ -117,10 +117,10 @@ from the records.
 
     | Game | DQN | PQN | PPO | UDRL |
     |---|---|---|---|---|
-    | Breakout | 50.3 ± 17.9 | **70.7 ± 18.0** | 28.8 ± 6.5 | 4.0 ± 1.3 |
-    | Asterix | 2.1 ± 1.2 | **18.7 ± 11.1** | 3.4 ± 1.6 | 0.4 ± 0.3 |
-    | Freeway | 55.8 ± 3.0 | **65.1 ± 0.7** | 24.1 ± 4.0 | 2.7 ± 5.7 |
-    | SpaceInvaders | 150.1 ± 14.9 | **154.7 ± 5.7** | 141.0 ± 38.4 | 8.9 ± 2.0 |
+    | Breakout | 57.1 ± 15.6 | 49.4 ± 19.6 | **82.6 ± 15.0** | 0.7 ± 0.7 |
+    | Asterix | 51.3 ± 8.2 | **69.3 ± 1.8** | 19.5 ± 3.1 | 0.5 ± 0.3 |
+    | Freeway | 59.7 ± 3.4 | **66.1 ± 0.8** | 59.3 ± 1.5 | 0.0 ± 0.0 |
+    | SpaceInvaders | 121.0 ± 44.5 | **159.0 ± 4.7** | 143.4 ± 35.1 | 1.7 ± 1.9 |
 
     ![MinAtar: final returns, each task scaled to its best mean](benchmark-figures/minatar-heatmap.svg)
 
@@ -151,8 +151,9 @@ from the records.
 
 PPO, APO, DQN and PQN took their reference implementations' defaults on
 2026-11-13. Final returns before and after, on the same tasks and seeds
-(APO ran 1,024,000 steps before). With 10 seeds, only the larger gaps mean
-much.
+(APO ran 1,024,000 steps before). On MinAtar, both runs trained an MLP on
+the flattened image; the next section compares that MLP with MinAtar's
+network. With 10 seeds, only the larger gaps mean much.
 
 - **PPO on DeepMind Control** rose on CheetahRun (215 to 497), ReacherHard
   (38 to 456) and HumanoidWalk (6 to 17), and fell on PendulumSwingup (408
@@ -170,6 +171,34 @@ much.
   18.7, Freeway 23.4 to 65.1 and SpaceInvaders 137.6 to 154.7.
 - **REDQ**, whose warm-up went from 10,000 to 5,000 steps, did
   not move on CheetahRun: 912.9 ± 5.6 before, 909.4 ± 7.6 after.
+
+## What MinAtar's network changed
+
+Until 2026-12-01 the MinAtar runs trained an MLP on the flattened 10×10
+image. They now use MinAtar's network (Young and Tian,
+[MinAtar](https://arxiv.org/abs/1903.03176), 2019), one 3×3 convolution
+with 16 channels and a 128-unit layer, the default on MinAtar's games
+since then. On images, DQN also switches to Mnih et al.'s optimiser
+(centred RMSProp) and the Huber loss, and PPO's actor and critic share the
+encoder, so for those two the change is more than the network. Final
+returns with the MLP, then with MinAtar's network, on the same seeds:
+
+| Game | DQN | PQN | PPO | UDRL |
+|---|---|---|---|---|
+| Breakout | 50.3 → 57.1 | 70.7 → 49.4 | 28.8 → 82.6 | 4.0 → 0.7 |
+| Asterix | 2.1 → 51.3 | 18.7 → 69.3 | 3.4 → 19.5 | 0.4 → 0.5 |
+| Freeway | 55.8 → 59.7 | 65.1 → 66.1 | 24.1 → 59.3 | 2.7 → 0.0 |
+| SpaceInvaders | 150.1 → 121.0 | 154.7 → 159.0 | 141.0 → 143.4 | 8.9 → 1.7 |
+
+- **Asterix** moved most: DQN from 2.1 to 51.3 and PQN from 18.7 to 69.3.
+- **PPO** rose on Breakout, Freeway and Asterix, and stayed level on
+  SpaceInvaders.
+- **PQN fell on Breakout** (70.7 to 49.4): four of its ten seeds ended
+  between 24 and 37.
+- **DQN fell on SpaceInvaders** (150.1 to 121.0): seven seeds ended above
+  130 and three at 94, 71 and 22.
+- **UDRL** learned little with either network, and ends near zero on all
+  four games with MinAtar's.
 
 ## Agents not in the tables
 

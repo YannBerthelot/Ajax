@@ -447,6 +447,13 @@ class NetworkConfig(Replaceable):
     # of tanh at the latent's mean plus and minus its standard deviation, as
     # an agent whose reference evaluates so (RVI-SAC's) sets it.
     squash_sigma_point_mean: bool = flax.struct.field(pytree_node=False, default=False)
+    # The MLP actor's log-std head read through a sigmoid scaled onto
+    # (low, high): log std = low + (high - low) * sigmoid(out), Srivastava et
+    # al.'s (2019, App. C.1: (-6, 2)), in place of log_std_bounds' clip.
+    # None: the head's output as it is, clipped.
+    log_std_sigmoid_range: Optional[Tuple[float, float]] = flax.struct.field(
+        pytree_node=False, default=None
+    )
     # Read the MLP actor's log-std head as a log-variance: std = exp(out / 2),
     # ``log_std_bounds`` bounding the log-variance, as an agent whose
     # reference does (AVG's) sets it.

@@ -502,6 +502,9 @@ class Actor(nn.Module):
     # bias: the starting std is then the layer's, not one constant.
     log_std_init: Optional[Union[float, str]] = -1.0
     log_std_bounds: Optional[Tuple[float, float]] = LOG_STD_BOUNDS
+    # NetworkConfig.log_std_sigmoid_range: the head's output read through a
+    # sigmoid scaled onto (low, high), in place of the clip.
+    log_std_sigmoid_range: Optional[Tuple[float, float]] = None
     # The output layers' kernel inits (``parse_initialization`` strings or
     # callables, or "torch_linear"), so an agent can start them as its
     # reference code does. None keeps orthogonal(0.01) for the logits (the
@@ -656,7 +659,10 @@ class Actor(nn.Module):
                 log_std = jnp.broadcast_to(self.log_std_param, mean.shape)
             else:
                 log_std = self.log_std(embedding)
-            if self.log_std_bounds is not None:
+            if self.log_std_sigmoid_range is not None:
+                low, high = self.log_std_sigmoid_range
+                log_std = low + (high - low) * jax.nn.sigmoid(log_std)
+            elif self.log_std_bounds is not None:
                 log_std = jnp.clip(log_std, *self.log_std_bounds)
             std = jnp.exp(0.5 * log_std if self.log_variance_head else log_std)
             return distrax.Normal(mean, std)
@@ -1203,6 +1209,7 @@ def get_initialized_actor_critic(
             log_variance_head=network_config.log_variance_head,
             log_std_init=network_config.log_std_init,
             log_std_bounds=network_config.log_std_bounds,
+            log_std_sigmoid_range=network_config.log_std_sigmoid_range,
             mean_kernel_init=network_config.mean_kernel_init,
             logits_kernel_init=network_config.logits_kernel_init,
             log_std_kernel_init=network_config.log_std_kernel_init,

@@ -4,6 +4,8 @@ dozen steps train."""
 
 from typing import Any, cast
 
+import distrax
+import gymnax
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -403,3 +405,31 @@ def test_UDRL_reads_its_command_through_the_notebooks_network():
 def test_UDRL_refuses_an_unknown_command_layer():
     with pytest.raises(ValueError, match="command_layer"):
         UDRL(env_id="CartPole-v1", command_layer="film")
+
+
+def test_UDRL_acts_continuously_through_the_papers_normal_and_keeps_its_box():
+    """App. C.1: a continuous UDRL policy is a Normal per action, its mean
+    through tanh and its log std within [-6, 2], not a squashed one; its
+    samples are clipped into [-1, 1], so every stored action lies there.
+    Pendulum's episodes are cut to 16 steps so that its phases run."""
+    params = gymnax.make("Pendulum-v1")[1].replace(max_steps_in_episode=16)
+    agent = UDRL(
+        env_id="Pendulum-v1",
+        env_params=params,
+        n_steps=8,
+        batch_size=8,
+        n_updates_per_iter=1,
+        **{**PHASES, "n_warm_up_episodes": 0},
+    )
+    state, _ = agent.train(seed=0, n_timesteps=64, logging_config=None)
+    seed = jax.tree.map(lambda x: x[0], state)
+    obs = jax.random.normal(jax.random.PRNGKey(2), (16, 5))
+    pi, _ = get_pi(seed.actor_state, seed.actor_state.params, obs)
+    assert type(pi) is distrax.Normal
+    assert (np.abs(np.asarray(pi.loc)) <= 1.0).all()
+    log_std = np.asarray(jnp.log(pi.scale))
+    assert (log_std >= -6.0 - 1e-5).all() and (log_std <= 2.0 + 1e-5).all()
+    replay = seed.replay
+    written = np.arange(replay.rewards.shape[-1]) < np.asarray(replay.length)[:, None]
+    actions = np.asarray(replay.actions)[written]
+    assert actions.size and (np.abs(actions) <= 1.0).all()

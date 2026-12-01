@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **ExORL's datasets load into transition datasets.**
+  `ajax.datasets.exorl.load(folder, n_episodes)` reads ExORL's exploratory
+  DeepMind Control episodes (Yarats et al., 2022) once extracted, in
+  file-name order, optionally with a task's relabelled rewards in place of
+  the recorded ones; any replay agent then trains on them with
+  `train_offline`.
 - **Latent models as components: `ajax.latent`.** Encoders, predictors, the
   normalisations their latents take and their losses, for agents to compose
   instead of writing networks of their own: `LatentEncoder` and

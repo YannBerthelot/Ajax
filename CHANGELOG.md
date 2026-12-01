@@ -6,6 +6,18 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Latent models as components: `ajax.latent`.** Encoders, predictors, the
+  normalisations their latents take and their losses, for agents to compose
+  instead of writing networks of their own: `LatentEncoder` and
+  `LatentPredictor` (a trunk, then a head, reading an optional condition such
+  as a task embedding), `simnorm`, `unit_l2` and `symlog_mse`. TD-MPC2's
+  encoder and latent dynamics are now built from them; the critics' ensembles
+  and TD-MPC2's Q ensemble from one `ajax.networks.ensembles.stacked`; and
+  DreamerV3's head (`MLPHead`, its decoder among others) moves to
+  `ajax.networks.blocks`. Results do not change: Ajax's exact pins of TD-MPC2,
+  DreamerV3 and the SAC and TD3 families are bitwise. The old names still
+  import; `ajax.agents.TDMPC2.networks.Encoder` and `Dynamics` now build the
+  same modules with a FutureWarning, and go in a later release.
 - **The README speed figures are drawn at the README column's width** (838 px
   on github.com), so their text is about the size of the README's; the
   time-to-train curves take three columns at most.

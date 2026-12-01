@@ -199,10 +199,9 @@ removed the gap on both tasks.
       lived in the environment's normaliser: they move to the collector (a
       gymnax run's statistics, one set per copy, merged into one), and a
       Brax state gets its raw observation back.
-    - UDRL's segment buffer saved with `cum_rewards`, a running sum of its
-      rewards that nothing read: the field is dropped. A saved field that
-      the new layout lacks and does not list as removed is a mismatch and
-      still raises.
+    - A saved field that the new layout lacks and does not list as removed
+      is a mismatch and still raises: a UDRL state saved before 0.8.0, whose
+      replay held segments, is one.
     - A PPO's or an APO's optimiser state saved when each network's
       optimiser clipped its own gradient (`max_grad_norm`), before they took
       their reference codes' one clip over both networks: the clip holds no

@@ -27,6 +27,10 @@ tasks. `benchmarks/suite/publish.py` draws them from the records.
 
 === "MinAtar"
 
+    The second figure's hours come from the timing pass's Breakout rows,
+    which timed an MLP on the flattened image, not MinAtar's network; they
+    will be timed again with the network.
+
     ![MinAtar: interquartile mean and performance profile of the normalised final returns](benchmark-figures/minatar-scores.svg)
 
     ![MinAtar: interquartile mean of the normalised returns against hours on one GPU](benchmark-figures/minatar-time.svg)

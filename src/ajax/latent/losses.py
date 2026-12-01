@@ -1,5 +1,11 @@
 """Losses that train latent models.
 
+* :func:`latent_td_loss`: a predictor regressed on a latent target plus its
+  own discounted bootstrap, so it learns the discounted sum of future latents
+  (successor features in latent space; TD-JEPA).
+* :func:`orthonormality_loss`: pushes a batch of features towards
+  orthonormality, which keeps them from collapsing (forward-backward
+  representations, TD-JEPA).
 * :func:`symlog_mse`: a decoder's reconstruction of the observation, in
   symlog space (DreamerV3's vector decoder).
 """
@@ -32,4 +38,56 @@ def symlog_mse(prediction: jax.Array, target: jax.Array) -> jax.Array:
     return jnp.sum(distance, -1)
 
 
-__all__ = ["SYMLOG_MSE_TOLERANCE", "symlog_mse"]
+def latent_td_loss(
+    prediction: jax.Array,
+    target_latent: jax.Array,
+    bootstrap: jax.Array,
+    discount: jax.Array,
+) -> jax.Array:
+    """``mean(sum_last((prediction - sg(target_latent + discount * bootstrap))^2))``.
+
+    The temporal-difference latent-predictive loss (Bagatella et al., "TD-JEPA",
+    arXiv 2510.00739, Eq. 9; ``facebookresearch/td_jepa@840a745``,
+    ``agents/td_jepa/agent.py:298-327``): ``prediction [..., B, D]`` (an
+    ensemble's members on leading axes) regresses on the next state's encoding
+    ``target_latent [B, D]`` plus ``discount [B, 1]`` (zero at a termination)
+    times ``bootstrap [B, D]``, the target predictor at the next state and
+    action. The target carries no gradient. The squared error is summed over
+    the latent and averaged over the rest, the code's scale: twice the
+    paper's ``1/(2B)``.
+    """
+    target = jax.lax.stop_gradient(target_latent + discount * bootstrap)
+    return jnp.mean(jnp.sum(jnp.square(prediction - target), axis=-1))
+
+
+def orthonormality_loss(features: jax.Array) -> tuple[jax.Array, jax.Array, jax.Array]:
+    """``(loss, diagonal, off_diagonal)`` of a batch of features ``[B, d]``,
+    with ``C = features features^T``::
+
+        off_diagonal = sum_{i != j} C_ij^2 / (2 B (B - 1))
+        diagonal     = -mean_i C_ii
+        loss         = off_diagonal + diagonal
+
+    Its minimum over a batch of ``B <= d`` features is reached at mutually
+    orthogonal rows (forward-backward representations, Touati and Ollivier,
+    NeurIPS 2021; TD-JEPA's ``L_REG``, arXiv 2510.00739 Alg. 1;
+    ``td_jepa@840a745``, ``agents/td_jepa/agent.py:265-270``).
+    """
+    batch = features.shape[0]
+    covariance = features @ features.T
+    off_diagonal_mask = 1.0 - jnp.eye(batch, dtype=features.dtype)
+    off_diagonal = (
+        0.5
+        * jnp.sum(jnp.square(covariance * off_diagonal_mask))
+        / jnp.sum(off_diagonal_mask)
+    )
+    diagonal = -jnp.mean(jnp.diagonal(covariance))
+    return off_diagonal + diagonal, diagonal, off_diagonal
+
+
+__all__ = [
+    "SYMLOG_MSE_TOLERANCE",
+    "latent_td_loss",
+    "orthonormality_loss",
+    "symlog_mse",
+]

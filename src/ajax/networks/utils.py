@@ -1,3 +1,4 @@
+import ast
 import math
 import re
 from collections.abc import Sequence
@@ -15,6 +16,7 @@ from flax.linen.initializers import (
 )
 from optax import GradientTransformationExtraArgs
 
+from ajax.latent.normalisation import sphere
 from ajax.types import ActivationFunction, InitializationFunction
 
 #: The modules of an encoder the actor shares with the critic
@@ -428,8 +430,12 @@ def parse_layer(
     """Parse one architecture token: a width such as ``"256"`` gives a Dense
     layer (:func:`dense`, kernel ``default_kernel_init`` for None, itself
     ``orthogonal(1.0)`` for None),
-    ``"layernorm"`` a new LayerNorm with its own scale and bias, any other
-    name or a callable an :class:`Activation` (:func:`parse_activation`).
+    ``"layernorm"`` a new LayerNorm with its own scale and bias
+    (:func:`layer_norm_from_token`: ``"layernorm(1e-5, two_pass=True)"`` is
+    torch's), ``"sphere"`` the projection of each feature vector on the
+    sphere of radius ``sqrt(width)`` (:func:`ajax.latent.normalisation.sphere`),
+    any other name or a callable an :class:`Activation`
+    (:func:`parse_activation`).
 
     ``("256", "layernorm", "relu")`` per hidden layer is RLPD's critic MLP
     (Ball et al., ICML 2023; ``ikostrikov/rlpd``, ``rlpd/networks/mlp.py``).
@@ -444,8 +450,10 @@ def parse_layer(
             default_kernel_init or orthogonal(1.0),
             dtype=dtype,
         )
-    if layer == "layernorm":
-        return nn.LayerNorm(dtype=dtype)
+    if isinstance(layer, str) and layer.split("(")[0].strip() == "layernorm":
+        return layer_norm_from_token(layer, dtype)
+    if layer == "sphere":
+        return Activation(sphere)
     if layer == "batchrenorm":
         return BatchRenorm()
     try:
@@ -453,8 +461,46 @@ def parse_layer(
     except ValueError as e:
         raise ValueError(
             f"Unrecognized layer {layer!r}: a width such as '256', 'layernorm',"
-            f" 'batchrenorm' or an activation, {sorted(_ACTIVATIONS)}"
+            f" 'sphere', 'batchrenorm' or an activation, {sorted(_ACTIVATIONS)}"
         ) from e
+
+
+def layer_norm_from_token(token: str, dtype: Optional[Any] = None) -> nn.LayerNorm:
+    """The LayerNorm an architecture token names, with its own scale and bias.
+
+    ``"layernorm"`` is flax's (epsilon 1e-6, the one-pass variance ``E[x^2] -
+    E[x]^2``). ``"layernorm(eps)"`` changes the epsilon alone and
+    ``"layernorm(eps, two_pass=True)"`` also computes the variance in two
+    passes, ``E[(x - E[x])^2]``, as torch's LayerNorm does, which keeps it
+    exact on inputs whose mean is large next to their spread;
+    ``"layernorm(1e-5, two_pass=True)"`` is torch's default LayerNorm.
+    Raises ``ValueError`` on any other argument.
+    """
+    if token.strip() == "layernorm":
+        return nn.LayerNorm(dtype=dtype)
+    try:
+        call = ast.parse(token.strip(), mode="eval").body
+        if not isinstance(call, ast.Call) or len(call.args) > 1:
+            raise ValueError
+        arguments = {k.arg: ast.literal_eval(k.value) for k in call.keywords}
+        if call.args:
+            arguments["epsilon"] = ast.literal_eval(call.args[0])
+    except (SyntaxError, ValueError) as e:
+        raise ValueError(
+            f"Malformed layer {token!r}: write 'layernorm', 'layernorm(eps)' or"
+            " 'layernorm(eps, two_pass=True)'"
+        ) from e
+    unknown = set(arguments).difference({"epsilon", "two_pass"})
+    if unknown or not isinstance(arguments.get("two_pass", False), bool):
+        raise ValueError(
+            f"Malformed layer {token!r}: a LayerNorm takes an epsilon and"
+            " two_pass=True or False"
+        )
+    return nn.LayerNorm(
+        epsilon=float(arguments.get("epsilon", 1e-6)),
+        use_fast_variance=not arguments.get("two_pass", False),
+        dtype=dtype,
+    )
 
 
 class BatchRenorm(nn.Module):

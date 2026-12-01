@@ -3,9 +3,14 @@
 * :func:`simnorm`: a softmax over consecutive groups (TD-MPC2's SimNorm).
 * :func:`unit_l2`: each feature vector scaled to unit length (the actor and
   critic encoders' ``penultimate_normalization``).
+* :func:`sphere`: each feature vector projected on the sphere of radius
+  ``sqrt(d)`` (the forward-backward networks' and TD-JEPA's encoders and task
+  vectors).
 """
 
 from __future__ import annotations
+
+import math
 
 import jax
 import jax.numpy as jnp
@@ -39,4 +44,14 @@ def unit_l2(x: jax.Array) -> jax.Array:
     return x * jax.lax.rsqrt((x * x).sum(axis=-1, keepdims=True) + 1e-12)
 
 
-__all__ = ["simnorm", "unit_l2"]
+def sphere(x: jax.Array) -> jax.Array:
+    """Each feature vector (last axis, ``d`` wide) projected on the sphere of
+    radius ``sqrt(d)``: ``sqrt(d) * x / max(|x|, 1e-12)``, torch's
+    ``F.normalize`` scaled (``facebookresearch/td_jepa@840a745``,
+    ``nn_models.py:597-602``, ``model.py:149-152``). Every coordinate then
+    has mean square 1 whatever ``d``; a zero vector stays zero."""
+    norm = jnp.sqrt(jnp.sum(jnp.square(x), axis=-1, keepdims=True))
+    return math.sqrt(x.shape[-1]) * (x / jnp.maximum(norm, 1e-12))
+
+
+__all__ = ["simnorm", "sphere", "unit_l2"]

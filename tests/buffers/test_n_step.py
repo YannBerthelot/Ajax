@@ -417,7 +417,14 @@ def test_the_critics_target_bootstraps_as_many_steps_ahead_as_it_sums() -> None:
     np.testing.assert_allclose(discounts, gamma**steps, rtol=1e-6)
     np.testing.assert_allclose(rewards, (1 - gamma**steps) / (1 - gamma), rtol=1e-5)
     assert not dones.any()
-    np.testing.assert_allclose(target, rewards + discounts * next_values, rtol=1e-5)
+    # The target is r + d v in float32: at most a rounding of the product and
+    # one of the sum (XLA may fuse them into one), each within half an epsilon
+    # of |r| + |d v|. A relative tolerance cannot hold where r and d v cancel
+    # (a target of -0.009 from 2.71 - 2.72).
+    bootstrap = discounts.astype(np.float64) * next_values
+    error = np.abs(target - (rewards + bootstrap))
+    bound = np.finfo(np.float32).eps * (np.abs(rewards) + np.abs(bootstrap))
+    assert (error <= bound).all(), f"{(error / bound).max():.3g} times the bound"
 
 
 def critic_of(agent: SAC, n_timesteps: int) -> list:

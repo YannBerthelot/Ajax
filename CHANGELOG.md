@@ -12,6 +12,16 @@ PyPI as `ajax-rl`.
   file-name order, optionally with a task's relabelled rewards in place of
   the recorded ones; any replay agent then trains on them with
   `train_offline`.
+- **Latent pieces for task-conditioned networks.** The architecture strings
+  take `"layernorm(eps, two_pass=True)"` (torch's LayerNorm at `eps=1e-5`;
+  plain `"layernorm"` is unchanged) and `"sphere"`, the projection of each
+  feature vector on the sphere of radius `sqrt(width)`. `ajax.latent` adds
+  `BranchedPredictor` (a latent read with the action in one embedding and
+  with a task vector in another, the forward-backward networks' layout),
+  `sphere`, and two losses: `latent_td_loss`, which trains a predictor of
+  discounted future latents by temporal difference, and
+  `orthonormality_loss`; `ajax.networks.ensembles.pessimistic_mean` reduces
+  an ensemble's outputs. They are the pieces TD-JEPA is built from.
 - **Latent models as components: `ajax.latent`.** Encoders, predictors, the
   normalisations their latents take and their losses, for agents to compose
   instead of writing networks of their own: `LatentEncoder` and

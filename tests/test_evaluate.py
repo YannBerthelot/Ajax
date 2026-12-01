@@ -591,6 +591,33 @@ def test_a_commanded_actor_decays_its_command_by_normalised_rewards(c, length):
     np.testing.assert_allclose(returns, 2 * (1 - 0.9**length), rtol=1e-5)
 
 
+@struct.dataclass
+class _SevenInTen(_LinearActor):
+    """A discrete actor taking action 1 with probability 0.7, whatever it
+    sees."""
+
+    def apply(self, params, obs):
+        probs = jnp.broadcast_to(jnp.array([0.3, 0.7]), obs.shape[:-1] + (2,))
+        return distrax.Categorical(probs=probs)
+
+
+def test_a_controller_sampling_discrete_actions_draws_them_from_the_policy():
+    """Catches the most probable action taken where the controller samples
+    (UDRL's evaluation, the notebook's _eval): on the discrete identity task
+    a step pays its action, so a 5-step episode returns 5 x 0.7 on average
+    when sampled (512 episodes: standard error 0.045, 0.25 is over five of
+    them), and 5 when not."""
+    env = InitialStateWrapper(IdentityEnv(discrete=True), partial(_fix_c, c=-0.5))
+
+    def mean_return(controller: Controller) -> float:
+        key, params = jax.random.PRNGKey(0), env.default_params
+        return evaluate(env, _SevenInTen(), 512, key, params, controller=controller)[0]
+
+    sampled = mean_return(Controller(samples_discrete_actions=True))
+    np.testing.assert_allclose(sampled, 3.5, atol=0.25)
+    np.testing.assert_allclose(mean_return(Controller()), 5.0)
+
+
 @dataclasses.dataclass(frozen=True)
 class _HandsEnvZero(Extension):
     """A chooser handing the expert evaluation's steps in env 0."""

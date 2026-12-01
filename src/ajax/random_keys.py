@@ -124,6 +124,9 @@ NAMES: tuple[str, ...] = (
     # (ajax.agents.UDRL).
     "udrl_warm_up_action",
     "udrl_fresh_command",
+    # A sampled action's key in evaluation, off the step's key, apart from
+    # the choosers' (ajax.policy.make_act, Controller.samples_discrete_actions).
+    "evaluation_action",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

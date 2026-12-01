@@ -14,6 +14,7 @@ from ajax.agents.UDRL.UDRL import UDRL, UDRLState
 from ajax.environments.interaction import get_pi
 from ajax.environments.utils import get_state_action_shapes
 from ajax.networks.networks import CNNSpec
+from tests.environments.identity_env import IdentityEnv
 
 PHASES: dict[str, Any] = {
     "n_warm_up_episodes": 1,
@@ -54,14 +55,16 @@ def test_UDRL_train_updates_actor_params():
     assert state.collector_state.last_obs.shape[-1] == obs_shape[0] + 2
 
 
+@pytest.mark.parametrize("return_max", [None, 2.0])
 def test_the_actor_sees_the_command_scaled_once_when_acting_and_training(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, return_max: Any
 ) -> None:
     """The replay keeps the raw command; the actor reads it scaled by
     (command_scale_r, command_scale_h) = (0.04, 0.01) at both of its sites,
     once (paper, appendix): acting on the first step, where the command is
     the warm-up's (0, 100), and fitting a batch whose realised command is
-    (3, 8)."""
+    (3, 8), its return at most command_return_max (2 when given, the
+    notebook's clip)."""
     seen, get_pi = [], udrl_file.get_pi
     cartpole = np.array([1.0, 0.5, -0.5, 0.25], np.float32)
 
@@ -84,6 +87,7 @@ def test_the_actor_sees_the_command_scaled_once_when_acting_and_training(
         n_updates_per_iter=1,
         command_scale_r=0.04,
         command_scale_h=0.01,
+        command_return_max=return_max,
         **PHASES,
     )
     state, _ = agent.train(seed=0, n_timesteps=64, logging_config=None)
@@ -93,9 +97,48 @@ def test_the_actor_sees_the_command_scaled_once_when_acting_and_training(
     acting = [x.reshape(-1, 6)[0] for x in seen if x.shape[-2] == 1]
     training = np.concatenate([x.reshape(-1, 6) for x in seen if x.shape[-2] == 2])
     np.testing.assert_allclose(acting[0][-2:], [0.0, 100.0 * 0.01], rtol=1e-6)
+    realised = 3.0 if return_max is None else return_max
     np.testing.assert_allclose(
-        training[:, -2:], [[3.0 * 0.04, 8.0 * 0.01]] * len(training), rtol=1e-6
+        training[:, -2:], [[realised * 0.04, 8.0 * 0.01]] * len(training), rtol=1e-6
     )
+
+
+def test_the_actor_reads_its_return_at_most_its_maximum_and_its_horizon_at_least_one():
+    """The notebook's ScaledIntent, before scaling: a desired return of 500
+    is read as the maximum 300, a horizon of 0 as 1."""
+    raw = jnp.array([[7.0, 500.0, 0.0], [7.0, 20.0, 5.0]])
+    read = udrl_file.scale_command(raw, 0.1, 0.01, return_max=300.0)
+    np.testing.assert_allclose(read, [[7.0, 30.0, 0.01], [7.0, 2.0, 0.05]], rtol=1e-6)
+    unclipped = udrl_file.scale_command(raw, 0.1, 0.01)
+    np.testing.assert_allclose(unclipped[0], [7.0, 50.0, 0.01], rtol=1e-6)
+
+
+def test_UDRL_evaluates_its_discrete_actions_sampled():
+    """Catches UDRL's evaluation taking the most probable action (the paper
+    evaluates with Algorithm 2, which samples; the notebook's _eval acts
+    on_policy): an actor whose every parameter is 0 but its output bias,
+    log 0.3 and log 0.7, on the discrete identity task (each step pays its
+    action) earns 0.7 a step (512 episodes of 3 or 5 steps: about 2,000
+    steps, standard error 0.01; 0.05 is five)."""
+    env = IdentityEnv(discrete=True)
+    agent = UDRL(env_id=env, env_params=env.default_params, replay_size=2)
+    context = agent.make_context(64)[1]
+    state = agent.init(jax.random.PRNGKey(0), context)
+
+    def fixed(leaf: jax.Array) -> jax.Array:
+        if leaf.shape == (2,):  # the output layer's bias, the only one of 2
+            return jnp.log(jnp.array([0.3, 0.7]))
+        return jnp.zeros_like(leaf)
+
+    actor = state.actor_state
+    state = state.replace(
+        actor_state=actor.replace(params=jax.tree.map(fixed, actor.params))
+    )
+    metrics = agent.evaluation_metrics(state, jax.random.PRNGKey(1), context, 512)
+    per_step = (
+        metrics["Eval/episodic mean reward"] / metrics["Eval/mean episodic length"]
+    )
+    np.testing.assert_allclose(per_step, 0.7, atol=0.05)
 
 
 def test_each_env_draws_its_own_exploratory_return_once_the_returns_spread(monkeypatch):

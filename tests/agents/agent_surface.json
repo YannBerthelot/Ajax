@@ -375,6 +375,7 @@
 "ajax.agents.TQC.TQC:quantile_huber_loss",
 "ajax.agents.TQC.TQC:truncated_quantiles",
 "ajax.agents.UDRL.UDRL:EvalCommand",
+"ajax.agents.UDRL.UDRL:SAMPLING",
 "ajax.agents.UDRL.UDRL:UDRL",
 "ajax.agents.UDRL.UDRL:UDRLAuxiliaries",
 "ajax.agents.UDRL.UDRL:UDRLState",

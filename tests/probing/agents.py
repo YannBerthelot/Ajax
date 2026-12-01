@@ -89,7 +89,8 @@ _BOOKKEEPING = {
     "DQN": {**_B_Q, **_B_REPLAY, **_DQN_CALIBRATED},
     "PQN": {**_B_Q, **_PQN_KEPT, "n_steps": 16, "n_epochs": 2, "num_minibatches": 2},
     "UDRL": {"actor_architecture": SMALL, "n_steps": 32, "batch_size": 32}
-    | {"n_updates_per_iter": 4, "n_envs": 1},
+    | {"n_updates_per_iter": 4, "n_envs": 1, "replay_size": 64}
+    | {"n_warm_up_episodes": 2, "n_episodes_per_iter": 2},
     "APG": {"actor_architecture": SMALL, "horizon": 16, "n_envs": 1},
     "DreamerV3": {"model_size": "1m", "units": 16, "hidden": 16, "deter": 32}
     | {"classes": 4, "stoch": 4, "blocks": 4, "imag_horizon": 3, "batch_size": 4}
@@ -122,7 +123,7 @@ _TINY: dict[str, dict[str, Any]] = {
 PRESETS: Mapping[str, Mapping[str, Mapping[str, Any]]] = MappingProxyType(
     {"probe": _PROBE, "bookkeeping": _BOOKKEEPING, "tiny": _TINY}
 )
-DIGEST = "d7f35213bbad"
+DIGEST = "9646604dcc23"
 FAMILY = {"PPO": "v", "APO": "v", "DQN": "dqn", "PQN": "dqn"}
 """Which value an agent's readout reads (others: Q at the mean action)."""
 

@@ -118,7 +118,9 @@ def test_udrl_trains_a_cnn_policy_on_image_and_command():
         n_steps=8,
         batch_size=8,
         n_updates_per_iter=1,
-        buffer_capacity=8,
+        replay_size=8,
+        n_warm_up_episodes=1,
+        n_episodes_per_iter=1,
         cnn_image_shape=(2, 2, 1),
     )
     state, _ = agent.train(

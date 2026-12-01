@@ -524,8 +524,8 @@ def step_environment_expert(mode, env, env_params, expert_policy):
     return fn
 
 
-def _infer_max_eval_steps(env, env_params) -> int:
-    """Derive an upper bound on eval rollout length from the env.
+def infer_episode_steps(env, env_params) -> int:
+    """An upper bound on an episode's length, from the env's time limit.
 
     Gymnax envs expose `max_steps_in_episode` via env_params; brax/playground
     envs expose `episode_length` through the EpisodeWrapper (propagated by
@@ -699,7 +699,7 @@ def _start_rollout(
     steps_bound = (
         int(max_eval_steps)
         if max_eval_steps is not None
-        else _infer_max_eval_steps(env, env_params)
+        else infer_episode_steps(env, env_params)
     )
     return _PolicyRollout(
         env, mode, key, obs, state, init_carry_agent, step_fn, steps_bound
@@ -956,7 +956,7 @@ def expert_episodes(
             obs,
             state,
             num_episodes,
-            _infer_max_eval_steps(env, env_params),
+            infer_episode_steps(env, env_params),
             _fresh_tally(num_episodes),
         )
     )

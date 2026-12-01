@@ -1,8 +1,9 @@
-"""UDRL's collector wired as the shared one is: each observation of its
-segments carries the observation features before the command, and the
-action stage runs on its steps, the segment keeping the choice the actor
-fits (the expert's own action, or a residual of 0, where the stage handed
-the expert the step)."""
+"""UDRL's collector wired as the shared one is: each observation it stores
+carries the observation features (the replay leaves out the command, which
+training relabels), and the action stage runs on its steps, the replay
+keeping the choice the actor fits (the expert's own action, or a residual
+of 0, where the stage handed the expert the step). One env, whose episodes
+the replay keeps all, read back in the order they ran."""
 
 import jax
 import jax.numpy as jnp
@@ -19,7 +20,7 @@ from ajax.extensions.observe import (
     TrainingProgressInput,
 )
 
-LIMIT, STEPS, N_ENVS = 5, 16, 2  # Pendulum's episode length here, segment steps
+LIMIT, STEPS, N_ENVS = 5, 16, 1  # Pendulum's episode length here, steps read
 STARTS = np.arange(STEPS) % LIMIT == 0  # Pendulum's episode starts
 #: The expert acts the first step of each episode, the policy the others.
 FIRST_STEP = JSRLCurriculum(episode_length=1, decay_frac=1e6, schedule="time")
@@ -36,9 +37,10 @@ def push_toward_lean(obs: jax.Array) -> jax.Array:
 
 
 def first_segment(env_id: str, total: int = STEPS, **kwargs) -> tuple:
-    """UDRL trained for total steps per env (episodes of LIMIT steps on
-    Pendulum): its first segment's (obs, actions, dones), each (STEPS,
-    N_ENVS, ...)."""
+    """UDRL trained for total steps (episodes of LIMIT steps on Pendulum),
+    the policy acting from the first step (no warm-up): its first STEPS
+    steps' (obs, actions, dones), each (STEPS, N_ENVS, ...), read from the
+    replay's episodes in the order they ended, then the running one."""
     if env_id == "Pendulum-v1":
         params = UDRL(env_id).env_args.env_params
         kwargs["env_params"] = params.replace(max_steps_in_episode=LIMIT)
@@ -47,25 +49,38 @@ def first_segment(env_id: str, total: int = STEPS, **kwargs) -> tuple:
         n_envs=N_ENVS,
         n_steps=STEPS,
         batch_size=8,
-        buffer_capacity=4,
+        replay_size=16,
         n_updates_per_iter=1,
+        n_warm_up_episodes=0,
+        n_episodes_per_iter=100,
         actor_architecture=("8", "tanh"),
         **kwargs,
     )
     state, _ = agent.train(seed=0, n_timesteps=total * N_ENVS, logging_config=None)
     assert isinstance(state, UDRLState)
-    buffer = jax.tree.map(lambda x: np.asarray(x[0]), state.buffer)
-    return buffer.obs[0], buffer.actions[0], buffer.dones[0, ..., 0]
+    replay = jax.tree.map(lambda x: np.asarray(x[0]), state.replay)
+    assert replay.kept.sum() == replay.n_ended  # every episode kept
+    kept = np.flatnonzero(replay.kept)
+    slots = [*kept[np.argsort(replay.end_order[kept])], replay.writing_slot[0]]
+    rows = [np.arange(replay.length[slot]) for slot in slots]
+    obs = np.concatenate(
+        [replay.observations[s, r] for s, r in zip(slots, rows, strict=False)]
+    )
+    actions = np.concatenate(
+        [replay.actions[s, r] for s, r in zip(slots, rows, strict=False)]
+    )
+    dones = np.concatenate([r == r[-1] for r in rows[:-1]] + [rows[-1] < 0])
+    return obs[:STEPS, None], actions[:STEPS, None], dones[:STEPS, None]
 
 
-def test_a_segment_holds_the_progress_and_pid_terms_before_the_command():
-    """[obs (3), progress, e, I, D, command (2)]: the progress at the
-    timestep of the step that observed it (0 at the reset), as the shared
-    collector's, and the PID terms of e = obs[1] - obs[0] recomputed from
-    the observations, afresh at each episode start (every LIMIT steps)."""
+def test_a_stored_observation_holds_the_progress_and_pid_terms():
+    """[obs (3), progress, e, I, D]: the progress at the timestep of the step
+    that observed it (0 at the reset), as the shared collector's, and the
+    PID terms of e = obs[1] - obs[0] recomputed from the observations,
+    afresh at each episode start (every LIMIT steps)."""
     extensions = (PIDTermsInput((0,), (1,)), TrainingProgressInput())
     obs, _, dones = first_segment("Pendulum-v1", extensions=extensions)
-    assert obs.shape[-1] == 3 + 1 + 3 + 2
+    assert obs.shape[-1] == 3 + 1 + 3
     timesteps = np.maximum(np.arange(STEPS) - 1, 0) * N_ENVS
     np.testing.assert_allclose(
         obs[..., 3], np.stack([timesteps / (STEPS * N_ENVS)] * N_ENVS, -1)
@@ -84,19 +99,19 @@ def test_a_segment_holds_the_progress_and_pid_terms_before_the_command():
 
 def test_a_discrete_experts_action_enters_one_hot():
     """On CartPole the expert's index at each observation, one-hot over the
-    two actions, before the command."""
+    two actions."""
     obs, _, _ = first_segment(
         "CartPole-v1", expert_policy=push_toward_lean, extensions=(ExpertActionInput(),)
     )
-    assert obs.shape[-1] == 4 + 2 + 2
+    assert obs.shape[-1] == 4 + 2
     lean = np.asarray(push_toward_lean(obs[..., :4]))[..., 0]
     np.testing.assert_array_equal(obs[..., 4:6], np.eye(2)[lean])
 
 
 def test_jsrl_hands_the_expert_each_episodes_first_step():
-    """Pendulum: the segment keeps the expert's action, 0.5, at each episode
+    """Pendulum: the replay keeps the expert's action, 0.5, at each episode
     start, the policy's samples elsewhere. CartPole: the expert's index at
-    each start (after a done), in the segment's int column."""
+    each start (after a done), in the replay's int column."""
     _, actions, _ = first_segment(
         "Pendulum-v1", expert_policy=torque, extensions=(FIRST_STEP,)
     )
@@ -111,7 +126,7 @@ def test_jsrl_hands_the_expert_each_episodes_first_step():
     np.testing.assert_array_equal(actions[..., 0][starts], lean[starts])
 
 
-def test_under_a_residual_the_segment_keeps_zero_where_the_expert_acted():
+def test_under_a_residual_the_replay_keeps_zero_where_the_expert_acted():
     """The residual executing the expert's action is 0."""
     extensions = (ResidualPolicy(), FIRST_STEP)
     _, actions, _ = first_segment(

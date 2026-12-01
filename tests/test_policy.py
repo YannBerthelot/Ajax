@@ -79,7 +79,7 @@ FAST = {
     "UDRL": (
         UDRL,
         {"env_id": "Pendulum-v1", "n_steps": 8, "batch_size": 8},
-        {"n_updates_per_iter": 4, "buffer_capacity": 8, "normalize_rewards": True},
+        {"n_updates_per_iter": 4, "replay_size": 8, "normalize_rewards": True},
         128,
     ),
     "DreamerV3": (

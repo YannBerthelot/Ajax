@@ -14,6 +14,7 @@ import types
 from typing import Any, Callable
 
 import distrax
+import gymnax
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -540,9 +541,10 @@ def test_apg_trains_with_the_term_along_its_rollout() -> None:
 def test_udrl_trains_with_the_term_its_expert_reading_the_envs_observations() -> None:
     """Continuous UDRL's actor batch carries the env's own observations and
     the policy's mean action: the term moves the actor. Under
-    normalize_observations its segment buffer keeps the env's observations,
-    which UDRL normalises when it reads them, and the expert reads them:
-    Pendulum's (cos, sin, speed), each on the unit circle."""
+    normalize_observations its replay keeps the env's observations, which
+    UDRL normalises when it reads them, and the expert reads them:
+    Pendulum's (cos, sin, speed), each on the unit circle. Pendulum's
+    episodes are cut to 8 steps so that training phases run."""
     from ajax import UDRL
 
     kw: dict[str, Any] = {
@@ -551,6 +553,10 @@ def test_udrl_trains_with_the_term_its_expert_reading_the_envs_observations() ->
         "batch_size": 8,
         "n_updates_per_iter": 2,
         "normalize_observations": True,
+        "env_params": gymnax.make("Pendulum-v1")[1].replace(max_steps_in_episode=8),
+        "n_warm_up_episodes": 1,
+        "n_episodes_per_iter": 1,
+        "replay_size": 8,
     }
     seen: list = []
 
@@ -565,16 +571,14 @@ def test_udrl_trains_with_the_term_its_expert_reading_the_envs_observations() ->
     state, plain = run(ImitationLoss(expert, coef=100.0)), run()
     assert not _same(state.actor_state.params, plain.actor_state.params)
     assert state.collector_state.obs_norm_info is not None
-    filled = int(np.max(state.buffer.fill_count))  # slots, from the first
-
-    def rows(x: Any) -> np.ndarray:  # (slot, step, env, 3) -> (row, 3)
-        return np.asarray(x)[..., :filled, :, :, :].reshape(-1, 3)
+    replay = jax.tree.map(lambda x: np.asarray(x[0]), state.replay)
+    slots = np.flatnonzero(replay.kept)
 
     def on_circle(x: np.ndarray) -> np.ndarray:
         return np.isclose(x[:, 0] ** 2 + x[:, 1] ** 2, 1.0, atol=1e-4)
 
-    raw = rows(state.buffer.obs[..., :-2])
-    assert raw.shape == (32, 3) and on_circle(raw).all()  # 2 segments x 8 x 2
+    raw = np.concatenate([replay.observations[s, : replay.length[s]] for s in slots])
+    assert raw.shape == (32, 3) and on_circle(raw).all()  # 4 episodes of 8
     read = np.concatenate(seen).reshape(-1, 3)
     held = {tuple(row) for row in raw}
     assert read.size and all(tuple(row) in held for row in read)

@@ -179,7 +179,9 @@ def test_an_agent_with_its_own_evaluation_logs_the_count():
         n_envs=2,
         n_steps=8,
         batch_size=4,
-        buffer_capacity=8,
+        replay_size=8,
+        n_warm_up_episodes=1,
+        n_episodes_per_iter=1,
         n_updates_per_iter=1,
         actor_architecture=NET,
     )

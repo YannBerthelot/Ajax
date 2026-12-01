@@ -225,7 +225,9 @@ def udrl_run(env: Plant) -> list:
         n_steps=8,
         batch_size=8,
         n_updates_per_iter=4,
-        buffer_capacity=8,
+        replay_size=8,
+        n_warm_up_episodes=1,
+        n_episodes_per_iter=1,
     )
     state, _ = agent.train(seed=0, n_timesteps=16, logging_config=None)
     return jax.tree.leaves(state.actor_state.params)

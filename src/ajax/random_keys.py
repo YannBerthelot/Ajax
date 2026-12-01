@@ -119,6 +119,11 @@ NAMES: tuple[str, ...] = (
     "reset_qvel",
     "reset_goal",
     "reset_object",
+    # UDRL's warm-up actions, off each step's action key, and the commands
+    # it draws after a training phase, off the collection's stream
+    # (ajax.agents.UDRL).
+    "udrl_warm_up_action",
+    "udrl_fresh_command",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

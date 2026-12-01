@@ -22,7 +22,14 @@ ON_POLICY.update(
 )
 UDRL = {"env_id": "Pendulum-v1", "n_envs": 2, "actor_architecture": ("8", "relu")}
 UDRL.update(
-    {"n_steps": 8, "batch_size": 8, "buffer_capacity": 8, "n_updates_per_iter": 4}
+    {
+        "n_steps": 8,
+        "batch_size": 8,
+        "replay_size": 8,
+        "n_warm_up_episodes": 1,
+        "n_episodes_per_iter": 1,
+        "n_updates_per_iter": 4,
+    }
 )
 DQN = {"env_id": "CartPole-v1", "n_envs": 2, "architecture": ("8", "relu")}
 DQN.update({"buffer_size": 64, "batch_size": 4, "learning_starts": 8})

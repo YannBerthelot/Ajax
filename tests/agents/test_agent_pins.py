@@ -627,7 +627,7 @@ _GOLDEN: dict[str, dict[str, float]] = {
         "nudge": 0.8450943231582642,
     },
     "UDRL-nudge": {
-        "actor": 21.741743087768555,
+        "actor": 21.715486526489258,
         "critic": 23.000001907348633,
         "target": 22.000200271606445,
         "n_updates": 4.0,

@@ -3164,7 +3164,13 @@ of that width; a name adds an activation:</p>
   list.</li>
 <li><strong><code>"layernorm"</code></strong> adds a LayerNorm where it stands, so
   <code>("256", "layernorm", "relu", "256", "layernorm", "relu")</code> is RLPD's
-  critic (Ball et al., 2023).</li>
+  critic (Ball et al., 2023). It is flax's (epsilon 1e-6, the variance in
+  one pass); <code>"layernorm(1e-5)"</code> sets its epsilon, and
+  <code>"layernorm(1e-5, two_pass=True)"</code> also takes the variance in two passes,
+  which makes it torch's LayerNorm.</li>
+<li><strong><code>"sphere"</code></strong> projects each feature vector on the sphere of radius
+  <code>sqrt(width)</code>, as the encoders of the forward-backward networks and of
+  TD-JEPA end.</li>
 <li><strong>Widths alone</strong>, as SB3's <code>net_arch=[64, 64]</code>, leave the layers without
   an activation between them; Ajax warns and shows the tuple to write.</li>
 <li><strong>The output heads</strong> come after the hidden layers: the policy's mean and

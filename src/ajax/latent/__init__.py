@@ -23,6 +23,10 @@ component                 what it does                      used by
                           length                            encoders
 ``sphere``                each feature vector to length     TD-JEPA's encoders
                           sqrt(d)                           and task vectors
+``latent_td_loss``        a predictor of discounted future  successor features
+                          latents, trained by TD            in latent space
+``orthonormality_loss``   keeps a batch of features from    task encoders
+                          collapsing
 ``symlog_mse``            a decoder's reconstruction, in    DreamerV3
                           symlog space
 ========================  ================================  ====================
@@ -34,7 +38,7 @@ for hidden layers, :class:`ajax.networks.blocks.MLPHead` for DreamerV3's
 decoder and heads, and :func:`ajax.networks.ensembles.stacked` for ensembles.
 """
 
-from ajax.latent.losses import symlog_mse
+from ajax.latent.losses import latent_td_loss, orthonormality_loss, symlog_mse
 from ajax.latent.modules import (
     BranchedPredictor,
     LatentEncoder,
@@ -48,6 +52,8 @@ __all__ = [
     "LatentEncoder",
     "LatentPredictor",
     "concat_inputs",
+    "latent_td_loss",
+    "orthonormality_loss",
     "simnorm",
     "sphere",
     "symlog_mse",

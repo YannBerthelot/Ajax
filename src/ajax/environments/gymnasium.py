@@ -421,3 +421,60 @@ def rendered_frame(env: GymnasiumEnv) -> np.ndarray:
 def frames_per_second(env: GymnasiumEnv, default: float = 30.0) -> float:
     """The speed ``env``'s copies say they are drawn at (``render_fps``)."""
     return float(env._copies.envs[0].metadata.get("render_fps", default))
+
+
+class DMCEnv(gymnasium.Env):
+    """A walker or cheetah task of :mod:`ajax.environments.dmc` as a
+    Gymnasium environment, ``"gymnasium:dmc/<domain>-<task>-v0"``. Its
+    observations are float32, as TD-JEPA's evaluation casts them, and its
+    actions lie in the actuators' range [-1, 1]. A seeded reset seeds the
+    numpy RandomState its episode starts draw from, as dm_control's tasks
+    draw from theirs."""
+
+    def __init__(self, domain: str, task: str):
+        from ajax.environments.dmc import TASKS, Simulation
+
+        if task not in TASKS.get(domain, ()):
+            raise ValueError(f"unknown task {domain} {task}: one of {TASKS}")
+        self.simulation, self.task = Simulation(domain), task
+        size = len(self.simulation.observation())
+        self.observation_space = gymnasium.spaces.Box(
+            -np.inf, np.inf, (size,), np.float32
+        )
+        low, high = self.simulation.model.actuator_ctrlrange.T.astype(np.float32)
+        self.action_space = gymnasium.spaces.Box(low, high, dtype=np.float32)
+        self._random = np.random.RandomState()
+
+    def reset(
+        self, *, seed: Optional[int] = None, options: Optional[dict] = None
+    ) -> tuple[np.ndarray, dict]:
+        super().reset(seed=seed, options=options)
+        if seed is not None:
+            self._random = np.random.RandomState(seed)
+        self.simulation.reset(self._random)
+        return self.simulation.observation().astype(np.float32), {}
+
+    def step(self, action: Any) -> tuple[np.ndarray, float, bool, bool, dict]:
+        self.simulation.step(np.asarray(action, np.float64))
+        observation = self.simulation.observation().astype(np.float32)
+        return observation, self.simulation.reward(self.task), False, False, {}
+
+
+def _register_dmc_tasks() -> None:
+    """``dmc/<domain>-<task>-v0`` for every task of ajax.environments.dmc,
+    ending at its step limit; MuJoCo is imported when one is made."""
+    from ajax.environments.dmc import EPISODE_STEPS, TASKS
+
+    for domain, tasks in TASKS.items():
+        for task in tasks:
+            env_id = f"dmc/{domain}-{task}-v0"
+            if env_id not in gymnasium.registry:
+                gymnasium.register(
+                    env_id,
+                    entry_point="ajax.environments.gymnasium:DMCEnv",
+                    max_episode_steps=EPISODE_STEPS,
+                    kwargs={"domain": domain, "task": task},
+                )
+
+
+_register_dmc_tasks()

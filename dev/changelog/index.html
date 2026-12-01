@@ -3384,6 +3384,13 @@ PyPI as <code>ajax-rl</code>.</p>
   the training program's temporary memory goes from 2.15 to 0.44 GB per
   seed, so 50 seeds fit under JAX's default memory cap (22 GB; they needed
   about 108).</li>
+<li><strong>PQN needs less memory on images.</strong> Its rollout keeps 0/1 images
+  (MinAtar's and octax's, when the observations are not normalised) in a
+  byte each, as PPO's does, and each minibatch is read back in float32. The
+  maths is the same. On <code>octax:brix</code> with octax's PQN settings (512 envs x
+  32 steps) on an L40S, the training program's temporary memory goes from
+  1.23 to 0.42 GB per seed, so 50 seeds fit under JAX's default memory cap
+  (21 GB; they needed about 61).</li>
 <li><strong>PQN reads the Q-values it acted with.</strong> PQN's targets bootstrap on
   max_a Q at each step's next observation, for which it ran the Q-network
   over the whole rollout again after collecting it. It now keeps the

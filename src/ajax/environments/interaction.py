@@ -569,6 +569,11 @@ class ActionPipelineResult(NamedTuple):
     # the action stage handed the expert the step; None: policy_action, the
     # choice, which StorePolicyAction and the transition keep.
     stored_policy_action: Optional[jax.Array] = None
+    # Q(s, .) at the step's observation, from the acting pass of a greedy
+    # Q-network policy (explore_pipeline's keep_q_values): the bootstrap of
+    # the step before, which PQN reads instead of a pass on its rollout's
+    # next observations. None: no such values kept.
+    q_values: Optional[jax.Array] = None
 
 
 def policy_pipeline(
@@ -685,6 +690,7 @@ def explore_pipeline(
     warmup: bool = True,
     transform: Any = None,
     warmups: tuple = (),
+    keep_q_values: bool = False,
 ) -> Callable:
     """The action pipeline of the behaviour policy ``explore`` (``n_actions``:
     a discrete action space's size), or uniform actions, on ``mix_key``,
@@ -698,7 +704,8 @@ def explore_pipeline(
 
     A recurrent actor advances its carry, its one-step time axis dropped
     from the action. A discrete action is stored as an ``(n_envs, 1)``
-    column. No log-probs or value box.
+    column. No log-probs or value box. ``keep_q_values``: a greedy
+    Q-network policy's Q-values are kept (``ActionPipelineResult.q_values``).
     """
 
     def pipeline(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key):
@@ -754,6 +761,9 @@ def explore_pipeline(
             policy_action_for_expert = find_expert_action_in_choice_space(
                 transform, after_choice, acting.expert_action, action
             )
+        q_values = None
+        if keep_q_values:
+            q_values = pi.q_values.squeeze(0) if recurrent else pi.q_values
         return ActionPipelineResult(
             env_action=env_action,
             policy_action=action[:, None] if discrete else action,
@@ -761,6 +771,7 @@ def explore_pipeline(
             buffer_action=env_action[:, None] if discrete else None,
             new_actor_hidden=actor.hidden_state if recurrent else None,
             policy_action_for_expert=policy_action_for_expert,
+            q_values=q_values,
         )
 
     return pipeline
@@ -1337,6 +1348,7 @@ def collect_experience(
             raw_final_obs.astype(jnp.float32) if store_raw_next_obs else None
         ),
         executed_action=buffer_action if store_executed_action else None,
+        q_values=result.q_values,
     )
 
     # The Train return sums what the env paid, in its own units (a reward

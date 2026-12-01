@@ -57,7 +57,7 @@ from ajax.networks.q_networks import (
     q_network_value,
 )
 from ajax.schedule import linear
-from ajax.state import BaseAgentState, OptimizerConfig, Transition
+from ajax.state import BaseAgentState, LoadedTrainState, OptimizerConfig, Transition
 from ajax.types import Architecture
 
 #: The reference's CartPole and Atari configs (mttga/purejaxql@47af6d7,
@@ -239,6 +239,7 @@ class PQN(
             False,
             n_actions,
             warmup=False,
+            keep_q_values=True,
         )
 
     def decayed_optimizer_args(self, context: TrainContext) -> OptimizerConfig:
@@ -301,12 +302,7 @@ class PQN(
         # next observations the targets read: an action extension (JSRL) may
         # execute another than the policy's column (rollout.action).
         actions = rollout.executed_action
-        next_q = predict_q(
-            agent_state.actor_state,
-            agent_state.actor_state.params,
-            rollout.next_obs,
-        )
-        next_q_max = jnp.max(next_q, axis=-1, keepdims=True)
+        next_q_max = bootstrap_q_max(agent_state.actor_state, rollout)
         targets = compute_q_lambda_targets(
             rollout.reward * self.reward_scale,
             next_q_max,
@@ -424,6 +420,28 @@ class PQN(
 
 
 # -- PQN's equations, in the order the update calls them ---------------------
+def bootstrap_q_max(q_state: LoadedTrainState, rollout: Transition) -> jax.Array:
+    """max_a Q(s'_t, a) at each step's next observation s'_t, shaped
+    (n_steps, n_envs, 1): the bootstrap compute_q_lambda_targets reads.
+
+    Where step t ended no episode, s'_t is step t + 1's observation, whose
+    Q-values the acting pass computed at the same parameters
+    (rollout.q_values): only the last step's next observations take a pass,
+    as purejaxql's (pqn_gymnax.py:202, :221-243). Where step t ended an
+    episode, the targets mask the bootstrap, so step t + 1's value, the next
+    episode's first observation's, is never read. Every next observation
+    takes a pass without the acting values (another pipeline acted) or with
+    observation statistics, which moved during the rollout: the acting pass
+    read each step's."""
+    params = q_state.params
+    if rollout.q_values is None or q_state.obs_norm_info is not None:
+        next_q = predict_q(q_state, params, rollout.next_obs)
+    else:
+        last_q = predict_q(q_state, params, rollout.next_obs[-1:])
+        next_q = jnp.concatenate([rollout.q_values[1:], last_q])
+    return jnp.max(next_q, axis=-1, keepdims=True)
+
+
 @partial(jax.jit, static_argnames=["gamma", "q_lambda"])
 def compute_q_lambda_targets(
     rewards: jax.Array,

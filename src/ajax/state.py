@@ -77,6 +77,10 @@ class Transition(Replaceable):
     # gamma to the power of the steps an n-step row sums, which its target's
     # bootstrap takes in place of gamma (ajax.buffers.utils.n_step_rows).
     bootstrap_discount: Optional[jnp.ndarray] = None
+    # Q(s_t, .) from the acting pass of a greedy Q-network policy
+    # (ActionPipelineResult.q_values), for an on-policy value agent's
+    # bootstrap (PQN's bootstrap_q_max).
+    q_values: Optional[jnp.ndarray] = None
 
     def __len__(self):
         return self.obs.shape[0] if self.obs.ndim > 0 else 1

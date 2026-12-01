@@ -35,7 +35,7 @@ from flax import struct
 from flax.core import FrozenDict
 
 from ajax.agents import update_steps
-from ajax.agents.critics import compute_mean_critic_loss
+from ajax.agents.critics import compute_mean_critic_loss, ensemble_members
 from ajax.agents.families import (
     BELLMAN_CONTEXT,
     EncoderSharing,
@@ -462,11 +462,23 @@ def compute_policy_loss(
     """TD3 actor loss -Q1(s, mu(s)), or -min_i Q_i(s, mu(s)) with
     critics_minimum (Ni et al.'s recurrent TD3, td3.py:155-157), at the
     action the critics score (map_actions: a residual policy's executed
-    one); also returns mu(s) for extensions."""
+    one); also returns mu(s) for extensions.
+
+    -Q1 applies critic 0 alone, as the reference applies Critic.Q1 alone
+    (sfujim/TD3@34770cc TD3.py:59, :140): the whole ensemble's pass would
+    also run every other critic forward and backward to the action, for
+    values the loss never reads. A critic with memory keeps the whole pass,
+    its members' memories stacked with it."""
     actions = actor_dist(actor_state, actor_params, observations, carries).mean()
     scored = map_actions(actions)
-    q_all = q_values(critic_state, critic_state.params, observations, scored, carries)
-    q_read = jnp.min(q_all, axis=0) if critics_minimum else q_all[0]
+    if critics_minimum or carries is not None:
+        q_all = q_values(
+            critic_state, critic_state.params, observations, scored, carries
+        )
+        q_read = jnp.min(q_all, axis=0) if critics_minimum else q_all[0]
+    else:
+        first = ensemble_members(critic_state, jnp.arange(1))
+        q_read = q_values(first, first.params, observations, scored)[0]
     loss = -q_read.mean()
     return loss, (PolicyAuxiliaries(policy_loss=loss, q_mean=q_read.mean()), actions)
 

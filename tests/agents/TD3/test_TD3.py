@@ -157,6 +157,52 @@ def _recurrent_loss(state, batch, carries, *, shift: float, minimum: bool):
     return float(loss)
 
 
+def _shift_critic(critic, member: int, shift: float):
+    """critic with member's output layer bias moved up by shift: that
+    critic's every value read shift higher, the others' unchanged."""
+    params = jax.tree_util.tree_map_with_path(
+        lambda path, w: (
+            w.at[member].add(shift)
+            if "['model']['bias']" in jax.tree_util.keystr(path)
+            else w
+        ),
+        critic.params,
+    )
+    return critic.replace(params=params)
+
+
+def test_td3s_actor_loss_reads_critic_one_alone():
+    """sfujim/TD3 TD3.py:140: actor_loss = -Q1(s, mu(s)).mean(). Critic 0
+    read 100 higher lowers the loss by exactly 100 and leaves its gradient;
+    critic 1 read 100 higher, or 100 lower so that it is the minimum,
+    changes neither. Catches an actor loss reading the critics' minimum or
+    mean, or the wrong member once the loss applies critic 0 alone."""
+    from ajax.agents.TD3.TD3 import compute_policy_loss
+
+    agent = TD3("Pendulum-v1", actor_architecture=NET, critic_architecture=NET)
+    state = agent.init(KEY, make_context(agent))
+    obs = _batch(agent).obs
+    actor = state.actor_state
+
+    def loss_and_grad(critic):
+        def loss(params):
+            return compute_policy_loss(params, actor, critic, obs)[0]
+
+        return jax.value_and_grad(loss)(actor.params)
+
+    base, base_grad = loss_and_grad(state.critic_state)
+    for member, shift, moves in ((0, 100.0, -100.0), (1, 100.0, 0.0), (1, -100.0, 0.0)):
+        shifted, grad = loss_and_grad(_shift_critic(state.critic_state, member, shift))
+        # float32 losses of order 1 to 100: 1e-4 absolute covers rounding.
+        np.testing.assert_allclose(float(shifted), float(base) + moves, atol=1e-4)
+        # A constant added to Q leaves dQ/da, so the actor's gradient; the
+        # tolerance covers float32 rounding of the same products.
+        for leaf, base_leaf in zip(
+            jax.tree.leaves(grad), jax.tree.leaves(base_grad), strict=True
+        ):
+            np.testing.assert_allclose(leaf, base_leaf, rtol=1e-5, atol=1e-7)
+
+
 def test_recurrent_td3s_actor_maximises_the_critics_minimum():
     """td3.py:155-157: policy_loss = -min(q1, q2). Critic 0 read 100 higher
     leaves the minimum, critic 1's, as it was; sfujim's -Q1 drops by 100."""

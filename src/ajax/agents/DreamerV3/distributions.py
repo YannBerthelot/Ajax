@@ -10,8 +10,9 @@ float32. World model:
   ``jaxutils.py:103-121``).
 * :func:`bernoulli_loss` -- the continue head, logistic regression on soft
   labels (dreamerv3_spec 1.10; tfp ``Bernoulli(logits).log_prob``).
-* :func:`symlog_mse` -- the vector decoder, squared error in symlog space with
-  the 2411f7d tolerance (dreamerv3_spec 1.11; ``jaxutils.py:179-207``).
+* :func:`ajax.latent.losses.symlog_mse` -- the vector decoder, squared error
+  in symlog space with the 2411f7d tolerance (dreamerv3_spec 1.11;
+  ``jaxutils.py:179-207``), imported here from the shared latent losses.
 
 The reward head's and the critic's two-hot distribution is the shared
 :class:`ajax.distributional.TwoHot` (``TwoHot.dreamerv3``). Actor
@@ -45,10 +46,10 @@ from typing import NamedTuple, Union
 import jax
 import jax.numpy as jnp
 
-from ajax.distributional import symlog
+# symlog_mse moved to the shared latent losses; it still imports from here
+# (CLAUDE.md, refactoring rule 10: expand, then contract).
+from ajax.latent.losses import SYMLOG_MSE_TOLERANCE, symlog_mse  # noqa: F401
 
-#: 2411f7d ``TransformedMseDist(tol=1e-8)``: squared errors below it count 0.
-SYMLOG_MSE_TOLERANCE = 1e-8
 #: tfp's ``Normal`` log-normaliser constant ``0.5 log(2 pi)`` (normal.py:187).
 _HALF_LOG_TWO_PI = 0.5 * math.log(2.0 * math.pi)
 
@@ -139,22 +140,6 @@ def bernoulli_loss(logit: jax.Array, target: jax.Array) -> jax.Array:
     logit = jnp.asarray(logit, jnp.float32)
     target = jax.lax.stop_gradient(jnp.asarray(target, jnp.float32))
     return (1 - target) * jax.nn.softplus(logit) + target * jax.nn.softplus(-logit)
-
-
-def symlog_mse(prediction: jax.Array, target: jax.Array) -> jax.Array:
-    """Squared error in symlog space, summed over the last axis.
-
-    ``sum_i e_i`` with ``e_i = (pred_i - symlog(target_i))^2``, where squared
-    errors below :data:`SYMLOG_MSE_TOLERANCE` count as 0 and there is no
-    1/2 factor (``2411f7d:jaxutils.py:179-207`` ``TransformedMseDist``,
-    ``tol=1e-8``, ``agg='sum'``; dreamerv3_spec 1.11, deviations.md section
-    1). The prediction lives in symlog space; the target is raw and carries
-    no gradient. Shape ``[...]`` for inputs ``[..., F]``.
-    """
-    target = jax.lax.stop_gradient(symlog(jnp.asarray(target, jnp.float32)))
-    distance = (jnp.asarray(prediction, jnp.float32) - target) ** 2
-    distance = jnp.where(distance < SYMLOG_MSE_TOLERANCE, 0, distance)
-    return jnp.sum(distance, -1)
 
 
 class BoundedNormal(NamedTuple):

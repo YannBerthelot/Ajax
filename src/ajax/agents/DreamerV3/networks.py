@@ -73,7 +73,7 @@ from ajax.agents.DreamerV3.distributions import (
 )
 from ajax.agents.DreamerV3.state import DreamerV3Config
 from ajax.distributional import symlog
-from ajax.networks.blocks import NormedMLP, linear
+from ajax.networks.blocks import MLPHead, NormedMLP, linear
 from ajax.networks.utils import trunc_normal_fan_in
 
 #: DreamerV3's fan-in truncated normal (dreamerv3_spec 1.5, deviation D23).
@@ -328,34 +328,6 @@ class RSSM(nn.Module):
             .reshape(*x.shape[:-1], self.config.stoch, self.config.classes)
             .astype(jnp.float32)
         )
-
-
-class MLPHead(nn.Module):
-    """``layers`` hidden layers then a linear output of ``features`` units.
-
-    The reference ``MLP`` + ``Dist`` (``nets.py:372-441``): ``outscale``
-    reaches only the output layer (dreamerv3_spec 1.4, 1.5).
-    """
-
-    layers: int
-    units: int
-    features: int
-    outscale: float
-    dtype: Any = None
-
-    @nn.compact
-    def __call__(self, x: jax.Array) -> jax.Array:
-        x = NormedMLP.dreamerv3(self.layers, self.units, name="mlp", dtype=self.dtype)(
-            x
-        )
-        out = linear(
-            self.features,
-            KERNEL_INIT,
-            outscale=self.outscale,
-            name="out",
-            dtype=self.dtype,
-        )(x)
-        return out.astype(jnp.float32)
 
 
 class WorldModel(nn.Module):

@@ -19,6 +19,7 @@ from ajax.controller import (
 )
 from ajax.environments.utils import get_state_action_shapes
 from ajax.extensions.observe import pid_terms_at
+from ajax.latent import unit_l2
 from ajax.modules.pid_actor import PIDActor, PIDPolicy, check_pid_actor
 from ajax.networks import values
 from ajax.networks.distributions import squash
@@ -94,12 +95,7 @@ class Encoder(nn.Module):
         if self.dtype is not None:
             features = features.astype(jnp.float32)
         if self.penultimate_normalization:
-            # Each feature vector (last axis) to unit L2 norm, whatever the
-            # leading batch or time axes: flax's _l2_normalize formula and
-            # eps, bitwise equal to its axis=1 on (B, F) inputs.
-            return features * jax.lax.rsqrt(
-                (features * features).sum(axis=-1, keepdims=True) + 1e-12
-            )
+            return unit_l2(features)
         if self.layer_norm:
             return self.norm(features)
         return features

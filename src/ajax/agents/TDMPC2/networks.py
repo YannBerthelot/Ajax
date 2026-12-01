@@ -4,8 +4,10 @@ The five learned components of TD-MPC2 (Hansen et al., arXiv:2310.16828v2,
 Sec. 3.1, App. H) at the paper-era commit ``nicklashansen/tdmpc2@5f6fade``
 (``tdmpc2/common/world_model.py:16-31``, ``tdmpc2/common/layers.py``), built
 from the shared TD-MPC2 trunk :meth:`ajax.networks.blocks.NormedMLP.tdmpc2`
-(``Linear -> [Dropout] -> LayerNorm(1e-5) -> Mish``, kernels ``N(0, 0.02^2)``)
-and :func:`ajax.networks.blocks.linear`:
+(``Linear -> [Dropout] -> LayerNorm(1e-5) -> Mish``, kernels ``N(0, 0.02^2)``),
+:func:`ajax.networks.blocks.linear` and the latent components of
+:mod:`ajax.latent` (the encoder and dynamics are a
+:class:`~ajax.latent.LatentEncoder` and a :class:`~ajax.latent.LatentPredictor`):
 
 =============  ==============================  ================================
 component      input (reference order)         layers
@@ -57,7 +59,9 @@ import flax.linen as nn
 import jax
 import jax.numpy as jnp
 
+from ajax.latent import LatentEncoder, LatentPredictor, concat_inputs, simnorm
 from ajax.networks.blocks import NormedMLP, linear
+from ajax.user_warnings import warn_user
 
 if TYPE_CHECKING:
     from ajax.agents.TDMPC2.state import TDMPC2Config
@@ -107,51 +111,16 @@ MODEL_SIZE: dict[int, dict[str, int]] = {
 }
 
 
-def simnorm(x: jax.Array, simnorm_dim: int = 8) -> jax.Array:
-    """Simplicial normalisation: softmax over consecutive groups of ``simnorm_dim``.
-
-    ``layers.py:65-82`` (tdmpc2_spec 1.3): ``x [..., D]`` is viewed as
-    ``[..., D / V, V]``, softmaxed over the last axis and viewed back. No
-    temperature (paper Eq. 5 and App. H contradict each other; the code has
-    none).
-    """
-    shape = x.shape
-    if shape[-1] % simnorm_dim:
-        raise ValueError(
-            f"SimNorm needs a width divisible by {simnorm_dim}, got {shape[-1]}"
-        )
-    groups = x.reshape(*shape[:-1], shape[-1] // simnorm_dim, simnorm_dim)
-    # The softmax in float32 whatever the layers' compute dtype.
-    groups = groups.astype(jnp.promote_types(groups.dtype, jnp.float32))
-    return jax.nn.softmax(groups, axis=-1).reshape(shape)
-
-
-def concat_inputs(
-    x: jax.Array,
-    task_emb: Optional[jax.Array] = None,
-    action: Optional[jax.Array] = None,
-) -> jax.Array:
-    """``[x, e, a]`` with the absent parts left out (``world_model.py:78-120``).
-
-    The task embedding ``e [..., task_dim]`` is broadcast over the leading
-    axes of ``x``, as ``task_emb`` repeats it over the horizon and batch
-    (``world_model.py:87-90``).
-    """
-    parts = [x]
-    if task_emb is not None:
-        parts.append(jnp.broadcast_to(task_emb, (*x.shape[:-1], task_emb.shape[-1])))
-    if action is not None:
-        parts.append(action)
-    return jnp.concatenate(parts, axis=-1)
-
-
-def simnorm_head(latent_dim: int, simnorm_dim: int, dtype: Any = None) -> NormedMLP:
+def simnorm_head(
+    latent_dim: int, simnorm_dim: int, dtype: Any = None, **module_kwargs: Any
+) -> NormedMLP:
     """``NormedLinear(act=SimNorm)``: ``Linear -> LayerNorm(1e-5) -> SimNorm``.
 
     The last layer of the encoder and of the dynamics (``layers.py:85-100,
     121``; tdmpc2_spec 1.3-1.5): the TD-MPC2 trunk layer of
     :meth:`ajax.networks.blocks.NormedMLP.tdmpc2` with SimNorm in place of
-    Mish. Construct it inside an ``nn.compact`` method; it is named ``head``.
+    Mish, the ``head`` of a :class:`ajax.latent.LatentEncoder` or
+    :class:`ajax.latent.LatentPredictor`.
     """
     return NormedMLP(
         layers=1,
@@ -160,45 +129,37 @@ def simnorm_head(latent_dim: int, simnorm_dim: int, dtype: Any = None) -> Normed
         norm="layer",
         norm_eps=1e-5,
         kernel_init=KERNEL_INIT,
-        name="head",
         dtype=dtype,
+        **module_kwargs,
     )
 
 
-class Encoder(nn.Module):
-    """State encoder ``h([obs, e])`` to the latent (``layers.py:142-153``)."""
-
-    enc_dim: int
-    num_enc_layers: int
-    latent_dim: int
-    simnorm_dim: int
-    dtype: Any = None
-
-    @nn.compact
-    def __call__(
-        self, obs: jax.Array, task_emb: Optional[jax.Array] = None
-    ) -> jax.Array:
-        x = concat_inputs(obs, task_emb)
-        hidden = max(self.num_enc_layers - 1, 1)
-        x = NormedMLP.tdmpc2(hidden, self.enc_dim, name="trunk", dtype=self.dtype)(x)
-        return simnorm_head(self.latent_dim, self.simnorm_dim, self.dtype)(x)
+def make_encoder(
+    enc_dim: int,
+    num_enc_layers: int,
+    latent_dim: int,
+    simnorm_dim: int,
+    dtype: Any = None,
+) -> LatentEncoder:
+    """State encoder ``h([obs, e])`` to the latent (``layers.py:142-153``):
+    ``max(num_enc_layers - 1, 1)`` TD-MPC2 hidden layers, then the SimNorm
+    head."""
+    hidden = max(num_enc_layers - 1, 1)
+    return LatentEncoder(
+        trunk=NormedMLP.tdmpc2(hidden, enc_dim, dtype=dtype),
+        head=simnorm_head(latent_dim, simnorm_dim, dtype),
+    )
 
 
-class Dynamics(nn.Module):
-    """Latent dynamics ``d([z, e, a])`` (``world_model.py:25, 104-111``)."""
-
-    mlp_dim: int
-    latent_dim: int
-    simnorm_dim: int
-    dtype: Any = None
-
-    @nn.compact
-    def __call__(
-        self, z: jax.Array, action: jax.Array, task_emb: Optional[jax.Array] = None
-    ) -> jax.Array:
-        x = concat_inputs(z, task_emb, action)
-        x = NormedMLP.tdmpc2(2, self.mlp_dim, name="trunk", dtype=self.dtype)(x)
-        return simnorm_head(self.latent_dim, self.simnorm_dim, self.dtype)(x)
+def make_dynamics(
+    mlp_dim: int, latent_dim: int, simnorm_dim: int, dtype: Any = None
+) -> LatentPredictor:
+    """Latent dynamics ``d([z, e, a])`` (``world_model.py:25, 104-111``): two
+    TD-MPC2 hidden layers, then the SimNorm head."""
+    return LatentPredictor(
+        trunk=NormedMLP.tdmpc2(2, mlp_dim, dtype=dtype),
+        head=simnorm_head(latent_dim, simnorm_dim, dtype),
+    )
 
 
 class RewardHead(nn.Module):
@@ -324,10 +285,12 @@ class WorldModel(nn.Module):
 
     def setup(self) -> None:
         dtype = self.dtype
-        self.encoder = Encoder(
+        self.encoder = make_encoder(
             self.enc_dim, self.num_enc_layers, self.latent_dim, self.simnorm_dim, dtype
         )
-        self.dynamics = Dynamics(self.mlp_dim, self.latent_dim, self.simnorm_dim, dtype)
+        self.dynamics = make_dynamics(
+            self.mlp_dim, self.latent_dim, self.simnorm_dim, dtype
+        )
         self.reward = RewardHead(self.mlp_dim, self.num_bins, dtype)
         self.q = QEnsemble(self.num_q, self.mlp_dim, self.num_bins, self.dropout, dtype)
         if self.episodic:
@@ -423,3 +386,21 @@ def make_policy_prior(config: TDMPC2Config, action_dim: int) -> PolicyPrior:
         action_dim=action_dim,
         dtype=jnp.dtype(config.compute_dtype),
     )
+
+
+# Encoder and Dynamics, the classes make_encoder and make_dynamics replace,
+# still build the same modules, with a warning, until a later release removes
+# them (CLAUDE.md, refactoring rule 10: expand, then contract). A comment, not
+# a docstring: the API reference renders this module's documented functions,
+# and this hook is none of them.
+def __getattr__(name: str) -> Any:
+    replaced = {"Encoder": make_encoder, "Dynamics": make_dynamics}
+    if name in replaced:
+        warn_user(
+            f"ajax.agents.TDMPC2.networks.{name} is now"
+            f" {replaced[name].__name__}, built from ajax.latent; the old name"
+            " still works and goes in a later release.",
+            FutureWarning,
+        )
+        return replaced[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -3311,6 +3311,18 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>DeepMind Control's walker and cheetah tasks, on MuJoCo.</strong>
+  <code>"gymnasium:dmc/&lt;domain&gt;-&lt;task&gt;-v0"</code> runs walker stand, walk, run, flip
+  and spin and cheetah run, run_backward, walk and walk_backward, the tasks
+  TD-JEPA and other zero-shot methods evaluate on (<code>ajax.environments.dmc</code>).
+  They step as dm_control steps them, without dm_control, which needs
+  labmaze and cannot be installed past Python 3.12: a conformance test
+  finds them equal to dm_control 1.0.48's recorded steps.
+  <code>ajax.datasets.exorl.relabel</code> computes a task's rewards from ExORL's
+  recorded simulator states, for <code>load</code>. The tasks' code and models are
+  copied from dm_control (Apache 2.0) and Touati et al.'s
+  <code>controllable_agent</code> (MIT), with their licences; walker spin is written
+  from the definition TD-JEPA's code uses.</li>
 <li><strong>ExORL's datasets load into transition datasets.</strong>
   <code>ajax.datasets.exorl.load(folder, n_episodes)</code> reads ExORL's exploratory
   DeepMind Control episodes (Yarats et al., 2022) once extracted, in

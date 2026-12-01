@@ -875,6 +875,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Gymnasium environments">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#deepmind-controls-walker-and-cheetah" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DeepMind Control's walker and cheetah
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3288,6 +3305,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Gymnasium environments">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#deepmind-controls-walker-and-cheetah" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DeepMind Control's walker and cheetah
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4113,6 +4147,63 @@ warning also names MuJoCo Playground's DeepMind Control tasks close to
 several of them (<code>"CheetahRun"</code>, <code>"HopperHop"</code>, <code>"WalkerWalk"</code>,
 <code>"HumanoidRun"</code>, <code>"ReacherEasy"</code>, ...): other tasks, with another model, a
 reward between 0 and 1 and no early termination.</p>
+<h3 id="deepmind-controls-walker-and-cheetah">DeepMind Control's walker and cheetah<a class="headerlink" href="#deepmind-controls-walker-and-cheetah" title="Permanent link">&para;</a></h3>
+<p>The walker and cheetah tasks that TD-JEPA and other zero-shot methods evaluate
+on are Gymnasium environments with the ids <code>"dmc/&lt;domain&gt;-&lt;task&gt;-v0"</code>. They
+run on MuJoCo, without dm_control, which needs labmaze and so cannot be
+installed past Python 3.12 (<code>ajax.environments.dmc</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Tasks</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>walker</td>
+<td><code>stand</code>, <code>walk</code>, <code>run</code></td>
+<td>dm_control 1.0.48</td>
+</tr>
+<tr>
+<td>walker</td>
+<td><code>flip</code></td>
+<td>Touati et al. (2023), <code>controllable_agent</code></td>
+</tr>
+<tr>
+<td>walker</td>
+<td><code>spin</code></td>
+<td>TD-JEPA's code, written from its definition</td>
+</tr>
+<tr>
+<td>cheetah</td>
+<td><code>run</code></td>
+<td>dm_control 1.0.48</td>
+</tr>
+<tr>
+<td>cheetah</td>
+<td><code>run_backward</code>, <code>walk</code>, <code>walk_backward</code></td>
+<td>Touati et al. (2023), <code>controllable_agent</code></td>
+</tr>
+</tbody>
+</table>
+<p>An episode is 1,000 steps long and never terminates, with rewards between 0
+and 1. Their resets, steps, observations and rewards equal dm_control's
+exactly: <code>tests/conformance/test_dmc_tasks.py</code> compares them with recorded
+dm_control steps. <code>ajax.datasets.exorl.relabel</code> computes a task's rewards from
+ExORL's recorded simulator states, so an agent trains offline on that task
+and is evaluated on it:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># doc: skip (needs ExORL&#39;s walker data and the gymnasium extra)</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">IQL</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">exorl</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="n">folder</span> <span class="o">=</span> <span class="s2">&quot;~/Documents/dataset/exorl/walker/rnd/buffer&quot;</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="n">rewards</span> <span class="o">=</span> <span class="n">exorl</span><span class="o">.</span><span class="n">relabel</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">&quot;walker&quot;</span><span class="p">,</span> <span class="s2">&quot;run&quot;</span><span class="p">,</span> <span class="n">n_episodes</span><span class="o">=</span><span class="mi">5_000</span><span class="p">)</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="n">data</span> <span class="o">=</span> <span class="n">exorl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">n_episodes</span><span class="o">=</span><span class="mi">5_000</span><span class="p">,</span> <span class="n">rewards</span><span class="o">=</span><span class="n">rewards</span><span class="p">)</span>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">IQL</span><span class="p">(</span><span class="s2">&quot;gymnasium:dmc/walker-run-v0&quot;</span><span class="p">,</span> <span class="n">buffer_size</span><span class="o">=</span><span class="mi">5_000_000</span><span class="p">)</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="n">state</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train_offline</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">n_updates</span><span class="o">=</span><span class="mi">1_000_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</code></pre></div>
 <h2 id="normalisation">Normalisation<a class="headerlink" href="#normalisation" title="Permanent link">&para;</a></h2>
 <p>Running statistics, pooled over the <code>n_envs</code> copies, normalise what the
 agent learns from:</p>
@@ -4184,24 +4275,24 @@ raw by declaring it (<code>observes_normalised = False</code>) instead.</p>
 integral <code>I</code> and its difference <code>D</code>. The observation feature <code>PIDTermsInput</code>
 appends <code>(e, I, D)</code> to the observation, so any agent that takes features can
 read them:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># doc: skip (needs the optional plane group: uv sync --group plane)</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">target_gym</span><span class="w"> </span><span class="kn">import</span> <span class="n">FirstOrderSystem</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.observe</span><span class="w"> </span><span class="kn">import</span> <span class="n">PIDTermsInput</span>
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="c1"># FirstOrderSystem observes [x, target]: index 0 is controlled, index 1 its set-point.</span>
-<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="n">terms</span> <span class="o">=</span> <span class="n">PIDTermsInput</span><span class="p">(</span><span class="n">current_idx</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,),</span> <span class="n">target_idx</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,),</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
-<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
-<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>    <span class="n">FirstOrderSystem</span><span class="p">(),</span>
-<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>    <span class="n">n_envs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
-<a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>    <span class="n">normalize_observations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
-<a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">terms</span><span class="p">,),</span>
-<a id="__codelineno-19-15" name="__codelineno-19-15" href="#__codelineno-19-15"></a><span class="p">)</span>
-<a id="__codelineno-19-16" name="__codelineno-19-16" href="#__codelineno-19-16"></a><span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">1_000</span><span class="p">)</span>
-<a id="__codelineno-19-17" name="__codelineno-19-17" href="#__codelineno-19-17"></a><span class="n">stats</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">collector_state</span><span class="o">.</span><span class="n">obs_norm_info</span>  <span class="c1"># SAC normalises observations itself</span>
-<a id="__codelineno-19-18" name="__codelineno-19-18" href="#__codelineno-19-18"></a><span class="nb">print</span><span class="p">(</span><span class="n">stats</span><span class="o">.</span><span class="n">mean</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>  <span class="c1"># (1, 2): the plant&#39;s columns; the terms after them stay raw</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="c1"># doc: skip (needs the optional plane group: uv sync --group plane)</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">target_gym</span><span class="w"> </span><span class="kn">import</span> <span class="n">FirstOrderSystem</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.observe</span><span class="w"> </span><span class="kn">import</span> <span class="n">PIDTermsInput</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="c1"># FirstOrderSystem observes [x, target]: index 0 is controlled, index 1 its set-point.</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="n">terms</span> <span class="o">=</span> <span class="n">PIDTermsInput</span><span class="p">(</span><span class="n">current_idx</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,),</span> <span class="n">target_idx</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,),</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a>    <span class="n">FirstOrderSystem</span><span class="p">(),</span>
+<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a>    <span class="n">n_envs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a>    <span class="n">normalize_observations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
+<a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">terms</span><span class="p">,),</span>
+<a id="__codelineno-20-15" name="__codelineno-20-15" href="#__codelineno-20-15"></a><span class="p">)</span>
+<a id="__codelineno-20-16" name="__codelineno-20-16" href="#__codelineno-20-16"></a><span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">1_000</span><span class="p">)</span>
+<a id="__codelineno-20-17" name="__codelineno-20-17" href="#__codelineno-20-17"></a><span class="n">stats</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">collector_state</span><span class="o">.</span><span class="n">obs_norm_info</span>  <span class="c1"># SAC normalises observations itself</span>
+<a id="__codelineno-20-18" name="__codelineno-20-18" href="#__codelineno-20-18"></a><span class="nb">print</span><span class="p">(</span><span class="n">stats</span><span class="o">.</span><span class="n">mean</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>  <span class="c1"># (1, 2): the plant&#39;s columns; the terms after them stay raw</span>
 </code></pre></div>
 <p>The observation becomes <code>[raw observation, e, I, D]</code>, <code>3 * n_errors</code>
 columns longer. <code>dt</code> is the sampling period: the integral sums <code>dt * e</code> and

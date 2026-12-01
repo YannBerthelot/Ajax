@@ -987,56 +987,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="CPU or GPU">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#many-mjx-simulations-at-once-on-a-cpu" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Many MJX simulations at once on a CPU
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#logging" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Logging
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#agent-speeds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Agent speeds
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#other-measured-costs" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Other measured costs
-      
-    </span>
-  </a>
-  
 </li>
       
     </ul>
@@ -3204,56 +3154,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="CPU or GPU">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#many-mjx-simulations-at-once-on-a-cpu" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Many MJX simulations at once on a CPU
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#logging" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Logging
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#agent-speeds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Agent speeds
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#other-measured-costs" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Other measured costs
-      
-    </span>
-  </a>
-  
 </li>
       
     </ul>
@@ -4387,10 +4287,10 @@ learning you want, then use seeds to fill the device.</p>
 <tr>
 <td>TD3</td>
 <td>CheetahRun</td>
-<td style="text-align: right;">62</td>
-<td style="text-align: right;">1,351</td>
-<td style="text-align: right;">22 times</td>
-<td style="text-align: right;">50 / 26</td>
+<td style="text-align: right;">65</td>
+<td style="text-align: right;">1,369</td>
+<td style="text-align: right;">21 times</td>
+<td style="text-align: right;">51 / 30</td>
 </tr>
 <tr>
 <td>ASAC</td>
@@ -4475,42 +4375,46 @@ learning you want, then use seeds to fill the device.</p>
 <tr>
 <td>DQN</td>
 <td>Breakout</td>
-<td style="text-align: right;">4,629</td>
-<td style="text-align: right;">17,027</td>
-<td style="text-align: right;">3.7 times</td>
-<td style="text-align: right;">10 / 5</td>
+<td style="text-align: right;">182</td>
+<td style="text-align: right;">9,119</td>
+<td style="text-align: right;">50 times</td>
+<td style="text-align: right;">9 / 5</td>
 </tr>
 <tr>
 <td>PQN</td>
 <td>Breakout</td>
-<td style="text-align: right;">24,766</td>
-<td style="text-align: right;">433,098</td>
-<td style="text-align: right;">17 times</td>
-<td style="text-align: right;">10 / 13</td>
+<td style="text-align: right;">1,138</td>
+<td style="text-align: right;">132,646</td>
+<td style="text-align: right;">117 times</td>
+<td style="text-align: right;">16 / 14</td>
 </tr>
 <tr>
 <td>PPO</td>
 <td>Breakout</td>
-<td style="text-align: right;">8,413</td>
-<td style="text-align: right;">87,183</td>
-<td style="text-align: right;">10 times</td>
-<td style="text-align: right;">16 / 18</td>
+<td style="text-align: right;">224</td>
+<td style="text-align: right;">53,477</td>
+<td style="text-align: right;">238 times</td>
+<td style="text-align: right;">19 / 14</td>
 </tr>
 <tr>
 <td>UDRL</td>
 <td>Breakout</td>
-<td style="text-align: right;">1,156</td>
-<td style="text-align: right;">7,132</td>
-<td style="text-align: right;">6.2 times</td>
-<td style="text-align: right;">13 / 12</td>
+<td style="text-align: right;">704</td>
+<td style="text-align: right;">41,809</td>
+<td style="text-align: right;">59 times</td>
+<td style="text-align: right;">21 / 19</td>
 </tr>
 </tbody>
 </table>
-<p>Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits <code>aade1b5</code> and <code>7687a4d</code> and <code>7bc8b3c</code> (<a href="https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6">records</a>). On CheetahRun and HalfCheetah-v5, the CPU column runs MJX's pure-JAX physics, the GPU column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX devices, one per core (<code>JAX_NUM_CPU_DEVICES</code>).</p>
+<p>Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits <code>aade1b5</code> and <code>b4b0db7</code> and <code>7687a4d</code> and <code>39403af</code> and <code>93f4872</code> and <code>7bc8b3c</code> (<a href="https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6">records</a>). On CheetahRun and HalfCheetah-v5, the CPU column runs MJX's pure-JAX physics, the GPU column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX devices, one per core (<code>JAX_NUM_CPU_DEVICES</code>).</p>
 <!-- agent-timing:end -->
 
-<p>The Breakout rows, here and by seeds below, timed an MLP on the flattened
-image, not MinAtar's CNN, and will be re-timed with the CNN.</p>
+<p>The Breakout rows, here and by seeds below, train with MinAtar's network,
+Ajax's default on MinAtar's games since #572: PPO's after #578, PQN's after</p>
+<h1 id="580-and-udrls-after-576-with-udrl-at-16-environments-per-seed-the">580 and UDRL's after #576, with UDRL at 16 environments per seed, the<a class="headerlink" href="#580-and-udrls-after-576-with-udrl-at-16-environments-per-seed-the" title="Permanent link">&para;</a></h1>
+<p>setting #574 gives the benchmark. Their records' commits 39403af, 93f4872,
+01ab737 and b4b0db7 are local: main at 1a9e961, bab8cfc, 2cf13b2 and 8d258a7
+with timing records and UDRL's setting added.</p>
 <p>Each agent has the <a href="../../reproduction/benchmark/">benchmark's</a> settings,
 except that the off-policy agents started their updates by step 256 in these
 runs, so that the timed segments train throughout. Each speed is that of the
@@ -4525,10 +4429,11 @@ benchmark's <a href="../../reproduction/benchmark/#at-a-glance">score against ti
 turns these speeds into hours.</p>
 <p>A GPU gains most where updates take the time: many critics, wide networks
 and world models (REDQ, TQC, CrossQ, DreamerV3, TD-MPC2) train about 60 to
-110 times as fast on the L40S. It gains little on one simulator step per seed:
-AVG, APO and DQN gain 1.7 to 3.7 times, and PPO on CheetahRun runs faster on
-the four CPU cores: with one environment per seed, the card steps only 10
-simulations at a time.</p>
+110 times as fast on the L40S, and the Breakout agents, whose convolutions
+are slow on the CPU, 50 to 238 times. It gains little on one simulator step
+per seed: AVG and APO gain 1.7 to 2.8 times, and PPO on CheetahRun runs
+faster on the four CPU cores: with one environment per seed, the card steps
+only 10 simulations at a time.</p>
 <p>How the gain changes with the number of seeds trained together, on
 HalfCheetah-v5 through gymnasium-mjx, the
 <a href="#against-other-libraries">speed comparison's</a> task (MuJoCo Warp on the GPU,
@@ -4559,9 +4464,9 @@ and at 50 about 500 GB.</p>
 <tr>
 <td>TD3</td>
 <td>HalfCheetah-v5</td>
-<td style="text-align: right;">2.2</td>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">37</td>
+<td style="text-align: right;">1.8</td>
+<td style="text-align: right;">9.1</td>
+<td style="text-align: right;">31</td>
 </tr>
 <tr>
 <td>ASAC</td>
@@ -4636,45 +4541,46 @@ and at 50 about 500 GB.</p>
 <tr>
 <td>DQN</td>
 <td>Breakout</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">3.7</td>
-<td style="text-align: right;">20</td>
+<td style="text-align: right;">9.3</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">122</td>
 </tr>
 <tr>
 <td>PQN</td>
 <td>Breakout</td>
-<td style="text-align: right;">17</td>
-<td style="text-align: right;">17</td>
-<td style="text-align: right;">49</td>
+<td style="text-align: right;">54</td>
+<td style="text-align: right;">117</td>
+<td style="text-align: right;">212</td>
 </tr>
 <tr>
 <td>PPO</td>
 <td>Breakout</td>
-<td style="text-align: right;">2.7</td>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">36</td>
+<td style="text-align: right;">62</td>
+<td style="text-align: right;">238</td>
+<td style="text-align: right;">316</td>
 </tr>
 <tr>
 <td>UDRL</td>
 <td>Breakout</td>
-<td style="text-align: right;">7.5</td>
-<td style="text-align: right;">6.2</td>
-<td style="text-align: right;">31</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">59</td>
+<td style="text-align: right;">109</td>
 </tr>
 </tbody>
 </table>
 <!-- agent-gain-by-seeds:end -->
 
-<p>With one seed, the GPU wins by little where updates are light: 1 to 7.5
-times (PQN 17), and PPO on HalfCheetah runs faster on the CPU. Agents with
-heavy updates gain 20 to 140 times already.</p>
+<p>With one seed, the GPU wins by little where updates are light: 1.8 to 5.9
+times on HalfCheetah, and PPO there runs faster on the CPU. Agents with heavy
+updates gain 20 to 140 times already, and the Breakout agents 9.3 to 62.</p>
 <p>On the CPU, the four devices are full by 10 seeds: from 10 to 50, each agent's
-total stays about the same or falls (Breakout's by up to 30%; PPO's and APO's
-on HalfCheetah grow about 1.4 times), so each seed runs about five times
-slower. The L40S still has room at 10 seeds for most agents: their total
-grows 2.1 to 4.5 times by 50 seeds, and their gain with it, SAC's from 12 to
-39 times and PPO's on HalfCheetah from 1 to 3.1. TQC, CrossQ and TD-MPC2 fill
-the card by 10 seeds, so their total stays about the same at 50. REDQ's total
+total stays within 15% (PPO's and APO's on HalfCheetah grow about 1.4 times),
+so each seed runs about five times slower. The L40S still has room at 10
+seeds for most agents: their total grows 2.6 to 4.5 times by 50 seeds, and
+their gain with it, SAC's from 12 to 39 times and PPO's on HalfCheetah from 1
+to 3.1. PQN, UDRL and PPO on Breakout use more of the card at 10 seeds: their
+total grows 1.2 to 1.7 times. TQC, CrossQ and TD-MPC2 fill the card by 10
+seeds, so their total stays about the same at 50. REDQ's total
 falls, from 591 to 361 steps per second, and its gain from 68 to 41 times:
 past about a dozen seeds its critics outgrow the L40S's L2 cache, which
 <a href="#seeds-in-groups">seeds in groups</a> works around.</p>

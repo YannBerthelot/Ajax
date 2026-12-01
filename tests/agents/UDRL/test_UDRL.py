@@ -260,7 +260,9 @@ def test_on_images_the_command_moves_each_states_action_scores_its_own_way():
         raw = jnp.concatenate([images.astype(jnp.float32), commands], axis=-1)
         obs = udrl_file.scale_command(raw, agent.command_scale_r, agent.command_scale_h)
         pi, _ = get_pi(state.actor_state, state.actor_state.params, obs)
-        return pi.logits
+        # Centred: distrax's logits are log-probabilities, each state's
+        # shifted by its own normaliser.
+        return pi.logits - pi.logits.mean(-1, keepdims=True)
 
     moved = np.asarray(scores([20.0, 50.0]) - scores([1.0, 100.0]))
     assert np.abs(moved).max() > 0

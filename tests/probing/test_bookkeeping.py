@@ -30,7 +30,7 @@ from . import readouts as R
 from .verdict import STAGE_1, Case, Query, check, params, xparam
 
 CASES: dict[str, Case] = {}
-ANSWER_DIGEST = "68b3852ebd0f"  # verdict.digest(CASES): every answer, pinned
+ANSWER_DIGEST = "bb65bd49c232"  # verdict.digest(CASES): every answer, pinned
 L = 7
 
 
@@ -301,11 +301,11 @@ def test_p2_logging_worker_writes_every_event(agent: str, tmp_path: Any) -> None
 
 # --- P7: UDRL's hindsight commands, learned from its replay of episodes -----
 # The chain: constant observation, reward = action in {0, 1}, truncated after
-# 8 steps. The warm-up's 32 random episodes, then a training phase of 8
-# updates per episode (one update per step, as before the episode loop); the
-# replay keeps every episode. Commands scaled 1/8 (the defaults put (0, 1)
-# and (1, 1) 0.02 apart); learning rate 1e-4. A label (h, h) was earned by h
-# ones in an episode's last h steps, (0, h) by h zeros.
+# 8 steps. The warm-up's 32 random episodes, which hold every label, then a
+# training phase of 8 updates per episode (one update per step); the replay
+# keeps every episode. Commands scaled 1/8; UDRL's default network and
+# learning rate. A label (h, h) was earned by h ones in an episode's last h
+# steps, (0, h) by h zeros.
 
 EP = 8
 
@@ -316,9 +316,9 @@ def _chain(st: envs.State, a: jax.Array, key: Any) -> tuple:
 
 CHAIN = envs.Spec("udrl_chain", _chain, lambda st: jnp.zeros(1), actions=2, limit=EP)
 P7_UDRL: dict[str, Any] = {"n_envs": 1, "n_steps": 4, "n_updates_per_iter": EP}
-P7_UDRL |= {"actor_learning_rate": 1e-4, "actor_architecture": agents.NET}
+P7_UDRL |= {"actor_architecture": agents.NET}
 P7_UDRL |= {"command_scale_r": 1 / EP, "command_scale_h": 1 / EP, "batch_size": 64}
-P7_UDRL |= {"n_warm_up_episodes": 32, "n_episodes_per_iter": 1, "replay_size": 512}
+P7_UDRL |= {"n_warm_up_episodes": 32, "n_episodes_per_iter": 1, "replay_size": 2048}
 
 
 def udrl_agent(**kw: Any) -> Any:
@@ -378,10 +378,10 @@ CASES["p7-UDRL"] = Case(
         for k, (r, h) in P7_COMMANDS.items()
     ),
     runs.readings(udrl_agent, _p7_read),
-    2048,
-    (0.055, 0.067, 0.091, 0.099),
-    note="episode loop (2026-12-01): chosen on 1000-1031 at 2048 (3072, 4096"
-    " closer); cert 32/32 on 3000-3031",
+    16384,
+    (0.02, 0.062, 0.02, 0.053),
+    note="episode loop, bilinear network (2026-12-01): ladder 1024-16384 on"
+    " 1000-1031, 16384 the first within; cert 32/32 on 3000-3031",
 )
 
 

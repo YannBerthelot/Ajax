@@ -3311,6 +3311,13 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>octax:brix in the speed comparison.</strong> PPO and PQN on octax's CHIP-8
+  Brix with 1, 10 and 50 seeds on the GPU, against octax's own agents at the
+  commit of riiswa/octax#21: Ajax runs at 0.91 to 0.92 times octax's speed
+  with PPO and 0.97 to 1.00 times with PQN. Ajax's PQN and TD3 cells were
+  timed again after #577 and #580, and the comparison's GPU runs keep JAX's
+  default memory preallocation (<code>benchmarks/speed</code>, figures in the README
+  and the guide).</li>
 <li><strong>DeepMind Control's walker and cheetah tasks, on MuJoCo.</strong>
   <code>"gymnasium:dmc/&lt;domain&gt;-&lt;task&gt;-v0"</code> runs walker stand, walk, run, flip
   and spin and cheetah run, run_backward, walk and walk_backward, the tasks

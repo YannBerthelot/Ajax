@@ -6,6 +6,9 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **The README speed figures are drawn at the README column's width** (838 px
+  on github.com), so their text is about the size of the README's; the
+  time-to-train curves take three columns at most.
 - **Breaking: UDRL runs Srivastava et al.'s algorithm, as the authors'
   LunarLander notebook does** (arXiv:1912.02877; the paper links the
   notebook). UDRL's defaults had drifted from the paper; on MinAtar with one
@@ -116,6 +119,13 @@ PyPI as `ajax-rl`.
   the training program's temporary memory goes from 2.15 to 0.44 GB per
   seed, so 50 seeds fit under JAX's default memory cap (22 GB; they needed
   about 108).
+- **PQN needs less memory on images.** Its rollout keeps 0/1 images
+  (MinAtar's and octax's, when the observations are not normalised) in a
+  byte each, as PPO's does, and each minibatch is read back in float32. The
+  maths is the same. On `octax:brix` with octax's PQN settings (512 envs x
+  32 steps) on an L40S, the training program's temporary memory goes from
+  1.23 to 0.42 GB per seed, so 50 seeds fit under JAX's default memory cap
+  (21 GB; they needed about 61).
 - **PQN reads the Q-values it acted with.** PQN's targets bootstrap on
   max_a Q at each step's next observation, for which it ran the Q-network
   over the whole rollout again after collecting it. It now keeps the

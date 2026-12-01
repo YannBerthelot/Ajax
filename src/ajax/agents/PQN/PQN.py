@@ -46,6 +46,7 @@ from ajax.agents.minibatch import get_minibatches_from_batch
 from ajax.agents.PQN.networks import PQNNetwork
 from ajax.agents.presets import Preset
 from ajax.agents.update_steps import derive_extensions_key
+from ajax.buffers.utils import as_read
 from ajax.environments.interaction import epsilon_greedy, explore_pipeline
 from ajax.environments.utils import get_action_dim
 from ajax.evaluate import ValueEstimate
@@ -321,9 +322,9 @@ class PQN(
         target_metrics: dict = {}
         if extensions:
             target_batch = {
-                "observations": rollout.obs,
+                "observations": as_read(rollout.obs),
                 "actions": actions,
-                "next_observations": rollout.next_obs,
+                "next_observations": as_read(rollout.next_obs),
                 "rewards": rollout.reward,
                 # Where the target cut the bootstrap, as the replay agents pass.
                 "dones": rollout.terminated,
@@ -342,6 +343,8 @@ class PQN(
             )
             agent_state = agent_state.replace(ext_state=ext_state)
         targets = jax.lax.stop_gradient(targets)
+        # The rollout's observations are shuffled as kept (bool for 0/1
+        # images) and read back one minibatch at a time, never all at once.
         batch = (rollout.obs, actions, targets)
         td_loss_fn = (
             compute_half_mse_td_loss if self.td_loss_fn is None else self.td_loss_fn
@@ -364,7 +367,7 @@ class PQN(
                 (observations, actions, targets), loss_key = minibatch_and_key
                 q_state, value_aux, loss_metrics = q_gradient_step(
                     agent_state,
-                    observations,
+                    as_read(observations),
                     actions,
                     targets,
                     td_loss_fn,
@@ -417,6 +420,9 @@ class PQN(
         ),
         "critic_loss": frozenset({"actions", "q_state"}),
     }
+    # The rollout keeps its observations compact (collect_experience's
+    # compact_observations); the update reads them back with as_read.
+    reads_compact_observations = True
 
 
 # -- PQN's equations, in the order the update calls them ---------------------
@@ -432,12 +438,13 @@ def bootstrap_q_max(q_state: LoadedTrainState, rollout: Transition) -> jax.Array
     episode's first observation's, is never read. Every next observation
     takes a pass without the acting values (another pipeline acted) or with
     observation statistics, which moved during the rollout: the acting pass
-    read each step's."""
+    read each step's. Observations kept compact (collect_experience's
+    compact_observations) are read back with as_read."""
     params = q_state.params
     if rollout.q_values is None or q_state.obs_norm_info is not None:
-        next_q = predict_q(q_state, params, rollout.next_obs)
+        next_q = predict_q(q_state, params, as_read(rollout.next_obs))
     else:
-        last_q = predict_q(q_state, params, rollout.next_obs[-1:])
+        last_q = predict_q(q_state, params, as_read(rollout.next_obs[-1:]))
         next_q = jnp.concatenate([rollout.q_values[1:], last_q])
     return jnp.max(next_q, axis=-1, keepdims=True)
 

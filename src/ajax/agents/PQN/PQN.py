@@ -119,8 +119,9 @@ class PQN(
     purejaxql/config/alg/pqn_minatar.yaml): 128 envs of 32 steps, 2 epochs
     of 32 minibatches, RAdam at 5e-4 decayed linearly over the run, lambda
     0.65, gamma 0.99, epsilon from 1 to 0.05 over the first 10% of the run,
-    and MinAtar's network on images. On vector observations, which that
-    config does not cover, the network is the 128-128 LayerNorm MLP.
+    and MinAtar's network on images, which it reads divided by 255. On
+    vector observations, which that config does not cover, the network is
+    the 128-128 LayerNorm MLP.
     """
 
     n_envs: int = 128
@@ -172,12 +173,14 @@ class PQN(
         }
         # The image network of PQN's reference, purejaxql: Mnih et al.'s, or
         # MinAtar's for images too small for it (reference_cnn), each layer
-        # he_normal and followed by a LayerNorm.
+        # he_normal and followed by a LayerNorm, reading the image divided by
+        # 255, MinAtar's 0/1 images too (mttga/purejaxql @47af6d7,
+        # pqn_minatar.py:66, pqn_atari.py:86).
         # The image is resolved by now ("auto" read); str narrows the type.
         image = self.cnn_image_shape
         if image is not None and not isinstance(image, str) and self.cnn_spec is None:
             args["cnn_spec"] = reference_cnn(image)._replace(
-                kernel_init="he_normal", layer_norm=True
+                kernel_init="he_normal", layer_norm=True, image_divisor=255.0
             )
         return args
 

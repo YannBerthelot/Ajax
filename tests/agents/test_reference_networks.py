@@ -40,6 +40,13 @@ CONVOLUTIONS = CNNSpec((32, 64, 64), ((8, 4), 4, 3), ((4, 2), 2, 1), padding="SA
 OCTAX = {"env_id": "octax:brix", "cnn_image_shape": (32, 64, 4)}
 
 
+def purejaxql_image(spec: CNNSpec) -> CNNSpec:
+    """``spec`` as PQN's reference builds an image network (mttga/purejaxql
+    @47af6d7, pqn_minatar.py:24-68, pqn_atari.py:39-88): he_normal, a
+    LayerNorm after every layer, the image divided by 255 first."""
+    return spec._replace(kernel_init="he_normal", layer_norm=True, image_divisor=255.0)
+
+
 def _networks(agent) -> tuple:
     network = agent.network_args
     return network.cnn_spec, network.head_architecture, network.head_kernel_init
@@ -93,12 +100,12 @@ def test_a_subclass_takes_its_parents_entry():
         (
             PQN,
             {"env_id": "CartPole-v1", "cnn_image_shape": (10, 10, 4)},
-            (MINATAR_CNN._replace(kernel_init="he_normal", layer_norm=True), (), None),
+            (purejaxql_image(MINATAR_CNN), (), None),
         ),
         (
             PQN,
             {"env_id": "CartPole-v1", "cnn_image_shape": (84, 84, 4)},
-            (MNIH_CNN._replace(kernel_init="he_normal", layer_norm=True), (), None),
+            (purejaxql_image(MNIH_CNN), (), None),
         ),
         (
             DQN,
@@ -152,7 +159,7 @@ def _image_network(agent) -> tuple:
             "Breakout-MinAtar",
             (
                 (10, 10, 4),
-                MINATAR_CNN._replace(kernel_init="he_normal", layer_norm=True),
+                purejaxql_image(MINATAR_CNN),
             ),
         ),
         (PPO, "Breakout-MinAtar", ((10, 10, 4), MINATAR_CNN)),

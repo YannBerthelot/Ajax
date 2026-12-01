@@ -6,6 +6,9 @@ its sub-steps: the rollout, the Q(lambda) targets, the update. Ajax follows pure
 like a slip (its Q(lambda) off-by-one) and in its conventions (epsilon read once per update, a time
 limit ending an episode as gymnax's done flag does), so nothing is set aside. A planted fault (gamma
 0.991 in Ajax's targets) must fail the targets' comparison.
+
+Those checks run pqn_gymnax.py's MLP on CartPole. The image network PQN builds on MinAtar's games
+is checked apart, against pqn_minatar.py's, with the same parameters.
 """
 
 import contextlib
@@ -414,3 +417,73 @@ def test_targets_match_across_time_limit_cuts():
     np.testing.assert_allclose(
         ours, theirs, rtol=0, atol=TARGET_TOL * np.abs(theirs).max()
     )
+
+
+def minatar_images(env_id: str, n_episodes: int, n_steps: int) -> jax.Array:
+    """Observations of ``env_id`` along random-action episodes, as float32 images."""
+    env, env_params = gymnax.make(env_id)
+
+    def episode(key: jax.Array) -> jax.Array:
+        obs, env_state = env.reset(key, env_params)
+
+        def step(carry: Any, key: jax.Array) -> tuple[Any, jax.Array]:
+            obs, env_state = carry
+            action = jax.random.randint(key, (), 0, env.num_actions)
+            obs, env_state, *_ = env.step(key, env_state, action, env_params)
+            return (obs, env_state), obs
+
+        keys = jax.random.split(key, n_steps)
+        return jax.lax.scan(step, (obs, env_state), keys)[1]
+
+    seen = jax.vmap(episode)(jax.random.split(jax.random.PRNGKey(1), n_episodes))
+    return seen.reshape(-1, *seen.shape[2:]).astype(jnp.float32)
+
+
+def reference_name(path: Any) -> str:
+    """An Ajax PQN image network's parameter path, as pqn_minatar.py's QNetwork
+    names it: its CNN module is CNN_0 where Ajax's is CNNEncoder_0."""
+    name = jax.tree_util.keystr(path).replace("['params']", "", 1)
+    return name.replace("['CNNEncoder_0']", "['CNN_0']")
+
+
+def test_the_image_network_matches_pqn_minatars():
+    """MinAtar's images through the network PQN builds on Breakout-MinAtar,
+    against purejaxql's QNetwork (pqn_minatar.py:24-69) with the same
+    parameters. Catches a layer missing, added or out of place, and the image
+    not divided by 255 first (pqn_minatar.py:66), which the LayerNorm after
+    the convolution hides while the biases are zero: every parameter, biases
+    included, is drawn at random. purejaxql's BatchNorm_0 has no counterpart:
+    it normalises a copy of the input that is never used (pqn_minatar.py:65).
+    Tolerance: float32 rounding of the same operations in another order."""
+    refcmp_jax.load_purejaxql()  # stubs its CLI imports, adds the vendored scripts
+    import pqn_minatar
+
+    images = minatar_images("Breakout-MinAtar", n_episodes=4, n_steps=16)
+    reference = pqn_minatar.QNetwork(action_dim=3, norm_type="layer_norm")
+    variables = reference.init(jax.random.PRNGKey(0), images[:1], train=False)
+    initial, treedef = jax.tree_util.tree_flatten(variables["params"])
+    keys = jax.random.split(jax.random.PRNGKey(2), len(initial))
+    drawn = [
+        0.5 * jax.random.normal(key, x.shape)
+        for key, x in zip(keys, initial, strict=True)
+    ]
+    variables = dict(variables, params=jax.tree_util.tree_unflatten(treedef, drawn))
+    theirs = reference.apply(variables, images, train=False)
+
+    step = kit.capture_step(ajax.PQN("Breakout-MinAtar"), 4096)
+    q_state = step.fresh(jax.random.PRNGKey(0)).actor_state
+    by_name = {
+        jax.tree_util.keystr(path): x
+        for path, x in jax.tree_util.tree_leaves_with_path(variables["params"])
+        if "BatchNorm_0" not in jax.tree_util.keystr(path)
+    }
+    ours_shapes = {
+        reference_name(path): x.shape
+        for path, x in jax.tree_util.tree_leaves_with_path(q_state.params)
+    }
+    assert ours_shapes == {name: x.shape for name, x in by_name.items()}
+    params = jax.tree_util.tree_map_with_path(
+        lambda path, _: by_name[reference_name(path)], q_state.params
+    )
+    ours = predict_q(q_state, params, images.reshape(len(images), -1))
+    np.testing.assert_allclose(ours, theirs, rtol=1e-5, atol=1e-5)

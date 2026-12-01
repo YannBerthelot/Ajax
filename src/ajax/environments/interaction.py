@@ -10,7 +10,7 @@ from flax.core import FrozenDict
 from gymnax.environments.environment import Environment, EnvParams, EnvState
 from jax.tree_util import Partial as partial
 
-from ajax.buffers.utils import init_buffer
+from ajax.buffers.utils import init_buffer, stored_observation_dtype
 from ajax.controller import (
     ActingState,
     TransformInputs,
@@ -1091,6 +1091,7 @@ def replay_row(
         "store_hidden",
         "store_raw_next_obs",
         "store_executed_action",
+        "compact_observations",
         "expert",
     ],
 )
@@ -1108,14 +1109,19 @@ def collect_experience(
     store_hidden: bool = False,
     store_raw_next_obs: bool = False,
     store_executed_action: bool = False,
+    compact_observations: bool = False,
     expert: Any = None,
 ) -> tuple[BaseAgentState, Transition]:
     """Collect one step of experience. store_raw_next_obs keeps the env's
     own next observation on the transition (raw_next_obs), for an agent
     updating on it (AVG) whose extensions read it; store_executed_action
     keeps the action the step executed, as a replay row would store it
-    (executed_action), for such an agent's critic. expert (the agent's, in
-    agent units) is what its observation features read (env_args.observers).
+    (executed_action), for such an agent's critic. compact_observations
+    keeps the transition's obs and next_obs in the dtype a replay stores
+    them in (stored_observation_dtype: bool for 0/1 images, a quarter of
+    float32's memory), for an update that reads them back with as_read.
+    expert (the agent's, in agent units) is what its observation features
+    read (env_args.observers).
 
     Args:
         action_pipeline: Optional callable that handles agent-specific action
@@ -1320,15 +1326,21 @@ def collect_experience(
         )
         buffer_state = buffer.add(buffer_state, row)
 
+    observations = agent_state.collector_state.last_obs
+    next_observations = next_obs_for_buffer
+    if compact_observations:
+        stored_dtype = stored_observation_dtype(env_args)
+        observations = observations.astype(stored_dtype)
+        next_observations = next_observations.astype(stored_dtype)
     transition = Transition(
-        obs=agent_state.collector_state.last_obs,
+        obs=observations,
         action=action,
         raw_action=raw_action,
         reward=reward[:, None],
         terminated=terminated[:, None],
         truncated=truncated[:, None],
         raw_obs=raw_obs,
-        next_obs=next_obs_for_buffer,
+        next_obs=next_observations,
         log_prob=log_probs,
         a_expert=_a_expert_for_buf,
         next_a_expert=_next_a_expert_for_buf,

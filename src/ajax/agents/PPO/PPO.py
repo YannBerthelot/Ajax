@@ -57,6 +57,7 @@ from ajax.agents.minibatch import (
     check_rollout_split,
     choose_rollout_split,
     get_actions_and_log_probs,
+    observations_as_read,
     run_epochs,
 )
 from ajax.agents.presets import Preset
@@ -70,6 +71,7 @@ from ajax.agents.update_steps import (
     compute_gradients,
     derive_extensions_key,
 )
+from ajax.buffers.utils import as_read
 from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import ExtensionStack, merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
@@ -386,7 +388,7 @@ class PPO(
             agent_state, rewards, reward_metrics = extensions.apply_reward(
                 agent_state,
                 {
-                    "observations": rollout.obs,
+                    "observations": as_read(rollout.obs),
                     "raw_observations": rollout.raw_obs,
                     "actions": actions,
                 },
@@ -423,9 +425,18 @@ class PPO(
             # compute_ppo_loss), so each minibatch carries what GAE reads.
             batch.update(outcomes)
         else:
-            # GAE once, on the rollout, with the critic that collected it.
+            # GAE once, on the rollout, with the critic that collected it. A
+            # CNN's activations take many times its images' memory, so a CNN
+            # critic values the rollout a minibatch's worth of steps at a
+            # time, the rows each gradient step holds anyway; an MLP's take
+            # a few columns per row, and one pass costs fewer loop steps.
+            pieces = split.num_minibatches if self.cnn_image_shape is not None else 1
             agent_state, values, next_values, memories = compute_rollout_values(
-                agent_state, rollout, agent_state_at_rollout_start, split.length
+                agent_state,
+                rollout,
+                agent_state_at_rollout_start,
+                split.length,
+                pieces=pieces,
             )
             batch_with_outcomes = dict(batch)
             batch_with_outcomes.update(outcomes)
@@ -499,8 +510,8 @@ class PPO(
         if not context.extensions:
             return gae, value_targets, {}, agent_state.ext_state
         target_batch = {
-            "observations": steps["obs"],
-            "next_observations": steps["next_obs"],
+            "observations": as_read(steps["obs"]),
+            "next_observations": as_read(steps["next_obs"]),
             "rewards": steps["rewards"],
             "terminated": steps["terminated"],
             "truncated": steps["truncated"],
@@ -530,6 +541,7 @@ class PPO(
         loss, taken at the parameters this step starts from, then clipped
         together and applied. Without a shared encoder each network's
         gradient is that of its own loss; a shared encoder's is both's."""
+        minibatch = observations_as_read(minibatch)
         # The minibatch's key: a squashed policy's entropy is sampled with it,
         # and the extensions' keys below are derived from it.
         entropy_key = minibatch["entropy_key"]
@@ -655,6 +667,9 @@ class PPO(
         ),
     }
     supports_memory = True
+    # The rollout keeps its observations compact (collect_experience's
+    # compact_observations); the update reads them back with as_read.
+    reads_compact_observations = True
 
 
 # -- PPO's equations, in the order the update calls them ---------------------

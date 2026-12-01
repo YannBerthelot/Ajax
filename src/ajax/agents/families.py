@@ -1611,6 +1611,10 @@ class OnPolicyAgent(NetworkHeads, DeclaredAgent):
 
     extension_context = frozenset({"env_args"})
     keeps_last_rollout = True
+    #: Whether update reads the rollout's observations back with as_read,
+    #: which lets the rollout keep them as a replay does: bool for 0/1 images
+    #: (collect_experience's compact_observations).
+    reads_compact_observations = False
 
     def smallest_evaluation_spacing(self) -> int:
         """A rollout: n_steps in each env."""
@@ -1675,6 +1679,7 @@ class OnPolicyAgent(NetworkHeads, DeclaredAgent):
         collect_kwargs = {
             "action_pipeline": self.choose_behaviour(context),
             "store_executed_action": "off_policy" in self.capabilities,
+            "compact_observations": self.reads_compact_observations,
         }
         return loop.on_policy(
             partial(self.init, context=context),

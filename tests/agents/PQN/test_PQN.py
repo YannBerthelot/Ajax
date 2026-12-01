@@ -159,12 +159,15 @@ def test_pqn_normalises_after_every_hidden_dense():
 
 def test_pqn_images_build_purejaxql_s_network_and_train_on_minatar():
     """purejaxql's image networks: Mnih et al.'s from 36 px a side, MinAtar's
-    below, he_normal with a LayerNorm after every layer, straight into the
+    below, he_normal with a LayerNorm after every layer, reading the image
+    divided by 255 (pqn_minatar.py:66, pqn_atari.py:86), straight into the
     Q head (no MLP stack after them)."""
     want = {(84, 84, 4): MNIH_CNN, (10, 10, 4): MINATAR_CNN}
     for shape, spec in want.items():
         agent = PQN(env_id="CartPole-v1", cnn_image_shape=shape)
-        ref = spec._replace(kernel_init="he_normal", layer_norm=True)
+        ref = spec._replace(
+            kernel_init="he_normal", layer_norm=True, image_divisor=255.0
+        )
         assert agent.network_args.cnn_spec == ref
     net = PQNNetwork(("8", "relu"), 3, cnn_image_shape=(10, 10, 4), cnn_spec=ref)
     params = net.init(jax.random.PRNGKey(0), jnp.zeros((1, 400)))["params"]

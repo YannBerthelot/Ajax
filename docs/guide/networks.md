@@ -218,6 +218,7 @@ PPO and UDRL to `CNNSpec()`, unless the environment declares one
 | `layer_norm` | `False` | a LayerNorm after every layer, before its ReLU; with `dense_architecture`, after every convolution only |
 | `kernel_init` | `None` | the initialiser of every layer, named as the network's other `*_kernel_init` settings are; `None` is flax's default |
 | `dense_architecture` | `None` | the layers after the convolutions in place of `feature_dim`'s, written as `actor_architecture` is: `("256", "layernorm", "relu")`, or `()` for none |
+| `image_divisor` | `1.0` | what the image is divided by before the first convolution (`255.0` maps 8-bit pixels to [0, 1]); the features after the image are not divided |
 
 The image is read in height, width, channels order. On a gymnax
 environment, a `cnn_image_shape` other than the environment's raises an

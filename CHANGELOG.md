@@ -18,6 +18,12 @@ PyPI as `ajax-rl`.
   agents' other image settings, as a passed `cnn_image_shape` already
   gave them: DQN's centred RMSProp and Huber loss, and PPO's encoder
   shared by its actor and critic. Results on MinAtar change.
+- **PQN's image network reads the image divided by 255**, as its
+  reference's Q-network does (purejaxql's `pqn_minatar.py` and
+  `pqn_atari.py`), MinAtar's 0/1 images included; Ajax left the scaling to
+  the environment before. A new `CNNSpec` field, `image_divisor`, does the
+  division. octax's games keep octax's network, which does not divide.
+  PQN's results on MinAtar change.
 - **octax's arcade games.** `"octax:<game>"`, such as `"octax:brix"`, builds
   one of [octax](https://github.com/riiswa/octax)'s CHIP-8 games, emulated
   in JAX, as a gymnax environment: it trains in the same compiled program as
@@ -54,6 +60,15 @@ PyPI as `ajax-rl`.
   `policy_and_values_on_minibatch` gives them, instead of each network's
   parameters and state, and `compute_actor_critic_gradients` is gone (take
   one gradient of the summed loss with `compute_gradients`).
+- **PPO needs less memory on images.** Its rollout keeps 0/1 images
+  (MinAtar's and octax's, when the observations are not normalised) in a
+  byte each, as a replay already did, and each minibatch is read back in
+  float32; a CNN critic values the rollout a minibatch's worth of steps at
+  a time instead of all at once. The maths is the same, rounding aside. On
+  `octax:brix` with octax's PPO settings (512 envs x 32 steps) on an L40S,
+  the training program's temporary memory goes from 2.15 to 0.44 GB per
+  seed, so 50 seeds fit under JAX's default memory cap (22 GB; they needed
+  about 108).
 - **PQN reads the Q-values it acted with.** PQN's targets bootstrap on
   max_a Q at each step's next observation, for which it ran the Q-network
   over the whole rollout again after collecting it. It now keeps the

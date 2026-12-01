@@ -23,6 +23,7 @@ import jax
 import jax.numpy as jnp
 from jax.tree_util import Partial as partial
 
+from ajax.buffers.utils import as_read
 from ajax.state import Transition
 
 
@@ -320,6 +321,18 @@ def run_epochs(
     epoch_keys = jax.random.split(key, n_epochs)
     agent_state, aux = jax.lax.scan(run_epoch, agent_state, epoch_keys)
     return agent_state, jax.tree.map(jnp.mean, aux)
+
+
+def observations_as_read(batch: dict) -> dict:
+    """batch with its observations (obs, and next_obs where it has them) as
+    the networks read them: a rollout collected with compact_observations
+    keeps 0/1 images as bool, and its minibatches are read back in float32
+    (as_read) one at a time, never the whole rollout at once."""
+    read = dict(batch)
+    for name in ("obs", "next_obs"):
+        if name in read:
+            read[name] = as_read(read[name])
+    return read
 
 
 def get_actions_and_log_probs(rollout: Transition) -> tuple[jax.Array, jax.Array]:

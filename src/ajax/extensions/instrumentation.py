@@ -34,6 +34,7 @@ import jax
 import jax.numpy as jnp
 
 from ajax.agents.recurrent import actor_dist
+from ajax.buffers.utils import as_read
 from ajax.extensions.base import Extension, ExtensionContext
 from ajax.networks.networks import action_value_input, predict_value
 from ajax.state import network_variables
@@ -131,7 +132,8 @@ def _sample_transitions(
     elif _has_last_rollout(agent_state):
         sub = agent_state.last_rollout
         done = jnp.logical_or(sub.terminated, sub.truncated)
-        rows = (sub.obs, sub.action, sub.reward, sub.next_obs, done)
+        # A rollout may keep its observations compact (as_read reads them).
+        rows = (as_read(sub.obs), sub.action, sub.reward, as_read(sub.next_obs), done)
         take = on_policy_take
     else:
         raise ValueError(

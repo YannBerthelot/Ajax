@@ -60,6 +60,15 @@ PyPI as `ajax-rl`.
   `policy_and_values_on_minibatch` gives them, instead of each network's
   parameters and state, and `compute_actor_critic_gradients` is gone (take
   one gradient of the summed loss with `compute_gradients`).
+- **PPO needs less memory on images.** Its rollout keeps 0/1 images
+  (MinAtar's and octax's, when the observations are not normalised) in a
+  byte each, as a replay already did, and each minibatch is read back in
+  float32; a CNN critic values the rollout a minibatch's worth of steps at
+  a time instead of all at once. The maths is the same, rounding aside. On
+  `octax:brix` with octax's PPO settings (512 envs x 32 steps) on an L40S,
+  the training program's temporary memory goes from 2.15 to 0.44 GB per
+  seed, so 50 seeds fit under JAX's default memory cap (22 GB; they needed
+  about 108).
 
 ### Upgrading from 0.7.0
 

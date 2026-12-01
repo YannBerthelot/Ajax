@@ -6,6 +6,13 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **UDRL's hidden layers come after the command on images.** On images the
+  CNN reads the image alone and the (d_r, d_h) command joins its features,
+  which went straight to the output layer, so the command moved every
+  state's action scores alike. `actor_architecture`'s hidden layers and the
+  LayerNorm now come after the command (`head_architecture`), as they do
+  on vectors. A `head_architecture` the caller passes, or the environment
+  declares for UDRL, is used instead. UDRL's results on images change.
 - **Breaking: MinAtar's games train with MinAtar's network by default.**
   Ajax read gymnax's images with a CNN only when the call passed
   `cnn_image_shape`, so `DQN("Breakout-MinAtar")` trained an MLP on the

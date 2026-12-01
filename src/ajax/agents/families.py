@@ -1764,6 +1764,15 @@ class OwnIterationAgent(DeclaredAgent):
         """The env steps one iteration takes, and how a warning names them."""
         raise NotImplementedError
 
+    def update_metrics(self, context: TrainContext) -> Optional[Callable[[Any], Any]]:
+        """For an agent updating on some iterations only (UDRL's training
+        phases): a state to the metrics of its update, whose structure gives
+        the state the slot it keeps its last update's metrics in, logged
+        between updates (BaseAgentState.last_update_metrics). None: an
+        update every iteration."""
+        del context
+        return None
+
     def configure_call(
         self, context: TrainContext, n_iterations: int
     ) -> tuple[TrainContext, Optional[Callable[[Any], Any]]]:
@@ -1852,6 +1861,7 @@ class OwnIterationAgent(DeclaredAgent):
             returns_iterations=self.returns_iterations,
             log=log,
             due=evaluation.ticks,
+            update_metrics=self.update_metrics(context),
         )
 
 

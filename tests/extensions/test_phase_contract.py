@@ -30,6 +30,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
+import gymnax
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -126,6 +127,10 @@ OVERRIDES: dict[str, dict] = {
     "PPO": {"batch_size": 16},
     "APO": {"num_minibatches": 1, "n_envs": 4},
     "PQN": {"n_epochs": 1, "num_minibatches": 1, "n_envs": 8},
+    # UDRL trains once episodes end: Pendulum's cut to 16 steps.
+    "UDRL": {
+        "env_params": gymnax.make("Pendulum-v1")[1].replace(max_steps_in_episode=16)
+    },
 }
 #: The world models' runs (what they train on, options, n_timesteps): their
 #: agent tests' tiny sizes and a few updates.

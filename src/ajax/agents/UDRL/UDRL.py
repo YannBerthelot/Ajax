@@ -561,6 +561,15 @@ class UDRL(
         agent_state, update_metrics = self.train_phases(
             agent_state.replace(replay=None), replay, pending, context
         )
+        # Between phases the last phase's metrics are logged (the slot the
+        # loop gives the state, update_metrics), NaN before the first.
+        if agent_state.last_update_metrics is not None:
+            update_metrics = jax.tree.map(
+                lambda new, old: jnp.where(pending > 0, new, old),
+                update_metrics,
+                agent_state.last_update_metrics,
+            )
+            agent_state = agent_state.replace(last_update_metrics=update_metrics)
         agent_state = self.refresh_commands(
             agent_state.replace(replay=replay), pending > 0
         )
@@ -604,6 +613,17 @@ class UDRL(
             (agent_state, pending, no_metrics),
         )
         return agent_state, metrics
+
+    def update_metrics(self, context: TrainContext) -> Callable[[Any], Any]:
+        """A training phase's metrics, the extensions', from a state."""
+
+        def metrics(agent_state: UDRLState) -> dict:
+            replay = agent_state.replay
+            assert replay is not None
+            phase = self.train_phase(agent_state.replace(replay=None), replay, context)
+            return phase[1]
+
+        return metrics
 
     def train_phase(
         self, agent_state: UDRLState, replay: BestEpisodes, context: TrainContext

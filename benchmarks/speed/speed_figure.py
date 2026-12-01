@@ -22,6 +22,7 @@ import json
 import math
 import pathlib
 import re
+import textwrap
 
 import speed_specs as specs
 
@@ -350,11 +351,26 @@ def spread(values: list[float], gap: float) -> list[float]:
     return out
 
 
-def panel_grid(plt, panels: int):
-    """A figure of four panels a row for ``panels`` panels, the unused ones
-    of the last row hidden."""
-    rows = -(-panels // 4)
-    figure, axes = plt.subplots(rows, 4, figsize=(12, 3.3 * rows), sharex=True)
+#: The README's figures: as wide as its text column at full screen, 838 px
+#: on github.com in a 1920 px window. A browser shows an SVG at 4/3 px a
+#: point and never enlarges it past that, so at this width a point size
+#: renders at 4/3 of it: 10.5 pt at 14 px, near the README's 16 px body text.
+#: A table cell takes 10 pt: eight cells of "105\u00d7 faster" then fit a band.
+README_WIDTH = 838 * 72 / 96 / 72
+README_TEXT = 11.5
+README_SMALL = 10.5
+README_CELL = 10
+
+
+def panel_grid(
+    plt, panels: int, columns: int = 4, width: float = 12, row_height: float = 3.3
+):
+    """A figure of ``columns`` panels a row for ``panels`` panels, the unused
+    ones of the last row hidden."""
+    rows = -(-panels // columns)
+    figure, axes = plt.subplots(
+        rows, columns, figsize=(width, row_height * rows), sharex=True, squeeze=False
+    )
     for axis in axes.flat[panels:]:
         axis.set_visible(False)
     return figure, axes
@@ -371,6 +387,8 @@ def pyplot():
     plt.rcParams.update(
         {
             "font.size": 8,
+            # Fallbacks in the SVG for a browser without DejaVu Sans.
+            "font.family": "sans-serif",
             "svg.hashsalt": "ajax",
             "svg.fonttype": "none",
             "axes.spines.top": False,
@@ -409,7 +427,7 @@ def plot_library(axis, points: list, ajax: bool) -> str:
     return colour
 
 
-def label_ends(axis, ends: list, gap: float = 0.075) -> None:
+def label_ends(axis, ends: list, gap: float = 0.075, fontsize: float = 7) -> None:
     """Each line's (x, log10 y, label, colour) written past its end, pushed
     apart by gap (a share of the axis) so labels do not overlap, the y axis
     stretched to fit them."""
@@ -428,7 +446,7 @@ def label_ends(axis, ends: list, gap: float = 0.075) -> None:
             (x, 10**end),
             xytext=(x * 1.3, 10**y),
             va="center",
-            fontsize=7,
+            fontsize=fontsize,
             color=colour,
             arrowprops=leader if abs(y - end) > 0.02 * (high - low) else None,
         )
@@ -470,13 +488,23 @@ def library_name(task: str, library: str, device: str | None = None) -> str:
     return library + (f" ({physics})" if physics else "")
 
 
+def timed_cells(speeds: dict) -> list:
+    """The (algorithm, task) panels in the figures' order, of the tasks with a
+    record: a task added to the specs shows once it has been timed."""
+    return [
+        (algorithm, task)
+        for _, algorithm, task in cells()
+        if any(key[:2] == (algorithm, task) for key in speeds)
+    ]
+
+
 def draw(speeds: dict, path: pathlib.Path = FIGURE) -> None:
     """A panel per algorithm and task: each library's fastest speed against
     the number of seeds, filled where it ran on the GPU, hollow on the CPU."""
     plt = pyplot()
-    panels = cells()
+    panels = timed_cells(speeds)
     figure, axes = panel_grid(plt, len(panels))
-    for (_, algorithm, task), axis in zip(panels, axes.flat, strict=False):
+    for (algorithm, task), axis in zip(panels, axes.flat, strict=False):
         ends = []
         for library in specs.LIBRARIES[algorithm]:
             points = [
@@ -619,7 +647,7 @@ LIBRARY_LINES = {
 }
 
 
-def theme_style(theme: dict) -> dict:
+def theme_style(theme: dict, size: float = 7.5) -> dict:
     """matplotlib settings for a theme: its ground and inks, no frame, no
     tick marks, a clean sans."""
     return {
@@ -634,8 +662,10 @@ def theme_style(theme: dict) -> dict:
         "axes.spines.bottom": False,
         "xtick.major.size": 0,
         "ytick.major.size": 0,
-        "font.family": "DejaVu Sans",
-        "font.size": 7.5,
+        # DejaVu Sans, which the layout is measured in, then the fallbacks a
+        # browser without it has (matplotlib writes the list into the SVG).
+        "font.family": "sans-serif",
+        "font.size": size,
     }
 
 
@@ -681,11 +711,26 @@ def themed_line(axis, points: list, theme: dict, library: str, index: int, dashe
     return colour
 
 
-def themed_axes(axis, theme: dict, title: str, subtitle: str) -> None:
+def themed_axes(
+    axis,
+    theme: dict,
+    title: str,
+    subtitle: str,
+    size: float = 7.5,
+    subtitle_size: float = 7,
+    spaced: bool = True,
+) -> None:
+    """A panel's grid, its title (letter-spaced unless spaced is False, where
+    a panel is narrow), and its subtitle lines between the two."""
     axis.grid(axis="both", color=theme["grid"], linewidth=0.5)
     axis.set_axisbelow(True)
+    lines = subtitle.count("\n") + 1 if subtitle else 0
     axis.set_title(
-        tracked(title), fontsize=7.5, loc="left", color=theme["text"], pad=24
+        tracked(title) if spaced else title,
+        fontsize=size,
+        loc="left",
+        color=theme["text"],
+        pad=6 + 1.35 * subtitle_size * lines,
     )
     if subtitle:
         axis.text(
@@ -693,10 +738,19 @@ def themed_axes(axis, theme: dict, title: str, subtitle: str) -> None:
             1.0,
             subtitle,
             transform=axis.transAxes,
-            fontsize=7,
+            fontsize=subtitle_size,
             color=theme["accent"],
             va="bottom",
         )
+
+
+def compact_times(seconds: list) -> str:
+    """Wall clocks as the time figure's panels list them, the unit written
+    once where they share it: "26 / 30 / 54 min", else "9 s / 28 s / 1 min"."""
+    parts = [clock(s).split(" ") for s in seconds]
+    if len({unit for _, unit in parts}) == 1:
+        return " / ".join(value for value, _ in parts) + " " + parts[0][1]
+    return " / ".join(" ".join(part) for part in parts)
 
 
 def draw_wall_clock(
@@ -715,9 +769,12 @@ def draw_wall_clock(
     if physics is None:
         physics = by_physics()
     plt = pyplot()
-    with plt.rc_context(theme_style(theme)):
-        figure, axes = panel_grid(plt, len(cells()))
-        for (_, algorithm, task), axis in zip(cells(), axes.flat, strict=False):
+    with plt.rc_context(theme_style(theme, README_SMALL)):
+        panels = timed_cells(speeds)
+        figure, axes = panel_grid(
+            plt, len(panels), columns=3, width=README_WIDTH, row_height=3.15
+        )
+        for (algorithm, task), axis in zip(panels, axes.flat, strict=False):
             split = {}
             for name in ("Warp", "MJX"):
                 points = []
@@ -741,45 +798,59 @@ def draw_wall_clock(
                     continue
                 colour = themed_line(axis, points, theme, library, others)
                 if library == "Ajax":
-                    times.append(" / ".join(clock(s) for _, s, _ in points))
+                    times.append(compact_times([s for _, s, _ in points]))
                 else:
                     others += 1
+                # The name alone, to fit beside a third of the page: the key
+                # says which physics each library steps.
                 x, y, device = points[-1]
-                name = library_name(task, library, device)
-                ends.append((x, math.log10(y), name, colour))
+                ends.append((x, math.log10(y), library, colour))
             for name, points in split.items():
                 dashes = "-" if name == "Warp" else (0, (3, 2))
                 colour = themed_line(axis, points, theme, "Ajax", 0, dashes=dashes)
-                times.append(f"{name} " + " / ".join(clock(s) for _, s, _ in points))
+                times.append(f"{name} " + compact_times([s for _, s, _ in points]))
                 x, y, _ = points[-1]
-                ends.append((x, math.log10(y), f"Ajax ({name})", colour))
+                ends.append((x, math.log10(y), f"Ajax {name}", colour))
             seed_axis(axis)
-            label_ends(axis, ends, gap=0.1)
+            label_ends(axis, ends, gap=0.11, fontsize=README_SMALL - 0.5)
             low, high = axis.get_ylim()
             ticks = [tick for tick in CLOCK_TICKS if low <= tick <= high]
             axis.set_yticks(ticks, [CLOCK_TICKS[tick] for tick in ticks])
             axis.minorticks_off()
-            subtitle = "\n".join("Ajax  " + line for line in times)
-            themed_axes(axis, theme, f"{algorithm} \u00b7 {task}", subtitle)
+            # "Ajax" once: a second line is Ajax on the other physics.
+            subtitle = "\n".join(["Ajax " + times[0], *times[1:]]) if times else ""
+            themed_axes(
+                axis,
+                theme,
+                f"{algorithm} \u00b7 {task}",
+                subtitle,
+                README_TEXT,
+                subtitle_size=README_SMALL - 0.5,
+                spaced=False,
+            )
         for axis in axes[-1]:
             axis.set_xlabel("seeds trained together")
         for axis in axes[:, 0]:
-            axis.set_ylabel(f"wall clock, every seed for {RUN_STEPS:,} steps")
+            axis.set_ylabel(f"time for {RUN_STEPS:,} steps a seed")
         key = (
             "\u25cf filled: one NVIDIA L40S      \u25cb hollow: four CPU cores\n"
-            "Warp: MuJoCo Warp (a GPU only)      MJX: MJX's pure-JAX physics      on"
-            " HalfCheetah, Ajax solid on Warp, dashed on MJX, each on its faster device"
+            "On HalfCheetah, the JAX libraries step MuJoCo Warp on the GPU and MJX's"
+            " pure JAX on the CPU,\nSB3, SBX and CleanRL C MuJoCo; Ajax solid on Warp,"
+            " dashed on MJX, each on its faster device"
         )
         figure.text(
             0.01,
             0.01,
             key,
-            fontsize=8,
+            fontsize=README_SMALL,
             color=theme["muted"],
             va="bottom",
             linespacing=1.6,
         )
-        figure.tight_layout(rect=(0, 0.06, 1, 1), h_pad=2.5)
+        key_inches = 3 * README_SMALL * 1.6 / 72 + 0.15
+        bottom = key_inches / figure.get_figheight()
+        # Room right of each panel for its end labels.
+        figure.tight_layout(rect=(0, bottom, 0.92, 1), h_pad=1.5, w_pad=6)
         path.parent.mkdir(parents=True, exist_ok=True)
         figure.savefig(path, metadata={"Date": None})
         plt.close(figure)
@@ -819,7 +890,15 @@ def table_canvas(plt, width: float, height: float, margin: float):
 
 
 def table_cell(
-    axis, left: float, top: float, width: float, height: float, ratio, theme: dict
+    axis,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    ratio,
+    theme: dict,
+    fontsize: float = 7.5,
+    inset: float = 0.06,
 ) -> None:
     """One cell: Ajax's speed over the library's in words on its tint, or a
     dash where the library has no record at that seed count."""
@@ -828,13 +907,19 @@ def table_cell(
     x, y = left + width / 2, top + height / 2
     if ratio is None:
         axis.text(
-            x, y, DASH, ha="center", va="center", fontsize=7.5, color=theme["muted"]
+            x,
+            y,
+            DASH,
+            ha="center",
+            va="center",
+            fontsize=fontsize,
+            color=theme["muted"],
         )
         return
     axis.add_patch(
         patches.FancyBboxPatch(
-            (left + 0.06, top + 0.04),
-            width - 0.12,
+            (left + inset, top + 0.04),
+            width - 2 * inset,
             height - 0.08,
             boxstyle="round,pad=0,rounding_size=0.06",
             facecolor=tint(ratio, theme),
@@ -847,7 +932,7 @@ def table_cell(
         verdict(ratio),
         ha="center",
         va="center",
-        fontsize=7.5,
+        fontsize=fontsize,
         color=theme["text"],
     )
 
@@ -935,7 +1020,21 @@ def draw_table(
 
 #: Algorithm-and-task groups in a band of the README's table: four, as the
 #: time figure has four panels a row.
-TABLE_BAND = 4
+def table_bands(widths: list, available: float, gap: float) -> list:
+    """Blocks of the given widths, in order, in bands no wider than
+    ``available`` with ``gap`` between blocks: a block that does not fit
+    starts the next band rather than stretch this one (one too wide for any
+    band has a band of its own). Returns each band's block indices."""
+    bands: list = []
+    used = 0.0
+    for index, width in enumerate(widths):
+        if bands and used + gap + width <= available:
+            bands[-1].append(index)
+            used += gap + width
+        else:
+            bands.append([index])
+            used = width
+    return bands
 
 
 def draw_wide_table(
@@ -943,7 +1042,8 @@ def draw_wide_table(
 ) -> None:
     """The README's table, the guide's flipped: under each algorithm and task
     a column per library that has it, and a row per seed count. The groups
-    wrap in bands of TABLE_BAND, in the time figure's order."""
+    wrap in bands as wide as the README's column at its text size
+    (table_bands), in the time figure's order."""
     theme = THEMES[theme_name]
     path = path or TABLE_FIGURE.with_name(
         f"speed-vs-each-library-wide-{theme_name}.svg"
@@ -953,19 +1053,26 @@ def draw_wide_table(
     for algorithm, task, library, ratios in table_rows(speeds):
         groups.setdefault((algorithm, task), []).append((library, ratios))
     keys = list(groups)
+    # A cell fits "105\u00d7 faster" at README_CELL: eight cells a band.
+    label_width, cell_width, group_gap = 0.82, 0.93, 0.11
+    title_height, name_height, row_height, band_gap = 0.5, 0.33, 0.37, 0.33
+    width = README_WIDTH - 0.2
+    spans = [cell_width * len(groups[key]) for key in keys]
     bands = [
-        keys[start : start + TABLE_BAND] for start in range(0, len(keys), TABLE_BAND)
+        [keys[index] for index in band]
+        for band in table_bands(spans, width - label_width, group_gap)
     ]
-    label_width, cell_width, group_gap, margin = 0.65, 0.8, 0.14, 0.55
-    title_height, name_height, row_height, band_gap = 0.28, 0.24, 0.3, 0.22
+    caption = (
+        "Ajax against each library with as many seeds, each on its faster device."
+        " On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the L40S and"
+        " MJX's pure JAX on the CPU, the others C MuJoCo; on Breakout-MinAtar, the"
+        " JAX libraries step gymnax's port and the others MinAtar's NumPy original."
+    )
+    caption = textwrap.fill(caption, 92)
+    margin = (caption.count("\n") + 1) * README_SMALL * 1.5 / 72 + 0.25
     band_height = title_height + name_height + row_height * len(specs.SEEDS)
-    band_widths = [
-        sum(cell_width * len(groups[key]) for key in band) + group_gap * (len(band) - 1)
-        for band in bands
-    ]
-    width = label_width + max(band_widths)
     height = band_height * len(bands) + band_gap * (len(bands) - 1)
-    with plt.rc_context(theme_style(theme)):
+    with plt.rc_context(theme_style(theme, README_SMALL)):
         figure, axis = table_canvas(plt, width, height, margin)
         for number, band in enumerate(bands):
             top = (band_height + band_gap) * number
@@ -976,20 +1083,24 @@ def draw_wide_table(
                     rows_top + row_height * (slot + 0.5),
                     f"{seeds} seed{'' if seeds == 1 else 's'}",
                     va="center",
-                    fontsize=7.5,
+                    fontsize=README_SMALL,
                     color=theme["muted"],
                 )
             left = label_width
             for algorithm, task in band:
                 libraries = groups[(algorithm, task)]
                 span = cell_width * len(libraries)
+                # A title wider than its block takes two lines.
+                title = f"{algorithm} · {task}"
+                if len(title) * README_TEXT * 0.6 / 72 > span:
+                    title = f"{algorithm}\n{task}"
                 axis.text(
                     left + span / 2,
                     top + title_height / 2,
-                    f"{algorithm} · {task}",
+                    title,
                     ha="center",
                     va="center",
-                    fontsize=8,
+                    fontsize=README_TEXT,
                     color=theme["accent"],
                 )
                 axis.plot(
@@ -1006,23 +1117,28 @@ def draw_wide_table(
                         library,
                         ha="center",
                         va="center",
-                        fontsize=7.5,
+                        fontsize=README_SMALL,
                         color=theme["text"],
                     )
                     for slot, ratio in enumerate(ratios):
                         top_of_cell = rows_top + row_height * slot
                         table_cell(
-                            axis, x, top_of_cell, cell_width, row_height, ratio, theme
+                            axis,
+                            x,
+                            top_of_cell,
+                            cell_width,
+                            row_height,
+                            ratio,
+                            theme,
+                            fontsize=README_CELL,
+                            inset=0.03,
                         )
                 left += span + group_gap
         figure.text(
             0.01,
             1 - 0.14 / (height + margin),
-            "Ajax against each library with as many seeds, each on its faster device.\n"
-            "On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the L40S and"
-            " MJX's pure JAX on the CPU, the others C MuJoCo; on Breakout-MinAtar, the"
-            " JAX libraries step gymnax's port and the others MinAtar's NumPy original.",
-            fontsize=7.5,
+            caption,
+            fontsize=README_SMALL,
             color=theme["muted"],
             va="top",
         )

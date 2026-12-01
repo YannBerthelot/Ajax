@@ -30,7 +30,6 @@ from ajax.agents.DreamerV3.distributions import (
     bernoulli_loss,
     draw_action_noise,
     draw_onehot_noise,
-    symlog_mse,
 )
 from ajax.agents.DreamerV3.networks import (
     RSSM,
@@ -44,6 +43,7 @@ from ajax.agents.DreamerV3.networks import (
     observe,
 )
 from ajax.agents.DreamerV3.state import DreamerV3Config
+from ajax.latent.losses import symlog_mse
 
 #: The world-model terms, in the reference's order (``agent.py:237-247``):
 #: reconstruction (one term for the flat vector observation, deviation D5),

@@ -32,6 +32,8 @@ the latents' normalisations). See [Networks](../guide/networks.md) and
 
 ::: ajax.latent.normalisation
 
+::: ajax.latent.losses
+
 ::: ajax.distributional
 
 ::: ajax.normalizers

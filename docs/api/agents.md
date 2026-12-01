@@ -39,7 +39,7 @@ Every agent but DreamerV3 and TD-MPC2 is a declared agent: its
 hyperparameters are the fields of a dataclass on a family of
 `ajax.agents.families`, which builds its constructor (keyword-only after
 `env_id`), run config and train function: a replay
-(<!-- agents: replay -->SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, IQL, DQN, DAgger<!-- /agents -->: `ReplayAgent`), each
+(<!-- agents: replay -->SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, IQL, DQN, DAgger, TD-JEPA<!-- /agents -->: `ReplayAgent`), each
 step as it comes (AVG: `IncrementalAgent`), rollouts (PPO, APO, REINFORCE, PQN:
 `OnPolicyAgent`) or an iteration of its own (UDRL, APG:
 `OwnIterationAgent`); [Agent families](../algorithms/index.md#agent-families)

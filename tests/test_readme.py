@@ -82,7 +82,7 @@ def test_readme_agent_list_is_complete():
         f"README agents {sorted(listed)} differ from ajax.__all__"
         f" {sorted(ajax.__all__)}"
     )
-    assert f"{NUMBER_WORDS[len(listed)]} agents" in readme
+    assert f"{in_words(len(listed))} agents" in readme
 
 
 def local_file(url: str) -> pathlib.Path | None:

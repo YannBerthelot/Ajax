@@ -119,6 +119,13 @@ NAMES: tuple[str, ...] = (
     "reset_qvel",
     "reset_goal",
     "reset_object",
+    # A task-conditioned agent's draws: the task vectors of an update's rows,
+    # the goals that replace some (their order and which), and the rows its
+    # evaluation infers a task from (ajax.zero_shot).
+    "task_vectors",
+    "goal_order",
+    "goal_choice",
+    "task_inference",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

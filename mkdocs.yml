@@ -154,6 +154,7 @@ nav:
       - TD3: algorithms/td3.md
       - TQC: algorithms/tqc.md
       - IQL: algorithms/iql.md
+      - TDJEPA: algorithms/tdjepa.md
       - AVG: algorithms/avg.md
       - DQN: algorithms/dqn.md
       - PQN: algorithms/pqn.md

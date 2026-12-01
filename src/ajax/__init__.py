@@ -21,6 +21,7 @@ from ajax.agents.REINFORCE.REINFORCE import REINFORCE  # noqa: E402
 from ajax.agents.RVISAC.RVISAC import RVISAC  # noqa: E402
 from ajax.agents.SAC.SAC import SAC  # noqa: E402
 from ajax.agents.TD3.TD3 import TD3  # noqa: E402
+from ajax.agents.TDJEPA.TDJEPA import TDJEPA  # noqa: E402
 from ajax.agents.TDMPC2.TDMPC2 import TDMPC2  # noqa: E402
 from ajax.agents.TDMPC2.TDMPC2MultiTask import TDMPC2MultiTask  # noqa: E402
 from ajax.agents.TQC.TQC import TQC  # noqa: E402
@@ -44,6 +45,7 @@ __all__ = [
     "RVISAC",
     "SAC",
     "TD3",
+    "TDJEPA",
     "TDMPC2",
     "TQC",
     "UDRL",

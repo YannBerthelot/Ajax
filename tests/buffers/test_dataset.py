@@ -131,6 +131,27 @@ def test_a_minatar_dataset_filled_into_its_byte_replay_exports_back() -> None:
     np.testing.assert_array_equal(back.next_obs, reset)
 
 
+def test_a_replay_keeping_terminal_obs_holds_the_state_each_termination_reached() -> (
+    None
+):
+    """With keep_terminal_obs a terminated row's next observation is the one
+    its step reached, not the next episode's first (the bug it catches: a
+    target encoding the reached state, as TD-JEPA's does, regressing on the
+    reset state instead)."""
+    rng = np.random.default_rng(0)
+    obs, next_obs = rng.normal(size=(2, 6, 3)).astype(np.float32)
+    ends = np.array([0, 0, 1, 0, 0, 1], bool)
+    data = ds.TransitionDataset(
+        obs, np.zeros((6, 1)), np.ones(6), ends, np.zeros(6, bool), next_obs
+    )
+    empty = init_buffer(get_buffer(8, 2), TD3("Pendulum-v1").env_args)
+
+    filled = ds.fill_replay(empty, data, keep_terminal_obs=True)
+
+    state = SimpleNamespace(collector_state=SimpleNamespace(buffer_state=filled))
+    np.testing.assert_array_equal(ds.export(state, gamma=0.5).next_obs, next_obs)
+
+
 def test_fill_appends_each_envs_run_after_the_rows_its_ring_holds() -> None:
     """Each env's ring gets its contiguous run of the dataset after the rows
     it holds, wrapping onto its oldest when full, as adding one row per env

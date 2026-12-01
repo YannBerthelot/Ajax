@@ -289,7 +289,9 @@ def seed_replay(
     has (count_in_normalisers)."""
     collector = agent_state.collector_state
     collector = collector.replace(
-        buffer_state=fill_replay(collector.buffer_state, data)
+        buffer_state=fill_replay(
+            collector.buffer_state, data, env_args.keep_terminal_obs
+        )
     )
     agent_state = agent_state.replace(collector_state=collector)
     return count_in_normalisers(

@@ -639,7 +639,7 @@ Where the agent stores what it learns from depends on how long it keeps it:
   statistics of its collection, which count it: the rollout holds what the
   actor saw, as openai/baselines ppo2's `VecNormalize` keeps it.
 - **The [replay agents](../algorithms/index.md#agent-families) and UDRL**
-  (<!-- agents: raw-replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, UDRL<!-- /agents -->)
+  (<!-- agents: raw-replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, UDRL, TD-JEPA<!-- /agents -->)
   learn from rows collected long before, so their replay keeps the
   environment's own observations and rewards, and a replayed row is
   normalised with the current statistics, as Stable-Baselines3's replay

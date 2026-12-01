@@ -70,6 +70,7 @@ NO_ROW = {
     "DreamerV3": "its own replay loop refuses a sweep (no sweepable field)",
     "TDMPC2": "its own replay loop refuses a sweep (no sweepable field)",
     "TDMPC2MultiTask": "trains from a dataset, with its own train",
+    "TDJEPA": "trains offline only (train refuses it), its fields static: no sweepable field",
 }
 
 #: What a row is built with beyond the contract table's arguments. PPO: a

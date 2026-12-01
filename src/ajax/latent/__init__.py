@@ -18,24 +18,29 @@ component                 what it does                      used by
 ``simnorm``               softmax over groups of a latent   TD-MPC2
 ``unit_l2``               each feature vector to unit       actor and critic
                           length                            encoders
+``sphere``                each feature vector to length     TD-JEPA's encoders
+                          sqrt(d)                           and task vectors
 ``symlog_mse``            a decoder's reconstruction, in    DreamerV3
                           symlog space
 ========================  ================================  ====================
 
-The layers themselves are shared blocks: :class:`ajax.networks.blocks.NormedMLP`
+The layers themselves are architecture strings (``("256", "layernorm(1e-5,
+two_pass=True)", "tanh", "50", "sphere")``, :func:`ajax.networks.utils.
+parse_architecture`) or shared blocks: :class:`ajax.networks.blocks.NormedMLP`
 for hidden layers, :class:`ajax.networks.blocks.MLPHead` for DreamerV3's
 decoder and heads, and :func:`ajax.networks.ensembles.stacked` for ensembles.
 """
 
 from ajax.latent.losses import symlog_mse
 from ajax.latent.modules import LatentEncoder, LatentPredictor, concat_inputs
-from ajax.latent.normalisation import simnorm, unit_l2
+from ajax.latent.normalisation import simnorm, sphere, unit_l2
 
 __all__ = [
     "LatentEncoder",
     "LatentPredictor",
     "concat_inputs",
     "simnorm",
+    "sphere",
     "symlog_mse",
     "unit_l2",
 ]

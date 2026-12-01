@@ -6,6 +6,13 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **octax:brix in the speed comparison.** PPO and PQN on octax's CHIP-8
+  Brix with 1, 10 and 50 seeds on the GPU, against octax's own agents at the
+  commit of riiswa/octax#21: Ajax runs at 0.91 to 0.92 times octax's speed
+  with PPO and 0.97 to 1.00 times with PQN. Ajax's PQN and TD3 cells were
+  timed again after #577 and #580, and the comparison's GPU runs keep JAX's
+  default memory preallocation (`benchmarks/speed`, figures in the README
+  and the guide).
 - **DeepMind Control's walker and cheetah tasks, on MuJoCo.**
   `"gymnasium:dmc/<domain>-<task>-v0"` runs walker stand, walk, run, flip
   and spin and cheetah run, run_backward, walk and walk_backward, the tasks

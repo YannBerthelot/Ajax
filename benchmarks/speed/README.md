@@ -37,6 +37,7 @@ timed stretch.
 | SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv; on Breakout-MinAtar `"CnnPolicy"`, MinAtar's network its features extractor | on the CPU, all the processes at once or four at a time, torch at one thread each |
 | CleanRL | its single-file scripts (`../reference/vendor/cleanrl`), unmodified but on Breakout-MinAtar, where copies take MinAtar's network (`*_minatar.py`): JAX versions for TD3 and DQN, which its docs call faster | on the CPU, all the processes at once or four at a time, torch at one thread each |
 | Brax | `brax.training.agents.{sac,ppo}.train` | on the CPU, all the processes at once or four at a time |
+| octax | `octax.agents.{PPOOctax,PQNOctax}` built as its `train.py` builds them, `jax.jit(jax.vmap(...train))` | one program, the seeds vmapped; GPU only |
 
 Four at a time is one process per core: the four-process run's speed stands
 for ten seeds (2.5 rounds of four) and fifty (12.5 rounds), so a library is
@@ -88,6 +89,11 @@ it pins 0.9.2. torch is 2.15.0 for SB3, SBX and CleanRL. The projects of
 `../reference/envs` serve the learning comparisons, on gymnax environments
 and an older JAX; changing them would change the fingerprints of their
 recorded runs, so the speed comparison has its own.
+
+`envs/octax` pins octax at the commit of riiswa/octax#21 (1f87b1f, not yet
+released), with gymnax 0.0.9 as octax's training requirements ask. For the
+octax cells, Ajax's environment gets the same commit installed without its
+dependencies; each record names the commit.
 
 Two seams adapt third-party code without editing it, as `../reference`
 does: gymnax 1.0's step returns `terminated, truncated`, and PureJaxRL and

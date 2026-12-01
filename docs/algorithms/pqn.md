@@ -92,8 +92,6 @@ Atari's frame skip, life loss and reward clipping are the environment's.
 
 ## Differences from the reference
 
-- **Pixels.** The authors' Atari network divides pixels by 255; Ajax
-  leaves that scaling to the environment.
 - **Evaluation.** Ajax scores one episode per environment; purejaxql
   scores the last episode each of its test environments ends within a
   fixed window of steps.
@@ -125,7 +123,10 @@ Atari's frame skip, life loss and reward clipping are the environment's.
   authors' image network: Mnih et al.'s (`MNIH_CNN`) for images of at
   least 36 pixels a side, MinAtar's (`MINATAR_CNN`) for smaller ones, each
   layer `he_normal` and followed by a LayerNorm. The image features go
-  straight to the Q head; `architecture` is not used.
+  straight to the Q head; `architecture` is not used. That network reads
+  the image divided by 255 (`image_divisor`), as the authors' Q-network
+  reads every image, MinAtar's 0/1 images included. octax's games keep
+  octax's network, which does not divide.
 - **Extensions.** `on_target` extensions reshape the returns before they are
   held fixed; `critic_loss` extensions add a term to every minibatch's TD
   loss.

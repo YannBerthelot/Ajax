@@ -125,6 +125,9 @@ class CNNSpec(NamedTuple):
     or ``()`` for the convolutions' features as they are. Its widths start
     at ``kernel_init``, and ``layer_norm`` then covers the convolutions
     only; a ``"layernorm"`` token puts one where it is wanted.
+
+    ``image_divisor`` divides the image before the first convolution (255
+    maps 8-bit pixels to [0, 1]); features after the image are not divided.
     """
 
     channels: Tuple[int, ...] = (16, 32)
@@ -135,6 +138,7 @@ class CNNSpec(NamedTuple):
     layer_norm: bool = False
     kernel_init: Optional[str] = None
     dense_architecture: Optional[Tuple[str, ...]] = None
+    image_divisor: float = 1.0
 
 
 #: Mnih et al. (2015)'s network: google-deepmind/dqn @9d9b1d1
@@ -378,6 +382,8 @@ class CNNEncoder(nn.Module):
             img = x
             extra = None
         img = img.reshape(*x.shape[:-1], H, W, C)
+        if spec.image_divisor != 1.0:
+            img = img / spec.image_divisor
         for c, k, s in zip(
             spec.channels, spec.kernel_sizes, spec.strides, strict=False
         ):

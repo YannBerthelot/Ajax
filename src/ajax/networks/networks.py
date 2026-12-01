@@ -21,6 +21,7 @@ from ajax.environments.utils import get_state_action_shapes
 from ajax.extensions.observe import pid_terms_at
 from ajax.modules.pid_actor import PIDActor, PIDPolicy, check_pid_actor
 from ajax.networks import values
+from ajax.networks.context import CONTEXT_LAYERS, ContextLayer
 from ajax.networks.distributions import squash
 from ajax.networks.memory import (
     MemoryCell,
@@ -33,6 +34,7 @@ from ajax.networks.utils import (
     TORCH_LINEAR,
     dense,
     get_adam_tx,
+    parse_activation,
     parse_architecture,
     parse_initialization,
     uniform_init,
@@ -80,17 +82,31 @@ class Encoder(nn.Module):
     # ActorCritic.train(precision=...). The parameters stay float32 and the
     # features return in float32 (ajax.precision).
     dtype: Optional[str] = None
+    # A ContextLayer of this kind as the first hidden layer, its width and
+    # activation the architecture's first; it reads the input's last
+    # context_width columns as its context and the others as its features.
+    context_layer: Optional[str] = None
+    context_width: int = 0
 
     def setup(self):
+        architecture = tuple(self.input_architecture)
+        if self.context_layer is not None:
+            width, activation, architecture = split_first_layer(architecture)
+            self.context = ContextLayer(
+                self.context_layer, width, activation, dtype=self.dtype
+            )
         layers = parse_architecture(
-            self.input_architecture, self.kernel_init, self.bias_init, self.dtype
+            architecture, self.kernel_init, self.bias_init, self.dtype
         )
-        self.network = nn.Sequential(layers)
+        self.network = nn.Sequential(layers) if layers else None
         if self.layer_norm:
             self.norm = nn.LayerNorm()
 
     def __call__(self, x):
-        features = self.network(x)
+        if self.context_layer is not None:
+            width = self.context_width
+            x = self.context(x[..., :-width], x[..., -width:])
+        features = x if self.network is None else self.network(x)
         if self.dtype is not None:
             features = features.astype(jnp.float32)
         if self.penultimate_normalization:
@@ -103,6 +119,25 @@ class Encoder(nn.Module):
         if self.layer_norm:
             return self.norm(features)
         return features
+
+
+def split_first_layer(
+    architecture: Tuple[Union[str, ActivationFunction], ...],
+) -> Tuple[
+    int, Optional[ActivationFunction], Tuple[Union[str, ActivationFunction], ...]
+]:
+    """An architecture's first hidden layer, its width and activation (None
+    when a width or a norm follows it), and the layers after them."""
+    if not architecture or not str(architecture[0]).isnumeric():
+        raise ValueError(
+            "A context layer is the first hidden layer: the architecture must"
+            f" start with its width, got {architecture}."
+        )
+    after = architecture[1:]
+    if after and str(after[0]) not in ("layernorm", "batchrenorm"):
+        if not str(after[0]).isnumeric():
+            return int(architecture[0]), parse_activation(after[0]), after[1:]
+    return int(architecture[0]), None, after
 
 
 class CNNSpec(NamedTuple):
@@ -213,6 +248,8 @@ def observation_encoder(
         kernel_init=network.encoder_kernel_init,
         layer_norm=network.encoder_layer_norm,
         dtype=network.compute_dtype,
+        context_layer=getattr(network, "context_layer", None),
+        context_width=getattr(network, "context_width", 0),
     )
 
 
@@ -513,6 +550,16 @@ class Actor(nn.Module):
     input_embedding: EmbeddingParts = ()
     shortcut_width: int = 0
     embedding_kernel_init: Optional[Union[str, InitializationFunction]] = None
+    # The input's last context_width columns read through a ContextLayer of
+    # this kind (NetworkConfig.context_layer): its first hidden layer on an
+    # MLP, its output layers after a CNN (the mean's for continuous actions;
+    # the log-std head reads the features alone).
+    context_layer: Optional[str] = None
+    context_width: int = 0
+
+    @property
+    def reads_context_at_output(self) -> bool:
+        return self.context_layer is not None and self.cnn_image_shape is not None
 
     def setup(self):
         check_log_std_bounds(self.log_std_bounds)
@@ -538,13 +585,16 @@ class Actor(nn.Module):
                 self.log_std_init,
                 self.log_std_kernel_init,
             )
-            self.mean = dense(
-                self.action_dim,
-                self.mean_kernel_init,
-                self.bias_init,
-                orthogonal(0.01),
-                name="mean",
-            )
+            if self.reads_context_at_output:
+                self.mean = ContextLayer(self.context_layer, self.action_dim)
+            else:
+                self.mean = dense(
+                    self.action_dim,
+                    self.mean_kernel_init,
+                    self.bias_init,
+                    orthogonal(0.01),
+                    name="mean",
+                )
             # The state-dependent head's zero kernel outputs its bias at
             # init: std=exp(log_std_init). The state-independent Param
             # lives outside the encoder so exploration does not couple to
@@ -569,6 +619,8 @@ class Actor(nn.Module):
                     nn.initializers.constant(self.log_std_init),
                     (self.action_dim,),
                 )
+        elif self.reads_context_at_output:
+            self.logits = ContextLayer(self.context_layer, self.action_dim)
         else:
             self.model = nn.Sequential(
                 [
@@ -587,9 +639,17 @@ class Actor(nn.Module):
         the layers after them. Also read alone, on a shared encoder's
         features computed once for the actor and the critic
         (recurrent.policy_and_values_on_minibatch)."""
+        context = None
+        if self.reads_context_at_output:
+            # The CNN encoder joins the context columns after its features.
+            width = self.context_width
+            embedding, context = embedding[..., :-width], embedding[..., -width:]
         embedding = self.head_layers(embedding)
         if self.continuous:
-            mean = self.mean(embedding)
+            if context is None:
+                mean = self.mean(embedding)
+            else:
+                mean = self.mean(embedding, context)
             if self.tanh_mean:
                 mean = jnp.tanh(mean)
             if self.log_std_state_independent:
@@ -600,6 +660,8 @@ class Actor(nn.Module):
                 log_std = jnp.clip(log_std, *self.log_std_bounds)
             std = jnp.exp(0.5 * log_std if self.log_variance_head else log_std)
             return distrax.Normal(mean, std)
+        if context is not None:
+            return distrax.Categorical(self.logits(embedding, context))
         return self.model(embedding)
 
     def __call__(self, obs, hidden_state=None, done=None):
@@ -911,6 +973,39 @@ class MultiCritic(nn.Module):
         return self.ensemble.apply_encoder(x)
 
 
+def check_context_layer(
+    network_config: NetworkConfig,
+    extra_obs_dim: int,
+    memory: Optional[MemoryConfig],
+    actor: Optional[nn.Module],
+) -> None:
+    """Refuses a context layer (NetworkConfig.context_layer) the actor cannot
+    build: it reads the columns the agent appends to its observation, in the
+    Actor this module builds, its first layer before any memory or after a
+    CNN with no memory between them."""
+    kind = network_config.context_layer
+    if kind is None:
+        return
+    if kind not in CONTEXT_LAYERS:
+        raise ValueError(f"context_layer is one of {CONTEXT_LAYERS}, got {kind!r}.")
+    if extra_obs_dim == 0:
+        raise ValueError(
+            "A context layer reads the columns the agent appends to its"
+            " observation (extra_obs_dim); this agent appends none."
+        )
+    unsupported = {
+        "a prebuilt actor": actor is not None,
+        "a PID actor": isinstance(network_config.actor_architecture, PIDPolicy),
+        "a shared encoder": network_config.share_encoder,
+        "an input embedding": bool(network_config.input_embedding),
+        "memory after a CNN": memory is not None
+        and network_config.cnn_image_shape is not None,
+    }
+    for name, present in unsupported.items():
+        if present:
+            raise ValueError(f"A context layer does not support {name}.")
+
+
 def check_share_encoder(
     network_config: NetworkConfig, action_value: bool, observers: Sequence = ()
 ) -> None:
@@ -1055,6 +1150,7 @@ def get_initialized_actor_critic(
     action_dim = policy_action_dim(env_config)
 
     memory = parse_memory_config(network_config.memory)
+    check_context_layer(network_config, extra_obs_dim, memory, actor)
     parts = embedding_parts(network_config, env_config, extra_obs_dim)
     actor_shortcut, critic_shortcut = network_config.shortcut_widths
 
@@ -1119,6 +1215,8 @@ def get_initialized_actor_critic(
             input_embedding=parts,
             shortcut_width=actor_shortcut,
             embedding_kernel_init=network_config.embedding_kernel_init,
+            context_layer=network_config.context_layer,
+            context_width=extra_obs_dim,
         )
     if squash and continuous:  # a discrete policy has no range to bound
         actor = Squashed(

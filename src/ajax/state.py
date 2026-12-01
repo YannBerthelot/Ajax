@@ -469,6 +469,13 @@ class NetworkConfig(Replaceable):
     head_architecture: Tuple[str, ...] = ()
     # Their kernel init, as encoder_kernel_init is read; None: the encoder's.
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None
+    # How the actor reads the columns its agent appends to the observation
+    # (make_actor_critic's extra_obs_dim: UDRL's command). None: joined to
+    # the observation. "bilinear" or "gated": through a ContextLayer
+    # (ajax.networks.context), Srivastava et al.'s fast weights (2019,
+    # App. C), the first hidden layer of an MLP or the output layer after a
+    # CNN. Static: it decides the actor's structure.
+    context_layer: Optional[str] = flax.struct.field(pytree_node=False, default=None)
     # Ni et al. (2022)'s recurrent layout, for networks with memory: the parts
     # of the observation the memory reads, each through its own Dense layer
     # and ReLU of the given width, joined in this order, as (part, width)

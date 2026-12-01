@@ -211,10 +211,11 @@ MinAtar's network, on the same seeds:
   130 and three at 94, 71 and 22.
 - **UDRL** rose on Breakout and SpaceInvaders and still did not learn
   Asterix or Freeway. With one env, its policy turned deterministic within
-  80,000 steps on every game and stopped improving: its defaults (64 steps,
-  then 64 batches of 64, per iteration, and a replay of 64 segments) make
-  one gradient step per collected step with one env, and one per 16 with
-  16 envs.
+  80,000 steps on every game and stopped improving. Its defaults (64 steps
+  per env, then 64 batches of 64, per iteration, and a replay of 64
+  iterations) make one gradient step per collected step and a 4,096-step
+  replay with one env, against one per 16 steps and a 65,536-step replay
+  with 16 envs.
 
 ## Agents not in the tables
 

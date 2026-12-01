@@ -173,6 +173,7 @@ ELSEWHERE = {
     # None resolves to the reference's, with memory or without.
     "batch_size": "agents/test_ni_recurrent_replay.py",
     "policy_delay": "agents/TD3/test_TD3.py",
+    "command_layer": "agents/UDRL/test_UDRL.py",
 }
 #: Each src extension's builder and the agents whose rows take it, in stack
 #: order (cloning seeds the statistics the other pretraining reads).

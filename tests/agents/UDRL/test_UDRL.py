@@ -246,10 +246,10 @@ def test_UDRL_gamma_discounts_only_its_diagnostic():
 
 def test_on_images_the_command_moves_each_states_action_scores_its_own_way():
     """On MinAtar's images (the network the id declares), changing the
-    command moves the action scores of two images by different amounts: the
-    actor reads the command with the image, as it does with a vector
-    observation. Catches the command reaching the output layer alone, where
-    it moves every image's scores by the same amount up to rounding (UDRL's
+    command moves the action scores of two images by different amounts: its
+    bilinear output layer reads the command as the weights of the image's
+    features. Catches the command joined at a plain output layer, where it
+    moves every image's scores by the same amount up to rounding (UDRL's
     MinAtar runs before 2026-12-01)."""
     agent = UDRL(env_id="Breakout-MinAtar", replay_size=2)
     state = agent.init(jax.random.PRNGKey(0), agent.make_context(64)[1])
@@ -318,3 +318,43 @@ def test_UDRL_logs_the_return_of_its_eval_expert_policy():
     assert np.isfinite(watched).all()
     np.testing.assert_array_equal(watched, logged(expert_policy=push))
     assert np.isnan(logged()).all()
+
+
+def test_UDRL_reads_its_command_through_the_notebooks_network():
+    """The authors' notebook's network and optimiser (ProductNetwork,
+    UpsideDownAgent): a bilinear first layer, whose weights the command sets
+    (at a zero command they start at zero, so every state gets the same
+    policy; joined to the observation it would not), hidden kernels
+    orthogonal with gain sqrt 2, torch's default output layer (each weight
+    within 1 / sqrt(128)), and Adam's eps at torch's 1e-8."""
+    states = jax.random.normal(jax.random.PRNGKey(1), (4, 4))
+
+    def first_policies(command_layer: str) -> tuple[np.ndarray, Any, UDRL]:
+        agent = UDRL(env_id="CartPole-v1", command_layer=command_layer, replay_size=2)
+        state = agent.init(jax.random.PRNGKey(0), agent.make_context(64)[1])
+        obs = jnp.concatenate([states, jnp.zeros((4, 2))], axis=-1)
+        pi, _ = get_pi(state.actor_state, state.actor_state.params, obs)
+        return np.asarray(pi.logits), state.actor_state.params, agent
+
+    bilinear, params, agent = first_policies("bilinear")
+    np.testing.assert_allclose(
+        bilinear, np.broadcast_to(bilinear[0], (4, 2)), atol=1e-6
+    )
+    joined, _, _ = first_policies("concat")
+    assert np.abs(joined - joined[0]).max() > 1e-4
+    kernels = {
+        jax.tree_util.keystr(path): np.asarray(leaf)
+        for path, leaf in jax.tree_util.tree_leaves_with_path(params)
+        if jax.tree_util.keystr(path).endswith("['kernel']")
+    }
+    hidden = [k for name, k in kernels.items() if k.shape == (64, 128)]
+    assert len(hidden) == 1
+    np.testing.assert_allclose(hidden[0] @ hidden[0].T, 2.0 * np.eye(64), atol=1e-4)
+    output = [k for name, k in kernels.items() if k.shape == (128, 2)]
+    assert len(output) == 1 and np.abs(output[0]).max() <= 1 / np.sqrt(128)
+    assert agent.actor_optimizer_args.eps == 1e-8
+
+
+def test_UDRL_refuses_an_unknown_command_layer():
+    with pytest.raises(ValueError, match="command_layer"):
+        UDRL(env_id="CartPole-v1", command_layer="film")

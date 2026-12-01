@@ -24,6 +24,10 @@ paper; gamma discounts only the logged Train/mean_rtg. The actor reads the
 command scaled (scale_command); the replay keeps it raw. No critic is
 trained.
 
+The network is the notebook's (ProductNetwork): the command enters through
+a fast-weight layer (command_layer, Sec. 3 and App. C), the first hidden
+layer of an MLP and the output layer after a CNN (ajax.networks.context).
+
 Deviations from the authors' code, which steps one env episode by episode:
 
 - The shared loop steps n_envs envs n_steps at a time (a tick), and a
@@ -94,11 +98,18 @@ from ajax.environments.utils import agent_action_to_env, env_keys, raw_obs_colum
 from ajax.evaluate import evaluate, infer_episode_steps
 from ajax.log import eval_norm_info
 from ajax.networks.distributions import Squash
+from ajax.networks.utils import TORCH_LINEAR
 from ajax.policy import PolicyParts, evaluation_policy
 from ajax.random_keys import derive_key, split_carry_first
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.types import Architecture
 from ajax.wrappers import RAW_REWARD_KEY
+
+#: The notebook's initialisation (ProductNetwork.init_params): the hidden
+#: layers after the command's orthogonal with ReLU's gain, sqrt 2, every bias
+#: 0; the command's layer orthogonal with gain 1 (ajax.networks.context); the
+#: output layer left at torch's default, which init_params does not reach.
+UDRL_HIDDEN_INIT = "orthogonal(np.sqrt(2))"
 
 #: The command the collector starts from, which only the warm-up's episodes,
 #: acting at random, carry: the notebook's warmup_desired_return and
@@ -126,8 +137,14 @@ class UDRL(
     each evaluation logs its return.
     """
 
-    actor_learning_rate: float = 3e-4
-    actor_architecture: Architecture = ("128", "relu", "128", "relu")
+    #: Srivastava et al.'s LunarLander-v2 values (Table 4), as the notebook's
+    #: Config sets them: 64 units in the command's layer, then 128 and 128.
+    actor_learning_rate: float = 8.709635899560805e-4
+    actor_architecture: Architecture = ("64", "relu", "128", "relu", "128", "relu")
+    #: How the actor reads its command (fast_net_option, Table 3): "bilinear"
+    #: (LunarLander's and TakeCover's) or "gated", a ContextLayer; "concat"
+    #: joins it to the observation, which the paper found unreliable (Sec. 3).
+    command_layer: str = "bilinear"
     #: Discounts only the Train/mean_rtg diagnostic: commands, statistics and
     #: training targets are undiscounted, as in the paper.
     gamma: float = 1.0
@@ -147,13 +164,11 @@ class UDRL(
     #: The best episodes the exploratory commands are read from (last_few,
     #: Sec. 2.2.4; Table 4).
     command_topk: int = 100
-    #: The scales of (d_r, d_h) the actor reads, two values of the paper's
-    #: LunarLander search (0.01 to 0.03 for both, Srivastava et al.,
-    #: App. E.1; its tuned values, Table 4, are 0.015 and 0.03): the network
-    #: learns more cleanly on O(1) commands than O(100); the replay and the
-    #: command's decay stay in raw units.
-    command_scale_r: float = 0.02
-    command_scale_h: float = 0.01
+    #: The scales of (d_r, d_h) the actor reads (return_scale and
+    #: horizon_scale, Table 4, LunarLander-v2); the replay and the command's
+    #: decay stay in raw units.
+    command_scale_r: float = 0.015
+    command_scale_h: float = 0.03
 
     #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
     #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
@@ -171,29 +186,42 @@ class UDRL(
         }
     )
 
+    def check(self) -> None:
+        if self.command_layer not in ("bilinear", "gated", "concat"):
+            raise ValueError(
+                "command_layer is 'bilinear', 'gated' or 'concat', got"
+                f" {self.command_layer!r}."
+            )
+
     def actor_critic_args(self) -> dict[str, Any]:
-        # The critic built beside the actor is never trained. The LayerNorm
-        # on the policy encoder's output is kept from Ajax's earlier
-        # networks (the shared default is now a plain MLP).
+        # The critic built beside the actor is never trained.
         return {
             "critic_learning_rate": self.actor_learning_rate,
             "critic_architecture": self.actor_architecture,
-            "encoder_layer_norm": True,
+            "encoder_kernel_init": UDRL_HIDDEN_INIT,
+            "logits_kernel_init": TORCH_LINEAR,
         }
 
+    def optimizer_settings(self) -> dict[str, Any]:
+        # torch's Adam at its defaults but the learning rate (App. E).
+        return {"eps": 1e-8}
+
     def network_settings(self) -> dict[str, Any]:
-        """On images the CNN replaces the MLP encoder and the command joins its
-        features (CNNEncoder): the actor's hidden layers and the encoder's
-        LayerNorm then come after the command, so that, as on vectors, where
-        the command enters the MLP beside the observation, the command can
-        move the action scores differently in different states. Through the
-        output layer alone it would move every state's scores alike."""
-        image, architecture = self.cnn_image_shape, self.actor_architecture
-        if image is None or isinstance(image, str):
-            return {}
+        """The command's layer (command_layer), unless joined to the
+        observation or read by a PID policy, which has no layers. Joined on
+        images, the command meets the CNN's features (CNNEncoder) and the
+        actor's hidden layers come after it, so that it can move the action
+        scores differently in different states: through a plain output layer
+        alone it would move every state's scores alike."""
+        architecture = self.actor_architecture
         if not isinstance(architecture, tuple):  # a PID policy: no hidden layers
             return {}
-        return {"head_architecture": (*architecture, "layernorm")}
+        if self.command_layer != "concat":
+            return {"context_layer": self.command_layer}
+        image = self.cnn_image_shape
+        if image is None or isinstance(image, str):
+            return {}
+        return {"head_architecture": architecture}
 
     def count_iteration_steps(self, context: TrainContext) -> tuple[int, str]:
         return context.env_args.n_envs * self.n_steps, "n_envs x n_steps"

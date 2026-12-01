@@ -378,6 +378,7 @@
 "ajax.agents.UDRL.UDRL:UDRL",
 "ajax.agents.UDRL.UDRL:UDRLAuxiliaries",
 "ajax.agents.UDRL.UDRL:UDRLState",
+"ajax.agents.UDRL.UDRL:UDRL_HIDDEN_INIT",
 "ajax.agents.UDRL.UDRL:WARM_UP_COMMAND",
 "ajax.agents.UDRL.UDRL:compute_actor_loss",
 "ajax.agents.UDRL.UDRL:compute_returns_to_go_horizons",

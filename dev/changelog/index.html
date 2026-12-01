@@ -3374,6 +3374,19 @@ PyPI as <code>ajax-rl</code>.</p>
   the training program's temporary memory goes from 2.15 to 0.44 GB per
   seed, so 50 seeds fit under JAX's default memory cap (22 GB; they needed
   about 108).</li>
+<li><strong>PQN reads the Q-values it acted with.</strong> PQN's targets bootstrap on
+  max_a Q at each step's next observation, for which it ran the Q-network
+  over the whole rollout again after collecting it. It now keeps the
+  Q-values its acting pass computed, as purejaxql does, and runs the network
+  on the last next observations only; the targets are the same, rounding
+  aside. On Breakout-MinAtar, 50 seeds on an L40S, it goes from 1,827,000
+  to 2,026,000 env steps per second (purejaxql's PQN: 2,051,000). The
+  rollout's transitions carry those Q-values (<code>Transition.q_values</code>, kept by
+  <code>explore_pipeline(keep_q_values=True)</code>).</li>
+<li><strong>TD3's actor step applies its first critic alone.</strong> TD3's actor loss
+  reads Q1 only, but ran every critic forward and back to the action. The
+  maths is the same, rounding aside; on Pendulum-v1, 10 seeds on 4 CPU
+  cores, TD3 trains about 8% faster.</li>
 </ul>
 <h3 id="upgrading-from-070">Upgrading from 0.7.0<a class="headerlink" href="#upgrading-from-070" title="Permanent link">&para;</a></h3>
 <ul>

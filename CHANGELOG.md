@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **The performance page's Breakout timings train MinAtar's network.** Its
+  CPU-or-GPU and gain-by-seeds tables timed DQN, PQN, PPO and UDRL on
+  Breakout with an MLP on the flattened image; they now time Ajax's default,
+  MinAtar's network. With 10 seeds, one L40S trains them 50 to 238 times as
+  fast as four CPU cores, against 3.7 to 17 times before. TD3's rows were
+  timed again after #577.
 - **octax:brix in the speed comparison.** PPO and PQN on octax's CHIP-8
   Brix with 1, 10 and 50 seeds on the GPU, against octax's own agents at the
   commit of riiswa/octax#21: Ajax runs at 0.91 to 0.92 times octax's speed

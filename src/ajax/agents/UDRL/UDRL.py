@@ -76,6 +76,7 @@ from ajax.buffers.best_episodes import (
 )
 from ajax.controller import (
     ActingState,
+    Controller,
     feature_width,
     find_expert_action_in_choice_space,
     make_run_controller,
@@ -110,6 +111,11 @@ from ajax.wrappers import RAW_REWARD_KEY
 #: 0; the command's layer orthogonal with gain 1 (ajax.networks.context); the
 #: output layer left at torch's default, which init_params does not reach.
 UDRL_HIDDEN_INIT = "orthogonal(np.sqrt(2))"
+
+#: UDRL's evaluation draws its discrete actions (Algorithm 2, which the
+#: paper evaluates with, samples; the notebook's _eval acts "on_policy"),
+#: and takes a continuous action's mean (Sec. 2.2.6).
+SAMPLING = Controller(samples_discrete_actions=True)
 
 #: The command the collector starts from, which only the warm-up's episodes,
 #: acting at random, carry: the notebook's warmup_desired_return and
@@ -169,6 +175,12 @@ class UDRL(
     #: decay stay in raw units.
     command_scale_r: float = 0.015
     command_scale_h: float = 0.03
+    #: The most return the actor is ever commanded: the notebook clips every
+    #: command its behaviour function reads (ScaledIntent: in training,
+    #: exploration and evaluation alike) at the environment's maximum return,
+    #: 300 on LunarLander (Config.env_max_return; Sec. 2.2.2 names an
+    #: estimate of it). None: no clip, the environment's maximum unknown.
+    command_return_max: Optional[float] = None
 
     #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
     #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
@@ -291,12 +303,13 @@ class UDRL(
         replay's layout: the expert's own, or a residual of 0."""
         transform = next(iter(context.env_args.transforms), None)
         scale_r, scale_h = self.command_scale_r, self.command_scale_h
+        return_max = self.command_return_max
 
         def pipeline(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key):
             del rng, mix_key
             # Scaled before the actor's forward pass (paper, appendix); the
             # replay keeps the raw command.
-            obs_for_actor = scale_command(acting.obs, scale_r, scale_h)
+            obs_for_actor = scale_command(acting.obs, scale_r, scale_h, return_max)
             actor = agent_state.actor_state
             pi, _ = get_pi(
                 actor_state=actor, actor_params=actor.params, obs=obs_for_actor
@@ -600,7 +613,10 @@ class UDRL(
             command = jnp.stack([returns_to_go, steps_to_go], axis=-1)
             observations = jnp.concatenate([observations, command], axis=-1)
             observations = scale_command(
-                observations, self.command_scale_r, self.command_scale_h
+                observations,
+                self.command_scale_r,
+                self.command_scale_h,
+                self.command_return_max,
             )
             actor = agent_state.actor_state
 
@@ -714,19 +730,24 @@ class UDRL(
         reward counting the command down in the agent's units, through the
         run's transform and the expert."""
         env_args = self.env_args
-        command = EvalCommand(self.command_scale_r, self.command_scale_h)
+        command = self.evaluation_command()
 
         def parts(agent_state: UDRLState) -> PolicyParts:
             return evaluation_policy(
                 env_args,
                 agent_state,
                 expert_policy=self.expert,
-                controller=make_run_controller(env_args),
+                controller=make_run_controller(env_args, SAMPLING),
                 command=command,
                 norm_info=eval_norm_info(agent_state, env_args.mode),
             )
 
         return parts
+
+    def evaluation_command(self) -> EvalCommand:
+        return EvalCommand(
+            self.command_scale_r, self.command_scale_h, self.command_return_max
+        )
 
     def evaluation_metrics(
         self,
@@ -735,9 +756,10 @@ class UDRL(
         context: TrainContext,
         num_episode_test: int,
     ) -> dict:
-        """The deterministic policy's return, entropy and length on
-        num_episode_test episodes of the shared evaluation, commanded by
-        EvalCommand (acting through the run's transform and the expert), and
+        """The policy's return, entropy and length on num_episode_test
+        episodes of the shared evaluation, commanded by EvalCommand (acting
+        through the run's transform and the expert; discrete actions sampled,
+        continuous ones the mean, Sec. 2.2.6, the notebook's _eval), and
         the return and horizon each episode is commanded with at its start;
         the expert's return on the same episodes, eval_expert_policy's when
         given (read in agent units, as the family evaluation reads it)."""
@@ -750,10 +772,10 @@ class UDRL(
             env_args.env_params,
             norm_info=eval_norm_info(agent_state, env_args.mode),
             agent_state=agent_state,
-            command=EvalCommand(self.command_scale_r, self.command_scale_h),
+            command=self.evaluation_command(),
             expert_policy=self.expert,
             eval_expert_policy=self._in_agent_units(self.eval_expert_policy),
-            controller=make_run_controller(env_args),
+            controller=make_run_controller(env_args, SAMPLING),
         )
         return {
             "Eval/episodic mean reward": returns,
@@ -814,6 +836,7 @@ class EvalCommand:
 
     scale_r: float
     scale_h: float
+    return_max: Optional[float] = None
 
     def initial(self, agent_state: UDRLState, n_envs: int) -> jax.Array:
         target = (agent_state.command_target_return, agent_state.command_target_horizon)
@@ -835,7 +858,7 @@ class EvalCommand:
 
     def actor_input(self, obs: jax.Array, command: jax.Array) -> jax.Array:
         obs = jnp.concatenate([obs, command.astype(obs.dtype)], axis=-1)
-        return scale_command(obs, self.scale_r, self.scale_h)
+        return scale_command(obs, self.scale_r, self.scale_h, self.return_max)
 
 
 # -- UDRL's equations, in the order an iteration calls them -------------------
@@ -871,12 +894,21 @@ def count_due_phases(
     return jnp.where(n_ended >= first, after, 0)
 
 
-def scale_command(obs: jax.Array, scale_r: float, scale_h: float) -> jax.Array:
-    """The observation with its last two columns, the (d_r, d_h) command,
-    scaled as the actor reads them (paper, appendix)."""
-    base = obs[..., :-2]
-    command = obs[..., -2:] * jnp.asarray([scale_r, scale_h], dtype=obs.dtype)
-    return jnp.concatenate([base, command], axis=-1)
+def scale_command(
+    obs: jax.Array,
+    scale_r: float,
+    scale_h: float,
+    return_max: Optional[float] = None,
+) -> jax.Array:
+    """The observation with its last two columns, the (d_r, d_h) command, as
+    the actor reads them: d_r at most return_max, d_h at least 1, then
+    scaled (the notebook's ScaledIntent; Sec. 3)."""
+    desired_return, desired_horizon = obs[..., -2], obs[..., -1]
+    if return_max is not None:
+        desired_return = jnp.minimum(desired_return, return_max)
+    desired_horizon = jnp.maximum(desired_horizon, 1.0)
+    command = jnp.stack([desired_return * scale_r, desired_horizon * scale_h], -1)
+    return jnp.concatenate([obs[..., :-2], command.astype(obs.dtype)], axis=-1)
 
 
 def update_command(

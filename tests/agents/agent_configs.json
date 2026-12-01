@@ -1121,6 +1121,7 @@
    "cnn_image_shape": "auto",
    "cnn_spec": null,
    "command_layer": "bilinear",
+   "command_return_max": null,
    "command_scale_h": 0.03,
    "command_scale_r": 0.015,
    "command_topk": 100,

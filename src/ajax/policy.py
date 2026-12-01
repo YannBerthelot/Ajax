@@ -64,12 +64,24 @@ def get_deterministic_action_and_entropy_fn(actor_state, recurrent, continuous):
     size here). Non-recurrent mode passes ``hidden`` through untouched.
     """
 
-    def fn(obs: jax.Array, done: Optional[jax.Array], hidden):
+    def fn(
+        obs: jax.Array,
+        done: Optional[jax.Array],
+        hidden,
+        key: Optional[jax.Array] = None,
+    ):
+        """With a key, a discrete actor's action is drawn from its
+        distribution (Controller.samples_discrete_actions)."""
         if actor_state is None:
             raise ValueError("Actor not initialized.")
         state = actor_state.replace(hidden_state=hidden) if recurrent else actor_state
         pi, new_state = get_pi(state, actor_state.params, obs, done, recurrent)
-        action = pi.mean() if continuous else pi.mode()
+        if continuous:
+            action = pi.mean()
+        elif key is not None:
+            action = pi.sample(seed=key)
+        else:
+            action = pi.mode()
         entropy = latent(pi).entropy()
         if recurrent:
             # drop the single-step time axis added by get_pi
@@ -145,8 +157,11 @@ def make_act(
         if command is not None:
             actor_input = command.actor_input(actor_input, command_value)
 
+        key = None
+        if controller.samples_discrete_actions and not continuous:
+            key = derive_key(rng, "evaluation_action")
         actor_actions, entropy, new_actor_hidden = actor(
-            actor_input, done if recurrent else None, actor_hidden
+            actor_input, done if recurrent else None, actor_hidden, key
         )
         actions, new_expert_state = controller.act(
             actor_actions, acting, expert_policy, expert_obs

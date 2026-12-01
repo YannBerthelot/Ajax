@@ -13,6 +13,9 @@ component                 what it does                      used by
                           a latent: a trunk, then a head
 ``LatentPredictor``       latent, condition and action to   TD-MPC2's dynamics d
                           a latent: a trunk, then a head
+``BranchedPredictor``     the same, read by two embeddings  successor features
+                          (with the action, with the        and task-conditioned
+                          condition) before the trunk       policies
 ``concat_inputs``         ``[x, condition, action]``, the   TD-MPC2's networks
                           condition broadcast
 ``simnorm``               softmax over groups of a latent   TD-MPC2
@@ -32,10 +35,16 @@ decoder and heads, and :func:`ajax.networks.ensembles.stacked` for ensembles.
 """
 
 from ajax.latent.losses import symlog_mse
-from ajax.latent.modules import LatentEncoder, LatentPredictor, concat_inputs
+from ajax.latent.modules import (
+    BranchedPredictor,
+    LatentEncoder,
+    LatentPredictor,
+    concat_inputs,
+)
 from ajax.latent.normalisation import simnorm, sphere, unit_l2
 
 __all__ = [
+    "BranchedPredictor",
     "LatentEncoder",
     "LatentPredictor",
     "concat_inputs",

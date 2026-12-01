@@ -147,35 +147,35 @@ purejaxql's MinAtar configuration for PQN:
 ??? note "Settings"
 
     <!-- speed-settings:start -->
-    | Setting | SAC | TD3 | PPO, CartPole-v1 | PPO, HalfCheetah-v5 | PPO, Breakout-MinAtar | DQN, CartPole-v1 | DQN, Breakout-MinAtar | PQN, CartPole-v1 | PQN, Breakout-MinAtar |
-    |---|---|---|---|---|---|---|---|---|---|
-    | Environments per seed | 1 | 1 | 4 | 1 | 8 | 1 | 1 | 32 | 128 |
-    | Rollout steps per environment |  |  | 128 | 2,048 | 128 |  |  | 64 | 32 |
-    | Epochs per rollout |  |  | 4 | 10 | 4 |  |  | 4 | 2 |
-    | Minibatches per epoch |  |  | 4 | 32 | 4 |  |  | 16 | 32 |
-    | Batch size | 256 | 256 |  |  |  | 128 | 32 |  |  |
-    | Replay buffer | 1,000,000 | 1,000,000 |  |  |  | 10,000 | 100,000 |  |  |
-    | Updates per environment step | 1 | 1 |  |  |  |  |  |  |  |
-    | Environment steps per update |  |  |  |  |  | 10 | 1 |  |  |
-    | Environment steps per target copy |  |  |  |  |  | 500 | 1,000 |  |  |
-    | Updates start after | 1,000 | 1,000 |  |  |  | 1,000 | 5,000 |  |  |
-    | Convolution before the hidden layers |  |  |  |  | 16 channels, 3x3 |  | 16 channels, 3x3 |  | 16 channels, 3x3 |
-    | Hidden layers | 256-256 | 256-256 | 64-64 | 64-64 | 128 | 120-84 | 128 | 256-256 | 128 |
-    | Activation | relu | relu | tanh | tanh | relu | relu | relu | relu | relu |
-    | Layer norm |  |  |  |  |  |  |  | yes | yes |
-    | Learning rate | 0.0003 | 0.0003 | 0.00025 | 0.0003 | 0.00025 | 0.00025 | 0.00025 | 0.0001 | 0.0005 |
-    | Discount | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 |
-    | Target smoothing | 0.005 | 0.005 |  |  |  |  |  |  |  |
-    | Policy delay |  | 2 |  |  |  |  |  |  |  |
-    | Target noise (clip) |  | 0.2 (0.5) |  |  |  |  |  |  |  |
-    | Exploration noise |  | 0.1 |  |  |  |  |  |  |  |
-    | Epsilon (final, decay share) |  |  |  |  |  | 1 to 0.05 (50%) | 1 to 0.1 (2%) | 1 to 0.2 (20%) | 1 to 0.05 (10%) |
-    | GAE lambda |  |  | 0.95 | 0.95 | 0.95 |  |  |  |  |
-    | Q(lambda) |  |  |  |  |  |  |  | 0.95 | 0.65 |
-    | Clip range |  |  | 0.2 | 0.2 | 0.1 |  |  |  |  |
-    | Entropy coefficient |  |  | 0.01 | 0 | 0.01 |  |  |  |  |
-    | Gradient norm clip |  |  | 0.5 | 0.5 | 0.5 |  |  | 10 | 10 |
-    | Observation and reward normalisation |  |  | no | yes | no |  |  |  |  |
+    | Setting | SAC | TD3 | PPO, CartPole-v1 | PPO, HalfCheetah-v5 | PPO, Breakout-MinAtar | PPO, octax:brix | DQN, CartPole-v1 | DQN, Breakout-MinAtar | PQN, CartPole-v1 | PQN, Breakout-MinAtar | PQN, octax:brix |
+    |---|---|---|---|---|---|---|---|---|---|---|---|
+    | Environments per seed | 1 | 1 | 4 | 1 | 8 | 512 | 1 | 1 | 32 | 128 | 512 |
+    | Rollout steps per environment |  |  | 128 | 2,048 | 128 | 32 |  |  | 64 | 32 | 32 |
+    | Epochs per rollout |  |  | 4 | 10 | 4 | 4 |  |  | 4 | 2 | 4 |
+    | Minibatches per epoch |  |  | 4 | 32 | 4 | 32 |  |  | 16 | 32 | 32 |
+    | Batch size | 256 | 256 |  |  |  |  | 128 | 32 |  |  |  |
+    | Replay buffer | 1,000,000 | 1,000,000 |  |  |  |  | 10,000 | 100,000 |  |  |  |
+    | Updates per environment step | 1 | 1 |  |  |  |  |  |  |  |  |  |
+    | Environment steps per update |  |  |  |  |  |  | 10 | 1 |  |  |  |
+    | Environment steps per target copy |  |  |  |  |  |  | 500 | 1,000 |  |  |  |
+    | Updates start after | 1,000 | 1,000 |  |  |  |  | 1,000 | 5,000 |  |  |  |
+    | Convolution before the hidden layers |  |  |  |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |  | 16 channels, 3x3 |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |
+    | Hidden layers | 256-256 | 256-256 | 64-64 | 64-64 | 128 | 256 | 120-84 | 128 | 256-256 | 128 | 256 |
+    | Activation | relu | relu | tanh | tanh | relu | relu | relu | relu | relu | relu | relu |
+    | Layer norm |  |  |  |  |  |  |  |  | yes | yes | yes |
+    | Learning rate | 0.0003 | 0.0003 | 0.00025 | 0.0003 | 0.00025 | 0.0005 | 0.00025 | 0.00025 | 0.0001 | 0.0005 | 0.0005 |
+    | Discount | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 |
+    | Target smoothing | 0.005 | 0.005 |  |  |  |  |  |  |  |  |  |
+    | Policy delay |  | 2 |  |  |  |  |  |  |  |  |  |
+    | Target noise (clip) |  | 0.2 (0.5) |  |  |  |  |  |  |  |  |  |
+    | Exploration noise |  | 0.1 |  |  |  |  |  |  |  |  |  |
+    | Epsilon (final, decay share) |  |  |  |  |  |  | 1 to 0.05 (50%) | 1 to 0.1 (2%) | 1 to 0.2 (20%) | 1 to 0.05 (10%) | 1 to 0.05 (10%) |
+    | GAE lambda |  |  | 0.95 | 0.95 | 0.95 | 0.95 |  |  |  |  |  |
+    | Q(lambda) |  |  |  |  |  |  |  |  | 0.95 | 0.65 | 0.9 |
+    | Clip range |  |  | 0.2 | 0.2 | 0.1 | 0.2 |  |  |  |  |  |
+    | Entropy coefficient |  |  | 0.01 | 0 | 0.01 | 0.01 |  |  |  |  |  |
+    | Gradient norm clip |  |  | 0.5 | 0.5 | 0.5 |  |  |  | 10 | 10 |  |
+    | Observation and reward normalisation |  |  | no | yes | no | no |  |  |  |  |  |
 
     - CleanRL's PQN: 120-84 layers with layer norm (fixed in pqn.py); on Breakout-MinAtar, MinAtar's network with layer norm (pqn_minatar.py).
     - PureJaxRL's PPO: 256-256 layers on HalfCheetah (fixed in ppo_continuous_action.py); on Breakout-MinAtar, MinAtar's network in place of its MLP, the image its scripts flatten restored in the network.

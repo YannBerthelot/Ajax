@@ -167,6 +167,12 @@ to do for each change that can break code or results.
   timed again after #577 and #580, and the comparison's GPU runs keep JAX's
   default memory preallocation (`benchmarks/speed`, figures in the README
   and the guide).
+- **The performance page's Breakout timings train MinAtar's network.** Its
+  CPU-or-GPU and gain-by-seeds tables timed DQN, PQN, PPO and UDRL on
+  Breakout with an MLP on the flattened image; they now time Ajax's default,
+  MinAtar's network. With 10 seeds, one L40S trains them 50 to 238 times as
+  fast as four CPU cores, against 3.7 to 17 times before. TD3's rows were
+  timed again after #577.
 - **The README speed figures are drawn at the README column's width** (838 px
   on github.com), so their text is about the size of the README's; the
   time-to-train curves take three columns at most.

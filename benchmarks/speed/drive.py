@@ -180,9 +180,12 @@ def environment(args, barrier: str, record: str) -> dict:
     if args.gpu is None:
         env.update({"JAX_PLATFORMS": "cpu", "CUDA_VISIBLE_DEVICES": ""})
     else:
-        env.update(
-            {"CUDA_VISIBLE_DEVICES": args.gpu, "XLA_PYTHON_CLIENT_PREALLOCATE": "false"}
-        )
+        # JAX's default memory handling: 75% of the card taken at start-up, as
+        # one pool. Without it (XLA_PYTHON_CLIENT_PREALLOCATE=false, the
+        # records up to 1 December 2026), a fresh compile's autotuning left
+        # the pool in pieces, and 50 seeds on octax:brix found no room for
+        # their one 20.5 GB buffer. The speed is the same either way.
+        env["CUDA_VISIBLE_DEVICES"] = args.gpu
     if args.threads == 1:  # torch's threads; JAX's CPU pool follows the cores
         env.update({"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"})
     return env

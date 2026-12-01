@@ -138,6 +138,13 @@ seconds at least) on four of bob's cores (`SEGMENTS` in `speed_specs.py`). Each
 record notes how busy its cores and their SMT siblings were meanwhile, against
 the run's own CPU time, so a stretch that shared its cores shows.
 
+On the GPU, each run keeps JAX's default memory handling: it takes 75% of the
+card at start-up, as one pool. The records up to 1 December 2026 turned that
+off (`XLA_PYTHON_CLIENT_PREALLOCATE=false`). After a fresh compile, whose
+autotuning had split the pool, 50 seeds on octax:brix then found no room for
+their one 20.5 GB buffer. Ajax's PPO there took 91.8 s with the default and
+92.0 s without for the same steps, so those records stand.
+
 ## Running it
 
 Every library's project syncs once, then `drive.py` times one cell, from the

@@ -23,6 +23,7 @@ from ajax.latent import unit_l2
 from ajax.modules.pid_actor import PIDActor, PIDPolicy, check_pid_actor
 from ajax.networks import values
 from ajax.networks.distributions import squash
+from ajax.networks.ensembles import stacked
 from ajax.networks.memory import (
     MemoryCell,
     MemoryConfig,
@@ -812,14 +813,12 @@ class MultiCritic(nn.Module):
         # CriticDiagnostics, which therefore needs a feedforward critic.
         member_memory = None if self.share_encoder else self.memory
         in_axes = (None, 0, None) if member_memory is not None else None
-        Vmapped = nn.vmap(
-            target=Critic,
+        # A capture reads each member's own activations (stacked keeps the
+        # intermediates per member).
+        Vmapped = stacked(
+            Critic,
+            self.num,
             in_axes=in_axes,
-            out_axes=0,
-            # "intermediates": a capture reads each member's own activations.
-            variable_axes={"params": 0, "batch_stats": 0, "intermediates": 0},
-            split_rngs={"params": True},
-            axis_size=self.num,
             methods=("__call__", "apply_encoder", "quantiles"),
         )
         self.ensemble = Vmapped(

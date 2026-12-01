@@ -24,6 +24,8 @@ the latents' normalisations). See [Networks](../guide/networks.md) and
 
 ::: ajax.networks.blocks
 
+::: ajax.networks.ensembles
+
 ::: ajax.latent
 
 ::: ajax.latent.modules

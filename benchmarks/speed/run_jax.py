@@ -305,6 +305,66 @@ def _purejaxql(task: str, n_seeds: int):
     }
 
 
+def _octax(algorithm: str, task: str):
+    """octax's own agent (octax.agents, on rejax) as its train.py builds it,
+    with no evaluation: one evaluation round spanning the run, skipped at
+    the start, its callback doing nothing."""
+    from octax.agents import PPOOctax, PQNOctax
+    from octax.environments import create_environment
+    from octax.wrappers import OctaxGymnaxWrapper
+
+    s = settings(algorithm, task)
+    agent_class = {"PPO": PPOOctax, "PQN": PQNOctax}[algorithm]
+    game, _ = create_environment(task.split(":", 1)[1])
+    env = OctaxGymnaxWrapper(game)
+
+    def make_train(config: dict):
+        agent = agent_class.create_agent(dict(config), env, env.default_params)
+        algo = agent_class(
+            env=env,
+            env_params=env.default_params,
+            agent=agent,
+            eval_callback=lambda _algo, _state, _key: jnp.zeros(()),
+            **config,
+        )
+        return lambda key: algo.train(rng=key)
+
+    def config(steps: int) -> dict:
+        out = {
+            "num_envs": s["n_envs"],
+            "num_steps": s["n_steps"],
+            "num_epochs": s["n_epochs"],
+            "num_minibatches": s["n_minibatches"],
+            "learning_rate": s["learning_rate"],
+            "gamma": s["gamma"],
+            "total_timesteps": steps,
+            "eval_freq": steps,
+            "skip_initial_evaluation": True,
+        }
+        if algorithm == "PPO":
+            out.update(
+                {
+                    "gae_lambda": s["gae_lambda"],
+                    "clip_eps": s["clip_range"],
+                    "ent_coef": s["ent_coef"],
+                    "vf_coef": s["vf_coef"],
+                }
+            )
+        else:
+            start, end, fraction = s["epsilon"]
+            out.update(
+                {
+                    "td_lambda": s["q_lambda"],
+                    "eps_start": start,
+                    "eps_end": end,
+                    "exploration_fraction": fraction,
+                }
+            )
+        return out
+
+    return types.SimpleNamespace(make_train=make_train), config
+
+
 def time_program(module, config, n_seeds: int, steps: int) -> dict:
     keys = jax.random.split(jax.random.PRNGKey(0), n_seeds)
     began = time.perf_counter()
@@ -325,7 +385,9 @@ def time_program(module, config, n_seeds: int, steps: int) -> dict:
 def main() -> None:
     library, algorithm, task = sys.argv[1:4]
     n_seeds, warmup, segment = map(int, sys.argv[4:7])
-    if library == "purejaxql" and task == "Breakout-MinAtar":
+    if library == "octax":
+        module, config = _octax(algorithm, task)
+    elif library == "purejaxql" and task == "Breakout-MinAtar":
         module, config = _purejaxql_minatar(task, n_seeds)
     elif library == "purejaxql":
         module, config = _purejaxql(task, n_seeds)

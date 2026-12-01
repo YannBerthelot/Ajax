@@ -42,7 +42,16 @@ VENDOR = ROOT / "benchmarks" / "reference" / "vendor"
 RECORDS = HERE / "results" / "speed.jsonl"
 #: Ajax's distributions each record keeps; a library's are those its
 #: envs/<library>/pyproject.toml lists.
-AJAX_VERSIONS = ("ajax-rl", "jax", "jaxlib", "flax", "optax", "gymnax", "mujoco-mjx")
+AJAX_VERSIONS = (
+    "ajax-rl",
+    "jax",
+    "jaxlib",
+    "flax",
+    "optax",
+    "gymnax",
+    "mujoco-mjx",
+    "octax",
+)
 #: Vendored code, by the commit it was copied at.
 SOURCES = {
     "CleanRL": "vwxyzjn/cleanrl@fe8d8a0",
@@ -171,9 +180,12 @@ def environment(args, barrier: str, record: str) -> dict:
     if args.gpu is None:
         env.update({"JAX_PLATFORMS": "cpu", "CUDA_VISIBLE_DEVICES": ""})
     else:
-        env.update(
-            {"CUDA_VISIBLE_DEVICES": args.gpu, "XLA_PYTHON_CLIENT_PREALLOCATE": "false"}
-        )
+        # JAX's default memory handling: 75% of the card taken at start-up, as
+        # one pool. Without it (XLA_PYTHON_CLIENT_PREALLOCATE=false, the
+        # records up to 1 December 2026), a fresh compile's autotuning left
+        # the pool in pieces, and 50 seeds on octax:brix found no room for
+        # their one 20.5 GB buffer. The speed is the same either way.
+        env["CUDA_VISIBLE_DEVICES"] = args.gpu
     if args.threads == 1:  # torch's threads; JAX's CPU pool follows the cores
         env.update({"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"})
     return env
@@ -225,10 +237,16 @@ def versions(library: str, gpu: bool) -> dict:
     else:
         listed = tomllib.loads((where / "pyproject.toml").read_text())["project"]
         wanted = [re.split(r"[=<>\[ ;]", d)[0] for d in listed["dependencies"]]
+    # A distribution installed from a git commit names the commit (its
+    # direct_url.json, PEP 610): octax runs at an unreleased fix.
     code = (
         "import importlib.metadata as m, json, sys\n"
         "names = {d.metadata['Name'] for d in m.distributions()}\n"
-        "print(json.dumps({d: m.version(d) for d in sys.argv[1:] if d in names}))"
+        "def shown(name):\n"
+        "    url = json.loads(m.distribution(name).read_text('direct_url.json') or '{}')\n"
+        "    commit = url.get('vcs_info', {}).get('commit_id')\n"
+        "    return m.version(name) + (' @ ' + url['url'] + '@' + commit if commit else '')\n"
+        "print(json.dumps({d: shown(d) for d in sys.argv[1:] if d in names}))"
     )
     wanted += ["jaxlib", "jax-cuda12-plugin", "jax-cuda13-plugin"]
     out = subprocess.run(
@@ -287,6 +305,8 @@ def planned(device: str) -> list[str]:
     out = []
     for seeds in sorted((*specs.SEEDS, specs.ROUND), reverse=True):
         for algorithm, task, library in specs.cells():
+            if device == "cpu" and task in specs.GPU_ONLY_TASKS:
+                continue
             one_program = library in specs.ONE_PROGRAM
             if seeds == specs.ROUND and (one_program or device == "gpu"):
                 continue

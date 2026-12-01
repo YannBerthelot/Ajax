@@ -49,6 +49,7 @@ import jax.numpy as jnp
 from flax import struct
 
 from ajax.buffers.utils import (
+    as_read,
     get_batch_from_buffer,
     get_buffer,
     get_sequence_batch_from_buffer,
@@ -703,12 +704,16 @@ def compute_rollout_values(
     rollout: Transition,
     agent_state_at_rollout_start: Any,
     sequence_length: int,
+    pieces: int = 1,
 ) -> tuple[Any, jax.Array, jax.Array, Optional[dict]]:
     """Before an on-policy update: the critic's values V(s_t) on the rollout
-    and its next values V(s_{t+1}), which GAE reads.
+    and its next values V(s_{t+1}), which GAE reads. The rollout's
+    observations may be kept compact (collect_experience's
+    compact_observations): they are read back with as_read.
 
-    A critic without memory values each observation on its own. A critic
-    with memory reads the rollout in order
+    A critic without memory values each observation on its own, in pieces
+    equal parts of the rollout one after another (predict_value_in_pieces).
+    A critic with memory reads the rollout in order
     (compute_values_from_rollout_sequence), which also moves its memory to
     the rollout's end and gives what the minibatches replay both networks
     from: the episode starts (resets, one per step) and each network's
@@ -720,8 +725,8 @@ def compute_rollout_values(
     """
     critic = agent_state.critic_state
     if critic.hidden_state is None:
-        values = predict_value(critic, critic.params, rollout.obs).squeeze(0)
-        next_values = predict_value(critic, critic.params, rollout.next_obs).squeeze(0)
+        values = predict_value_in_pieces(critic, rollout.obs, pieces)
+        next_values = predict_value_in_pieces(critic, rollout.next_obs, pieces)
         return agent_state, values, next_values, None
     agent_state, values, next_values, resets, (actor_starts, critic_starts) = (
         compute_values_from_rollout_sequence(
@@ -734,6 +739,31 @@ def compute_rollout_values(
         "critic_hidden": critic_starts,
     }
     return agent_state, values, next_values, memories
+
+
+def predict_value_in_pieces(
+    critic_state: LoadedTrainState, observations: jax.Array, pieces: int = 1
+) -> jax.Array:
+    """A feedforward critic's values at the (n_steps, n_envs, ...) observations,
+    (n_steps, n_envs, 1), computed on pieces equal parts of them one after
+    another. Each value reads its own observation alone, so the pieces give
+    the values of one pass, up to float rounding; only one piece's
+    activations are held at a time. A convolution's activations take many
+    times its images' memory: on octax's 512 envs x 32 steps, 0.5 GB per
+    layer per seed in one pass. Observations kept compact are read back
+    with as_read, a piece at a time."""
+
+    def values_of(piece: jax.Array) -> jax.Array:
+        values = predict_value(critic_state, critic_state.params, as_read(piece))
+        return values.squeeze(0)
+
+    if pieces == 1:
+        return values_of(observations)
+    n_steps, n_envs = observations.shape[:2]
+    rows = n_steps * n_envs
+    split = observations.reshape(pieces, rows // pieces, *observations.shape[2:])
+    values = jax.lax.map(values_of, split)
+    return values.reshape(n_steps, n_envs, *values.shape[2:])
 
 
 def compute_values_from_rollout_sequence(
@@ -791,6 +821,7 @@ def compute_values_from_rollout_sequence(
 
     def step_critic(carry: Any, step: tuple) -> tuple[Any, tuple]:
         obs, next_obs, step_resets = step
+        obs, next_obs = as_read(obs), as_read(next_obs)
         value, carry = predict_value_sequence(
             critic, critic.params, obs[None], step_resets[None], carry
         )
@@ -822,7 +853,7 @@ def compute_values_from_rollout_sequence(
         def run_actor_over_sequence(carry: Any, sequence: tuple) -> tuple[Any, Any]:
             obs, sequence_resets = sequence
             _, next_carry = get_pi_sequence(
-                actor, actor.params, obs, sequence_resets, carry
+                actor, actor.params, as_read(obs), sequence_resets, carry
             )
             return next_carry, carry
 

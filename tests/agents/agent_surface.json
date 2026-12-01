@@ -198,6 +198,7 @@
 "ajax.agents.PQN.PQN:PQNState",
 "ajax.agents.PQN.PQN:PRESETS",
 "ajax.agents.PQN.PQN:PolicyAuxiliaries",
+"ajax.agents.PQN.PQN:bootstrap_q_max",
 "ajax.agents.PQN.PQN:compute_half_mse_td_loss",
 "ajax.agents.PQN.PQN:compute_q_lambda_targets",
 "ajax.agents.PQN.networks:PQNNetwork",

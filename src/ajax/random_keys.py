@@ -126,6 +126,14 @@ NAMES: tuple[str, ...] = (
     "goal_order",
     "goal_choice",
     "task_inference",
+    # TD-JEPA's networks, off its networks' key, and its update's draws, off
+    # the update's key, beside next_actions (ajax.agents.TDJEPA).
+    "state_encoder",
+    "task_encoder",
+    "task_policy",
+    "replay_batch",
+    "training_tasks",
+    "policy_noise",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

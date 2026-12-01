@@ -11,7 +11,7 @@ import jax.numpy as jnp
 
 from ajax.buffers.utils import get_batch_from_buffer
 from ajax.latent.normalisation import sphere
-from ajax.random_keys import derive_key
+from ajax.random_keys import derive_key, split_by_index
 
 
 def sample_task_vectors(
@@ -85,7 +85,7 @@ class ReplayRewardTask:
 
         batch = jax.eval_shape(draw, key).reward.shape[0]
         draws = math.ceil(self.n_samples / batch)
-        rows = jax.vmap(draw)(jax.random.split(key, draws))
+        rows = jax.vmap(draw)(split_by_index(key, draws))
         next_obs = rows.next_obs.reshape(-1, rows.next_obs.shape[-1])[: self.n_samples]
         rewards = rows.reward.reshape(-1)[: self.n_samples]
         task = infer_task_from_rewards(

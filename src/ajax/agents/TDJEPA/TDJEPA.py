@@ -54,6 +54,7 @@ from ajax.networks.ensembles import pessimistic_mean, stacked
 from ajax.networks.networks import Encoder
 from ajax.networks.sharing import _borrow_encoder
 from ajax.networks.utils import get_adam_tx
+from ajax.random_keys import derive_key
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.zero_shot import ReplayRewardTask, sample_task_vectors
 
@@ -153,9 +154,15 @@ class TDJEPA(GradientClipping, ReplayAgent):
     def init(self, key: jax.Array, context: TrainContext) -> TDJEPAState:
         """phi with T_phi, psi with T_psi (none in the symmetric variant),
         each with its EMA target, and the policy, which reads phi's copy."""
-        training_key, phi_key, psi_key, actor_key, collector_key, evaluation_key = (
-            jax.random.split(key, 6)
+        training_key, networks_key = (
+            derive_key(key, "updates"),
+            derive_key(key, "networks"),
         )
+        collector_key = derive_key(key, "collection")
+        evaluation_key = derive_key(key, "evaluation")
+        phi_key = derive_key(networks_key, "state_encoder")
+        psi_key = derive_key(networks_key, "task_encoder")
+        actor_key = derive_key(networks_key, "task_policy")
         obs_shape, action_shape = get_state_action_shapes(context.env_args.env)
         obs = jnp.zeros((1, *obs_shape))
         action = jnp.zeros((1, *action_shape))
@@ -250,9 +257,11 @@ class TDJEPA(GradientClipping, ReplayAgent):
         self, agent_state: TDJEPAState, context: TrainContext
     ) -> tuple[TDJEPAState, AuxiliaryLogs]:
         """One TD-JEPA update (the module's equations)."""
-        sample_key, task_key, next_key, actor_key, agent_state = (
-            agent_state.get_keys_and_new_state(4)
-        )
+        step_key, agent_state = agent_state.get_keys_and_new_state()
+        sample_key = derive_key(step_key, "replay_batch")
+        task_key = derive_key(step_key, "training_tasks")
+        next_key = derive_key(step_key, "next_actions")
+        actor_key = derive_key(step_key, "policy_noise")
         batch, _ = sample_replay(agent_state, context.buffer, sample_key)
         tasks = sample_tasks(
             agent_state, batch, task_key, self.goal_ratio, self.whiten_goals

@@ -64,7 +64,8 @@ panel adds the five agents that ran that task only.
   the sixteen MinAtar cells. The physics is MJX's pure-JAX version on both.
   DreamerV3 trained one seed at a time.
 - **Code.** PPO on DeepMind Control, APO and REDQ: the main branch at
-  `2ef57fe`. The MinAtar cells: the main branch at `ccbd850`. The other
+  `2ef57fe`. The MinAtar cells: the main branch at `ccbd850`, PQN's at
+  `b282564`, after its image division by 255. The other
   agents: the main branch at `acd1626`, after 0.5.0, for the CPU cells, and
   at `e7647bc` for the GPU cells. TD-MPC2 moved to `eeb029d` after its first
   32,768 steps, which only changed how often it evaluates.
@@ -121,10 +122,10 @@ from the records.
 
     | Game | DQN | PQN | PPO | UDRL |
     |---|---|---|---|---|
-    | Breakout | 57.1 ± 15.6 | 49.4 ± 19.6 | **82.6 ± 15.0** | 0.7 ± 0.7 |
-    | Asterix | 51.3 ± 8.2 | **69.3 ± 1.8** | 19.5 ± 3.1 | 0.5 ± 0.3 |
-    | Freeway | 59.7 ± 3.4 | **66.1 ± 0.8** | 59.3 ± 1.5 | 0.0 ± 0.0 |
-    | SpaceInvaders | 121.0 ± 44.5 | **159.0 ± 4.7** | 143.4 ± 35.1 | 1.7 ± 1.9 |
+    | Breakout | 57.1 ± 15.6 | 66.2 ± 12.7 | **82.6 ± 15.0** | 0.7 ± 0.7 |
+    | Asterix | 51.3 ± 8.2 | **68.3 ± 3.6** | 19.5 ± 3.1 | 0.5 ± 0.3 |
+    | Freeway | 59.7 ± 3.4 | **65.2 ± 1.6** | 59.3 ± 1.5 | 0.0 ± 0.0 |
+    | SpaceInvaders | 121.0 ± 44.5 | **159.1 ± 5.4** | 143.4 ± 35.1 | 1.7 ± 1.9 |
 
     ![MinAtar: final returns, each task scaled to its best mean](benchmark-figures/minatar-heatmap.svg)
 
@@ -183,22 +184,24 @@ image. They now use MinAtar's network (Young and Tian,
 [MinAtar](https://arxiv.org/abs/1903.03176), 2019), one 3×3 convolution
 with 16 channels and a 128-unit layer, the default on MinAtar's games
 since then. On images, DQN also switches to Mnih et al.'s optimiser
-(centred RMSProp) and the Huber loss, and PPO's actor and critic share the
-encoder, so for those two the change is more than the network. Final
+(centred RMSProp) and the Huber loss, PQN reads the image divided by 255
+as its reference's network does, and PPO's actor and critic share the
+encoder, so for those three the change is more than the network. Final
 returns with the MLP, then with MinAtar's network, on the same seeds:
 
 | Game | DQN | PQN | PPO | UDRL |
 |---|---|---|---|---|
-| Breakout | 50.3 → 57.1 | 70.7 → 49.4 | 28.8 → 82.6 | 4.0 → 0.7 |
-| Asterix | 2.1 → 51.3 | 18.7 → 69.3 | 3.4 → 19.5 | 0.4 → 0.5 |
-| Freeway | 55.8 → 59.7 | 65.1 → 66.1 | 24.1 → 59.3 | 2.7 → 0.0 |
-| SpaceInvaders | 150.1 → 121.0 | 154.7 → 159.0 | 141.0 → 143.4 | 8.9 → 1.7 |
+| Breakout | 50.3 → 57.1 | 70.7 → 66.2 | 28.8 → 82.6 | 4.0 → 0.7 |
+| Asterix | 2.1 → 51.3 | 18.7 → 68.3 | 3.4 → 19.5 | 0.4 → 0.5 |
+| Freeway | 55.8 → 59.7 | 65.1 → 65.2 | 24.1 → 59.3 | 2.7 → 0.0 |
+| SpaceInvaders | 150.1 → 121.0 | 154.7 → 159.1 | 141.0 → 143.4 | 8.9 → 1.7 |
 
-- **Asterix** moved most: DQN from 2.1 to 51.3 and PQN from 18.7 to 69.3.
+- **Asterix** moved most: DQN from 2.1 to 51.3 and PQN from 18.7 to 68.3.
 - **PPO** rose on Breakout, Freeway and Asterix, and stayed level on
   SpaceInvaders.
-- **PQN fell on Breakout** (70.7 to 49.4): four of its ten seeds ended
-  between 24 and 37.
+- **PQN** stayed level on the other three games. On Breakout, purejaxql's
+  own code also scores a little lower with this network than with its MLP
+  (63.8 against 72.9 at the same budget).
 - **DQN fell on SpaceInvaders** (150.1 to 121.0): seven seeds ended above
   130 and three at 94, 71 and 22.
 - **UDRL** learned little with either network, and ends near zero on all

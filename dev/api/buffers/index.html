@@ -3217,6 +3217,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#ajax.datasets.exorl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        exorl
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="exorl">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.datasets.exorl.episode_files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        episode_files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.datasets.exorl.load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        load
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4004,6 +4043,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#ajax.datasets.exorl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        exorl
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="exorl">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.datasets.exorl.episode_files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        episode_files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.datasets.exorl.load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        load
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4033,7 +4111,9 @@
 <p>Off-policy agents store transitions in a flashbax replay buffer. With
 <code>memory=</code>, they store per-environment trajectories and replay sequences
 R2D2-style. The world models keep their own replay
-(<a href="../../algorithms/dreamerv3/">DreamerV3</a>, <a href="../../algorithms/tdmpc2/">TD-MPC2</a>).</p>
+(<a href="../../algorithms/dreamerv3/">DreamerV3</a>, <a href="../../algorithms/tdmpc2/">TD-MPC2</a>).
+Published datasets, such as ExORL's, load into transition datasets
+(<code>ajax.datasets</code>).</p>
 
 
 <div class="doc doc-object doc-module">
@@ -5630,6 +5710,118 @@ With memory each network replays its own carries, so each runs it.</p>
     <div class="doc doc-contents ">
 
         <p>Raise if any expert-guidance style option is combined with memory.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="ajax.datasets.exorl" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.datasets.exorl</span>
+
+
+<a href="#ajax.datasets.exorl" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>ExORL's exploratory datasets as transition datasets.</p>
+<p>ExORL (Yarats, Brandfonbrener, Liu, Laskin, Abbeel, Lazaric and Pinto,
+"Don't Change the Algorithm, Change the Data", arXiv 2201.13425;
+<code>denisyarats/exorl</code>, MIT) recorded unsupervised agents exploring DeepMind
+Control domains. Each episode is one <code>.npz</code> file of <code>T + 1</code> time steps::</p>
+<div class="highlight"><pre><span></span><code>observation [T + 1, O]   the observation at each step
+action      [T + 1, A]   the action that led to each step (step 0&#39;s is 0)
+reward      [T + 1, 1]   the reward on reaching each step (step 0&#39;s is 0)
+discount    [T + 1, 1]   0 where the episode terminated, else 1
+physics     [T + 1, P]   the simulator state at each step
+</code></pre></div>
+<p>so step <code>t</code>'s transition is <code>(observation[t], action[t + 1],
+observation[t + 1])</code>, as ExORL's own loader and TD-JEPA's read it
+(<code>facebookresearch/td_jepa@840a745</code>, <code>data_loading/base.py:28-61</code>).</p>
+<p>The files sit in <code>&lt;domain&gt;/&lt;algorithm&gt;/buffer</code> once <code>rnd.zip</code> (say) is
+extracted. :func:<code>load</code> reads the first <code>n_episodes</code> in file-name order:
+TD-JEPA reads the first 5,000 of a directory listing, whose order is the
+file system's, so a run comparing the two gives both the same files.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.datasets.exorl.episode_files" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">episode_files</span>
+
+
+<a href="#ajax.datasets.exorl.episode_files" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">episode_files</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">n_episodes</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The first <code>n_episodes</code> episode files of <code>folder</code> (all with None),
+in file-name order; raises <code>FileNotFoundError</code> on a folder without
+any.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.datasets.exorl.load" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">load</span>
+
+
+<a href="#ajax.datasets.exorl.load" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">folder</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">n_episodes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">rewards</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.99</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">env</span><span class="o">=</span><span class="s2">&quot;exorl&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The transitions of <code>folder</code>'s first <code>n_episodes</code> episodes.</p>
+<p><code>rewards</code> (<code>[n_episodes, T]</code>, an episode's row per file in
+:func:<code>episode_files</code>' order) replaces the recorded rewards, which are
+those of the task ExORL collected on: a task's rewards computed from the
+recorded <code>physics</code> (relabelled), say. Each episode's last transition
+ends it, at a time limit unless the episode terminated there.</p>
 
 
     </div>

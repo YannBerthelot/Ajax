@@ -3311,6 +3311,12 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>ExORL's datasets load into transition datasets.</strong>
+  <code>ajax.datasets.exorl.load(folder, n_episodes)</code> reads ExORL's exploratory
+  DeepMind Control episodes (Yarats et al., 2022) once extracted, in
+  file-name order, optionally with a task's relabelled rewards in place of
+  the recorded ones; any replay agent then trains on them with
+  <code>train_offline</code>.</li>
 <li><strong>Latent pieces for task-conditioned networks.</strong> The architecture strings
   take <code>"layernorm(eps, two_pass=True)"</code> (torch's LayerNorm at <code>eps=1e-5</code>;
   plain <code>"layernorm"</code> is unchanged) and <code>"sphere"</code>, the projection of each

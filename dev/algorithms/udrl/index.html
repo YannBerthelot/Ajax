@@ -1674,6 +1674,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.network_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        network_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.UDRL.UDRL.UDRL.init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3151,6 +3162,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.network_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        network_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.UDRL.UDRL.UDRL.init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3424,7 +3446,7 @@ training metrics of those iterations (<code>Train/episodic mean reward</code>,
 <tr>
 <td><code>cnn_image_shape</code>, <code>cnn_extra_obs_dim</code>, <code>cnn_spec</code></td>
 <td><code>None</code>, <code>0</code>, <code>None</code></td>
-<td>convolutional encoder for flat image observations, the features after the image, and the encoder's layers; the command joins the encoder's output</td>
+<td>convolutional encoder for flat image observations, the features after the image, and the encoder's layers; the command joins the encoder's output, before the actor's hidden layers</td>
 </tr>
 <tr>
 <td><code>episode_length</code>, <code>action_repeat</code></td>
@@ -3493,7 +3515,11 @@ training metrics of those iterations (<code>Train/episodic mean reward</code>,
 <li><strong>Network.</strong> The policy's encoder ends with a LayerNorm, unlike the other
   agents' plain MLPs. The command is carried in the last two entries of the
   observation, after the observation features; with <code>cnn_image_shape</code> the
-  image is flattened in front of them.</li>
+  image is flattened in front of them. On images the CNN reads the image
+  alone and the command joins its features; <code>actor_architecture</code>'s hidden
+  layers and the LayerNorm then come after the command
+  (<code>head_architecture</code>), as they come after it on vectors, so the command
+  can change the action scores differently in different states.</li>
 </ul>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <p>No learning curves are published for UDRL yet. The probes (<code>tests/probing</code>)
@@ -3624,6 +3650,31 @@ each evaluation logs its return.</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.UDRL.UDRL.UDRL.network_settings" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">network_settings</span>
+
+
+<a href="#ajax.agents.UDRL.UDRL.UDRL.network_settings" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">network_settings</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>On images the CNN replaces the MLP encoder and the command joins its
+features (CNNEncoder): the actor's hidden layers and the encoder's
+LayerNorm then come after the command, so that, as on vectors, where
+the command enters the MLP beside the observation, the command can
+move the action scores differently in different states. Through the
+output layer alone it would move every state's scores alike.</p>
+
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-function">
 

@@ -3311,6 +3311,13 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>UDRL's hidden layers come after the command on images.</strong> On images the
+  CNN reads the image alone and the (d_r, d_h) command joins its features,
+  which went straight to the output layer, so the command moved every
+  state's action scores alike. <code>actor_architecture</code>'s hidden layers and the
+  LayerNorm now come after the command (<code>head_architecture</code>), as they do
+  on vectors. A <code>head_architecture</code> the caller passes, or the environment
+  declares for UDRL, is used instead. UDRL's results on images change.</li>
 <li><strong>Breaking: MinAtar's games train with MinAtar's network by default.</strong>
   Ajax read gymnax's images with a CNN only when the call passed
   <code>cnn_image_shape</code>, so <code>DQN("Breakout-MinAtar")</code> trained an MLP on the

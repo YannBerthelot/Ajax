@@ -123,14 +123,20 @@ def test_ppo_gae_reads_each_steps_own_flags_and_next_state(unroll) -> None:
         np.testing.assert_allclose(rows["target"], rows["want"], rtol=1e-5, atol=1e-6)
 
 
-def test_pqn_targets_read_each_steps_own_reward_flags_and_next_state() -> None:
+@pytest.mark.parametrize("normalize", [False, True], ids=["raw", "normalised"])
+def test_pqn_targets_read_each_steps_own_reward_flags_and_next_state(
+    normalize: bool,
+) -> None:
     """Q(lambda) on the scaled rewards (reward_scale 2), each step's own
     flags and the max over the next observation's Q-values, with the agent's
-    gamma 0.9 and lambda 0.5."""
+    gamma 0.9 and lambda 0.5; with observations normalised too. The
+    recomputation runs the Q-network on every next observation, PQN on the
+    last ones only (bootstrap_q_max): catches a bootstrap read from the
+    wrong step's acting values, or at a next observation it does not have."""
     SEEN.clear()
     env = IdentityEnv(discrete=True, keep_raw=True)
     kw: dict[str, Any] = {"n_steps": 16, "num_minibatches": 2, "n_epochs": 1}
-    kw.update({"reward_scale": 2.0})
+    kw.update({"reward_scale": 2.0, "normalize_observations": normalize})
     kw.update({"gamma": 0.9, "q_lambda": 0.5})
     agent = PQN(
         env, env_params=env.default_params, n_envs=2, extensions=[_PQNTargets()], **kw

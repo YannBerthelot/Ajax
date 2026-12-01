@@ -3311,6 +3311,18 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Latent models as components: <code>ajax.latent</code>.</strong> Encoders, predictors, the
+  normalisations their latents take and their losses, for agents to compose
+  instead of writing networks of their own: <code>LatentEncoder</code> and
+  <code>LatentPredictor</code> (a trunk, then a head, reading an optional condition such
+  as a task embedding), <code>simnorm</code>, <code>unit_l2</code> and <code>symlog_mse</code>. TD-MPC2's
+  encoder and latent dynamics are now built from them; the critics' ensembles
+  and TD-MPC2's Q ensemble from one <code>ajax.networks.ensembles.stacked</code>; and
+  DreamerV3's head (<code>MLPHead</code>, its decoder among others) moves to
+  <code>ajax.networks.blocks</code>. Results do not change: Ajax's exact pins of TD-MPC2,
+  DreamerV3 and the SAC and TD3 families are bitwise. The old names still
+  import; <code>ajax.agents.TDMPC2.networks.Encoder</code> and <code>Dynamics</code> now build the
+  same modules with a FutureWarning, and go in a later release.</li>
 <li><strong>The README speed figures are drawn at the README column's width</strong> (838 px
   on github.com), so their text is about the size of the README's; the
   time-to-train curves take three columns at most.</li>

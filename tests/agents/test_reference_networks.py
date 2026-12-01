@@ -11,9 +11,9 @@ default):
   class, or of the nearest parent class holding one, else the default
   entry; octax's: PPO convolutions only, then 256 units per head at
   lecun_normal; PQN 256 units, a LayerNorm and a ReLU after them; DQN and
-  UDRL 256 units and a ReLU, UDRL's own hidden layers and LayerNorm after
-  them and its command (owner, 2026-12-01: the command conditions the
-  actions per state on images too);
+  UDRL 256 units and a ReLU, UDRL's command then read by its bilinear
+  output layer (Srivastava et al., App. C), so it conditions the actions
+  per state on images too;
 - an environment that declares none leaves the agent's own CNN: DQN and PQN
   take MinAtar's network below 36 pixels a side and Mnih et al.'s from 36;
 - what the caller passes wins over the declared entry;
@@ -74,14 +74,7 @@ def _networks(agent) -> tuple:
             ),
         ),
         (DQN, (CONVOLUTIONS._replace(dense_architecture=("256", "relu")), (), None)),
-        (
-            UDRL,
-            (
-                CONVOLUTIONS._replace(dense_architecture=("256", "relu")),
-                ("128", "relu", "128", "relu", "layernorm"),
-                None,
-            ),
-        ),
+        (UDRL, (CONVOLUTIONS._replace(dense_architecture=("256", "relu")), (), None)),
     ],
 )
 def test_each_agent_builds_the_network_octax_declares_for_it(Agent, expected):

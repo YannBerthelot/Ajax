@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
+import gymnax
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -28,6 +29,7 @@ from ajax.agents.APG.networks import PIDHeadConfig
 from ajax.agents.DQN.DQN import DQN
 from ajax.agents.PQN.PQN import PQN
 from ajax.agents.TD3.TD3 import make_default_action_pipeline
+from ajax.agents.UDRL.UDRL import UDRL
 from ajax.buffers.dataset import TransitionDataset
 from ajax.extensions import (
     adversarial,
@@ -171,6 +173,7 @@ ELSEWHERE = {
     # None resolves to the reference's, with memory or without.
     "batch_size": "agents/test_ni_recurrent_replay.py",
     "policy_delay": "agents/TD3/test_TD3.py",
+    "command_layer": "agents/UDRL/test_UDRL.py",
 }
 #: Each src extension's builder and the agents whose rows take it, in stack
 #: order (cloning seeds the statistics the other pretraining reads).
@@ -405,6 +408,12 @@ def _build(name: str, row: frozenset[str]) -> Any:
     exts = [build() for e, (build, _) in EXTENSIONS.items() if e in row]
     if case.cls is APG:
         env, kw["env_params"] = paid_action.make()
+    if case.cls is UDRL:  # it trains once episodes end: short ones
+        if env == "Pendulum-v1":
+            pendulum = gymnax.make(env)[1]
+            kw["env_params"] = pendulum.replace(max_steps_in_episode=16)
+        elif env == "fast":
+            kw["episode_length"] = 16
     return case.cls(env, extensions=exts, **kw)
 
 

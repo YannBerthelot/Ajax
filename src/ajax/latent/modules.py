@@ -9,7 +9,11 @@ read in. Their parameters sit under ``trunk`` and ``head``.
 * :class:`LatentEncoder`: an observation and an optional condition (a task
   embedding, say) to a latent: TD-MPC2's encoder ``h``.
 * :class:`LatentPredictor`: a latent, an optional condition and an optional
-  action to a latent: TD-MPC2's latent dynamics ``d``.
+  action, concatenated, to a latent: TD-MPC2's latent dynamics ``d``.
+* :class:`BranchedPredictor`: the same inputs, read by two embeddings, one of
+  the latent with the action, one of the latent with the condition, before
+  the trunk: the forward-backward networks' successor features and policy,
+  and TD-JEPA's predictors and actor.
 
 Pass the layers when the parent module is built, in its ``setup``; flax
 adopts them under the field names::
@@ -82,4 +86,33 @@ class LatentPredictor(nn.Module):
         return x if self.head is None else self.head(x)
 
 
-__all__ = ["LatentEncoder", "LatentPredictor", "concat_inputs"]
+class BranchedPredictor(nn.Module):
+    """``head(trunk([action_embedding([z, action]), condition_embedding([z,
+    condition])]))``.
+
+    The forward-backward networks' layout (Touati, Rapin and Ollivier, ICLR
+    2023; ``facebookresearch/td_jepa@840a745``, ``nn_models.py:208-277``): a
+    task-conditioned value reads the latent with the action in one embedding
+    and with the task vector in another, so neither input is drowned by the
+    other's width. Without an action the first embedding reads ``z`` alone
+    (the policy's layout). ``head`` None returns the trunk's output.
+    """
+
+    condition_embedding: nn.Module
+    action_embedding: nn.Module
+    trunk: nn.Module
+    head: Optional[nn.Module] = None
+
+    def __call__(
+        self,
+        z: jax.Array,
+        action: Optional[jax.Array] = None,
+        condition: Optional[jax.Array] = None,
+    ) -> jax.Array:
+        with_action = self.action_embedding(concat_inputs(z, action=action))
+        with_condition = self.condition_embedding(concat_inputs(z, condition))
+        x = self.trunk(jnp.concatenate([with_action, with_condition], axis=-1))
+        return x if self.head is None else self.head(x)
+
+
+__all__ = ["BranchedPredictor", "LatentEncoder", "LatentPredictor", "concat_inputs"]

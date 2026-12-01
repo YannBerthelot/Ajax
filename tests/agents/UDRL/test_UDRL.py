@@ -10,6 +10,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from flax import struct
 
 from ajax.agents.UDRL import UDRL as udrl_file
 from ajax.agents.UDRL.UDRL import UDRL, UDRLState
@@ -410,8 +411,9 @@ def test_UDRL_refuses_an_unknown_command_layer():
 def test_UDRL_acts_continuously_through_the_papers_normal_and_keeps_its_box():
     """App. C.1: a continuous UDRL policy is a Normal per action, its mean
     through tanh and its log std within [-6, 2], not a squashed one; its
-    samples are clipped into [-1, 1], so every stored action lies there.
-    Pendulum's episodes are cut to 16 steps so that its phases run."""
+    samples are clipped into [-1, 1]. Widened to its largest std, e^2
+    (log-std bias 10), the policy draws far outside the box, yet every
+    action it stores lies in it, some on its bounds."""
     params = gymnax.make("Pendulum-v1")[1].replace(max_steps_in_episode=16)
     agent = UDRL(
         env_id="Pendulum-v1",
@@ -421,15 +423,132 @@ def test_UDRL_acts_continuously_through_the_papers_normal_and_keeps_its_box():
         n_updates_per_iter=1,
         **{**PHASES, "n_warm_up_episodes": 0},
     )
-    state, _ = agent.train(seed=0, n_timesteps=64, logging_config=None)
-    seed = jax.tree.map(lambda x: x[0], state)
+    context = agent.make_context(64)[1]
+    state = agent.init(jax.random.PRNGKey(0), context)
+
+    def widened(path: Any, leaf: jax.Array) -> jax.Array:
+        name = jax.tree_util.keystr(path)
+        return (
+            jnp.full_like(leaf, 10.0) if "log_std" in name and "bias" in name else leaf
+        )
+
+    actor = state.actor_state
+    params_wide = jax.tree_util.tree_map_with_path(widened, actor.params)
+    state = state.replace(actor_state=actor.replace(params=params_wide))
     obs = jax.random.normal(jax.random.PRNGKey(2), (16, 5))
-    pi, _ = get_pi(seed.actor_state, seed.actor_state.params, obs)
+    pi, _ = get_pi(state.actor_state, state.actor_state.params, obs)
     assert type(pi) is distrax.Normal
     assert (np.abs(np.asarray(pi.loc)) <= 1.0).all()
-    log_std = np.asarray(jnp.log(pi.scale))
-    assert (log_std >= -6.0 - 1e-5).all() and (log_std <= 2.0 + 1e-5).all()
-    replay = seed.replay
+    np.testing.assert_allclose(np.log(np.asarray(pi.scale)), 2.0, atol=1e-3)
+    iterate = jax.jit(lambda s: agent.iterate(s, context)[0])
+    for _ in range(4):  # 4 ticks of 8 steps
+        state = iterate(state)
+    replay = state.replay
     written = np.arange(replay.rewards.shape[-1]) < np.asarray(replay.length)[:, None]
     actions = np.asarray(replay.actions)[written]
-    assert actions.size and (np.abs(actions) <= 1.0).all()
+    assert actions.size == 32 and (np.abs(actions) <= 1.0).all()
+    assert (np.abs(actions) == 1.0).any()
+
+
+@pytest.mark.parametrize(
+    ("ended", "warm_up", "per_phase", "due"),
+    [
+        (49, 50, 20, 0),
+        (50, 50, 20, 1),
+        (69, 50, 20, 1),
+        (70, 50, 20, 2),
+        (0, 0, 20, 0),
+        (1, 0, 20, 1),
+        (20, 0, 20, 2),
+    ],
+)
+def test_training_phases_fall_due_after_the_warm_up_then_every_n_episodes(
+    ended, warm_up, per_phase, due
+):
+    """Algorithm 1: training starts once the warm-up's episodes have ended
+    (at least one), then follows every n_episodes_per_iter more. Catches a
+    phase per episode, or one before the warm-up ends."""
+    assert (
+        int(udrl_file.count_due_phases(jnp.asarray(ended), warm_up, per_phase)) == due
+    )
+
+
+def test_the_warm_up_acts_at_random_whatever_the_policy():
+    """Algorithm 1, line 1: the warm-up's episodes act at random. An actor
+    choosing action 1 with probability 0.99 stores about half ones during
+    its warm-up on the discrete identity task (512 actions: standard error
+    0.022; 0.15 is over six of them), not 0.99."""
+    env = IdentityEnv(discrete=True)
+    agent = UDRL(
+        env_id=env,
+        env_params=env.default_params,
+        n_envs=4,
+        replay_size=256,
+        n_warm_up_episodes=1000,
+    )
+    context = agent.make_context(512)[1]
+    state = agent.init(jax.random.PRNGKey(0), context)
+
+    def choosing_one(leaf: jax.Array) -> jax.Array:
+        if leaf.shape == (2,):  # the output layer's bias, the only one of 2
+            return jnp.log(jnp.array([0.01, 0.99]))
+        return jnp.zeros_like(leaf)
+
+    actor = state.actor_state
+    params = jax.tree.map(choosing_one, actor.params)
+    state = state.replace(actor_state=actor.replace(params=params))
+    iterate = jax.jit(lambda s: agent.iterate(s, context)[0])
+    for _ in range(8):  # 8 ticks of 16 steps in 4 envs
+        state = iterate(state)
+    replay = state.replay
+    written = np.arange(replay.rewards.shape[-1]) < np.asarray(replay.length)[:, None]
+    actions = np.asarray(replay.actions)[written][:, 0]
+    assert actions.size == 512
+    assert abs(actions.mean() - 0.5) < 0.15
+
+
+def test_the_commands_targets_are_the_best_episodes_statistics():
+    """Sec. 2.2.4, as the notebook's train_step reads them: after a phase,
+    the target return is the mean of the best command_topk episodes'
+    returns, its spread their population standard deviation (np.std), and
+    the target horizon the floor of their mean length. Read back from the
+    replay by hand, among the 12 episodes it held at the one phase (one
+    step a tick: the phase follows the 12th episode at once): catches the
+    statistics of all kept episodes, a sample standard deviation, or a
+    fractional horizon."""
+    agent = UDRL(
+        env_id="CartPole-v1",
+        n_steps=1,
+        batch_size=8,
+        n_updates_per_iter=1,
+        n_warm_up_episodes=12,
+        n_episodes_per_iter=100,
+        replay_size=64,
+        command_topk=5,
+    )
+    state, _ = agent.train(seed=0, n_timesteps=512, logging_config=None)
+    seed = jax.tree.map(lambda x: np.asarray(x[0]), state)
+    assert seed.training_phases == 1
+    kept = np.flatnonzero(seed.replay.kept & (seed.replay.end_order < 12))
+    ranked = sorted(
+        kept, key=lambda s: (seed.replay.episode_return[s], seed.replay.end_order[s])
+    )
+    best = ranked[-5:]
+    returns, lengths = seed.replay.episode_return[best], seed.replay.length[best]
+    np.testing.assert_allclose(seed.command_target_return, returns.mean(), rtol=1e-6)
+    np.testing.assert_allclose(seed.command_target_return_std, returns.std(), rtol=1e-5)
+    assert seed.command_target_horizon == np.floor(lengths.mean())
+
+
+def test_evaluation_starts_from_the_lower_end_of_the_exploratory_draw():
+    """Sec. 2.2.6: an evaluated episode starts at d_r = M, the draw's lower
+    bound, and the exploratory horizon H, without the spread S."""
+
+    @struct.dataclass
+    class Targets:
+        command_target_return: Any = 3.0
+        command_target_return_std: Any = 2.0
+        command_target_horizon: Any = 8.0
+
+    command = udrl_file.EvalCommand(0.1, 0.01).initial(Targets(), 2)
+    np.testing.assert_array_equal(command, [[3.0, 8.0], [3.0, 8.0]])

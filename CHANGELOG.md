@@ -6,6 +6,15 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **The benchmark's MinAtar results train MinAtar's network.** DQN, PQN,
+  PPO and UDRL ran their 16 MinAtar cells again (10 seeds, 5,242,880 steps)
+  with MinAtar's network, their default since #572, in place of an MLP on
+  the flattened image; the MLP's records moved to each cell's `mlp/`
+  folder. PQN's ran after it divided the image by 255 (#575) and UDRL's
+  after its image fix (#576). UDRL's MinAtar cells now run with 16 envs:
+  with one, its policy turned deterministic within 80,000 steps and stopped
+  improving. It learns Breakout and SpaceInvaders that way but not Asterix
+  or Freeway. The benchmark page compares the two networks' scores.
 - **The performance page's Breakout timings train MinAtar's network.** Its
   CPU-or-GPU and gain-by-seeds tables timed DQN, PQN, PPO and UDRL on
   Breakout with an MLP on the flattened image; they now time Ajax's default,

@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **ExORL's datasets load into transition datasets.**
+  `ajax.datasets.exorl.load(folder, n_episodes)` reads ExORL's exploratory
+  DeepMind Control episodes (Yarats et al., 2022) once extracted, in
+  file-name order, optionally with a task's relabelled rewards in place of
+  the recorded ones; any replay agent then trains on them with
+  `train_offline`.
 - **Latent pieces for task-conditioned networks.** The architecture strings
   take `"layernorm(eps, two_pass=True)"` (torch's LayerNorm at `eps=1e-5`;
   plain `"layernorm"` is unchanged) and `"sphere"`, the projection of each

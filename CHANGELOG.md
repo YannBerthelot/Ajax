@@ -54,6 +54,19 @@ PyPI as `ajax-rl`.
   `policy_and_values_on_minibatch` gives them, instead of each network's
   parameters and state, and `compute_actor_critic_gradients` is gone (take
   one gradient of the summed loss with `compute_gradients`).
+- **PQN reads the Q-values it acted with.** PQN's targets bootstrap on
+  max_a Q at each step's next observation, for which it ran the Q-network
+  over the whole rollout again after collecting it. It now keeps the
+  Q-values its acting pass computed, as purejaxql does, and runs the network
+  on the last next observations only; the targets are the same, rounding
+  aside. On Breakout-MinAtar, 50 seeds on an L40S, it goes from 1,827,000
+  to 2,026,000 env steps per second (purejaxql's PQN: 2,051,000). The
+  rollout's transitions carry those Q-values (`Transition.q_values`, kept by
+  `explore_pipeline(keep_q_values=True)`).
+- **TD3's actor step applies its first critic alone.** TD3's actor loss
+  reads Q1 only, but ran every critic forward and back to the action. The
+  maths is the same, rounding aside; on Pendulum-v1, 10 seeds on 4 CPU
+  cores, TD3 trains about 8% faster.
 
 ### Upgrading from 0.7.0
 

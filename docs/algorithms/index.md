@@ -28,7 +28,7 @@ several seeds in a single compiled program.
 | [PPO](ppo.md) | on-policy policy gradient | Schulman et al. 2017 ([arXiv:1707.06347](https://arxiv.org/abs/1707.06347)) | both | yes |
 | [APO](apo.md) | on-policy policy gradient, average reward | Ma et al. 2021 ([arXiv:2106.03442](https://arxiv.org/abs/2106.03442)) | both | no |
 | [REINFORCE](reinforce.md) | on-policy policy gradient, one step per rollout | Williams 1992 | both | no |
-| [UDRL](udrl.md) | command-conditioned supervised learning | Schmidhuber 2019 ([arXiv:1912.02875](https://arxiv.org/abs/1912.02875)) | both | no |
+| [UDRL](udrl.md) | command-conditioned supervised learning | Srivastava et al. 2019 ([arXiv:1912.02877](https://arxiv.org/abs/1912.02877)) | both | no |
 | [DAgger](dagger.md) | imitation by dataset aggregation, no reward | Ross, Gordon and Bagnell, AISTATS 2011 ([arXiv:1011.0686](https://arxiv.org/abs/1011.0686)) | both | no |
 | [APG](apg.md) | gradients through a differentiable simulator | Busetto et al. 2024 ([arXiv:2411.06482](https://arxiv.org/abs/2411.06482)) for `APG.contextual_controller` | continuous | yes |
 | [DreamerV3](dreamerv3.md) | model-based, learns in imagination | Hafner et al. 2023, Nature 2025 ([arXiv:2301.04104v2](https://arxiv.org/abs/2301.04104v2)) | both | built in |
@@ -72,7 +72,7 @@ from. The other pages use these names, and a family's class in
 | Replay agents (`ReplayAgent`) | <!-- agents: replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger<!-- /agents --> | rows sampled from a replay buffer of past transitions |
 | On-policy agents (`OnPolicyAgent`) | <!-- agents: on-policy -->PPO, APO, REINFORCE, PQN<!-- /agents --> | the rollout just collected, then discarded |
 | Incremental agent (`IncrementalAgent`) | <!-- agents: incremental -->AVG<!-- /agents --> | each step as it comes, with no replay |
-| Agents with an iteration of their own (`OwnIterationAgent`) | <!-- agents: own-iteration -->UDRL, APG<!-- /agents --> | UDRL: a replay of episode segments; APG: gradients through the simulator |
+| Agents with an iteration of their own (`OwnIterationAgent`) | <!-- agents: own-iteration -->UDRL, APG<!-- /agents --> | UDRL: a replay of its best episodes; APG: gradients through the simulator |
 | World models (`OwnReplayAgent`) | <!-- agents: own-replay -->DreamerV3, TD-MPC2<!-- /agents --> | a replay of their own, which trains the model and the policy |
 
 `TDMPC2MultiTask` is outside the families: it learns from a dataset only.

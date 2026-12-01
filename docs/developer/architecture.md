@@ -244,8 +244,8 @@ with. PPO's update cuts its rollout by a `RolloutSplit`
 
 Three agents use the loop's parts without one of these shapes. UDRL and APG
 run their own iteration on `TrainLoop.train`, which evaluates, logs and
-resumes for them: UDRL a segment, its replay, its command statistics and the
-updates, evaluating its command-conditioned policy through an `Evaluation`;
+resumes for them: UDRL a tick, its replay of episodes, its training phases
+and command statistics, evaluating its command-conditioned policy through an `Evaluation`;
 APG a gradient step through a differentiable rollout. The offline
 `TDMPC2MultiTask` calls `build_resumable_train` itself, with the loop's
 `fresh_state` and its `post_update` fold.

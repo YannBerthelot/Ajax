@@ -3448,8 +3448,6 @@ its MinAtar configuration is the defaults.</p>
 <p>Atari's frame skip, life loss and reward clipping are the environment's.</p>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Pixels.</strong> The authors' Atari network divides pixels by 255; Ajax
-  leaves that scaling to the environment.</li>
 <li><strong>Evaluation.</strong> Ajax scores one episode per environment; purejaxql
   scores the last episode each of its test environments ends within a
   fixed window of steps.</li>
@@ -3481,7 +3479,10 @@ its MinAtar configuration is the defaults.</p>
   authors' image network: Mnih et al.'s (<code>MNIH_CNN</code>) for images of at
   least 36 pixels a side, MinAtar's (<code>MINATAR_CNN</code>) for smaller ones, each
   layer <code>he_normal</code> and followed by a LayerNorm. The image features go
-  straight to the Q head; <code>architecture</code> is not used.</li>
+  straight to the Q head; <code>architecture</code> is not used. That network reads
+  the image divided by 255 (<code>image_divisor</code>), as the authors' Q-network
+  reads every image, MinAtar's 0/1 images included. octax's games keep
+  octax's network, which does not divide.</li>
 <li><strong>Extensions.</strong> <code>on_target</code> extensions reshape the returns before they are
   held fixed; <code>critic_loss</code> extensions add a term to every minibatch's TD
   loss.</li>
@@ -3603,8 +3604,9 @@ over Q, with epsilon-greedy exploration during collection.</p>
 purejaxql/config/alg/pqn_minatar.yaml): 128 envs of 32 steps, 2 epochs
 of 32 minibatches, RAdam at 5e-4 decayed linearly over the run, lambda
 0.65, gamma 0.99, epsilon from 1 to 0.05 over the first 10% of the run,
-and MinAtar's network on images. On vector observations, which that
-config does not cover, the network is the 128-128 LayerNorm MLP.</p>
+and MinAtar's network on images, which it reads divided by 255. On
+vector observations, which that config does not cover, the network is
+the 128-128 LayerNorm MLP.</p>
 
 
 

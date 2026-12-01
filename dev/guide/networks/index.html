@@ -3408,6 +3408,11 @@ PPO and UDRL to <code>CNNSpec()</code>, unless the environment declares one
 <td><code>None</code></td>
 <td>the layers after the convolutions in place of <code>feature_dim</code>'s, written as <code>actor_architecture</code> is: <code>("256", "layernorm", "relu")</code>, or <code>()</code> for none</td>
 </tr>
+<tr>
+<td><code>image_divisor</code></td>
+<td><code>1.0</code></td>
+<td>what the image is divided by before the first convolution (<code>255.0</code> maps 8-bit pixels to [0, 1]); the features after the image are not divided</td>
+</tr>
 </tbody>
 </table>
 <p>The image is read in height, width, channels order. On a gymnax

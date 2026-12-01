@@ -3323,6 +3323,12 @@ PyPI as <code>ajax-rl</code>.</p>
   agents' other image settings, as a passed <code>cnn_image_shape</code> already
   gave them: DQN's centred RMSProp and Huber loss, and PPO's encoder
   shared by its actor and critic. Results on MinAtar change.</li>
+<li><strong>PQN's image network reads the image divided by 255</strong>, as its
+  reference's Q-network does (purejaxql's <code>pqn_minatar.py</code> and
+  <code>pqn_atari.py</code>), MinAtar's 0/1 images included; Ajax left the scaling to
+  the environment before. A new <code>CNNSpec</code> field, <code>image_divisor</code>, does the
+  division. octax's games keep octax's network, which does not divide.
+  PQN's results on MinAtar change.</li>
 <li><strong>octax's arcade games.</strong> <code>"octax:&lt;game&gt;"</code>, such as <code>"octax:brix"</code>, builds
   one of <a href="https://github.com/riiswa/octax">octax</a>'s CHIP-8 games, emulated
   in JAX, as a gymnax environment: it trains in the same compiled program as

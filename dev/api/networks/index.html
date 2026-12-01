@@ -6245,6 +6245,8 @@ written as an MLP architecture is: <code>("256", "layernorm", "relu")</code>,
 or <code>()</code> for the convolutions' features as they are. Its widths start
 at <code>kernel_init</code>, and <code>layer_norm</code> then covers the convolutions
 only; a <code>"layernorm"</code> token puts one where it is wanted.</p>
+<p><code>image_divisor</code> divides the image before the first convolution (255
+maps 8-bit pixels to [0, 1]); features after the image are not divided.</p>
 
 
 

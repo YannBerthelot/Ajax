@@ -27,6 +27,9 @@ trained.
 The network is the notebook's (ProductNetwork): the command enters through
 a fast-weight layer (command_layer, Sec. 3 and App. C), the first hidden
 layer of an MLP and the output layer after a CNN (ajax.networks.context).
+Continuous actions follow App. C.1: a Normal per action, its mean through
+tanh, its log standard deviation through a sigmoid onto [-6, 2], its
+samples clipped to [-1, 1] (not squashed).
 
 Deviations from the authors' code, which steps one env episode by episode:
 
@@ -98,7 +101,6 @@ from ajax.environments.obs_norm import update_obs_norm
 from ajax.environments.utils import agent_action_to_env, env_keys, raw_obs_columns
 from ajax.evaluate import evaluate, infer_episode_steps
 from ajax.log import eval_norm_info
-from ajax.networks.distributions import Squash
 from ajax.networks.utils import TORCH_LINEAR
 from ajax.policy import PolicyParts, evaluation_policy
 from ajax.random_keys import derive_key, split_carry_first
@@ -206,12 +208,18 @@ class UDRL(
             )
 
     def actor_critic_args(self) -> dict[str, Any]:
-        # The critic built beside the actor is never trained.
+        # The critic built beside the actor is never trained. The output
+        # layers start at torch's default, as the notebook's (UDRL_HIDDEN_INIT);
+        # a continuous policy's mean goes through tanh (App. C.1).
         return {
             "critic_learning_rate": self.actor_learning_rate,
             "critic_architecture": self.actor_architecture,
             "encoder_kernel_init": UDRL_HIDDEN_INIT,
             "logits_kernel_init": TORCH_LINEAR,
+            "mean_kernel_init": TORCH_LINEAR,
+            "log_std_kernel_init": TORCH_LINEAR,
+            "log_std_init": None,
+            "tanh_mean": True,
         }
 
     def optimizer_settings(self) -> dict[str, Any]:
@@ -225,15 +233,19 @@ class UDRL(
         actor's hidden layers come after it, so that it can move the action
         scores differently in different states: through a plain output layer
         alone it would move every state's scores alike."""
+        # A continuous policy's log std through a sigmoid onto [-6, 2]
+        # (App. C.1).
+        settings: dict[str, Any] = {"log_std_sigmoid_range": (-6.0, 2.0)}
         architecture = self.actor_architecture
         if not isinstance(architecture, tuple):  # a PID policy: no hidden layers
-            return {}
+            return settings
         if self.command_layer != "concat":
-            return {"context_layer": self.command_layer}
+            settings["context_layer"] = self.command_layer
+            return settings
         image = self.cnn_image_shape
-        if image is None or isinstance(image, str):
-            return {}
-        return {"head_architecture": architecture}
+        if image is not None and not isinstance(image, str):
+            settings["head_architecture"] = architecture
+        return settings
 
     def count_iteration_steps(self, context: TrainContext) -> tuple[int, str]:
         return context.env_args.n_envs * self.n_steps, "n_envs x n_steps"
@@ -250,7 +262,7 @@ class UDRL(
             init_key,
             continuous=continuous,
             action_value=False,
-            squash=continuous,
+            squash=False,
             num_critics=1,
             extra_obs_dim=2,  # the (d_r, d_h) command is appended to obs
         )
@@ -315,6 +327,9 @@ class UDRL(
                 actor_state=actor, actor_params=actor.params, obs=obs_for_actor
             )
             action, log_probs = pi.sample_and_log_prob(seed=action_key)
+            if not isinstance(pi, distrax.Categorical):
+                # The Normal's samples within the action box (App. C.1).
+                action = jnp.clip(action, -1.0, 1.0)
             # The warm-up's episodes act at random (Algorithm 1, line 1; the
             # notebook's random_sample): a uniform action, or index.
             random_key = derive_key(action_key, "udrl_warm_up_action")
@@ -940,8 +955,8 @@ def compute_actor_loss(
     actions: jax.Array,
 ) -> jax.Array:
     """-log pi(a | s, c), on the realised command: the negative
-    log-likelihood of a categorical policy, or of a squashed Gaussian at the
-    action clipped inside its open interval."""
+    log-likelihood of the action under a categorical policy, or under the
+    independent Normals of a continuous one (App. C.1)."""
     pi, _ = get_pi(
         actor_state=actor_state,
         actor_params=actor_params,
@@ -954,11 +969,6 @@ def compute_actor_loss(
         if actions.ndim > 1 and actions.shape[-1] == 1:
             actions = actions.squeeze(-1)
         return -pi.log_prob(actions).mean()
-    if isinstance(pi, Squash):
-        # Inside the open interval, where the squashed density is finite.
-        margin = 1e-3
-        target = jnp.clip(actions, -1.0 + margin, 1.0 - margin)
-        return -pi.log_prob(target).sum(-1).mean()
     return -pi.log_prob(actions).sum(-1).mean()
 
 

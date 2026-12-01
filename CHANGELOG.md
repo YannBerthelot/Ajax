@@ -24,8 +24,8 @@ PyPI as `ajax-rl`.
   Q-values it acted with. On Breakout-MinAtar with 10 seeds on an L40S, PPO
   went from 329,000 to 506,000 env steps a second.
 - **Breakout-MinAtar in the speed comparison**, with DQN, PPO and PQN.
-- **`ajax.latent` and ExORL's datasets**, pieces for task-conditioned
-  latent models.
+- **`ajax.latent`, ExORL's datasets and DeepMind Control's walker and
+  cheetah tasks**, pieces for task-conditioned latent models.
 
 The changes in full follow. "Upgrading from 0.7.0", after them, gives what
 to do for each change that can break code or results.
@@ -189,6 +189,18 @@ to do for each change that can break code or results.
   file-name order, optionally with a task's relabelled rewards in place of
   the recorded ones; any replay agent then trains on them with
   `train_offline`.
+- **DeepMind Control's walker and cheetah tasks, on MuJoCo.**
+  `"gymnasium:dmc/<domain>-<task>-v0"` runs walker stand, walk, run, flip
+  and spin and cheetah run, run_backward, walk and walk_backward, the tasks
+  TD-JEPA and other zero-shot methods evaluate on (`ajax.environments.dmc`).
+  They step as dm_control steps them, without dm_control, which needs
+  labmaze and cannot be installed past Python 3.12: a conformance test
+  finds them equal to dm_control 1.0.48's recorded steps.
+  `ajax.datasets.exorl.relabel` computes a task's rewards from ExORL's
+  recorded simulator states, for `load`. The tasks' code and models are
+  copied from dm_control (Apache 2.0) and Touati et al.'s
+  `controllable_agent` (MIT), with their licences; walker spin is written
+  from the definition TD-JEPA's code uses.
 
 ### Upgrading from 0.7.0
 

@@ -330,6 +330,8 @@
 "ajax.agents.TDMPC2.networks:TerminationHead",
 "ajax.agents.TDMPC2.networks:WorldModel",
 "ajax.agents.TDMPC2.networks:concat_inputs",
+"ajax.agents.TDMPC2.networks:make_dynamics",
+"ajax.agents.TDMPC2.networks:make_encoder",
 "ajax.agents.TDMPC2.networks:make_policy_prior",
 "ajax.agents.TDMPC2.networks:make_world_model",
 "ajax.agents.TDMPC2.networks:simnorm",

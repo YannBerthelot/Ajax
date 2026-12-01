@@ -613,6 +613,40 @@ several of them (`"CheetahRun"`, `"HopperHop"`, `"WalkerWalk"`,
 `"HumanoidRun"`, `"ReacherEasy"`, ...): other tasks, with another model, a
 reward between 0 and 1 and no early termination.
 
+### DeepMind Control's walker and cheetah
+
+The walker and cheetah tasks that TD-JEPA and other zero-shot methods evaluate
+on are Gymnasium environments with the ids `"dmc/<domain>-<task>-v0"`. They
+run on MuJoCo, without dm_control, which needs labmaze and so cannot be
+installed past Python 3.12 (`ajax.environments.dmc`):
+
+| Domain | Tasks | From |
+| --- | --- | --- |
+| walker | `stand`, `walk`, `run` | dm_control 1.0.48 |
+| walker | `flip` | Touati et al. (2023), `controllable_agent` |
+| walker | `spin` | TD-JEPA's code, written from its definition |
+| cheetah | `run` | dm_control 1.0.48 |
+| cheetah | `run_backward`, `walk`, `walk_backward` | Touati et al. (2023), `controllable_agent` |
+
+An episode is 1,000 steps long and never terminates, with rewards between 0
+and 1. Their resets, steps, observations and rewards equal dm_control's
+exactly: `tests/conformance/test_dmc_tasks.py` compares them with recorded
+dm_control steps. `ajax.datasets.exorl.relabel` computes a task's rewards from
+ExORL's recorded simulator states, so an agent trains offline on that task
+and is evaluated on it:
+
+```python
+# doc: skip (needs ExORL's walker data and the gymnasium extra)
+from ajax import IQL
+from ajax.datasets import exorl
+
+folder = "~/Documents/dataset/exorl/walker/rnd/buffer"
+rewards = exorl.relabel(folder, "walker", "run", n_episodes=5_000)
+data = exorl.load(folder, n_episodes=5_000, rewards=rewards)
+agent = IQL("gymnasium:dmc/walker-run-v0", buffer_size=5_000_000)
+state, out = agent.train_offline(data, n_updates=1_000_000, seed=[0])
+```
+
 ## Normalisation
 
 Running statistics, pooled over the `n_envs` copies, normalise what the

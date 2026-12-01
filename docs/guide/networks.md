@@ -30,7 +30,13 @@ state, _ = agent.train(seed=0, n_timesteps=2_048)
   list.
 - **`"layernorm"`** adds a LayerNorm where it stands, so
   `("256", "layernorm", "relu", "256", "layernorm", "relu")` is RLPD's
-  critic (Ball et al., 2023).
+  critic (Ball et al., 2023). It is flax's (epsilon 1e-6, the variance in
+  one pass); `"layernorm(1e-5)"` sets its epsilon, and
+  `"layernorm(1e-5, two_pass=True)"` also takes the variance in two passes,
+  which makes it torch's LayerNorm.
+- **`"sphere"`** projects each feature vector on the sphere of radius
+  `sqrt(width)`, as the encoders of the forward-backward networks and of
+  TD-JEPA end.
 - **Widths alone**, as SB3's `net_arch=[64, 64]`, leave the layers without
   an activation between them; Ajax warns and shows the tuple to write.
 - **The output heads** come after the hidden layers: the policy's mean and

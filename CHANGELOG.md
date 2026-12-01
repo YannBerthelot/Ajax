@@ -6,6 +6,46 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **DeepMind Control's walker and cheetah tasks, on MuJoCo.**
+  `"gymnasium:dmc/<domain>-<task>-v0"` runs walker stand, walk, run, flip
+  and spin and cheetah run, run_backward, walk and walk_backward, the tasks
+  TD-JEPA and other zero-shot methods evaluate on (`ajax.environments.dmc`).
+  They step as dm_control steps them, without dm_control, which needs
+  labmaze and cannot be installed past Python 3.12: a conformance test
+  finds them equal to dm_control 1.0.48's recorded steps.
+  `ajax.datasets.exorl.relabel` computes a task's rewards from ExORL's
+  recorded simulator states, for `load`. The tasks' code and models are
+  copied from dm_control (Apache 2.0) and Touati et al.'s
+  `controllable_agent` (MIT), with their licences; walker spin is written
+  from the definition TD-JEPA's code uses.
+- **ExORL's datasets load into transition datasets.**
+  `ajax.datasets.exorl.load(folder, n_episodes)` reads ExORL's exploratory
+  DeepMind Control episodes (Yarats et al., 2022) once extracted, in
+  file-name order, optionally with a task's relabelled rewards in place of
+  the recorded ones; any replay agent then trains on them with
+  `train_offline`.
+- **Latent pieces for task-conditioned networks.** The architecture strings
+  take `"layernorm(eps, two_pass=True)"` (torch's LayerNorm at `eps=1e-5`;
+  plain `"layernorm"` is unchanged) and `"sphere"`, the projection of each
+  feature vector on the sphere of radius `sqrt(width)`. `ajax.latent` adds
+  `BranchedPredictor` (a latent read with the action in one embedding and
+  with a task vector in another, the forward-backward networks' layout),
+  `sphere`, and two losses: `latent_td_loss`, which trains a predictor of
+  discounted future latents by temporal difference, and
+  `orthonormality_loss`; `ajax.networks.ensembles.pessimistic_mean` reduces
+  an ensemble's outputs. They are the pieces TD-JEPA is built from.
+- **Latent models as components: `ajax.latent`.** Encoders, predictors, the
+  normalisations their latents take and their losses, for agents to compose
+  instead of writing networks of their own: `LatentEncoder` and
+  `LatentPredictor` (a trunk, then a head, reading an optional condition such
+  as a task embedding), `simnorm`, `unit_l2` and `symlog_mse`. TD-MPC2's
+  encoder and latent dynamics are now built from them; the critics' ensembles
+  and TD-MPC2's Q ensemble from one `ajax.networks.ensembles.stacked`; and
+  DreamerV3's head (`MLPHead`, its decoder among others) moves to
+  `ajax.networks.blocks`. Results do not change: Ajax's exact pins of TD-MPC2,
+  DreamerV3 and the SAC and TD3 families are bitwise. The old names still
+  import; `ajax.agents.TDMPC2.networks.Encoder` and `Dynamics` now build the
+  same modules with a FutureWarning, and go in a later release.
 - **The README speed figures are drawn at the README column's width** (838 px
   on github.com), so their text is about the size of the README's; the
   time-to-train curves take three columns at most.

@@ -116,9 +116,9 @@ from . import readouts as R
 # UDRL's episode loop: agents.py + 1, test_extensions + 4, this + 1 (12-01).
 # UDRL's paper batch, its replay, layers and evaluation: faults/ + 16, this + 1.
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 175, "runs.py": 250}
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 506})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 511})
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 356, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 357, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -322,14 +322,15 @@ def test_the_directory_keeps_to_its_budget() -> None:
     14 for REINFORCE's cells and five faults (11-25), 5 for its resume check.
     3 for callback_per_member's fault and notes, 2 for planned ticks' (11-29).
     4 for PQN's image divided by 255: two faults and their notes (12-01).
-    3 for UDRL's command before its hidden layers on images (12-01)."""
+    3 for UDRL's command before its hidden layers on images (12-01).
+    6 for the DeepMind Control tasks' five faults (12-01)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9348, total
+    assert total <= 9354, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

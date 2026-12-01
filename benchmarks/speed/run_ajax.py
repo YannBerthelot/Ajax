@@ -35,14 +35,14 @@ def layers(hidden: tuple, activation: str) -> tuple:
 
 
 #: The image of each MinAtar task, which gymnax hands over flattened.
-IMAGES = {"Breakout-MinAtar": (10, 10, 4)}
+IMAGES = {"Breakout-MinAtar": (10, 10, 4), "octax:brix": (32, 64, 4)}
 
 
 def keywords(algorithm: str, task: str) -> dict:
     out = _keywords(algorithm, task)
     if task in IMAGES:
         out["cnn_image_shape"] = IMAGES[task]
-        if algorithm == "PPO":
+        if algorithm == "PPO" and settings(algorithm, task).get("cnn") == "minatar":
             # DQN and PQN build MinAtar's network from the image's size
             # (reference_cnn); PPO's default CNN is another, so it is named.
             from ajax.networks.networks import MINATAR_CNN
@@ -54,10 +54,10 @@ def keywords(algorithm: str, task: str) -> dict:
 def _keywords(algorithm: str, task: str) -> dict:
     s = settings(algorithm, task)
     net = layers(s["hidden"], s["activation"])
-    if s.get("cnn") == "minatar":
-        # The image gymnax flattens, rebuilt for MinAtar's network
-        # (reference_cnn), whose 128 units are the CNN's projection: no MLP
-        # after it.
+    if s.get("cnn") in ("minatar", "octax"):
+        # The image network alone, no MLP after it: MinAtar's (reference_cnn,
+        # or named in keywords()), whose 128 units are the CNN's projection,
+        # or the networks an "octax:" game declares, octax's agents' own.
         net = ()
     if algorithm in ("SAC", "TD3"):
         out = {

@@ -25,7 +25,8 @@ inputs where torch's two-pass variance is within 1e-4), so
 float32 whatever the layers' compute dtype (``dtype``, bfloat16 under
 ``train(precision=...)``): DreamerV3 at 2411f7d computed the RMS in its
 bf16 compute dtype (deviation D4 in ``docs/world_models/deviations.md``).
-Output layers and heads are composed by the agents with :func:`linear`.
+Output layers and heads are composed by the agents with :func:`linear`, or
+are DreamerV3's :class:`MLPHead`.
 """
 
 from __future__ import annotations
@@ -191,3 +192,36 @@ class NormedMLP(nn.Module):
                 )
             x = act(x)
         return x
+
+
+class MLPHead(nn.Module):
+    """DreamerV3's head: ``layers`` hidden :meth:`NormedMLP.dreamerv3` layers,
+    then a linear output of ``features`` units.
+
+    The reference ``MLP`` + ``Dist`` (``danijar/dreamerv3@2411f7d``,
+    ``nets.py:372-441``): ``outscale`` reaches only the output layer, whose
+    kernel is drawn from the fan-in truncated normal (dreamerv3_spec 1.4,
+    1.5). DreamerV3's decoder is one, trained by
+    :func:`ajax.latent.losses.symlog_mse`, as are its reward, continue and
+    critic heads. Its parameters sit under ``mlp`` and ``out``.
+    """
+
+    layers: int
+    units: int
+    features: int
+    outscale: float
+    dtype: Any = None
+
+    @nn.compact
+    def __call__(self, x: jax.Array) -> jax.Array:
+        x = NormedMLP.dreamerv3(self.layers, self.units, name="mlp", dtype=self.dtype)(
+            x
+        )
+        out = linear(
+            self.features,
+            "trunc_normal_fan_in",
+            outscale=self.outscale,
+            name="out",
+            dtype=self.dtype,
+        )(x)
+        return out.astype(jnp.float32)

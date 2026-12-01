@@ -1,0 +1,41 @@
+"""Latent models as components.
+
+An encoder reads observations into latent states, a predictor predicts
+latent states, a decoder reads them back into observations, a normalisation
+fixes the latents' scale, and losses train them. The world models and the
+latent-predictive agents are built from these pieces rather than from
+networks of their own:
+
+========================  ================================  ====================
+component                 what it does                      used by
+========================  ================================  ====================
+``LatentEncoder``         observation (and a condition) to  TD-MPC2's encoder h
+                          a latent: a trunk, then a head
+``LatentPredictor``       latent, condition and action to   TD-MPC2's dynamics d
+                          a latent: a trunk, then a head
+``concat_inputs``         ``[x, condition, action]``, the   TD-MPC2's networks
+                          condition broadcast
+``simnorm``               softmax over groups of a latent   TD-MPC2
+``unit_l2``               each feature vector to unit       actor and critic
+                          length                            encoders
+``symlog_mse``            a decoder's reconstruction, in    DreamerV3
+                          symlog space
+========================  ================================  ====================
+
+The layers themselves are shared blocks: :class:`ajax.networks.blocks.NormedMLP`
+for hidden layers, :class:`ajax.networks.blocks.MLPHead` for DreamerV3's
+decoder and heads, and :func:`ajax.networks.ensembles.stacked` for ensembles.
+"""
+
+from ajax.latent.losses import symlog_mse
+from ajax.latent.modules import LatentEncoder, LatentPredictor, concat_inputs
+from ajax.latent.normalisation import simnorm, unit_l2
+
+__all__ = [
+    "LatentEncoder",
+    "LatentPredictor",
+    "concat_inputs",
+    "simnorm",
+    "symlog_mse",
+    "unit_l2",
+]

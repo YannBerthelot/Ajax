@@ -1,8 +1,9 @@
 # Networks and modules
 
 The actor and critic networks, `Squash`, the `tanh` wrapper over any
-policy distribution, the pluggable memory block, the PID policy and the blocks
-the world models share. See [Networks](../guide/networks.md) and
+policy distribution, the pluggable memory block, the PID policy, the blocks
+the world models share and the latent components (encoders, predictors and
+the latents' normalisations). See [Networks](../guide/networks.md) and
 [Memory](../guide/memory.md).
 
 ::: ajax.networks.networks
@@ -22,6 +23,12 @@ the world models share. See [Networks](../guide/networks.md) and
 ::: ajax.modules.pid_head
 
 ::: ajax.networks.blocks
+
+::: ajax.latent
+
+::: ajax.latent.modules
+
+::: ajax.latent.normalisation
 
 ::: ajax.distributional
 

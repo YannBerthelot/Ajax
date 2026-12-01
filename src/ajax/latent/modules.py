@@ -1,0 +1,85 @@
+"""Encoders and predictors of latent states, composed from any trunk and head.
+
+A latent model reads observations through an encoder and predicts latent
+states with a predictor. Both are a trunk (hidden layers) followed by a head
+(the layer to the latent and its normalisation). The agent picks the layers
+and passes them in; these modules fix only the inputs and the order they are
+read in. Their parameters sit under ``trunk`` and ``head``.
+
+* :class:`LatentEncoder`: an observation and an optional condition (a task
+  embedding, say) to a latent: TD-MPC2's encoder ``h``.
+* :class:`LatentPredictor`: a latent, an optional condition and an optional
+  action to a latent: TD-MPC2's latent dynamics ``d``.
+
+Pass the layers when the parent module is built, in its ``setup``; flax
+adopts them under the field names::
+
+    self.encoder = LatentEncoder(trunk=NormedMLP.tdmpc2(1, 256), head=head)
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+import flax.linen as nn
+import jax
+import jax.numpy as jnp
+
+
+def concat_inputs(
+    x: jax.Array,
+    condition: Optional[jax.Array] = None,
+    action: Optional[jax.Array] = None,
+) -> jax.Array:
+    """``[x, condition, action]`` with the absent parts left out.
+
+    The condition ``[..., C]`` is broadcast over the leading axes of ``x``,
+    so one task embedding serves a whole horizon and batch (TD-MPC2,
+    ``nicklashansen/tdmpc2@5f6fade``, ``world_model.py:78-120``).
+    """
+    parts = [x]
+    if condition is not None:
+        parts.append(jnp.broadcast_to(condition, (*x.shape[:-1], condition.shape[-1])))
+    if action is not None:
+        parts.append(action)
+    return jnp.concatenate(parts, axis=-1)
+
+
+class LatentEncoder(nn.Module):
+    """``head(trunk([obs, condition]))``: an observation to a latent state.
+
+    ``head`` None returns the trunk's output.
+    """
+
+    trunk: nn.Module
+    head: Optional[nn.Module] = None
+
+    def __call__(
+        self, obs: jax.Array, condition: Optional[jax.Array] = None
+    ) -> jax.Array:
+        x = self.trunk(concat_inputs(obs, condition))
+        return x if self.head is None else self.head(x)
+
+
+class LatentPredictor(nn.Module):
+    """``head(trunk([z, condition, action]))``: a latent state's prediction.
+
+    One step of latent dynamics when the head maps to the latent space, a
+    multi-step prediction when it is trained so (a successor feature, say).
+    ``head`` None returns the trunk's output.
+    """
+
+    trunk: nn.Module
+    head: Optional[nn.Module] = None
+
+    def __call__(
+        self,
+        z: jax.Array,
+        action: Optional[jax.Array] = None,
+        condition: Optional[jax.Array] = None,
+    ) -> jax.Array:
+        x = self.trunk(concat_inputs(z, condition, action))
+        return x if self.head is None else self.head(x)
+
+
+__all__ = ["LatentEncoder", "LatentPredictor", "concat_inputs"]

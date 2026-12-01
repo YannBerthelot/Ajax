@@ -173,6 +173,20 @@ class UDRL(
             "encoder_layer_norm": True,
         }
 
+    def network_settings(self) -> dict[str, Any]:
+        """On images the CNN replaces the MLP encoder and the command joins its
+        features (CNNEncoder): the actor's hidden layers and the encoder's
+        LayerNorm then come after the command, so that, as on vectors, where
+        the command enters the MLP beside the observation, the command can
+        move the action scores differently in different states. Through the
+        output layer alone it would move every state's scores alike."""
+        image, architecture = self.cnn_image_shape, self.actor_architecture
+        if image is None or isinstance(image, str):
+            return {}
+        if not isinstance(architecture, tuple):  # a PID policy: no hidden layers
+            return {}
+        return {"head_architecture": (*architecture, "layernorm")}
+
     def count_iteration_steps(self, context: TrainContext) -> tuple[int, str]:
         return context.env_args.n_envs * self.n_steps, "n_envs x n_steps"
 

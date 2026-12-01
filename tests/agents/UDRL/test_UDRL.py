@@ -9,6 +9,7 @@ import pytest
 
 from ajax.agents.UDRL import UDRL as udrl_file
 from ajax.agents.UDRL.UDRL import UDRL
+from ajax.environments.interaction import get_pi
 from ajax.environments.utils import get_state_action_shapes
 from ajax.networks.networks import CNNSpec
 
@@ -193,6 +194,29 @@ def test_UDRL_gamma_discounts_only_its_diagnostic():
         np.asarray(discounted_logs["Train/mean_rtg"]),
     )
     assert np.isfinite(rtg[0]).any() and (rtg[1] < rtg[0])[np.isfinite(rtg[0])].all()
+
+
+def test_on_images_the_command_moves_each_states_action_scores_its_own_way():
+    """On MinAtar's images (the network the id declares), changing the
+    command moves the action scores of two images by different amounts: the
+    actor reads the command with the image, as it does with a vector
+    observation. Catches the command reaching the output layer alone, where
+    it moves every image's scores by the same amount up to rounding (UDRL's
+    MinAtar runs before 2026-12-01)."""
+    agent = UDRL(env_id="Breakout-MinAtar")
+    state = agent.init(jax.random.PRNGKey(0), agent.make_context(64)[1])
+    images = jax.random.bernoulli(jax.random.PRNGKey(1), 0.2, (2, 400))
+
+    def scores(command: list[float]) -> jax.Array:
+        commands = jnp.tile(jnp.asarray(command, jnp.float32), (2, 1))
+        raw = jnp.concatenate([images.astype(jnp.float32), commands], axis=-1)
+        obs = udrl_file.scale_command(raw, agent.command_scale_r, agent.command_scale_h)
+        pi, _ = get_pi(state.actor_state, state.actor_state.params, obs)
+        return pi.logits
+
+    moved = np.asarray(scores([20.0, 50.0]) - scores([1.0, 100.0]))
+    assert np.abs(moved).max() > 0
+    assert np.abs(moved[0] - moved[1]).max() > 0.01 * np.abs(moved).max()
 
 
 def test_UDRL_reads_an_image_and_its_features_beside_the_command():

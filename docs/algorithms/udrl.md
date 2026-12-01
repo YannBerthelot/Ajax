@@ -74,7 +74,7 @@ training metrics of those iterations (`Train/episodic mean reward`,
 | `command_target_tau` | `1.0` | smoothing of the command (1: replaced every iteration) |
 | `command_scale_r`, `command_scale_h` | `0.02`, `0.01` | scaling of the command before the network |
 | `normalize_observations`, `normalize_rewards`, `reward_normalization_gamma` | `False`, `False`, `None` | running normalisation; the rewards' divisor is the spread of the return discounted by `reward_normalization_gamma`, `gamma` if None |
-| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `None`, `0`, `None` | convolutional encoder for flat image observations, the features after the image, and the encoder's layers; the command joins the encoder's output |
+| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `None`, `0`, `None` | convolutional encoder for flat image observations, the features after the image, and the encoder's layers; the command joins the encoder's output, before the actor's hidden layers |
 | `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |
 | `expert_policy` | `None` | an expert the rollout runs alongside: a residual policy (`ResidualPolicy`) or gain mode (`ExpertGains`) acts through it and the observation features read it |
 | `eval_expert_policy` | `None` | an expert whose return each evaluation logs, which takes no other part in the run |
@@ -127,7 +127,11 @@ From Srivastava et al. (arXiv:1912.02877v2):
 - **Network.** The policy's encoder ends with a LayerNorm, unlike the other
   agents' plain MLPs. The command is carried in the last two entries of the
   observation, after the observation features; with `cnn_image_shape` the
-  image is flattened in front of them.
+  image is flattened in front of them. On images the CNN reads the image
+  alone and the command joins its features; `actor_architecture`'s hidden
+  layers and the LayerNorm then come after the command
+  (`head_architecture`), as they come after it on vectors, so the command
+  can change the action scores differently in different states.
 
 ## Results
 

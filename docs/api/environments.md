@@ -13,6 +13,8 @@ expert speaks the environment's units, and the agent reads it through
 
 ::: ajax.environments.gymnasium
 
+::: ajax.environments.dmc
+
 ::: ajax.environments.octax
 
 

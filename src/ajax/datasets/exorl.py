@@ -19,6 +19,8 @@ The files sit in ``<domain>/<algorithm>/buffer`` once ``rnd.zip`` (say) is
 extracted. :func:`load` reads the first ``n_episodes`` in file-name order:
 TD-JEPA reads the first 5,000 of a directory listing, whose order is the
 file system's, so a run comparing the two gives both the same files.
+:func:`relabel` computes a task's rewards from the recorded ``physics``, for
+:func:`load` to train on that task (``ajax.environments.dmc``'s tasks).
 """
 
 from __future__ import annotations
@@ -89,4 +91,23 @@ def load(
     )
 
 
-__all__ = ["episode_files", "load"]
+def relabel(
+    folder: Union[str, Path], domain: str, task: str, n_episodes: Optional[int] = None
+) -> np.ndarray:
+    """``task``'s rewards for :func:`load`'s ``rewards``: ``[n_episodes, T]``,
+    each episode's computed from its recorded ``physics`` at the steps its
+    transitions reach (:func:`ajax.environments.dmc.rewards_at`, ExORL's own
+    relabelling). ``domain`` and ``task`` name one of
+    ``ajax.environments.dmc.TASKS``. Needs MuJoCo (``ajax-rl[gymnasium]``)."""
+    from ajax.environments.dmc import rewards_at
+
+    states, lengths = [], []
+    for file in episode_files(folder, n_episodes):
+        with np.load(file) as episode:
+            states.append(episode["physics"][1:])
+            lengths.append(len(states[-1]))
+    rewards = rewards_at(domain, task, np.concatenate(states))
+    return np.stack(np.split(rewards, np.cumsum(lengths)[:-1]))
+
+
+__all__ = ["episode_files", "load", "relabel"]

@@ -256,3 +256,19 @@ def test_full_run_is_set_against_its_projection_and_its_early_pace(tmp_path):
 
     assert (seeds, projected, measured) == (10, 5000 / 60, 1200 / 60)
     assert abs(pace - 1080 / 990) < 1e-12
+
+
+def test_readme_table_wraps_a_block_rather_than_stretch_a_band():
+    """Catches a band packed past the README's width, blocks reordered, or a
+    block split across bands: the README's table stays readable at full screen
+    only if no band is wider than the figure."""
+    # Widths 2, 1, 2, 3 in a width of 5 with gaps of 0.5: 2 + 0.5 + 1 = 3.5
+    # fits; adding 2 gives 6 > 5, so it starts a band; 2 + 0.5 + 3 = 5.5 > 5,
+    # so 3 starts another.
+    assert speed_figure.table_bands([2, 1, 2, 3], available=5, gap=0.5) == [
+        [0, 1],
+        [2],
+        [3],
+    ]
+    # A block wider than any band has one of its own.
+    assert speed_figure.table_bands([6, 1], available=5, gap=0.5) == [[0], [1]]

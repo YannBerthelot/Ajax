@@ -6,6 +6,9 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **The README speed figures are drawn at the README column's width** (838 px
+  on github.com), so their text is about the size of the README's; the
+  time-to-train curves take three columns at most.
 - **UDRL's hidden layers come after the command on images.** On images the
   CNN reads the image alone and the (d_r, d_h) command joins its features,
   which went straight to the output layer, so the command moved every

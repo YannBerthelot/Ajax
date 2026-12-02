@@ -56,7 +56,8 @@ same layers, but TQC's, which have three of 512 units:
 | `("256", "leaky_relu", "256", "leaky_relu")` | AVG |
 | `("64", "tanh", "64", "tanh")` | PPO, APO, REINFORCE |
 | `("32", "tanh", "32", "tanh")` | DAgger |
-| `("128", "relu", "128", "relu")` | PQN, UDRL, APG (its controller) |
+| `("128", "relu", "128", "relu")` | PQN, APG (its controller) |
+| `("64", "relu", "128", "relu", "128", "relu")` | UDRL (its first layer the command's) |
 | `("120", "relu", "84", "relu")` | DQN |
 | `("1024", "relu")` | TD-JEPA (after its two input embeddings) |
 
@@ -105,9 +106,9 @@ agent.network_args = agent.network_args.replace(encoder_layer_norm=True)
 state, _ = agent.train(seed=0, n_timesteps=1_000)
 ```
 
-UDRL turns it on for its policy, and APG's controller always has one on its
-encoder. PQN puts one after every hidden layer, and AVG normalises its
-penultimate features instead, as their papers do, whatever the setting.
+APG's controller always has one on its encoder. PQN puts one after every
+hidden layer, and AVG normalises its penultimate features instead, as their
+papers do, whatever the setting.
 
 ### Layers per head
 
@@ -139,6 +140,17 @@ declares ([below](#networks-an-environment-declares)). APG, DreamerV3 and
 TD-MPC2 build their own networks and take no `head_architecture`, and a
 PID policy, which has no hidden layers, refuses head layers.
 
+### A context the actor reads through its own layer
+
+An agent that appends columns to its observation, UDRL's command, can have
+its actor read them through a fast-weight layer (Srivastava et al., 2019,
+App. C): `NetworkConfig.context_layer`, `"bilinear"` (the context sets the
+layer's weights) or `"gated"` (it gates the layer's outputs). On a vector
+observation it is the first hidden layer, of the architecture's first
+width; after a CNN it is the output layer, reading the image's features.
+`ajax.networks.context.ContextLayer` is the layer itself. UDRL sets it with
+its `command_layer`.
+
 ### The policy head
 
 PPO exposes the policy head's options:
@@ -169,9 +181,11 @@ included, to `(-20.0, 2.0)`.
 
 ### Squashing
 
-SAC, TQC, RVI-SAC, CrossQ, TD3, REDQ, ASAC, AVG and UDRL's continuous
-policy, and PPO's with `squash=True`, act through `tanh`, which keeps
-actions in `[-1, 1]`. The squashing is one wrapper, not an option of each
+SAC, TQC, RVI-SAC, CrossQ, TD3, REDQ, ASAC and AVG, and PPO's with
+`squash=True`, act through `tanh`, which keeps actions in `[-1, 1]`.
+UDRL's continuous policy puts its mean through `tanh` and clips its
+samples, as its paper's (App. C.1); its log standard deviation lies in
+`[-6, 2]` through a sigmoid (`NetworkConfig.log_std_sigmoid_range`). The squashing is one wrapper, not an option of each
 head: `Squashed(actor)` wraps any actor, and its policy is `squash(pi)` of
 the actor's: `Squash(pi)` for a distribution, `tanh` of the action for
 TD3's deterministic one. `Squashed` shares the actor's parameters, so they

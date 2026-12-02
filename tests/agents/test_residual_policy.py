@@ -225,7 +225,7 @@ def test_iql_stores_the_executed_action_and_the_residual_it_fits():
 
 def test_udrl_executes_the_residual_and_keeps_its_own_action():
     """UDRL acts through the residual in its own collector: with scale 0
-    Pendulum receives the expert's torque, its segments keep the policy's
+    Pendulum receives the expert's torque, its replay keeps the policy's
     actions, which its actor fits."""
     agent = UDRL(
         "Pendulum-v1",
@@ -233,7 +233,9 @@ def test_udrl_executes_the_residual_and_keeps_its_own_action():
         n_steps=8,
         batch_size=8,
         n_updates_per_iter=1,
-        buffer_capacity=8,
+        replay_size=8,
+        n_warm_up_episodes=0,
+        n_episodes_per_iter=1,
         actor_architecture=("16", "relu"),
         expert_policy=_one,
         extensions=(ResidualPolicy(scale=0.0),),
@@ -243,7 +245,10 @@ def test_udrl_executes_the_residual_and_keeps_its_own_action():
     )
     last_u = np.asarray(state.collector_state.env_state.last_u)
     np.testing.assert_allclose(last_u, 1.0, rtol=1e-6)
-    assert not np.allclose(np.asarray(state.buffer.actions), 0.5)
+    replay = jax.tree.map(lambda x: np.asarray(x[0]), state.replay)
+    written = [replay.actions[s, : replay.length[s]] for s in replay.writing_slot]
+    actions = np.concatenate(written)
+    assert actions.size and not np.allclose(actions, 0.5)
 
 
 def test_apg_differentiates_through_the_residual():

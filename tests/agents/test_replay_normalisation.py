@@ -41,12 +41,14 @@ def test_the_replaying_agents_are_the_replay_buffer_ones() -> None:
 
 
 def _replayed_rows(state: Any) -> np.ndarray:
-    """The observations a replay holds, one row each: UDRL's segments (with
-    its command appended), the others' flashbax replay."""
-    segments = getattr(state, "buffer", None)
-    if segments is not None:
-        held = np.asarray(segments.obs)[: int(segments.fill_count)]
-        return held.reshape(-1, held.shape[-1])
+    """The observations a replay holds, one row each: the rows UDRL's
+    episodes wrote (a zero command appended, as the actor reads a command
+    after them), the others' flashbax replay."""
+    episodes = getattr(state, "replay", None)
+    if episodes is not None:
+        written = np.arange(episodes.rewards.shape[-1]) < episodes.length[:, None]
+        held = np.asarray(episodes.observations)[np.asarray(written)]
+        return np.concatenate([held, np.zeros((len(held), 2), held.dtype)], axis=-1)
     assert state.collector_state.buffer_state is not None
     written = int(state.collector_state.timestep) // 2
     rows = np.asarray(state.collector_state.buffer_state.experience["obs"])

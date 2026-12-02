@@ -96,7 +96,9 @@ def test_udrl_and_apg_act_in_the_gain_space():
         n_steps=8,
         batch_size=8,
         n_updates_per_iter=1,
-        buffer_capacity=8,
+        replay_size=8,
+        n_warm_up_episodes=1,
+        n_episodes_per_iter=1,
         actor_architecture=("16", "relu"),
         expert_policy=TwoGains(),
         extensions=(ExpertGains(),),
@@ -104,7 +106,7 @@ def test_udrl_and_apg_act_in_the_gain_space():
     state, _ = udrl.train(
         seed=0, n_timesteps=32, num_episode_test=1, logging_config=None
     )
-    assert state.buffer.actions.shape[-1] == 2
+    assert state.replay.actions.shape[-1] == 2
     env, params = paid_action.make()
     apg = APG(
         env,

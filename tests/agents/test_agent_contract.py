@@ -220,8 +220,10 @@ CASES = {
             "actor_architecture": NET,
             "n_steps": 8,
             "batch_size": 8,
-            "n_updates_per_iter": 4,
-            "buffer_capacity": 8,
+            "n_updates_per_iter": 1,
+            "replay_size": 8,
+            "n_warm_up_episodes": 1,
+            "n_episodes_per_iter": 4,
         },
         CONTINUOUS + DISCRETE,
         n_timesteps=128,
@@ -522,8 +524,10 @@ WARM_UP = {"learning_starts": 64, "buffer_size": 128}
 
 def _paid_rows(name: str, state: Any) -> tuple[np.ndarray, np.ndarray]:
     """The stored agent actions and the rewards of every collected row."""
-    if name == "UDRL":  # its episode segments
-        rows = state.buffer.actions, state.buffer.rewards
+    if name == "UDRL":  # its replay's rows, those written
+        replay = state.replay
+        written = np.arange(replay.rewards.shape[-1]) < replay.length[..., None]
+        rows = replay.actions[..., 0][written], replay.rewards[written]
     elif CASES[name].buffer:
         experience = state.collector_state.buffer_state.experience
         rows = experience["action"], experience["reward"]

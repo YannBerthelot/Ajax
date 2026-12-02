@@ -119,6 +119,14 @@ NAMES: tuple[str, ...] = (
     "reset_qvel",
     "reset_goal",
     "reset_object",
+    # UDRL's warm-up actions, off each step's action key, and the commands
+    # it draws after a training phase, off the collection's stream
+    # (ajax.agents.UDRL).
+    "udrl_warm_up_action",
+    "udrl_fresh_command",
+    # A sampled action's key in evaluation, off the step's key, apart from
+    # the choosers' (ajax.policy.make_act, Controller.samples_discrete_actions).
+    "evaluation_action",
     # A task-conditioned agent's draws: the task vectors of an update's rows,
     # the goals that replace some (their order and which), and the rows its
     # evaluation infers a task from (ajax.zero_shot).

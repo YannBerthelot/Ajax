@@ -6,6 +6,54 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Breaking: UDRL runs Srivastava et al.'s algorithm, as the authors'
+  LunarLander notebook does** (arXiv:1912.02877; the paper links the
+  notebook). UDRL's defaults had drifted from the paper; on MinAtar with one
+  env they took a gradient step per collected step on a replay of the last
+  4,096 steps, and the policy turned deterministic before it learned. Now:
+  - **Episodes and a warm-up.** The first `n_warm_up_episodes` (50) act at
+    random; after them, every `n_episodes_per_iter` (20) start a training
+    phase of `n_updates_per_iter` (150, was 64) gradient steps on batches of
+    `batch_size` (768, was 64). `n_steps` (16, was 64) is now only how
+    often the loop checks for a phase.
+  - **The replay keeps the best `replay_size` episodes (600) by return**,
+    not a first-in first-out set of segments. A training example is an
+    episode drawn uniformly, then a step in it, commanded with what
+    followed to the episode's end.
+  - **Commands.** After each phase they come from the best `command_topk`
+    episodes (100, was 32): an episode starts from a return between their
+    mean M and M plus their spread, and the floor of their mean length.
+    Evaluation starts from M. `command_scale_r` is 0.015 (was 0.02) and
+    `command_scale_h` 0.03 (was 0.01). A new `command_return_max` caps the
+    return the actor reads (the notebook's 300 on LunarLander; default
+    None).
+  - **The network.** The command enters through a bilinear fast-weight
+    layer (`command_layer`: `"bilinear"`, `"gated"` or `"concat"`), the
+    first hidden layer on vectors and the output layer after a CNN. The
+    hidden layers are 64, 128 and 128 (was 128 and 128 with a LayerNorm),
+    started as the notebook's (orthogonal, gain sqrt 2 after the command's
+    layer, the output layer at torch's default). The learning rate is
+    8.7096e-4 (was 3e-4) and Adam's eps 1e-8 (was 1e-5). On images this
+    replaces the hidden layers after the command that 0.8.0 put there;
+    `command_layer="concat"` keeps them.
+  - **Evaluation samples discrete actions**, as the paper and the notebook
+    evaluate. Continuous actions take the mean of a Normal whose mean goes
+    through tanh and whose log std lies in [-6, 2] (the paper's App. C.1),
+    its samples clipped to the bounds; it was a tanh-squashed Gaussian.
+
+  UDRL's results change everywhere. `tests/conformance/test_udrl_notebook.py`
+  checks Ajax's network, command scaling, loss and optimiser step against
+  the notebook's.
+- **New generic pieces, used by UDRL first:** `ajax.buffers.best_episodes`
+  (whole episodes in fixed slots, the best by return kept, trailing
+  segments drawn); `ajax.networks.context.ContextLayer` and
+  `NetworkConfig.context_layer` (an actor reading the columns its agent
+  appends through gated or bilinear fast weights);
+  `NetworkConfig.log_std_sigmoid_range`; `Controller.samples_discrete_actions`
+  (evaluation draws discrete actions); `ajax.evaluate.infer_episode_steps`;
+  and an agent's `removed_arguments`, which names what replaces an argument
+  it no longer takes.
+
 - **TD-JEPA: zero-shot reinforcement learning from reward-free data.**
   `TDJEPA` (Bagatella et al., 2025, arXiv 2510.00739) learns from
   transitions alone a policy for every task vector `z`: a state encoder φ, a
@@ -20,6 +68,35 @@ PyPI as `ajax-rl`.
   agents' replays keep the reset one (`keeps_terminal_obs`, which any agent
   can set). Its defaults are the authors' DeepMind Control configuration
   (`facebookresearch/td_jepa`, CC BY-NC 4.0: Ajax copies none of it).
+
+### Upgrading from 0.8.0
+
+- **UDRL.** Its defaults are the paper's LunarLander values, so its runs
+  differ. *What to do:*
+  - `buffer_capacity` is gone: the replay holds whole episodes, so pass
+    `replay_size`, a number of episodes. `command_return_boost`,
+    `command_target_tau`, `command_return_init` and `command_horizon_init`
+    are gone too: the commands are the paper's, and the warm-up's random
+    episodes need none. Passing one raises, naming what replaces it.
+  - The changed defaults: `n_steps` 64 -> 16, `batch_size` 64 -> 768,
+    `n_updates_per_iter` 64 -> 150, `command_topk` 32 -> 100,
+    `command_scale_r` 0.02 -> 0.015, `command_scale_h` 0.01 -> 0.03,
+    `actor_learning_rate` 3e-4 -> 8.7096e-4, `actor_architecture`
+    (128, 128) -> (64, 128, 128), Adam's eps 1e-5 -> 1e-8; new ones:
+    `n_warm_up_episodes` 50, `n_episodes_per_iter` 20, `replay_size` 600,
+    `command_layer` "bilinear", `command_return_max` None.
+  - For a network closer to 0.8.0's, pass `command_layer="concat"`,
+    `actor_architecture=("128", "relu", "128", "relu")`,
+    `actor_learning_rate=3e-4`, `command_scale_r=0.02` and
+    `command_scale_h=0.01`; the replay of segments has no setting.
+  - A short run trains only once episodes end: pass a smaller
+    `n_warm_up_episodes` and `n_episodes_per_iter` for one.
+  - The replay holds `replay_size + n_envs` episodes as long as the time
+    limit: on MinAtar's images about 1 GB per seed. Lower `replay_size`
+    for many seeds on images.
+  - Evaluation returns of discrete tasks are those of sampled actions.
+  - A UDRL checkpoint saved by 0.8.0 does not restore: its replay's layout
+    changed. Retrain.
 
 ## 0.8.0
 

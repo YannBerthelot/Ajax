@@ -93,7 +93,8 @@ SAC_KW = {**NETS, "buffer_size": 1000, "batch_size": 32, **dict.fromkeys(STARTS,
 EPS = {"architecture": N32, "epsilon_start": 0.3, "epsilon_end": 0.3}
 DQN_KW = {**EPS, "buffer_size": 1000, "batch_size": 32}
 UDRL_KW = {"n_envs": 1, "actor_architecture": N32, "n_steps": 8, "batch_size": 8}
-UDRL_KW |= {"n_updates_per_iter": 4}
+UDRL_KW |= {"n_updates_per_iter": 4, "replay_size": 64}
+UDRL_KW |= {"n_warm_up_episodes": 2, "n_episodes_per_iter": 2}
 # The second leg holds DAgger's first fit, at 96, and its second iteration.
 DAGGER_KW = {"actor_architecture": N32, "iteration_steps": 96, "batch_size": 8}
 DAGGER_KW |= {"expert_policy": lambda obs: jnp.full(obs.shape[:-1] + (1,), 0.5)}

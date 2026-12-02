@@ -510,6 +510,9 @@ class Controller:
     choosers: tuple = ()
     # The extension the expert's memory follows the applied action through.
     tracker: Any = None
+    # A discrete actor's action drawn from its distribution rather than its
+    # most probable, as an agent whose reference evaluates so (UDRL's).
+    samples_discrete_actions: bool = False
 
     @property
     def actuates(self) -> bool:

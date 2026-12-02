@@ -402,7 +402,9 @@ _CASES: dict[str, tuple[Any, dict[str, Any], int]] = {
             "actor_architecture": ("16", "relu"),
             "n_steps": 16,
             "batch_size": 16,
-            "buffer_capacity": 8,
+            "replay_size": 8,
+            "n_warm_up_episodes": 1,
+            "n_episodes_per_iter": 1,
             "n_updates_per_iter": 4,
             "extensions": (ActorNudge(),),
         },
@@ -625,11 +627,11 @@ _GOLDEN: dict[str, dict[str, float]] = {
         "nudge": 0.8450943231582642,
     },
     "UDRL-nudge": {
-        "actor": 21.741743087768555,
-        "critic": 23.000001907348633,
-        "target": 22.000200271606445,
-        "n_updates": 4.0,
-        "nudge": 0.8760150671005249,
+        "actor": 4.517139434814453,
+        "critic": 13.000001907348633,
+        "target": 4.654595375061035,
+        "n_updates": 2.0,
+        "nudge": 0.8891514539718628,
     },
 }
 

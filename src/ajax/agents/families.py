@@ -32,9 +32,10 @@ from __future__ import annotations
 import copy
 import dataclasses
 import inspect
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass
 from functools import partial, wraps
+from types import MappingProxyType
 from typing import Any, ClassVar, Literal, Optional, Self, TypeVar, Union, cast
 
 import jax
@@ -554,6 +555,10 @@ class DeclaredAgent(ActorCritic):
     #: The action spaces the algorithm acts in: "continuous", "discrete", "any".
     action_space: ClassVar[str] = "continuous"
 
+    #: Arguments an agent no longer takes, each with what replaces it: passing
+    #: one raises with that, not as an unknown argument.
+    removed_arguments: ClassVar[Mapping[str, str]] = MappingProxyType({})
+
     def __new__(cls, *positional: Any, **kwargs: Any) -> Self:
         # Python's own TypeError names an unknown argument and nothing else.
         parameters = inspect.signature(cls.__init__).parameters
@@ -570,6 +575,11 @@ class DeclaredAgent(ActorCritic):
             for parameter in parameters.values()
         )
         for name in kwargs:
+            if name in cls.removed_arguments:
+                raise TypeError(
+                    f"{cls.__name__} no longer takes {name!r}:"
+                    f" {cls.removed_arguments[name]} (the CHANGELOG's upgrade notes)."
+                )
             if name not in parameters and not open_ended:
                 raise TypeError(unknown_argument(cls.__name__, name, parameters))
         return super().__new__(cls)
@@ -1754,6 +1764,15 @@ class OwnIterationAgent(DeclaredAgent):
         """The env steps one iteration takes, and how a warning names them."""
         raise NotImplementedError
 
+    def update_metrics(self, context: TrainContext) -> Optional[Callable[[Any], Any]]:
+        """For an agent updating on some iterations only (UDRL's training
+        phases): a state to the metrics of its update, whose structure gives
+        the state the slot it keeps its last update's metrics in, logged
+        between updates (BaseAgentState.last_update_metrics). None: an
+        update every iteration."""
+        del context
+        return None
+
     def configure_call(
         self, context: TrainContext, n_iterations: int
     ) -> tuple[TrainContext, Optional[Callable[[Any], Any]]]:
@@ -1842,6 +1861,7 @@ class OwnIterationAgent(DeclaredAgent):
             returns_iterations=self.returns_iterations,
             log=log,
             due=evaluation.ticks,
+            update_metrics=self.update_metrics(context),
         )
 
 

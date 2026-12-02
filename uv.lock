@@ -984,7 +984,7 @@ playground = [
 
 [[package]]
 name = "gymnax"
-version = "1.0.1"
+version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "flax" },
@@ -993,9 +993,9 @@ dependencies = [
     { name = "matplotlib" },
     { name = "seaborn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e4/a1/a9648bc16a86306d22de219ac1fd2104edfd1dc6737c148f50c9a0e78de8/gymnax-1.0.1.tar.gz", hash = "sha256:f56d50e4be2f8827db6e548387bc8806d69785b637ca005c19ea95685eaacdbb", size = 80720, upload-time = "2026-10-18T10:15:02.801Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/91/15/81583b107d2af54140c292dd42900a0f8f7f6dc920e7471a4f43a67717eb/gymnax-1.1.0.tar.gz", hash = "sha256:eea668e49e998a4e60c5eefe2d0d9bb63e42cd7881739bde6a162fc35a0e0ff9", size = 104015, upload-time = "2026-11-22T18:41:34.065Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/5a/03a25cf0d879ed8fce040c49f38572d0e467c116da612ef5daf60e7a8b98/gymnax-1.0.1-py3-none-any.whl", hash = "sha256:b7adcda33f41f6b8b27ac589be378a154a9209e736147977f6c0aebe5f35e796", size = 101241, upload-time = "2026-10-18T10:15:01.4Z" },
+    { url = "https://files.pythonhosted.org/packages/be/f5/ed5e2f0f0144f9cafb639e16f2213954f3c47a221d46e269a62c615a8d44/gymnax-1.1.0-py3-none-any.whl", hash = "sha256:22a731f847a5b19f54de685f70b4edf45d020307d1f0b56becb8023d83555013", size = 129653, upload-time = "2026-11-22T18:41:32.825Z" },
 ]
 
 [[package]]

@@ -41,9 +41,9 @@ PyPI as `ajax-rl`.
   minibatch, PPO and PQN keep 0/1 images in a byte, and PQN reuses the
   Q-values it acted with. On Breakout-MinAtar with 10 seeds on an L40S, PPO
   went from 329,000 to 506,000 env steps a second.
-- **Breakout-MinAtar and octax:brix in the speed comparison**, with DQN,
-  PPO and PQN on Breakout-MinAtar, and PPO and PQN against octax's own
-  agents on octax:brix.
+- **Breakout-MinAtar in the speed comparison**, with DQN, PPO and PQN.
+  octax:brix is timed against octax's own agents but left out of the
+  figures until it is settled why its total speed falls as seeds are added.
 - **`ajax.latent`, ExORL's datasets and DeepMind Control's walker and
   cheetah tasks**, pieces for task-conditioned latent models.
 
@@ -178,13 +178,13 @@ to do for each change that can break code or results.
   Breakout-MinAtar with 1, 10 and 50 seeds, every library with MinAtar's
   network; SB3, SBX and CleanRL step MinAtar's NumPy original
   (`benchmarks/speed`, figures in the README and the guide).
-- **octax:brix in the speed comparison.** PPO and PQN on octax's CHIP-8
-  Brix with 1, 10 and 50 seeds on the GPU, against octax's own agents at the
-  commit of riiswa/octax#21: Ajax runs at 0.91 to 0.92 times octax's speed
-  with PPO and 0.97 to 1.00 times with PQN. Ajax's PQN and TD3 cells were
-  timed again after #577 and #580, and the comparison's GPU runs keep JAX's
-  default memory preallocation (`benchmarks/speed`, figures in the README
-  and the guide).
+- **octax:brix in the speed harness.** `benchmarks/speed` times PPO and PQN
+  on octax's CHIP-8 Brix with 1, 10 and 50 seeds on the GPU, against
+  octax's own agents at the commit of riiswa/octax#21. Their records are
+  kept but left out of the figures and tables: in both libraries the total
+  speed falls as seeds are added, and why is not settled yet. Ajax's PQN and
+  TD3 cells were timed again after #577 and #580, and the comparison's GPU
+  runs keep JAX's default memory preallocation.
 - **The benchmark's MinAtar results train MinAtar's network.** DQN, PQN,
   PPO and UDRL ran their 16 MinAtar cells again (10 seeds, 5,242,880 steps)
   with MinAtar's network, their default since #572, in place of an MLP on

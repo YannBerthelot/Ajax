@@ -127,7 +127,9 @@ actor, and the paper's fine-tuning experiments.
 
 ## Results
 
-The repository records no learning results for TD-JEPA yet. A probe
+The repository records no learning results for TD-JEPA yet: the
+reproduction of the paper's DeepMind Control results, and a check of one
+update against the authors' code, are still to come. A probe
 (`tests/probing/test_zero_shot.py`) trains it once on reward-free rows of a
 one-step task whose next state is the action: the policies at the task
 vectors of the rewards `s'` and `-s'` must act on opposite sides.

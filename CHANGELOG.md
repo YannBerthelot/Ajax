@@ -4,23 +4,6 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
-## Unreleased
-
-- **TD-JEPA: zero-shot reinforcement learning from reward-free data.**
-  `TDJEPA` (Bagatella et al., 2025, arXiv 2510.00739) learns from
-  transitions alone a policy for every task vector `z`: a state encoder φ, a
-  task encoder ψ, predictors of each policy's successor features trained by
-  temporal difference in latent space, and the policies, built from
-  `ajax.latent`. Given a reward, its `z` is a least-squares fit on ψ
-  (`ajax.zero_shot`). It trains offline only (`train_offline`; agents now
-  declare `trains_online`), and each evaluation infers its task from the
-  replay's rewards, through the command a replay agent's evaluation now
-  passes on (UDRL's mechanism). After a termination its replay keeps the
-  observation the step reached, which its target encodes, where other
-  agents' replays keep the reset one (`keeps_terminal_obs`, which any agent
-  can set). Its defaults are the authors' DeepMind Control configuration
-  (`facebookresearch/td_jepa`, CC BY-NC 4.0: Ajax copies none of it).
-
 ## 0.8.0
 
 2026-12-02. What a user of 0.7.0 meets:
@@ -44,8 +27,10 @@ PyPI as `ajax-rl`.
 - **Breakout-MinAtar and octax:brix in the speed comparison**, with DQN,
   PPO and PQN on Breakout-MinAtar, and PPO and PQN against octax's own
   agents on octax:brix.
-- **`ajax.latent`, ExORL's datasets and DeepMind Control's walker and
-  cheetah tasks**, pieces for task-conditioned latent models.
+- **TD-JEPA**, zero-shot reinforcement learning from reward-free
+  transitions, offline only, with the pieces it is built from: `ajax.latent`,
+  ExORL's datasets and DeepMind Control's walker and cheetah tasks. Its
+  reproduction of the paper's results is still to come.
 
 The changes in full follow. "Upgrading from 0.7.0", after them, gives what
 to do for each change that can break code or results.
@@ -203,6 +188,24 @@ to do for each change that can break code or results.
 - **The README speed figures are drawn at the README column's width** (838 px
   on github.com), so their text is about the size of the README's; the
   time-to-train curves take three columns at most.
+- **TD-JEPA: zero-shot reinforcement learning from reward-free data.**
+  `TDJEPA` (Bagatella et al., 2025, arXiv 2510.00739) learns from
+  transitions alone a policy for every task vector `z`: a state encoder φ, a
+  task encoder ψ, predictors of each policy's successor features trained by
+  temporal difference in latent space, and the policies, built from
+  `ajax.latent`. Given a reward, its `z` is a least-squares fit on ψ
+  (`ajax.zero_shot`). It trains offline only (`train_offline`; agents now
+  declare `trains_online`), and each evaluation infers its task from the
+  replay's rewards, through the command a replay agent's evaluation now
+  passes on (UDRL's mechanism). After a termination its replay keeps the
+  observation the step reached, which its target encodes, where other
+  agents' replays keep the reset one (`keeps_terminal_obs`, which any agent
+  can set). Its defaults are the authors' DeepMind Control configuration
+  (`facebookresearch/td_jepa`, CC BY-NC 4.0: Ajax copies none of it).
+  It ships with its unit tests and a probe (`tests/probing/test_zero_shot.py`)
+  in which opposite rewards must give policies acting on opposite sides. The
+  reproduction of the paper's DeepMind Control results, and a check of one
+  update against the authors' code, are still to come.
 - **Latent models as components: `ajax.latent`.** Encoders, predictors, the
   normalisations their latents take and their losses, for agents to compose
   instead of writing networks of their own: `LatentEncoder` and

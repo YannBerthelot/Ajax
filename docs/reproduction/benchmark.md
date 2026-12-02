@@ -63,7 +63,8 @@ panel adds the five agents that ran that task only.
 - **Code.** PPO on DeepMind Control, APO and REDQ: the main branch at
   `2ef57fe`. The MinAtar cells: the main branch at `ccbd850`, PQN's at
   `b282564`, after its image division by 255, and UDRL's at `bab8cfc`,
-  after its image fix, with 16 envs. The other
+  after its image fix, with 16 envs, before UDRL took its paper's
+  algorithm in 0.8.0 (#582); its cells have not run again. The other
   agents: the main branch at `acd1626`, after 0.5.0, for the CPU cells, and
   at `e7647bc` for the GPU cells. TD-MPC2 moved to `eeb029d` after its first
   32,768 steps, which only changed how often it evaluates.

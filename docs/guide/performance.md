@@ -557,7 +557,8 @@ Ajax's default on MinAtar's games since #572: PPO's after #578, PQN's after
 #580 and UDRL's after #576, with UDRL at 16 environments per seed, the
 setting #574 gives the benchmark. Their records' commits 39403af, 93f4872,
 01ab737 and b4b0db7 are local: main at 1a9e961, bab8cfc, 2cf13b2 and 8d258a7
-with timing records and UDRL's setting added.
+with timing records and UDRL's setting added. UDRL's rows came before it
+took its paper's algorithm in 0.8.0 (#582) and have not been timed again.
 
 Each agent has the [benchmark's](../reproduction/benchmark.md) settings,
 except that the off-policy agents started their updates by step 256 in these

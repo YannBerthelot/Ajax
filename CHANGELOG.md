@@ -4,100 +4,6 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
-## Unreleased
-
-- **Breaking: UDRL runs Srivastava et al.'s algorithm, as the authors'
-  LunarLander notebook does** (arXiv:1912.02877; the paper links the
-  notebook). UDRL's defaults had drifted from the paper; on MinAtar with one
-  env they took a gradient step per collected step on a replay of the last
-  4,096 steps, and the policy turned deterministic before it learned. Now:
-  - **Episodes and a warm-up.** The first `n_warm_up_episodes` (50) act at
-    random; after them, every `n_episodes_per_iter` (20) start a training
-    phase of `n_updates_per_iter` (150, was 64) gradient steps on batches of
-    `batch_size` (768, was 64). `n_steps` (16, was 64) is now only how
-    often the loop checks for a phase.
-  - **The replay keeps the best `replay_size` episodes (600) by return**,
-    not a first-in first-out set of segments. A training example is an
-    episode drawn uniformly, then a step in it, commanded with what
-    followed to the episode's end.
-  - **Commands.** After each phase they come from the best `command_topk`
-    episodes (100, was 32): an episode starts from a return between their
-    mean M and M plus their spread, and the floor of their mean length.
-    Evaluation starts from M. `command_scale_r` is 0.015 (was 0.02) and
-    `command_scale_h` 0.03 (was 0.01). A new `command_return_max` caps the
-    return the actor reads (the notebook's 300 on LunarLander; default
-    None).
-  - **The network.** The command enters through a bilinear fast-weight
-    layer (`command_layer`: `"bilinear"`, `"gated"` or `"concat"`), the
-    first hidden layer on vectors and the output layer after a CNN. The
-    hidden layers are 64, 128 and 128 (was 128 and 128 with a LayerNorm),
-    started as the notebook's (orthogonal, gain sqrt 2 after the command's
-    layer, the output layer at torch's default). The learning rate is
-    8.7096e-4 (was 3e-4) and Adam's eps 1e-8 (was 1e-5). On images this
-    replaces the hidden layers after the command that 0.8.0 put there;
-    `command_layer="concat"` keeps them.
-  - **Evaluation samples discrete actions**, as the paper and the notebook
-    evaluate. Continuous actions take the mean of a Normal whose mean goes
-    through tanh and whose log std lies in [-6, 2] (the paper's App. C.1),
-    its samples clipped to the bounds; it was a tanh-squashed Gaussian.
-
-  UDRL's results change everywhere. `tests/conformance/test_udrl_notebook.py`
-  checks Ajax's network, command scaling, loss and optimiser step against
-  the notebook's.
-- **New generic pieces, used by UDRL first:** `ajax.buffers.best_episodes`
-  (whole episodes in fixed slots, the best by return kept, trailing
-  segments drawn); `ajax.networks.context.ContextLayer` and
-  `NetworkConfig.context_layer` (an actor reading the columns its agent
-  appends through gated or bilinear fast weights);
-  `NetworkConfig.log_std_sigmoid_range`; `Controller.samples_discrete_actions`
-  (evaluation draws discrete actions); `ajax.evaluate.infer_episode_steps`;
-  and an agent's `removed_arguments`, which names what replaces an argument
-  it no longer takes.
-
-- **TD-JEPA: zero-shot reinforcement learning from reward-free data.**
-  `TDJEPA` (Bagatella et al., 2025, arXiv 2510.00739) learns from
-  transitions alone a policy for every task vector `z`: a state encoder φ, a
-  task encoder ψ, predictors of each policy's successor features trained by
-  temporal difference in latent space, and the policies, built from
-  `ajax.latent`. Given a reward, its `z` is a least-squares fit on ψ
-  (`ajax.zero_shot`). It trains offline only (`train_offline`; agents now
-  declare `trains_online`), and each evaluation infers its task from the
-  replay's rewards, through the command a replay agent's evaluation now
-  passes on (UDRL's mechanism). After a termination its replay keeps the
-  observation the step reached, which its target encodes, where other
-  agents' replays keep the reset one (`keeps_terminal_obs`, which any agent
-  can set). Its defaults are the authors' DeepMind Control configuration
-  (`facebookresearch/td_jepa`, CC BY-NC 4.0: Ajax copies none of it).
-
-### Upgrading from 0.8.0
-
-- **UDRL.** Its defaults are the paper's LunarLander values, so its runs
-  differ. *What to do:*
-  - `buffer_capacity` is gone: the replay holds whole episodes, so pass
-    `replay_size`, a number of episodes. `command_return_boost`,
-    `command_target_tau`, `command_return_init` and `command_horizon_init`
-    are gone too: the commands are the paper's, and the warm-up's random
-    episodes need none. Passing one raises, naming what replaces it.
-  - The changed defaults: `n_steps` 64 -> 16, `batch_size` 64 -> 768,
-    `n_updates_per_iter` 64 -> 150, `command_topk` 32 -> 100,
-    `command_scale_r` 0.02 -> 0.015, `command_scale_h` 0.01 -> 0.03,
-    `actor_learning_rate` 3e-4 -> 8.7096e-4, `actor_architecture`
-    (128, 128) -> (64, 128, 128), Adam's eps 1e-5 -> 1e-8; new ones:
-    `n_warm_up_episodes` 50, `n_episodes_per_iter` 20, `replay_size` 600,
-    `command_layer` "bilinear", `command_return_max` None.
-  - For a network closer to 0.8.0's, pass `command_layer="concat"`,
-    `actor_architecture=("128", "relu", "128", "relu")`,
-    `actor_learning_rate=3e-4`, `command_scale_r=0.02` and
-    `command_scale_h=0.01`; the replay of segments has no setting.
-  - A short run trains only once episodes end: pass a smaller
-    `n_warm_up_episodes` and `n_episodes_per_iter` for one.
-  - The replay holds `replay_size + n_envs` episodes as long as the time
-    limit: on MinAtar's images about 1 GB per seed. Lower `replay_size`
-    for many seeds on images.
-  - Evaluation returns of discrete tasks are those of sampled actions.
-  - A UDRL checkpoint saved by 0.8.0 does not restore: its replay's layout
-    changed. Retrain.
-
 ## 0.8.0
 
 2026-12-02. What a user of 0.7.0 meets:
@@ -111,9 +17,12 @@ PyPI as `ajax-rl`.
   `head_kernel_init` on every agent whose networks Ajax assembles,
   `CNNSpec`'s `dense_architecture` and `image_divisor`, and networks that an
   environment declares per agent.
-- **PQN and UDRL read images as their references do:** PQN divides the
-  image by 255, as purejaxql does, and UDRL's hidden layers come after the
-  command.
+- **UDRL runs Srivastava et al.'s algorithm**, as the authors' LunarLander
+  notebook does: whole episodes after a random warm-up, a replay of the best
+  ones, the paper's commands and a fast-weight layer for the command. Its
+  results change everywhere. On LunarLander its 20 seeds end at a mean
+  return of 178, below the paper's 200.
+- **PQN reads images as purejaxql does**, divided by 255.
 - **Faster, leaner training on images.** PPO runs a shared encoder once per
   minibatch, PPO and PQN keep 0/1 images in a byte, and PQN reuses the
   Q-values it acted with. On Breakout-MinAtar with 10 seeds on an L40S, PPO
@@ -121,8 +30,11 @@ PyPI as `ajax-rl`.
 - **Breakout-MinAtar in the speed comparison**, with DQN, PPO and PQN.
   octax:brix is timed against octax's own agents but left out of the
   figures until it is settled why its total speed falls as seeds are added.
-- **`ajax.latent`, ExORL's datasets and DeepMind Control's walker and
-  cheetah tasks**, pieces for task-conditioned latent models.
+- **TD-JEPA**, zero-shot reinforcement learning from reward-free
+  transitions, offline only, with the pieces it is built from: `ajax.latent`,
+  ExORL's datasets and DeepMind Control's walker and cheetah tasks. One
+  update matches the authors' code; the reproduction of the paper's results
+  is still to come.
 
 The changes in full follow. "Upgrading from 0.7.0", after them, gives what
 to do for each change that can break code or results.
@@ -187,18 +99,62 @@ to do for each change that can break code or results.
   `reference_cnn(shape)._replace(kernel_init="he_normal", layer_norm=True)`
   (`ajax.networks.networks`). A PQN checkpoint trained on images by 0.7.0
   has the same parameters but acts as trained only with that `cnn_spec`.
-- **Breaking: UDRL's hidden layers come after the command on images.** On
-  images the CNN reads the image alone and the (d_r, d_h) command joins its
-  features, which went straight to the output layer, so the command moved
-  every state's action scores alike. `actor_architecture`'s hidden layers
-  and the LayerNorm now come after the command (`head_architecture`), as
-  they do on vectors. A `head_architecture` the caller passes, or the
-  environment declares for UDRL, is used instead. UDRL's results on images
-  change.
+- **Breaking: UDRL runs Srivastava et al.'s algorithm, as the authors'
+  LunarLander notebook does** (arXiv:1912.02877; the paper links the
+  notebook). UDRL's defaults had drifted from the paper; on MinAtar with one
+  env they took a gradient step per collected step on a replay of the last
+  4,096 steps, and the policy turned deterministic before it learned. Now:
+  - **Episodes and a warm-up.** The first `n_warm_up_episodes` (50) act at
+    random; after them, every `n_episodes_per_iter` (20) start a training
+    phase of `n_updates_per_iter` (150, was 64) gradient steps on batches of
+    `batch_size` (768, was 64). `n_steps` (16, was 64) is now only how
+    often the loop checks for a phase.
+  - **The replay keeps the best `replay_size` episodes (600) by return**,
+    not a first-in first-out set of segments. A training example is an
+    episode drawn uniformly, then a step in it, commanded with what
+    followed to the episode's end.
+  - **Commands.** After each phase they come from the best `command_topk`
+    episodes (100, was 32): an episode starts from a return between their
+    mean M and M plus their spread, and the floor of their mean length.
+    Evaluation starts from M. `command_scale_r` is 0.015 (was 0.02) and
+    `command_scale_h` 0.03 (was 0.01). A new `command_return_max` caps the
+    return the actor reads (the notebook's 300 on LunarLander; default
+    None).
+  - **The network.** The command enters through a bilinear fast-weight
+    layer (`command_layer`: `"bilinear"`, `"gated"` or `"concat"`), the
+    first hidden layer on vectors and the output layer after a CNN. The
+    hidden layers are 64, 128 and 128 (was 128 and 128 with a LayerNorm),
+    started as the notebook's (orthogonal, gain sqrt 2 after the command's
+    layer, the output layer at torch's default). The learning rate is
+    8.7096e-4 (was 3e-4) and Adam's eps 1e-8 (was 1e-5). With
+    `command_layer="concat"` the command joins the input instead; on images
+    it joins the CNN's features, and `actor_architecture`'s hidden layers
+    now come after it (`head_architecture`), as on vectors, where 0.7.0 sent
+    the features and the command straight to the output layer, so that the
+    command moved every state's action scores alike.
+  - **Evaluation samples discrete actions**, as the paper and the notebook
+    evaluate. Continuous actions take the mean of a Normal whose mean goes
+    through tanh and whose log std lies in [-6, 2] (the paper's App. C.1),
+    its samples clipped to the bounds; it was a tanh-squashed Gaussian.
 
-  *Upgrading:* `head_architecture=()` keeps 0.7.0's layout on images, the
-  command next to the output layer; on MinAtar, the CNN is the first
-  entry's.
+  UDRL's results change everywhere. `tests/conformance/test_udrl_notebook.py`
+  checks Ajax's network, command scaling, loss and optimiser step against
+  the notebook's. On Gymnasium's LunarLander-v3 at these defaults with
+  `command_return_max=300`, 20 seeds of 10 million steps end at a mean
+  evaluation return of 178.1 (95% bootstrap interval 145.4 to 205.6;
+  median 198.5), below the paper's 200: 10 of the 20 seeds end above 200,
+  and 2 do not learn (UDRL's page says why).
+
+  *Upgrading:* see "Upgrading from 0.7.0" below.
+- **New generic pieces, used by UDRL first:** `ajax.buffers.best_episodes`
+  (whole episodes in fixed slots, the best by return kept, trailing
+  segments drawn); `ajax.networks.context.ContextLayer` and
+  `NetworkConfig.context_layer` (an actor reading the columns its agent
+  appends through gated or bilinear fast weights);
+  `NetworkConfig.log_std_sigmoid_range`; `Controller.samples_discrete_actions`
+  (evaluation draws discrete actions); `ajax.evaluate.infer_episode_steps`;
+  and an agent's `removed_arguments`, which names what replaces an argument
+  it no longer takes.
 - **A shared encoder runs once per minibatch.** With `share_encoder=True`,
   PPO's and APO's updates run the encoder once for both heads instead of
   once per network; networks with memory still run it once each. The
@@ -271,15 +227,38 @@ to do for each change that can break code or results.
   with one, its policy turned deterministic within 80,000 steps and stopped
   improving. It learns Breakout and SpaceInvaders that way but not Asterix
   or Freeway. The benchmark page compares the two networks' scores.
+  UDRL's cells ran before it took its paper's algorithm (above) and have
+  not run again.
 - **The performance page's Breakout timings train MinAtar's network.** Its
   CPU-or-GPU and gain-by-seeds tables timed DQN, PQN, PPO and UDRL on
   Breakout with an MLP on the flattened image; they now time Ajax's default,
   MinAtar's network. With 10 seeds, one L40S trains them 50 to 238 times as
   fast as four CPU cores, against 3.7 to 17 times before. TD3's rows were
-  timed again after #577.
+  timed again after #577. UDRL's rows were timed before it took its paper's
+  algorithm and have not been timed again.
 - **The README speed figures are drawn at the README column's width** (838 px
   on github.com), so their text is about the size of the README's; the
   time-to-train curves take three columns at most.
+- **TD-JEPA: zero-shot reinforcement learning from reward-free data.**
+  `TDJEPA` (Bagatella et al., 2025, arXiv 2510.00739) learns from
+  transitions alone a policy for every task vector `z`: a state encoder φ, a
+  task encoder ψ, predictors of each policy's successor features trained by
+  temporal difference in latent space, and the policies, built from
+  `ajax.latent`. Given a reward, its `z` is a least-squares fit on ψ
+  (`ajax.zero_shot`). It trains offline only (`train_offline`; agents now
+  declare `trains_online`), and each evaluation infers its task from the
+  replay's rewards, through the command a replay agent's evaluation now
+  passes on (UDRL's mechanism). After a termination its replay keeps the
+  observation the step reached, which its target encodes, where other
+  agents' replays keep the reset one (`keeps_terminal_obs`, which any agent
+  can set). Its defaults are the authors' DeepMind Control configuration
+  (`facebookresearch/td_jepa`, CC BY-NC 4.0: Ajax copies none of it).
+  A conformance test (`tests/conformance/test_td_jepa_original.py`) finds
+  one update equal to the authors' code's, to float32 rounding, for the
+  asymmetric agent, the symmetric one and goals whitened by ψ's covariance,
+  and a probe (`tests/probing/test_zero_shot.py`) checks that opposite
+  rewards give policies acting on opposite sides. The reproduction of the
+  paper's DeepMind Control results is still to come.
 - **Latent models as components: `ajax.latent`.** Encoders, predictors, the
   normalisations their latents take and their losses, for agents to compose
   instead of writing networks of their own: `LatentEncoder` and
@@ -335,8 +314,35 @@ The changes above that can break code or results each end with an
 - **PQN divides images by 255.** *What to do:* pass a `cnn_spec` with
   `image_divisor=1.0` (above) to keep 0.7.0's network, also to run a PQN
   checkpoint trained on images by 0.7.0.
-- **UDRL's hidden layers come after the command on images.** *What to do:*
-  pass `head_architecture=()` to keep 0.7.0's layout.
+- **UDRL runs its paper's algorithm.** Its defaults are the paper's
+  LunarLander values, so its runs differ. *What to do:*
+  - `buffer_capacity` is gone: the replay holds whole episodes, so pass
+    `replay_size`, a number of episodes. `command_return_boost`,
+    `command_target_tau`, `command_return_init` and `command_horizon_init`
+    are gone too: the commands are the paper's, and the warm-up's random
+    episodes need none. Passing one raises, naming what replaces it.
+  - The changed defaults: `n_steps` 64 -> 16, `batch_size` 64 -> 768,
+    `n_updates_per_iter` 64 -> 150, `command_topk` 32 -> 100,
+    `command_scale_r` 0.02 -> 0.015, `command_scale_h` 0.01 -> 0.03,
+    `actor_learning_rate` 3e-4 -> 8.7096e-4, `actor_architecture`
+    (128, 128) -> (64, 128, 128), Adam's eps 1e-5 -> 1e-8; new ones:
+    `n_warm_up_episodes` 50, `n_episodes_per_iter` 20, `replay_size` 600,
+    `command_layer` "bilinear", `command_return_max` None.
+  - For a network closer to 0.7.0's, pass `command_layer="concat"`,
+    `actor_architecture=("128", "relu", "128", "relu")`,
+    `actor_learning_rate=3e-4`, `command_scale_r=0.02` and
+    `command_scale_h=0.01`, and on images `head_architecture=()`, which
+    puts the command next to the output layer (on MinAtar the CNN stays
+    MinAtar's, the first change above); the replay of segments has no
+    setting.
+  - A short run trains only once episodes end: pass a smaller
+    `n_warm_up_episodes` and `n_episodes_per_iter` for one.
+  - The replay holds `replay_size + n_envs` episodes as long as the time
+    limit: on MinAtar's images about 1 GB per seed. Lower `replay_size`
+    for many seeds on images.
+  - Evaluation returns of discrete tasks are those of sampled actions.
+  - A UDRL checkpoint saved by 0.7.0 does not restore: its replay's layout
+    changed. Retrain.
 - **Renamed and removed names:**
   - `QNetwork`'s, `DuelingQNetwork`'s and `PQNNetwork`'s output-layer
     initialiser is `output_kernel_init`; `head_kernel_init` now initialises

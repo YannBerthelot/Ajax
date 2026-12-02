@@ -200,7 +200,7 @@ removed the gap on both tasks.
       gymnax run's statistics, one set per copy, merged into one), and a
       Brax state gets its raw observation back.
     - A saved field that the new layout lacks and does not list as removed
-      is a mismatch and still raises: a UDRL state saved before 0.9.0, whose
+      is a mismatch and still raises: a UDRL state saved before 0.8.0, whose
       replay held segments, is one.
     - A PPO's or an APO's optimiser state saved when each network's
       optimiser clipped its own gradient (`max_grad_norm`), before they took

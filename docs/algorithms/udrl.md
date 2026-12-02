@@ -148,6 +148,26 @@ From the paper and the authors' notebook:
 
 ## Results
 
+The update is the notebook's: from the same weights and batches, the
+action probabilities, each update's loss and every parameter after an
+update agree with it to float32 rounding
+(`tests/conformance/test_udrl_notebook.py`).
+
+The paper's 200 on LunarLander is not reached on average. On Gymnasium's
+LunarLander-v3 (whose steps, rewards and episode ends are the paper's
+v2's), 20 seeds of 10M steps at the defaults with `command_return_max=300`,
+each evaluated on 100 episodes every 50k steps as the paper does:
+
+| Final evaluation over 20 seeds | Return |
+| --- | --- |
+| Mean (95% bootstrap interval) | 178.1 (145 to 206) |
+| Median | 198.5 |
+| Seeds above 200 | 10 of 20 |
+
+Two seeds never learned (final returns −1 and −6). Their evaluation
+commands about the return of the best episodes in the replay, about 300,
+which their policy cannot reach, and their episodes crash early.
+
 The probes (`tests/probing`) train UDRL briefly on tiny environments with
 known answers: that it learns from the commands that actually followed,
 and that it scales its command alike when training and when evaluating.

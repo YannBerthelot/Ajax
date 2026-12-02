@@ -128,8 +128,12 @@ actor, and the paper's fine-tuning experiments.
 ## Results
 
 The repository records no learning results for TD-JEPA yet: the
-reproduction of the paper's DeepMind Control results, and a check of one
-update against the authors' code, are still to come. A probe
+reproduction of the paper's DeepMind Control results is still to come. A
+conformance test (`tests/conformance/test_td_jepa_original.py`) makes one
+update from states recorded with the authors' code at `840a745`, for the
+asymmetric agent, the symmetric one and goals whitened by ψ's covariance:
+every network, EMA target and Adam moment moves as theirs does, to float32
+rounding. A probe
 (`tests/probing/test_zero_shot.py`) trains it once on reward-free rows of a
 one-step task whose next state is the action: the policies at the task
 vectors of the rewards `s'` and `-s'` must act on opposite sides.

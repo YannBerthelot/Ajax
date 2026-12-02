@@ -29,8 +29,9 @@ PyPI as `ajax-rl`.
   agents on octax:brix.
 - **TD-JEPA**, zero-shot reinforcement learning from reward-free
   transitions, offline only, with the pieces it is built from: `ajax.latent`,
-  ExORL's datasets and DeepMind Control's walker and cheetah tasks. Its
-  reproduction of the paper's results is still to come.
+  ExORL's datasets and DeepMind Control's walker and cheetah tasks. One
+  update matches the authors' code; the reproduction of the paper's results
+  is still to come.
 
 The changes in full follow. "Upgrading from 0.7.0", after them, gives what
 to do for each change that can break code or results.
@@ -202,10 +203,12 @@ to do for each change that can break code or results.
   agents' replays keep the reset one (`keeps_terminal_obs`, which any agent
   can set). Its defaults are the authors' DeepMind Control configuration
   (`facebookresearch/td_jepa`, CC BY-NC 4.0: Ajax copies none of it).
-  It ships with its unit tests and a probe (`tests/probing/test_zero_shot.py`)
-  in which opposite rewards must give policies acting on opposite sides. The
-  reproduction of the paper's DeepMind Control results, and a check of one
-  update against the authors' code, are still to come.
+  A conformance test (`tests/conformance/test_td_jepa_original.py`) finds
+  one update equal to the authors' code's, to float32 rounding, for the
+  asymmetric agent, the symmetric one and goals whitened by ψ's covariance,
+  and a probe (`tests/probing/test_zero_shot.py`) checks that opposite
+  rewards give policies acting on opposite sides. The reproduction of the
+  paper's DeepMind Control results is still to come.
 - **Latent models as components: `ajax.latent`.** Encoders, predictors, the
   normalisations their latents take and their losses, for agents to compose
   instead of writing networks of their own: `LatentEncoder` and

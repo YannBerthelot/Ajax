@@ -23,6 +23,7 @@ from ajax.latent import unit_l2
 from ajax.modules.pid_actor import PIDActor, PIDPolicy, check_pid_actor
 from ajax.networks import values
 from ajax.networks.context import CONTEXT_LAYERS, ContextLayer
+from ajax.networks.convolution import per_seed_convolution
 from ajax.networks.distributions import squash
 from ajax.networks.ensembles import stacked
 from ajax.networks.memory import (
@@ -213,6 +214,7 @@ def _conv(
         padding=spec.padding,
         kernel_init=kernel_init,
         bias_init=bias_init,
+        conv_general_dilated=per_seed_convolution,
     )
 
 

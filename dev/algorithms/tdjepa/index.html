@@ -3454,7 +3454,13 @@ million updates and a 1024-unit actor in the code, against 2 million and
 learning from pixels, the OGBench configuration with its flow-matching
 actor, and the paper's fine-tuning experiments.</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
-<p>The repository records no learning results for TD-JEPA yet. A probe
+<p>The repository records no learning results for TD-JEPA yet: the
+reproduction of the paper's DeepMind Control results is still to come. A
+conformance test (<code>tests/conformance/test_td_jepa_original.py</code>) makes one
+update from states recorded with the authors' code at <code>840a745</code>, for the
+asymmetric agent, the symmetric one and goals whitened by ψ's covariance:
+every network, EMA target and Adam moment moves as theirs does, to float32
+rounding. A probe
 (<code>tests/probing/test_zero_shot.py</code>) trains it once on reward-free rows of a
 one-step task whose next state is the action: the policies at the task
 vectors of the rewards <code>s'</code> and <code>-s'</code> must act on opposite sides.</p>

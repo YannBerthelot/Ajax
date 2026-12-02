@@ -3656,6 +3656,39 @@ wherever the actor reads it.</p>
   loss and optimiser step by <code>tests/conformance/test_udrl_notebook.py</code>.</li>
 </ul>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
+<p>The update is the notebook's: from the same weights and batches, the
+action probabilities, each update's loss and every parameter after an
+update agree with it to float32 rounding
+(<code>tests/conformance/test_udrl_notebook.py</code>).</p>
+<p>The paper's 200 on LunarLander is not reached on average. On Gymnasium's
+LunarLander-v3 (whose steps, rewards and episode ends are the paper's
+v2's), 20 seeds of 10M steps at the defaults with <code>command_return_max=300</code>,
+each evaluated on 100 episodes every 50k steps as the paper does:</p>
+<table>
+<thead>
+<tr>
+<th>Final evaluation over 20 seeds</th>
+<th>Return</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mean (95% bootstrap interval)</td>
+<td>178.1 (145 to 206)</td>
+</tr>
+<tr>
+<td>Median</td>
+<td>198.5</td>
+</tr>
+<tr>
+<td>Seeds above 200</td>
+<td>10 of 20</td>
+</tr>
+</tbody>
+</table>
+<p>Two seeds never learned (final returns −1 and −6). Their evaluation
+commands about the return of the best episodes in the replay, about 300,
+which their policy cannot reach, and their episodes crash early.</p>
 <p>The probes (<code>tests/probing</code>) train UDRL briefly on tiny environments with
 known answers: that it learns from the commands that actually followed,
 and that it scales its command alike when training and when evaluating.

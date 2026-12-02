@@ -1263,6 +1263,8 @@
       
         
       
+        
+      
     
     
     
@@ -1528,6 +1530,34 @@
     
   
     IQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../algorithms/tdjepa/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TDJEPA
   
 
     
@@ -3624,7 +3654,7 @@ The defaults differ by agent:</p>
 <tbody>
 <tr>
 <td>1</td>
-<td>PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, AVG, DQN, UDRL, DAgger, TD-MPC2</td>
+<td>PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, TD-JEPA, AVG, DQN, UDRL, DAgger, TD-MPC2</td>
 </tr>
 <tr>
 <td>8</td>
@@ -3776,7 +3806,7 @@ anything you need from it before the call.</p>
 <h2 id="training-offline">Training offline<a class="headerlink" href="#training-offline" title="Permanent link">&para;</a></h2>
 <p>A <a href="../../algorithms/#agent-families">replay agent</a>
 (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL,
-DAgger<!-- /agents -->) can train on a
+DAgger, TD-JEPA<!-- /agents -->) can train on a
 <a href="../../api/buffers/">transition dataset</a> alone, with no environment step.
 <code>train_offline(dataset, n_updates)</code> puts the dataset's rows in the replay
 and in the normalisers, then runs the agent's own update <code>n_updates</code> times.

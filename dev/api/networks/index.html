@@ -1059,6 +1059,8 @@
       
         
       
+        
+      
     
     
     
@@ -1324,6 +1326,34 @@
     
   
     IQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../algorithms/tdjepa/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TDJEPA
   
 
     
@@ -3385,6 +3415,17 @@
     <span class="md-ellipsis">
       
         policy_entropy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.clipped_noise_action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clipped_noise_action
       
     </span>
   </a>
@@ -5621,6 +5662,17 @@
     <span class="md-ellipsis">
       
         policy_entropy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.clipped_noise_action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clipped_noise_action
       
     </span>
   </a>
@@ -8920,6 +8972,33 @@ pre-tanh sample is its action.</p>
 the action dimensions as CleanRL's <code>ppo_continuous_action.py</code> and
 baselines' ppo2 sum it (a mean would scale <code>ent_coef</code> by 1 / d). A
 squashed policy's is sampled with <code>rng</code> (:meth:<code>Squash.entropy</code>).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.distributions.clipped_noise_action" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">clipped_noise_action</span>
+
+
+<a href="#ajax.networks.distributions.clipped_noise_action" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">clipped_noise_action</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span> <span class="n">noise</span><span class="p">,</span> <span class="n">std</span><span class="p">,</span> <span class="n">noise_clip</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>mean</code> plus <code>std</code> times the standard normal <code>noise</code>, clipped to
+<code>+-noise_clip</code>, then clamped into <code>[-1 + 1e-6, 1 - 1e-6]</code> with a
+straight-through gradient: the clamp changes the value, never the
+gradient.</p>
+<p>DrQ-v2's truncated normal (Yarats et al., ICLR 2022; <code>TruncatedNormal.
+sample(clip)</code>), which the forward-backward agents and TD-JEPA act and
+bootstrap with (<code>facebookresearch/td_jepa@840a745</code>,
+<code>nn_models.py:573-594</code>). The caller draws <code>noise</code>.</p>
 
 
     </div>

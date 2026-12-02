@@ -1061,6 +1061,8 @@
       
         
       
+        
+      
     
     
     
@@ -1326,6 +1328,34 @@
     
   
     IQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="tdjepa/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TDJEPA
   
 
     
@@ -2891,7 +2921,7 @@
 
 
 <h1 id="algorithms">Algorithms<a class="headerlink" href="#algorithms" title="Permanent link">&para;</a></h1>
-<p>Ajax has twenty agents, all exported from <code>ajax</code>. This page lists them,
+<p>Ajax has twenty-one agents, all exported from <code>ajax</code>. This page lists them,
 sorts them into families and helps you choose one; each agent's page gives
 its paper, its defaults and where Ajax departs from the reference.</p>
 <p>Every agent takes an environment (<code>TDMPC2MultiTask</code>: a dataset, and
@@ -2964,6 +2994,13 @@ several seeds in a single compiled program.</p>
 <td><a href="iql/">IQL</a></td>
 <td>offline actor-critic, expectile value</td>
 <td>Kostrikov, Nair and Levine, ICLR 2022 (<a href="https://arxiv.org/abs/2110.06169">arXiv:2110.06169</a>)</td>
+<td>continuous</td>
+<td>no</td>
+</tr>
+<tr>
+<td><a href="tdjepa/">TDJEPA</a></td>
+<td>zero-shot, reward-free and offline (TD-JEPA): a policy per task vector, by latent prediction</td>
+<td>Bagatella et al. 2025 (<a href="https://arxiv.org/abs/2510.00739">arXiv:2510.00739</a>)</td>
 <td>continuous</td>
 <td>no</td>
 </tr>
@@ -3095,7 +3132,7 @@ from. The other pages use these names, and a family's class in
 <tbody>
 <tr>
 <td>Replay agents (<code>ReplayAgent</code>)</td>
-<td><!-- agents: replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger<!-- /agents --></td>
+<td><!-- agents: replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA<!-- /agents --></td>
 <td>rows sampled from a replay buffer of past transitions</td>
 </tr>
 <tr>
@@ -3124,7 +3161,7 @@ from. The other pages use these names, and a family's class in
 <p>Two properties follow the replay agents:</p>
 <ul>
 <li><strong>Training offline.</strong> The replay agents
-  (<!-- agents: offline -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger<!-- /agents -->)
+  (<!-- agents: offline -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA<!-- /agents -->)
   accept a dataset in place of the environment
   (<a href="../guide/training/#training-offline"><code>train_offline</code></a>).</li>
 <li><strong>Sequence replay.</strong> Six of them

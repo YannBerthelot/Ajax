@@ -6,7 +6,7 @@ PyPI as `ajax-rl`.
 
 ## 0.8.0
 
-2026-12-01. What a user of 0.7.0 meets:
+2026-12-02. What a user of 0.7.0 meets:
 
 - **MinAtar's games train with MinAtar's network by default**, so MinAtar
   results differ from 0.7.0's; `cnn_image_shape=None` keeps the MLP. The

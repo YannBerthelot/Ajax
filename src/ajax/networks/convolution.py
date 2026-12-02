@@ -12,13 +12,20 @@ kernel here runs one dense convolution per seed, unrolled (a loop would wait
 on the host at every seed), with the same values and gradients. Below it,
 where one grouped call costs less than many small ones (MinAtar's network),
 it is ``jax.lax.conv_general_dilated`` itself.
+
+Per-seed convolutions still hand their outputs back stacked, and the next
+layer splits them again: a copy of every activation, forward and backward,
+that one seed alone never makes. A gradient holding such a convolution is
+therefore computed one seed at a time as a whole
+(ajax.agents.update_steps.compute_gradients, which asks splits_by_seed).
 """
 
 import functools
 import math
-from typing import Any, Optional, Sequence, Union
+from typing import Any, Optional, Sequence, Union, cast
 
 import jax
+import jax.extend.core
 import jax.numpy as jnp
 from jax.custom_batching import custom_vmap
 
@@ -60,13 +67,34 @@ def per_seed_convolution(
     return convolution(lhs, rhs)
 
 
+def splits_by_seed(
+    jaxpr: jax.extend.core.Jaxpr, min_multiply_adds: int = MIN_MULTIPLY_ADDS
+) -> bool:
+    """Whether a computation (one seed's, traced) holds a convolution that
+    per_seed_convolution runs one seed at a time when seeds are batched."""
+    for equation in jaxpr.eqns:
+        if equation.primitive.name == "conv_general_dilated":
+            rhs = cast(jax.core.ShapedArray, equation.invars[1].aval).shape
+            out_features = rhs[equation.params["dimension_numbers"].rhs_spec[0]]
+            out = cast(jax.core.ShapedArray, equation.outvars[0].aval).shape
+            if _count(out, rhs, out_features) >= min_multiply_adds:
+                return True
+        for inner in jax.extend.core.jaxprs_in_params(equation.params):
+            if splits_by_seed(inner, min_multiply_adds):
+                return True
+    return False
+
+
 def _multiply_adds(lhs, rhs, plain, dimension_numbers) -> int:
-    """One call's multiply-adds: each output element reads a kernel's worth
-    of inputs (the kernel's size over its output features)."""
     out = jax.eval_shape(plain, lhs, rhs)
     numbers = jax.lax.conv_dimension_numbers(lhs.shape, rhs.shape, dimension_numbers)
-    out_features = rhs.shape[numbers.rhs_spec[0]]
-    return math.prod(out.shape) * (math.prod(rhs.shape) // out_features)
+    return _count(out.shape, rhs.shape, rhs.shape[numbers.rhs_spec[0]])
+
+
+def _count(out: Sequence[int], rhs: Sequence[int], out_features: int) -> int:
+    """One call's multiply-adds: each output element reads a kernel's worth
+    of inputs (the kernel's size over its output features)."""
+    return math.prod(out) * (math.prod(rhs) // out_features)
 
 
 @functools.lru_cache(maxsize=None)

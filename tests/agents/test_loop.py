@@ -942,7 +942,9 @@ def _udrl() -> UDRL:
         n_steps=8,
         batch_size=8,
         n_updates_per_iter=1,
-        buffer_capacity=8,
+        replay_size=8,
+        n_warm_up_episodes=1,
+        n_episodes_per_iter=1,
     )
 
 

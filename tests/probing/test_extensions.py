@@ -379,13 +379,13 @@ def test_p3_e7_unbound_mc_pretrain_raises(agent: str) -> None:
 @functools.cache
 def p3_counter(agent: str) -> list[tuple[np.ndarray, ...]]:
     """Per leg (1000 steps at 2 envs, then 1000 more resumed): the count,
-    the steps the last post_update saw, the final steps."""
+    the steps the last post_update saw, the final steps, UDRL's phases."""
     run = runs.train(small(agent, 2, (MarkThenCount(),)), (0, 1), 1000)
     out = []
     for leg in range(2):
         run = runs.resume(run, 1000) if leg else run  # read before: it donates
-        ext = run.state.ext_state[0]
-        steps = (ext["count"], ext["steps_seen"], _steps(run.state))
+        ext, phases = run.state.ext_state[0], getattr(run.state, "training_phases", 0)
+        steps = (ext["count"], ext["steps_seen"], _steps(run.state), phases)
         out.append(tuple(map(np.asarray, steps)))
     return out
 
@@ -393,10 +393,14 @@ def p3_counter(agent: str) -> list[tuple[np.ndarray, ...]]:
 @pytest.mark.parametrize("agent", _exact(TRAINED))
 def test_p3_e8_post_update_counts_update_iterations(agent: str) -> None:
     """``pretrain`` marks 1000, each ``post_update`` adds 1: 1000 plus the
-    update iterations (after learning starts), continued on resume."""
+    update iterations (after learning starts; UDRL's training phases, its
+    state's count), continued on resume."""
     cfg, want = BOOKKEEPING[agent], 1000
     per = cfg.get("n_steps", cfg.get("horizon", 1))  # env steps per iteration
-    for leg, (count, _, _) in enumerate(p3_counter(agent)):
+    for leg, (count, _, _, phases) in enumerate(p3_counter(agent)):
+        if agent == "UDRL":
+            np.testing.assert_array_equal(count, 1000 + phases)
+            continue
         its = runs.iterations(2, 1000, per, 1000 * leg)
         want += sum(t >= cfg.get("learning_starts", 0) for t in its)
         np.testing.assert_array_equal(count, want)
@@ -406,7 +410,7 @@ def test_p3_e8_post_update_counts_update_iterations(agent: str) -> None:
 def test_p3_e8_post_update_runs_after_the_update(agent: str) -> None:
     """As the hook after the update (extensions/base.py:204-209), the last
     ``post_update`` sees the final optimiser steps, on each leg."""
-    for _, seen, final in p3_counter(agent):
+    for _, seen, final, _ in p3_counter(agent):
         np.testing.assert_array_equal(seen, final)
 
 

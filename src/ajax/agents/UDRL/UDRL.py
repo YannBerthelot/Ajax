@@ -2,44 +2,54 @@
 supervised learning of a command-conditioned policy pi(a | s, c), the
 command c = (d_r, d_h) a desired return and horizon.
 
-One iteration on the own-iteration family's loop (OwnIterationAgent), each
-line a method or function below::
+Srivastava et al.'s Algorithm 1, as their LunarLander notebook runs it
+(UpsideDownAgent), on the own-iteration family's loop (OwnIterationAgent),
+each line a method or function below::
 
-    roll out n_steps per env, the actor reading c scaled           UDRL.collect_step
-        c <- (d_r - r, max(d_h - 1, 1)) within an episode,             update_command
-        a fresh command at an episode's end:
-        d_r ~ U(R_target, R_target + R_std), d_h = H_target
-    append the segment to the replay of buffer_capacity segments    (buffer.add_segment)
-    R_target, R_std, H_target <- the top-K episodes' mean return, its spread and
-        their mean horizon, smoothed by command_target_tau     (buffer.topk_command_stats)
-    for each of n_updates_per_iter batches of (s, a, d_r, d_h), d_r and d_h
-        realised over a sampled interval of an episode     (buffer.sample_training_batch):
-        one step of the actor down -log pi(a | s, c)                  compute_actor_loss
+    the warm-up's n_warm_up_episodes episodes act at random       UDRL.collect_step
+    every n_episodes_per_iter episodes after them, a training phase:   UDRL.iterate
+        n_updates_per_iter steps of the actor down -log pi(a | s, c)      train_phase
+            on batch_size trailing segments of the replay: an episode, then
+            a step in it, c the reward and steps from it to the end
+                                       (best_episodes.sample_trailing_segments)
+        M, S, H <- the best command_topk episodes' mean return, its
+            spread and the floor of their mean length             refresh_commands
+    an episode starts from d_r ~ U[M, M + S), d_h = H, and its command
+    counts down: c <- (d_r - r, max(d_h - 1, 1))                   update_command
+    the replay keeps the best replay_size episodes by return
+                                                    (best_episodes.add_step)
 
-The replay is what makes UDRL bootstrap: its segments span many policies
-and sub-trajectory commands, so the actor learns p(a | s, c) over a wide
-range of c rather than the current rollout's. Commands, top-K statistics
-and training targets are undiscounted, as in the paper; gamma discounts
-only the logged Train/mean_rtg. The actor reads the command scaled
-(scale_command), the replay keeps it raw. No critic is trained.
+Commands, statistics and training targets are undiscounted, as in the
+paper; gamma discounts only the logged Train/mean_rtg. The actor reads the
+command scaled (scale_command); the replay keeps it raw. No critic is
+trained.
 
-Deviations from Srivastava et al. (arXiv:1912.02877v2), whose code is not
-public:
+The network is the notebook's (ProductNetwork): the command enters through
+a fast-weight layer (command_layer, Sec. 3 and App. C), the first hidden
+layer of an MLP and the output layer after a CNN (ajax.networks.context).
+Continuous actions follow App. C.1: a Normal per action, its mean through
+tanh, its log standard deviation through a sigmoid onto [-6, 2], its
+samples clipped to [-1, 1] (not squashed).
 
-- The replay is first-in first-out over segments; the paper's keeps the
-  best Z episodes by return (Sec. 2.2.1; replay_size 50 to 600, Table 4).
-- A training interval ends at a step drawn uniformly up to its episode's
-  end, the paper's general form (Sec. 2.2.3); its experiments all end it
-  at the episode's end (t2 = T - 1, "trailing segments").
-- No warm-up: the paper fills the replay with 30 to 50 episodes of random
-  actions first (Algorithm 1, line 1; Table 4); here the first segments
-  are the untrained policy's.
+Deviations from the authors' code, which steps one env episode by episode:
+
+- The shared loop steps n_envs envs n_steps at a time (a tick), and a
+  training phase waits for the tick's end. With one env and n_steps=1 the
+  phases fall where the authors' do; otherwise up to n_steps - 1 steps per
+  env act with the earlier weights and command, and with several envs the
+  episodes running at a phase straddle it. Every example is relabelled in
+  hindsight, so the data stays exact.
+- The notebook acts only on discrete actions. Here the warm-up's
+  continuous actions are uniform in [-1, 1]; the paper's "Std. dev. for
+  warmup" (Table 4) is not explained.
 """
 
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Union
 
 import distrax
@@ -59,17 +69,17 @@ from ajax.agents.families import (
     TrainContext,
 )
 from ajax.agents.loop import with_obs_norm
-from ajax.agents.UDRL.buffer import (
-    SegmentBuffer,
-    add_segment,
-    episode_stream,
-    init_buffer,
-    sample_training_batch,
-    topk_command_stats,
-)
 from ajax.agents.update_steps import apply_post_update
+from ajax.buffers.best_episodes import (
+    BestEpisodes,
+    add_step,
+    best_episode_statistics,
+    init_best_episodes,
+    sample_trailing_segments,
+)
 from ajax.controller import (
     ActingState,
+    Controller,
     feature_width,
     find_expert_action_in_choice_space,
     make_run_controller,
@@ -89,14 +99,30 @@ from ajax.environments.interaction import (
 )
 from ajax.environments.obs_norm import update_obs_norm
 from ajax.environments.utils import agent_action_to_env, env_keys, raw_obs_columns
-from ajax.evaluate import evaluate
+from ajax.evaluate import evaluate, infer_episode_steps
 from ajax.log import eval_norm_info
-from ajax.networks.distributions import Squash
+from ajax.networks.utils import TORCH_LINEAR
 from ajax.policy import PolicyParts, evaluation_policy
-from ajax.random_keys import split_carry_first
+from ajax.random_keys import derive_key, split_carry_first
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.types import Architecture
 from ajax.wrappers import RAW_REWARD_KEY
+
+#: The notebook's initialisation (ProductNetwork.init_params): the hidden
+#: layers after the command's orthogonal with ReLU's gain, sqrt 2, every bias
+#: 0; the command's layer orthogonal with gain 1 (ajax.networks.context); the
+#: output layer left at torch's default, which init_params does not reach.
+UDRL_HIDDEN_INIT = "orthogonal(np.sqrt(2))"
+
+#: UDRL's evaluation draws its discrete actions (Algorithm 2, which the
+#: paper evaluates with, samples; the notebook's _eval acts "on_policy"),
+#: and takes a continuous action's mean (Sec. 2.2.6).
+SAMPLING = Controller(samples_discrete_actions=True)
+
+#: The command the collector starts from, which only the warm-up's episodes,
+#: acting at random, carry: the notebook's warmup_desired_return and
+#: warmup_step_limit (its Config).
+WARM_UP_COMMAND = (0.0, 100.0)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -109,8 +135,9 @@ class UDRL(
     ExpertGuided,
     OwnIterationAgent,
 ):
-    """Upside-Down RL (Schmidhuber, 2019): command-conditioned supervised
-    policy learning on a replay of rollout segments (the module's program).
+    """Upside-Down RL (Srivastava et al., 2019): command-conditioned
+    supervised policy learning on a replay of the best episodes (the
+    module's program).
 
     With an image (cnn_image_shape), the (d_r, d_h) command joins the CNN's
     embedding after the convolutions, beside cnn_extra_obs_dim features. With
@@ -118,82 +145,116 @@ class UDRL(
     each evaluation logs its return.
     """
 
-    actor_learning_rate: float = 3e-4
-    actor_architecture: Architecture = ("128", "relu", "128", "relu")
-    #: Discounts only the Train/mean_rtg diagnostic: commands, top-K
-    #: statistics and training targets are undiscounted, as in the paper.
+    #: Srivastava et al.'s LunarLander-v2 values (Table 4), as the notebook's
+    #: Config sets them: 64 units in the command's layer, then 128 and 128.
+    actor_learning_rate: float = 8.709635899560805e-4
+    actor_architecture: Architecture = ("64", "relu", "128", "relu", "128", "relu")
+    #: How the actor reads its command (fast_net_option, Table 3): "bilinear"
+    #: (LunarLander's and TakeCover's) or "gated", a ContextLayer; "concat"
+    #: joins it to the observation, which the paper found unreliable (Sec. 3).
+    command_layer: str = "bilinear"
+    #: Discounts only the Train/mean_rtg diagnostic: commands, statistics and
+    #: training targets are undiscounted, as in the paper.
     gamma: float = 1.0
-    #: The steps each env collects per iteration (a segment's length).
-    n_steps: int = 64
-    batch_size: int = 64
-    command_return_init: float = 1.0
-    command_horizon_init: float = 100.0
-    #: Every iteration the return target is the top-K episode returns' mean
-    #: times command_return_boost and its spread their std: exploration draws
-    #: the return command uniformly in [target, target + std] (Srivastava
-    #: et al., Sec. 2.2.4); the horizon target is the same top-K's mean
-    #: horizon.
-    command_topk: int = 32
-    command_return_boost: float = 1.0
-    #: Smoothing of the targets' update: (1 - tau) old + tau proposal; 1 replaces.
-    command_target_tau: float = 1.0
-    #: The scales of (d_r, d_h) the actor reads, two values of the paper's
-    #: LunarLander search (0.01 to 0.03 for both, Srivastava et al.,
-    #: App. E.1; its tuned values, Table 4, are 0.015 and 0.03): the network
-    #: learns more cleanly on O(1) commands than O(100); the replay and the
-    #: command's decay stay in raw units.
-    command_scale_r: float = 0.02
-    command_scale_h: float = 0.01
-    #: The replay's capacity, in segments: with n_envs envs it holds about
-    #: buffer_capacity * n_steps * n_envs / mean episode length episodes.
-    buffer_capacity: int = 64
-    #: The gradient steps per iteration, each on a batch from the replay
-    #: (Algorithm 3).
-    n_updates_per_iter: int = 64
+    #: The steps each env takes per tick of the shared loop; a training phase
+    #: waits for the tick's end (the module's deviations).
+    n_steps: int = 16
+    #: Each training phase's gradient steps and their batch (Srivastava et
+    #: al., Table 4, LunarLander-v2).
+    batch_size: int = 768
+    n_updates_per_iter: int = 150
+    #: The episodes of random actions before the first training phase, then
+    #: the episodes between two phases (Algorithm 1; Table 4).
+    n_warm_up_episodes: int = 50
+    n_episodes_per_iter: int = 20
+    #: The best episodes the replay keeps, by return (Sec. 2.2.1; Table 4).
+    replay_size: int = 600
+    #: The best episodes the exploratory commands are read from (last_few,
+    #: Sec. 2.2.4; Table 4).
+    command_topk: int = 100
+    #: The scales of (d_r, d_h) the actor reads (return_scale and
+    #: horizon_scale, Table 4, LunarLander-v2); the replay and the command's
+    #: decay stay in raw units.
+    command_scale_r: float = 0.015
+    command_scale_h: float = 0.03
+    #: The most return the actor is ever commanded: the notebook clips every
+    #: command its behaviour function reads (ScaledIntent: in training,
+    #: exploration and evaluation alike) at the environment's maximum return,
+    #: 300 on LunarLander (Config.env_max_return; Sec. 2.2.2 names an
+    #: estimate of it). None: no clip, the environment's maximum unknown.
+    command_return_max: Optional[float] = None
 
     #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
     #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
     sweepable: ClassVar[frozenset[str]] = frozenset(
+        {"actor_learning_rate", "command_scale_h", "command_scale_r"}
+    )
+    #: The arguments 0.9.0 removed, each with what replaces it.
+    removed_arguments: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
-            "actor_learning_rate",
-            "command_return_boost",
-            "command_scale_h",
-            "command_scale_r",
-            "command_target_tau",
+            "buffer_capacity": "the replay keeps whole episodes, replay_size of them",
+            "command_return_boost": "the commands are the paper's, unscaled",
+            "command_target_tau": "the commands are the paper's, new every phase",
+            "command_return_init": "the warm-up's random episodes need no command",
+            "command_horizon_init": "the warm-up's random episodes need no command",
         }
     )
 
+    def check(self) -> None:
+        if self.command_layer not in ("bilinear", "gated", "concat"):
+            raise ValueError(
+                "command_layer is 'bilinear', 'gated' or 'concat', got"
+                f" {self.command_layer!r}."
+            )
+
     def actor_critic_args(self) -> dict[str, Any]:
-        # The critic built beside the actor is never trained. The LayerNorm
-        # on the policy encoder's output is kept from Ajax's earlier
-        # networks (the shared default is now a plain MLP).
+        # The critic built beside the actor is never trained. The output
+        # layers start at torch's default, as the notebook's (UDRL_HIDDEN_INIT);
+        # a continuous policy's mean goes through tanh (App. C.1).
         return {
             "critic_learning_rate": self.actor_learning_rate,
             "critic_architecture": self.actor_architecture,
-            "encoder_layer_norm": True,
+            "encoder_kernel_init": UDRL_HIDDEN_INIT,
+            "logits_kernel_init": TORCH_LINEAR,
+            "mean_kernel_init": TORCH_LINEAR,
+            "log_std_kernel_init": TORCH_LINEAR,
+            "log_std_init": None,
+            "tanh_mean": True,
         }
 
+    def optimizer_settings(self) -> dict[str, Any]:
+        # torch's Adam at its defaults but the learning rate (App. E).
+        return {"eps": 1e-8}
+
     def network_settings(self) -> dict[str, Any]:
-        """On images the CNN replaces the MLP encoder and the command joins its
-        features (CNNEncoder): the actor's hidden layers and the encoder's
-        LayerNorm then come after the command, so that, as on vectors, where
-        the command enters the MLP beside the observation, the command can
-        move the action scores differently in different states. Through the
-        output layer alone it would move every state's scores alike."""
-        image, architecture = self.cnn_image_shape, self.actor_architecture
-        if image is None or isinstance(image, str):
-            return {}
+        """The command's layer (command_layer), unless joined to the
+        observation or read by a PID policy, which has no layers. Joined on
+        images, the command meets the CNN's features (CNNEncoder) and the
+        actor's hidden layers come after it, so that it can move the action
+        scores differently in different states: through a plain output layer
+        alone it would move every state's scores alike."""
+        # A continuous policy's log std through a sigmoid onto [-6, 2]
+        # (App. C.1).
+        settings: dict[str, Any] = {"log_std_sigmoid_range": (-6.0, 2.0)}
+        architecture = self.actor_architecture
         if not isinstance(architecture, tuple):  # a PID policy: no hidden layers
-            return {}
-        return {"head_architecture": (*architecture, "layernorm")}
+            return settings
+        if self.command_layer != "concat":
+            settings["context_layer"] = self.command_layer
+            return settings
+        image = self.cnn_image_shape
+        if image is not None and not isinstance(image, str):
+            settings["head_architecture"] = architecture
+        return settings
 
     def count_iteration_steps(self, context: TrainContext) -> tuple[int, str]:
         return context.env_args.n_envs * self.n_steps, "n_envs x n_steps"
 
     def init(self, key: jax.Array, context: TrainContext) -> UDRLState:
         """The actor (its input the observation and the command), the
-        collector, whose observations carry the initial command, and the
-        empty replay of segments."""
+        collector, whose observations carry the warm-up's command, and the
+        empty replay of episodes, each as long as the environment's time
+        limit."""
         training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
         env_args = context.env_args
         continuous = env_args.continuous
@@ -201,18 +262,16 @@ class UDRL(
             init_key,
             continuous=continuous,
             action_value=False,
-            squash=continuous,
+            squash=False,
             num_critics=1,
             extra_obs_dim=2,  # the (d_r, d_h) command is appended to obs
         )
         # Under normalize_observations the collector's statistics cover the
         # env's columns: the command appended to them stays raw, then scaled.
         collector_state = context.make_collector(collector_key)
+        observation_width = collector_state.last_obs.shape[-1]
         initial_command = jnp.tile(
-            jnp.array(
-                [self.command_return_init, self.command_horizon_init], jnp.float32
-            ),
-            (env_args.n_envs, 1),
+            jnp.array(WARM_UP_COMMAND, jnp.float32), (env_args.n_envs, 1)
         )
         last_obs = jnp.concatenate([collector_state.last_obs, initial_command], -1)
         collector_state = collector_state.replace(last_obs=last_obs)
@@ -222,12 +281,12 @@ class UDRL(
             action_dim, action_dtype = policy_action_dim(env_args), jnp.float32
         else:
             action_dim, action_dtype = 1, jnp.int32
-        buffer = init_buffer(
-            capacity=self.buffer_capacity,
-            segment_length=self.n_steps,
+        replay = init_best_episodes(
+            capacity=self.replay_size,
             n_envs=env_args.n_envs,
-            obs_dim=last_obs.shape[-1],
-            action_dim=action_dim,
+            max_length=infer_episode_steps(env_args.env, env_args.env_params),
+            observation_width=observation_width,
+            action_width=action_dim,
             action_dtype=action_dtype,
         )
         return UDRLState(
@@ -237,10 +296,12 @@ class UDRL(
             critic_state=critic_state,
             collector_state=collector_state,
             n_updates=0,
-            command_target_return=jnp.asarray(self.command_return_init, jnp.float32),
+            command_target_return=jnp.asarray(WARM_UP_COMMAND[0], jnp.float32),
             command_target_return_std=jnp.asarray(0.0, jnp.float32),
-            command_target_horizon=jnp.asarray(self.command_horizon_init, jnp.float32),
-            buffer=buffer,
+            command_target_horizon=jnp.asarray(WARM_UP_COMMAND[1], jnp.float32),
+            replay=replay,
+            training_phases=jnp.asarray(0, jnp.int32),
+            actor_loss=jnp.asarray(jnp.nan, jnp.float32),
         )
 
     def make_acting_pipeline(
@@ -251,20 +312,37 @@ class UDRL(
         executed through the run's residual transform where it has one. With
         keeps_choice (an action extension in the stack), it gives the action
         stage the choice that executes the expert's action, in the
-        segment's layout: the expert's own, or a residual of 0."""
+        replay's layout: the expert's own, or a residual of 0."""
         transform = next(iter(context.env_args.transforms), None)
         scale_r, scale_h = self.command_scale_r, self.command_scale_h
+        return_max = self.command_return_max
 
         def pipeline(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key):
-            del rng, uniform, mix_key
+            del rng, mix_key
             # Scaled before the actor's forward pass (paper, appendix); the
             # replay keeps the raw command.
-            obs_for_actor = scale_command(acting.obs, scale_r, scale_h)
+            obs_for_actor = scale_command(acting.obs, scale_r, scale_h, return_max)
             actor = agent_state.actor_state
             pi, _ = get_pi(
                 actor_state=actor, actor_params=actor.params, obs=obs_for_actor
             )
             action, log_probs = pi.sample_and_log_prob(seed=action_key)
+            if not isinstance(pi, distrax.Categorical):
+                # The Normal's samples within the action box (App. C.1).
+                action = jnp.clip(action, -1.0, 1.0)
+            # The warm-up's episodes act at random (Algorithm 1, line 1; the
+            # notebook's random_sample): a uniform action, or index.
+            random_key = derive_key(action_key, "udrl_warm_up_action")
+            if isinstance(pi, distrax.Categorical):
+                n_actions = pi.logits.shape[-1]
+                random_action = jax.random.randint(
+                    random_key, action.shape, 0, n_actions
+                )
+            else:
+                random_action = jax.random.uniform(
+                    random_key, action.shape, minval=-1.0, maxval=1.0
+                )
+            action = jnp.where(uniform, random_action.astype(action.dtype), action)
             for_expert = None
             if keeps_choice:
                 for_expert = find_expert_action_in_choice_space(
@@ -281,14 +359,18 @@ class UDRL(
         return pipeline
 
     def collect_step(
-        self, agent_state: UDRLState, context: TrainContext
+        self,
+        agent_state: UDRLState,
+        context: TrainContext,
+        warming_up: Union[bool, jax.Array] = False,
     ) -> tuple[UDRLState, Transition]:
         """One env step: the actor reads the observation and its command
-        (the last two columns of last_obs) scaled, the env steps, and the
-        next observation carries the next command. With an expert, called
+        (the last two columns of last_obs) scaled, or acts at random while
+        warming_up; the env steps, and the next observation carries the next
+        command. With an expert, called
         first as every collector calls it (expert_collect_kwargs), the action
         is executed through the run's transform (residual RL, gain mode) and
-        the tracked expert; the segment keeps the policy's own action, which
+        the tracked expert; the replay keeps the policy's own action, which
         the actor fits."""
         env_args, n_envs = context.env_args, context.env_args.n_envs
         mode = env_args.mode
@@ -334,10 +416,10 @@ class UDRL(
                 collector.env_state, env_args.env, mode, env_args.env_params
             )
         result = pipeline(
-            agent_state, acting, raw, collection_key, False, None, action_key
+            agent_state, acting, raw, collection_key, warming_up, None, action_key
         )
         log_probs, env_action = result.log_probs, result.env_action
-        # The segment keeps the choice the actor fits: the one executing the
+        # The replay keeps the choice the actor fits: the one executing the
         # expert's action where the stage handed it the step, unless the
         # run's replay chooser (StorePolicyAction) picks the policy's own.
         action = result.policy_action
@@ -384,7 +466,7 @@ class UDRL(
             new_env_obs = jnp.concatenate([new_env_obs, next_columns], axis=-1)
             collector = collector.replace(observer_states=observer_states)
         # A fresh exploratory command per env at an episode's end
-        # (Algorithm 5): d_r ~ U(R_target, R_target + R_std), d_h = H_target.
+        # (Sec. 2.2.4): d_r ~ U(R_target, R_target + R_std), d_h = H_target.
         collection_key, explore_key = split_carry_first(collection_key, 1)
         explore_noise = jax.random.uniform(
             explore_key, shape=(n_envs,), minval=0.0, maxval=1.0
@@ -417,7 +499,7 @@ class UDRL(
             next_obs=new_last_obs,
             log_prob=log_probs,
         )
-        # Episodes span segments: their returns are summed across iterations,
+        # Episodes span ticks: their returns are summed across ticks,
         # in the env's own units (a reward normaliser keeps them in info), as
         # collect_experience does.
         paid = (
@@ -455,11 +537,13 @@ class UDRL(
     def iterate(
         self, agent_state: UDRLState, context: TrainContext
     ) -> tuple[UDRLState, UDRLAuxiliaries]:
-        """A segment, appended to the replay; the command targets from the
-        replay's top-K episodes; n_updates_per_iter fits of the actor."""
-        extensions, total_timesteps = context.extensions, context.total_timesteps
+        """A tick: n_steps per env, written into the replay; then the
+        training phases now due, after which the commands are read from the
+        replay's best episodes."""
+        assert agent_state.replay is not None
+        warming_up = agent_state.replay.n_ended < self.n_warm_up_episodes
         agent_state, rollout = jax.lax.scan(
-            lambda agent_state, _: self.collect_step(agent_state, context),
+            lambda agent_state, _: self.collect_step(agent_state, context, warming_up),
             agent_state,
             xs=None,
             length=self.n_steps,
@@ -467,50 +551,107 @@ class UDRL(
         dones = jnp.logical_or(
             rollout.terminated.astype(bool), rollout.truncated.astype(bool)
         ).astype(jnp.float32)
-        assert agent_state.buffer is not None
-        buffer = add_segment(
-            agent_state.buffer,
-            obs=rollout.obs,
-            actions=rollout.action,
-            rewards=rollout.reward,
-            dones=dones,
+        assert agent_state.replay is not None
+        replay = write_rollout(agent_state.replay, rollout, dones)
+        due = count_due_phases(
+            replay.n_ended, self.n_warm_up_episodes, self.n_episodes_per_iter
         )
-        agent_state = agent_state.replace(buffer=buffer)
-        # The targets move towards the top-K statistics (Algorithm 5), each
-        # kept while the replay holds no whole episode (NaN statistics).
-        stream = episode_stream(buffer)
-        top_return, top_return_std, top_horizon = topk_command_stats(
-            stream, k=self.command_topk
+        pending = due - agent_state.training_phases
+        # The replay is read, not carried, by the phases' loop.
+        agent_state, update_metrics = self.train_phases(
+            agent_state.replace(replay=None), replay, pending, context
         )
-        tau = self.command_target_tau
-
-        def refresh(old: Union[jax.Array, float], proposal: jax.Array) -> jax.Array:
-            return (1.0 - tau) * old + tau * jnp.where(
-                jnp.isnan(proposal), old, proposal
+        # Between phases the last phase's metrics are logged (the slot the
+        # loop gives the state, update_metrics), NaN before the first.
+        if agent_state.last_update_metrics is not None:
+            update_metrics = jax.tree.map(
+                lambda new, old: jnp.where(pending > 0, new, old),
+                update_metrics,
+                agent_state.last_update_metrics,
             )
+            agent_state = agent_state.replace(last_update_metrics=update_metrics)
+        agent_state = self.refresh_commands(
+            agent_state.replace(replay=replay), pending > 0
+        )
+        # The realised return-to-go and horizon over the tick, logged only.
+        returns_to_go, horizons = compute_returns_to_go_horizons(
+            rollout.reward, dones, gamma=self.gamma
+        )
+        aux = UDRLAuxiliaries(
+            actor_loss=jnp.asarray(agent_state.actor_loss),
+            mean_rtg=returns_to_go.mean(),
+            mean_horizon=horizons.mean(),
+            episodic_return=agent_state.collector_state.episodic_mean_return,
+            n_completed_episodes=dones.sum(),
+            timestep=agent_state.collector_state.timestep,
+            extensions=update_metrics,
+        )
+        return agent_state, aux
 
-        new_target_return = refresh(
-            agent_state.command_target_return, top_return * self.command_return_boost
+    def train_phases(
+        self,
+        agent_state: UDRLState,
+        replay: BestEpisodes,
+        pending: jax.Array,
+        context: TrainContext,
+    ) -> tuple[UDRLState, dict]:
+        """pending training phases, one after another; the extensions' metrics
+        of the last, NaN when none ran."""
+
+        def run_phase(carry: tuple) -> tuple:
+            agent_state, remaining, _ = carry
+            agent_state, metrics = self.train_phase(agent_state, replay, context)
+            return agent_state, remaining - 1, metrics
+
+        shapes = jax.eval_shape(
+            lambda state: self.train_phase(state, replay, context)[1], agent_state
         )
-        new_target_return_std = refresh(
-            agent_state.command_target_return_std, top_return_std
+        no_metrics = jax.tree.map(lambda leaf: jnp.full(leaf.shape, jnp.nan), shapes)
+        agent_state, _, metrics = jax.lax.while_loop(
+            lambda carry: carry[1] > 0,
+            run_phase,
+            (agent_state, pending, no_metrics),
         )
-        new_target_horizon = refresh(agent_state.command_target_horizon, top_horizon)
+        return agent_state, metrics
+
+    def update_metrics(self, context: TrainContext) -> Callable[[Any], Any]:
+        """A training phase's metrics, the extensions', from a state."""
+
+        def metrics(agent_state: UDRLState) -> dict:
+            replay = agent_state.replay
+            assert replay is not None
+            phase = self.train_phase(agent_state.replace(replay=None), replay, context)
+            return phase[1]
+
+        return metrics
+
+    def train_phase(
+        self, agent_state: UDRLState, replay: BestEpisodes, context: TrainContext
+    ) -> tuple[UDRLState, dict]:
+        """n_updates_per_iter fits of the actor, each on batch_size trailing
+        segments of the replay (Algorithm 1, line 4; Sec. 2.2.3), then the
+        extensions' post_update; the extensions' metrics averaged."""
+        extensions, total_timesteps = context.extensions, context.total_timesteps
         # A second key for the extensions, after the agent's own, which it
         # leaves as it was.
         fit_key, extensions_key, agent_state = agent_state.get_keys_and_new_state(2)
-        env_width = buffer.obs.shape[-1] - 2 - feature_width(context.env_args)
+        env_width = replay.observations.shape[-1] - feature_width(context.env_args)
 
         def fit_batch(
             agent_state: UDRLState, keys: tuple[jax.Array, jax.Array]
         ) -> tuple[UDRLState, tuple[jax.Array, dict]]:
             sample_key, extension_key = keys
-            observations, actions = sample_training_batch(
-                sample_key, buffer, stream, self.batch_size
+            observations, actions, returns_to_go, steps_to_go = (
+                sample_trailing_segments(replay, sample_key, self.batch_size)
             )
-            # The command scaled as the actor reads it when acting.
+            # Each step's realised command, scaled as the actor reads it.
+            command = jnp.stack([returns_to_go, steps_to_go], axis=-1)
+            observations = jnp.concatenate([observations, command], axis=-1)
             observations = scale_command(
-                observations, self.command_scale_r, self.command_scale_h
+                observations,
+                self.command_scale_r,
+                self.command_scale_h,
+                self.command_return_max,
             )
             actor = agent_state.actor_state
 
@@ -525,8 +666,8 @@ class UDRL(
                 if extensions:
                     # For the extensions: the env's own observations at the
                     # batch's rows (the replay holds them raw, then their
-                    # features and the command), and the policy's mean action
-                    # (None for a discrete policy).
+                    # features), and the policy's mean action (None for a
+                    # discrete policy).
                     pi, _ = get_pi(actor, params, observations)
                     discrete = isinstance(pi, distrax.Categorical)
                     batch["raw_observations"] = observations[..., :env_width]
@@ -560,29 +701,53 @@ class UDRL(
             agent_state.collector_state.timestep,
             total_timesteps,
         )
-        # The realised return-to-go and horizon over the segment, logged only.
-        returns_to_go, horizons = compute_returns_to_go_horizons(
-            rollout.reward, dones, gamma=self.gamma
-        )
-        aux = UDRLAuxiliaries(
-            actor_loss=losses.mean(),
-            mean_rtg=returns_to_go.mean(),
-            mean_horizon=horizons.mean(),
-            episodic_return=agent_state.collector_state.episodic_mean_return,
-            n_completed_episodes=dones.sum(),
-            timestep=agent_state.collector_state.timestep,
-            extensions=jax.tree.map(jnp.mean, update_metrics),
-        )
         agent_state = agent_state.replace(
             n_updates=agent_state.n_updates + 1,
-            command_target_return=new_target_return,
-            command_target_return_std=new_target_return_std,
-            command_target_horizon=new_target_horizon,
+            training_phases=agent_state.training_phases + 1,
+            actor_loss=losses.mean(),
         )
-        return agent_state, aux
+        return agent_state, jax.tree.map(jnp.mean, update_metrics)
+
+    def refresh_commands(self, agent_state: UDRLState, trained: jax.Array) -> UDRLState:
+        """After training, the exploratory commands from the replay's best
+        command_topk episodes (Sec. 2.2.4; the notebook's train_step): the
+        targets M and S, their returns' mean and spread, and H, the floor of
+        their mean length; every env starting an episode takes d_r drawn in
+        [M, M + S) and d_h = H. Unchanged when no phase ran."""
+        replay = agent_state.replay
+        assert replay is not None
+        mean, spread, length = best_episode_statistics(replay, self.command_topk)
+        target_return = jnp.where(trained, mean, agent_state.command_target_return)
+        target_spread = jnp.where(
+            trained, spread, agent_state.command_target_return_std
+        )
+        target_horizon = jnp.where(
+            trained, jnp.floor(length), agent_state.command_target_horizon
+        )
+        collector = agent_state.collector_state
+        starting = trained & (replay.length[replay.writing_slot] == 0)
+        draw = jax.random.uniform(
+            derive_key(collector.rng, "udrl_fresh_command"), starting.shape
+        )
+        fresh = jnp.stack(
+            [
+                target_return + draw * target_spread,
+                jnp.broadcast_to(target_horizon, draw.shape),
+            ],
+            axis=-1,
+        )
+        last_obs = collector.last_obs
+        command = jnp.where(starting[:, None], fresh, last_obs[:, -2:])
+        last_obs = jnp.concatenate([last_obs[:, :-2], command], axis=-1)
+        return agent_state.replace(
+            collector_state=collector.replace(last_obs=last_obs),
+            command_target_return=target_return,
+            command_target_return_std=target_spread,
+            command_target_horizon=target_horizon,
+        )
 
     def report(self, agent_state: UDRLState, aux: UDRLAuxiliaries) -> dict:
-        """The iteration's segment and updates."""
+        """The tick's steps and the last training phase."""
         del agent_state
         metrics = {
             "timestep": aux.timestep,
@@ -600,19 +765,24 @@ class UDRL(
         reward counting the command down in the agent's units, through the
         run's transform and the expert."""
         env_args = self.env_args
-        command = EvalCommand(self.command_scale_r, self.command_scale_h)
+        command = self.evaluation_command()
 
         def parts(agent_state: UDRLState) -> PolicyParts:
             return evaluation_policy(
                 env_args,
                 agent_state,
                 expert_policy=self.expert,
-                controller=make_run_controller(env_args),
+                controller=make_run_controller(env_args, SAMPLING),
                 command=command,
                 norm_info=eval_norm_info(agent_state, env_args.mode),
             )
 
         return parts
+
+    def evaluation_command(self) -> EvalCommand:
+        return EvalCommand(
+            self.command_scale_r, self.command_scale_h, self.command_return_max
+        )
 
     def evaluation_metrics(
         self,
@@ -621,9 +791,10 @@ class UDRL(
         context: TrainContext,
         num_episode_test: int,
     ) -> dict:
-        """The deterministic policy's return, entropy and length on
-        num_episode_test episodes of the shared evaluation, commanded by
-        EvalCommand (acting through the run's transform and the expert), and
+        """The policy's return, entropy and length on num_episode_test
+        episodes of the shared evaluation, commanded by EvalCommand (acting
+        through the run's transform and the expert; discrete actions sampled,
+        continuous ones the mean, Sec. 2.2.6, the notebook's _eval), and
         the return and horizon each episode is commanded with at its start;
         the expert's return on the same episodes, eval_expert_policy's when
         given (read in agent units, as the family evaluation reads it)."""
@@ -636,10 +807,10 @@ class UDRL(
             env_args.env_params,
             norm_info=eval_norm_info(agent_state, env_args.mode),
             agent_state=agent_state,
-            command=EvalCommand(self.command_scale_r, self.command_scale_h),
+            command=self.evaluation_command(),
             expert_policy=self.expert,
             eval_expert_policy=self._in_agent_units(self.eval_expert_policy),
-            controller=make_run_controller(env_args),
+            controller=make_run_controller(env_args, SAMPLING),
         )
         return {
             "Eval/episodic mean reward": returns,
@@ -683,7 +854,7 @@ class UDRL(
             {"actor_state", "observations", "raw_observations", "pi_mean", "actions"}
         ),
     }
-    # It learns from the segments of up to buffer_capacity past iterations.
+    # It learns from the best replay_size episodes it has run.
     replays_transitions = True
 
 
@@ -700,6 +871,7 @@ class EvalCommand:
 
     scale_r: float
     scale_h: float
+    return_max: Optional[float] = None
 
     def initial(self, agent_state: UDRLState, n_envs: int) -> jax.Array:
         target = (agent_state.command_target_return, agent_state.command_target_horizon)
@@ -721,16 +893,57 @@ class EvalCommand:
 
     def actor_input(self, obs: jax.Array, command: jax.Array) -> jax.Array:
         obs = jnp.concatenate([obs, command.astype(obs.dtype)], axis=-1)
-        return scale_command(obs, self.scale_r, self.scale_h)
+        return scale_command(obs, self.scale_r, self.scale_h, self.return_max)
 
 
 # -- UDRL's equations, in the order an iteration calls them -------------------
-def scale_command(obs: jax.Array, scale_r: float, scale_h: float) -> jax.Array:
-    """The observation with its last two columns, the (d_r, d_h) command,
-    scaled as the actor reads them (paper, appendix)."""
-    base = obs[..., :-2]
-    command = obs[..., -2:] * jnp.asarray([scale_r, scale_h], dtype=obs.dtype)
-    return jnp.concatenate([base, command], axis=-1)
+def write_rollout(
+    replay: BestEpisodes, rollout: Transition, dones: jax.Array
+) -> BestEpisodes:
+    """The tick's steps into the replay, in order: each env's observation
+    without its command, the action taken, the reward, and the episode's
+    end."""
+
+    def write(replay: BestEpisodes, step: tuple) -> tuple[BestEpisodes, None]:
+        observations, actions, rewards, ended = step
+        if actions.ndim == 1:  # a discrete action's index
+            actions = actions[:, None]
+        replay = add_step(
+            replay, observations[:, :-2], actions, rewards[:, 0], ended[:, 0]
+        )
+        return replay, None
+
+    steps = (rollout.obs, rollout.action, rollout.reward, dones)
+    replay, _ = jax.lax.scan(write, replay, steps)
+    return replay
+
+
+def count_due_phases(
+    n_ended: jax.Array, n_warm_up_episodes: int, n_episodes_per_iter: int
+) -> jax.Array:
+    """The training phases due once n_ended episodes have ended: the first
+    when the warm-up's episodes (at least one) have, then one per
+    n_episodes_per_iter more (Algorithm 1)."""
+    first = max(n_warm_up_episodes, 1)
+    after = (n_ended - n_warm_up_episodes) // n_episodes_per_iter + 1
+    return jnp.where(n_ended >= first, after, 0)
+
+
+def scale_command(
+    obs: jax.Array,
+    scale_r: float,
+    scale_h: float,
+    return_max: Optional[float] = None,
+) -> jax.Array:
+    """The observation with its last two columns, the (d_r, d_h) command, as
+    the actor reads them: d_r at most return_max, d_h at least 1, then
+    scaled (the notebook's ScaledIntent; Sec. 3)."""
+    desired_return, desired_horizon = obs[..., -2], obs[..., -1]
+    if return_max is not None:
+        desired_return = jnp.minimum(desired_return, return_max)
+    desired_horizon = jnp.maximum(desired_horizon, 1.0)
+    command = jnp.stack([desired_return * scale_r, desired_horizon * scale_h], -1)
+    return jnp.concatenate([obs[..., :-2], command.astype(obs.dtype)], axis=-1)
 
 
 def update_command(
@@ -762,8 +975,8 @@ def compute_actor_loss(
     actions: jax.Array,
 ) -> jax.Array:
     """-log pi(a | s, c), on the realised command: the negative
-    log-likelihood of a categorical policy, or of a squashed Gaussian at the
-    action clipped inside its open interval."""
+    log-likelihood of the action under a categorical policy, or under the
+    independent Normals of a continuous one (App. C.1)."""
     pi, _ = get_pi(
         actor_state=actor_state,
         actor_params=actor_params,
@@ -776,11 +989,6 @@ def compute_actor_loss(
         if actions.ndim > 1 and actions.shape[-1] == 1:
             actions = actions.squeeze(-1)
         return -pi.log_prob(actions).mean()
-    if isinstance(pi, Squash):
-        # Inside the open interval, where the squashed density is finite.
-        margin = 1e-3
-        target = jnp.clip(actions, -1.0 + margin, 1.0 - margin)
-        return -pi.log_prob(target).sum(-1).mean()
     return -pi.log_prob(actions).sum(-1).mean()
 
 
@@ -817,33 +1025,37 @@ def compute_returns_to_go_horizons(
 # -- State and logged metrics -------------------------------------------------
 @struct.dataclass
 class UDRLState(BaseAgentState):
-    """UDRL's state adds the command targets tracked across iterations and
-    the replay of episode segments (Algorithm 3).
+    """UDRL's state adds the commands' targets, read from the replay's best
+    episodes after each training phase (Sec. 2.2.4), the replay itself, the
+    phases run so far and the last phase's mean loss.
 
     UDRL bootstraps only while the rollout command (d_r, d_h) stays near
     what the current policy achieves; an initial command too far from the
     policy's returns leaves the (s, c) -> a mapping untrained at c, so
-    rollouts commanded by c act at random. Each iteration refreshes the
-    targets from the replay's top-K episode returns (Algorithm 5).
+    rollouts commanded by c act at random.
     """
 
-    command_target_return: Union[float, jax.Array] = 1.0
+    command_target_return: Union[float, jax.Array] = WARM_UP_COMMAND[0]
     command_target_return_std: Union[float, jax.Array] = 0.0
-    command_target_horizon: Union[float, jax.Array] = 100.0
-    buffer: Optional[SegmentBuffer] = None
+    command_target_horizon: Union[float, jax.Array] = WARM_UP_COMMAND[1]
+    replay: Optional[BestEpisodes] = None
+    training_phases: Union[int, jax.Array] = 0
+    actor_loss: Union[float, jax.Array] = float("nan")
 
 
 @struct.dataclass
 class UDRLAuxiliaries:
+    # The last training phase's mean loss, NaN before the first.
     actor_loss: jax.Array
     mean_rtg: jax.Array
     mean_horizon: jax.Array
     # The house training return (update_episodic_return): each env's
     # rolling mean of whole-episode returns, averaged over envs.
     episodic_return: Union[float, jax.Array]
-    # Episodes that ended in the iteration's segment.
+    # Episodes that ended in the tick.
     n_completed_episodes: jax.Array
     # The env steps collected up to and including this iteration.
     timestep: Union[int, jax.Array]
-    # The extensions' training metrics, averaged over the iteration's updates.
+    # The extensions' training metrics, averaged over the tick's last
+    # training phase; NaN when none ran.
     extensions: dict

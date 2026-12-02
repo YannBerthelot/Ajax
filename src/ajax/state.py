@@ -451,6 +451,13 @@ class NetworkConfig(Replaceable):
     # of tanh at the latent's mean plus and minus its standard deviation, as
     # an agent whose reference evaluates so (RVI-SAC's) sets it.
     squash_sigma_point_mean: bool = flax.struct.field(pytree_node=False, default=False)
+    # The MLP actor's log-std head read through a sigmoid scaled onto
+    # (low, high): log std = low + (high - low) * sigmoid(out), Srivastava et
+    # al.'s (2019, App. C.1: (-6, 2)), in place of log_std_bounds' clip.
+    # None: the head's output as it is, clipped.
+    log_std_sigmoid_range: Optional[Tuple[float, float]] = flax.struct.field(
+        pytree_node=False, default=None
+    )
     # Read the MLP actor's log-std head as a log-variance: std = exp(out / 2),
     # ``log_std_bounds`` bounding the log-variance, as an agent whose
     # reference does (AVG's) sets it.
@@ -473,6 +480,13 @@ class NetworkConfig(Replaceable):
     head_architecture: Tuple[str, ...] = ()
     # Their kernel init, as encoder_kernel_init is read; None: the encoder's.
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None
+    # How the actor reads the columns its agent appends to the observation
+    # (make_actor_critic's extra_obs_dim: UDRL's command). None: joined to
+    # the observation. "bilinear" or "gated": through a ContextLayer
+    # (ajax.networks.context), Srivastava et al.'s fast weights (2019,
+    # App. C), the first hidden layer of an MLP or the output layer after a
+    # CNN. Static: it decides the actor's structure.
+    context_layer: Optional[str] = flax.struct.field(pytree_node=False, default=None)
     # Ni et al. (2022)'s recurrent layout, for networks with memory: the parts
     # of the observation the memory reads, each through its own Dense layer
     # and ReLU of the given width, joined in this order, as (part, width)

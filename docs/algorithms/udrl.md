@@ -3,30 +3,30 @@
 Upside-Down RL turns reinforcement learning into supervised learning. The
 policy takes a *command* next to the observation: a return to obtain and a
 number of steps to obtain it in. It learns, from its own past experience,
-which action led to which outcome, then is asked for slightly better
-outcomes than the best it has seen.
+which action led to which outcome, then is asked for outcomes like the best
+it has seen.
 
-**Papers:** Schmidhuber, *Reinforcement Learning Upside Down: Don't Predict
-Rewards -- Just Map Them to Actions*, 2019
-([arXiv:1912.02875](https://arxiv.org/abs/1912.02875)), whose training
-procedure Ajax follows. The companion paper by Srivastava, Shyam, Mutz,
-Jaśkowski and Schmidhuber, *Training Agents using Upside-Down Reinforcement
-Learning*, 2019 ([arXiv:1912.02877](https://arxiv.org/abs/1912.02877)),
-reports the first experiments; its code is not public.
+**Papers:** Srivastava, Shyam, Mutz, Jaśkowski and Schmidhuber, *Training
+Agents using Upside-Down Reinforcement Learning*, 2019
+([arXiv:1912.02877](https://arxiv.org/abs/1912.02877)), whose algorithm
+Ajax runs, as the authors' LunarLander notebook (which the paper links)
+implements it; Schmidhuber, *Reinforcement Learning Upside Down: Don't
+Predict Rewards -- Just Map Them to Actions*, 2019
+([arXiv:1912.02875](https://arxiv.org/abs/1912.02875)), which proposes it.
 
 ## When to use it
 
-UDRL has no critic, no value estimate and, by default, no discount: it
-learns only by supervised steps on its own replayed experience. Its
-commands are a return and a horizon, so it suits episodic tasks, and
-research on command-conditioned policies.
+UDRL has no critic, no value estimate and no discount: it learns only by
+supervised steps on the best episodes it has run. Its commands are a return
+and a horizon, so it suits episodic tasks, and research on
+command-conditioned policies.
 
 | Feature | UDRL |
 | --- | --- |
 | Discrete actions | yes |
-| Continuous actions | yes, a `tanh`-squashed Gaussian, mapped onto the environment's bounds |
+| Continuous actions | yes, a Normal per action, its mean through `tanh`, its samples clipped to the bounds |
 | Memory (`memory=`) | no |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium |
 | Image observations | yes, a CNN encoder (`cnn_image_shape`) |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `action`, `transform_action`, `actuate`, `choose_replay_action` ([which extensions run](../guide/compatibility.md)) |
@@ -39,8 +39,8 @@ from ajax import UDRL
 from ajax.logging import LoggingConfig
 
 agent = UDRL("CartPole-v1", n_envs=4)
-logging = LoggingConfig(log_frequency=10_240, backends=())
-state, evaluations = agent.train(seed=[1, 2], n_timesteps=51_200, logging_config=logging)
+logging = LoggingConfig(log_frequency=51_200, backends=())
+state, evaluations = agent.train(seed=[1, 2], n_timesteps=102_400, logging_config=logging)
 print(evaluations["Eval/episodic mean reward"])   # the policy, commanded as below
 print(evaluations["Train/episodic mean reward"])  # returns of the episodes collected
 print(state.command_target_return)                # the return the agent now asks for
@@ -52,95 +52,107 @@ steps on `num_episode_test` episodes. `train` returns the evaluation
 `Eval/mean episodic length`, and `Eval/commanded return` and
 `Eval/commanded horizon`, the command each episode starts from) and the
 training metrics of those iterations (`Train/episodic mean reward`,
-`Train/actor_loss`, `Train/mean_rtg`, `Train/mean_horizon`,
-`Train/n_completed_episodes`).
+`Train/actor_loss`, the last training phase's mean loss, `Train/mean_rtg`,
+`Train/mean_horizon`, `Train/n_completed_episodes`).
 
 ## Key hyperparameters
+
+The defaults are the paper's LunarLander-v2 values (Table 4), as the
+authors' notebook sets them.
 
 | Argument | Default | What it does |
 | --- | --- | --- |
 | `n_envs` | `1` | environments stepped in parallel |
-| `n_steps` | `64` | length of the segment collected per iteration |
-| `buffer_capacity` | `64` | segments kept in the replay |
-| `n_updates_per_iter` | `64` | gradient steps per iteration |
-| `batch_size` | `64` | samples per gradient step |
-| `actor_learning_rate` | `3e-4` | Adam step size |
-| `actor_architecture` | `("128", "relu", "128", "relu")` | hidden layers |
+| `n_warm_up_episodes` | `50` | episodes of random actions before the first training phase |
+| `n_episodes_per_iter` | `20` | episodes between two training phases |
+| `n_updates_per_iter` | `150` | gradient steps per training phase |
+| `batch_size` | `768` | samples per gradient step |
+| `replay_size` | `600` | the best episodes the replay keeps, by return |
+| `command_topk` | `100` | best episodes the commands are read from (the paper's `last_few`) |
+| `command_scale_r`, `command_scale_h` | `0.015`, `0.03` | scaling of the command before the network |
+| `command_return_max` | `None` | the most return the actor is commanded; the notebook's 300 on LunarLander |
+| `command_layer` | `"bilinear"` | how the actor reads the command: `"bilinear"` or `"gated"` fast weights, or `"concat"` |
+| `actor_architecture` | `("64", "relu", "128", "relu", "128", "relu")` | hidden layers, the first of them the command's |
+| `actor_learning_rate` | `8.7096e-4` | Adam step size (eps `1e-8`) |
+| `n_steps` | `16` | steps each env takes between two checks for a training phase |
 | `max_grad_norm` | `None` | gradient clipping by global norm |
-| `gamma` | `1.0` | discount of the returns-to-go logged as `Train/mean_rtg`, a diagnostic only: commands, the top-K statistics and the training targets sum rewards undiscounted, as in the paper |
-| `command_return_init`, `command_horizon_init` | `1.0`, `100.0` | the first command |
-| `command_topk` | `32` | best episodes the next command is built from |
-| `command_return_boost` | `1.0` | multiplies the top episodes' mean return |
-| `command_target_tau` | `1.0` | smoothing of the command (1: replaced every iteration) |
-| `command_scale_r`, `command_scale_h` | `0.02`, `0.01` | scaling of the command before the network |
+| `gamma` | `1.0` | discount of the returns-to-go logged as `Train/mean_rtg`, a diagnostic only: commands, statistics and training targets sum rewards undiscounted, as in the paper |
 | `normalize_observations`, `normalize_rewards`, `reward_normalization_gamma` | `False`, `False`, `None` | running normalisation; the rewards' divisor is the spread of the return discounted by `reward_normalization_gamma`, `gamma` if None |
-| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `None`, `0`, `None` | convolutional encoder for flat image observations, the features after the image, and the encoder's layers; the command joins the encoder's output, before the actor's hidden layers |
-| `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |
+| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `"auto"`, `0`, `None` | convolutional encoder for flat image observations, the features after the image, and the encoder's layers; `"auto"` reads the image an environment declares |
+| `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground |
 | `expert_policy` | `None` | an expert the rollout runs alongside: a residual policy (`ResidualPolicy`) or gain mode (`ExpertGains`) acts through it and the observation features read it |
 | `eval_expert_policy` | `None` | an expert whose return each evaluation logs, which takes no other part in the run |
 | `extensions` | `()` | research features (see [Extensions](../guide/extensions.md)) |
 
 ## How it works
 
-Each iteration:
+1. The first `n_warm_up_episodes` episodes act at random, and the replay
+   keeps them.
+2. Then, after every `n_episodes_per_iter` more, a training phase takes
+   `n_updates_per_iter` supervised steps. Each sample is an episode drawn
+   from the replay, a step drawn in it, the action taken there, and as
+   command what actually followed: the reward from that step to the
+   episode's end and the steps it took. The loss is the action's negative
+   log-likelihood.
+3. After each phase, the commands come from the `command_topk` best
+   episodes: their mean return M, its spread S and the floor of their mean
+   length H. Each episode then starts from a return drawn between M and
+   M + S and the horizon H, and its command counts down as reward arrives
+   and steps pass.
+4. The replay keeps the `replay_size` best episodes by return: a new
+   episode tied with the worst kept replaces it.
 
-1. collects `n_steps` steps per environment with the current policy and
-   commands, decreasing each command as reward is received and steps pass;
-2. stores that segment in a first-in first-out replay of `buffer_capacity`
-   segments;
-3. sets the next command from the `command_topk` best episodes in the replay:
-   a return between their mean and their mean plus one standard deviation, and
-   their mean length as the horizon;
-4. takes `n_updates_per_iter` supervised steps, each maximising the
-   log-likelihood of the action taken. Each sample is a state, the action
-   taken there, and as command what actually followed: the reward summed up
-   to a random later step of the same episode, and that number of steps.
+The actor reads the command through a fast-weight layer (the paper's
+Sec. 3 and App. C): `"bilinear"` sets the layer's weights from the command,
+`"gated"` multiplies its outputs by a gate of the command. On a vector
+observation it is the first hidden layer; after a CNN it is the output
+layer, which reads the image's features. Before scaling, the command's
+return is capped at `command_return_max` and its horizon kept at least 1,
+wherever the actor reads it.
 
 ## Differences from the reference
 
-From Srivastava et al. (arXiv:1912.02877v2):
+From the paper and the authors' notebook:
 
-- **The replay** is first-in first-out; the paper's keeps the best
-  episodes by return (Sec. 2.2.1).
-- **Training intervals** end at a random later step of their episode, the
-  paper's general form; its experiments all end them at the episode's end
-  (Sec. 2.2.3).
-- **No warm-up.** The paper first fills the replay with 30 to 50 episodes
-  of random actions (Algorithm 1, Table 4); in Ajax the first segments are
-  the untrained policy's.
+- **Training phases wait for the end of a tick.** Ajax's loop steps each
+  env `n_steps` at a time, and a phase that falls due starts after them.
+  With one env and `n_steps=1` the phases fall where the notebook's do;
+  otherwise up to `n_steps - 1` steps per env act with the earlier weights
+  and command, and with several envs the episodes running at a phase go on
+  through it. Every example is relabelled in hindsight, so the data stays
+  exact.
+- **Continuous actions** are the paper's (App. C.1), which the notebook,
+  being discrete, does not implement: their warm-up is uniform in the
+  bounds (the paper's "Std. dev. for warmup" is not explained), and their
+  output layers start at torch's default, as the notebook's discrete one.
+- **Where the paper and its code differ, Ajax follows the code:** the
+  return cap and horizon floor apply everywhere, not in evaluation only
+  (Sec. 2.2.2); the output layer starts at torch's default, not orthogonal
+  (App. E); a sample's horizon counts the drawn step itself (Eq. 4 counts
+  the steps after it).
 
 ## Notes
 
-- **Segments, read as episodes.** The replay stores fixed-length segments
-  rather than whole episodes, so arrays keep a fixed shape. The sampler and
-  the top-K statistics read episodes whole across segments, so a training
-  command can span any part of an episode the replay holds, not only one
-  segment.
-- **Evaluation.** Each evaluated episode starts from the current command
-  (`state.command_target_return` and its horizon), without the random spread
-  that collection adds, and the command decreases as in collection. The
-  policy acts deterministically.
+- **The replay's memory.** It holds `replay_size + n_envs` episodes, each
+  as long as the environment's time limit, whatever their length: on
+  MinAtar's images (time limit 1,000) about 1 GB per seed. Lower
+  `replay_size` for many seeds on images.
+- **Evaluation.** Each evaluated episode starts from M and H, without the
+  spread S, and the command counts down as in collection. Discrete actions
+  are sampled, as the paper evaluates (Algorithm 2) and the notebook does;
+  continuous ones take the mean.
 - **Command scaling.** The command enters the network multiplied by
-  `command_scale_r` and `command_scale_h` (two values of the paper's
-  LunarLander search), so that it is of order one; the replay keeps it
-  unscaled.
-- **Network.** The policy's encoder ends with a LayerNorm, unlike the other
-  agents' plain MLPs. The command is carried in the last two entries of the
-  observation, after the observation features; with `cnn_image_shape` the
-  image is flattened in front of them. On images the CNN reads the image
-  alone and the command joins its features; `actor_architecture`'s hidden
-  layers and the LayerNorm then come after the command
-  (`head_architecture`), as they come after it on vectors, so the command
-  can change the action scores differently in different states.
+  `command_scale_r` and `command_scale_h`; the replay keeps it unscaled.
+- **The notebook** is checked against Ajax's network, command scaling,
+  loss and optimiser step by `tests/conformance/test_udrl_notebook.py`.
 
 ## Results
 
-No learning curves are published for UDRL yet. The probes (`tests/probing`)
-train it briefly on tiny environments with known answers: that it learns
-from the commands that actually followed, that it scales its command alike
-when acting and when training, its extension phases, and a run split by a
-checkpoint matching the run left whole. [Performance](../guide/performance.md)
-compares its speed with the other agents'.
+The probes (`tests/probing`) train UDRL briefly on tiny environments with
+known answers: that it learns from the commands that actually followed,
+and that it scales its command alike when training and when evaluating.
+[Performance](../guide/performance.md) compares its speed with the other
+agents'.
 
 ## API
 

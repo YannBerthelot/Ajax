@@ -30,7 +30,7 @@ from . import readouts as R
 from .verdict import STAGE_1, Case, Query, check, params, xparam
 
 CASES: dict[str, Case] = {}
-ANSWER_DIGEST = "29f42af83c35"  # verdict.digest(CASES): every answer, pinned
+ANSWER_DIGEST = "bb65bd49c232"  # verdict.digest(CASES): every answer, pinned
 L = 7
 
 
@@ -299,14 +299,15 @@ def test_p2_logging_worker_writes_every_event(agent: str, tmp_path: Any) -> None
     assert len(want) == 10 and len(logged) == len(SEEDS) and not wrong, wrong
 
 
-# --- P7: UDRL's hindsight commands on episodes of two segments --------------
+# --- P7: UDRL's hindsight commands, learned from its replay of episodes -----
 # The chain: constant observation, reward = action in {0, 1}, truncated after
-# 8 steps; 4-step segments, so every episode spans two buffer slots. Commands
-# scaled 1/8 (the defaults put (0, 1) and (1, 1) 0.02 apart); learning rate
-# 1e-4, at which none of 96 seeds committed to one action before its buffer
-# held the other. A label (h, h) was earned by h ones, (0, h) by h zeros.
+# 8 steps. The warm-up's 32 random episodes, which hold every label, then a
+# training phase of 8 updates per episode (one update per step); the replay
+# keeps every episode. Commands scaled 1/8; UDRL's default network and
+# learning rate. A label (h, h) was earned by h ones in an episode's last h
+# steps, (0, h) by h zeros.
 
-EP, SEG = 8, 4
+EP = 8
 
 
 def _chain(st: envs.State, a: jax.Array, key: Any) -> tuple:
@@ -314,67 +315,34 @@ def _chain(st: envs.State, a: jax.Array, key: Any) -> tuple:
 
 
 CHAIN = envs.Spec("udrl_chain", _chain, lambda st: jnp.zeros(1), actions=2, limit=EP)
-P7_UDRL: dict[str, Any] = {"n_envs": 1, "n_steps": SEG, "n_updates_per_iter": SEG}
-P7_UDRL |= {"actor_learning_rate": 1e-4, "actor_architecture": agents.NET}
-P7_UDRL |= {"command_scale_r": 1 / EP, "command_scale_h": 1 / EP}
-FIXED = {"command_target_tau": 0.0, "command_return_init": EP / 2}
-FIXED |= {"command_horizon_init": float(EP)}
+P7_UDRL: dict[str, Any] = {"n_envs": 1, "n_steps": 4, "n_updates_per_iter": EP}
+P7_UDRL |= {"actor_architecture": agents.NET}
+P7_UDRL |= {"command_scale_r": 1 / EP, "command_scale_h": 1 / EP, "batch_size": 64}
+P7_UDRL |= {"n_warm_up_episodes": 32, "n_episodes_per_iter": 1, "replay_size": 2048}
 
 
 def udrl_agent(**kw: Any) -> Any:
     return agents.make("UDRL", *CHAIN.make(), preset=None, **{**P7_UDRL, **kw})
 
 
-def stream(buffer: Any, i: int) -> tuple[np.ndarray, ...]:
-    """Seed i's FIFO buffer as one stream, oldest first: the raw command
-    (T, 2), the action, the reward and the done flag (one env)."""
-    cap, fill, w = buffer.obs.shape[1], buffer.fill_count[i], buffer.write_idx[i]
-    order = [(w + j) % cap for j in range(cap)] if fill == cap else range(fill)
-    leaves = (buffer.obs, buffer.actions, buffer.rewards, buffer.dones)
-    x = [np.asarray(v[i])[np.asarray(order)] for v in leaves]
-    obs, *rest = [v.reshape(-1, v.shape[-1]) for v in x]
-    return obs[:, -2:], *(v[:, 0] for v in rest)
-
-
-def episodes(done: np.ndarray) -> list[tuple[int, int]]:
-    """(first, last) step of every whole episode the stream holds."""
-    return [(int(e) - EP + 1, int(e)) for e in np.flatnonzero(done > 0) if e >= EP - 1]
+def kept_rewards(replay: Any, i: int) -> np.ndarray:
+    """Seed i's kept episodes' rewards, one row each: their first EP
+    columns, as every episode is EP steps long."""
+    return np.asarray(replay.rewards[i])[np.asarray(replay.kept[i])]
 
 
 def test_p7_command_target_describes_whole_episodes() -> None:
-    """32 segments into 16 slots, top 4 of 8 episodes: target horizon 8, target
-    return the top-4 whole-episode mean, every start commanded horizon 8."""
-    s = runs.train(udrl_agent(buffer_capacity=16, command_topk=4), (0, 1), 128).state
+    """After 16 episodes, the last 12 each followed by a phase: the target
+    horizon is the best 4 episodes' length, 8, and the target return their
+    mean return."""
+    s = runs.train(udrl_agent(command_topk=4, n_warm_up_episodes=4), (0, 1), 128).state
     for i in range(2):
-        cmd, _, reward, done = stream(s.buffer, i)
-        whole, ends = episodes(done), np.flatnonzero(done > 0)
-        top = sorted((reward[a : b + 1].sum() for a, b in whole), reverse=True)
-        right = float(np.mean(top[:4])) if whole else np.nan
-        starts = sorted({float(cmd[a, 1]) for a, _ in whole})
-        every = len(ends) and (np.diff(ends) == EP).all() and ends[0] < EP
-        every = every and len(done) - 1 - ends[-1] < EP  # dones every 8 steps
+        returns = np.sort(np.asarray(s.replay.episode_return[i])[s.replay.kept[i]])
         got = (float(s.command_target_horizon[i]), float(s.command_target_return[i]))
-        ok = got[0] == EP and abs(got[1] - right) <= 1e-5 and starts == [EP]
-        assert ok and every, f"(horizon, return target) {got}, right (8, {right})"
-
-
-def test_p7_stored_commands_follow_the_hindsight_recurrence() -> None:
-    """Within each buffered episode, across its segment boundary too, the
-    stored command decays by what the step earned: d_r' = d_r - r, d_h' =
-    max(d_h - 1, 1); every episode starts at (4, 8)."""
-    s = runs.train(udrl_agent(buffer_capacity=16, **FIXED), (0, 1), 128).state
-    for i in range(2):
-        cmd, _, reward, done = stream(s.buffer, i)
-        same = done[:-1] == 0
-        crossing = same & (np.arange(len(same)) % SEG == SEG - 1)
-        starts = [a for a, _ in episodes(done)]
-        if not (crossing.any() and (same & (reward[:-1] > 0)).any() and starts):
-            raise RuntimeError(f"seed {i}: nothing to check in the buffer")
-        d_r = (cmd[1:, 0] - (cmd[:-1, 0] - reward[:-1]))[same]
-        d_h = (cmd[1:, 1] - np.maximum(cmd[:-1, 1] - 1.0, 1.0))[same]
-        assert np.abs(d_r).max() <= 1e-5, f"d_r error {np.unique(d_r.round(3))}"
-        assert np.abs(d_h).max() <= 1e-5, f"d_h error {np.unique(d_h.round(3))}"
-        assert np.abs(cmd[starts] - (EP / 2, EP)).max() <= 1e-5, cmd[starts]
+        right = float(np.mean(returns[-4:]))
+        assert got[0] == EP and abs(got[1] - right) <= 1e-5, (
+            f"{got}, right (8, {right})"
+        )
 
 
 LABELS = ((0.0, 1.0), (1.0, 1.0), (0.0, 2.0), (2.0, 2.0))
@@ -382,18 +350,16 @@ P7_COMMANDS = {f"P(a=1 | d_r={r:g}, d_h={h:g})": (r, h) for r, h in LABELS}
 
 
 def _p7_read(run: runs.Run) -> dict:
-    """P(a=1) at each command, scaled as the collector scales it; raises
-    unless each queried label occurs in every seed's final buffer."""
+    """P(a=1) at each command, scaled as the collector scales it; once a
+    training phase ran, raises unless each queried label ends some kept
+    episode of every seed."""
     for i, seed in enumerate(run.seeds):
-        _, acts, _, done = stream(run.state.buffer, i)
+        if int(run.state.training_phases[i]) == 0:  # the ladder's untrained run
+            continue
+        rewards = kept_rewards(run.state.replay, i)
         for r, h in P7_COMMANDS.values():
-            # the windows the sampler draws: n steps of the stream inside one
-            # episode (a done only on the last), across slots
-            n = int(h)
-            starts = range(len(acts) - n + 1)
-            inside = np.array([not done[t : t + n - 1].any() for t in starts])
-            if not (inside & (np.convolve(acts, np.ones(n), "valid") == r)).any():
-                raise RuntimeError(f"seed {seed}: no window labelled ({r}, {h})")
+            if not (rewards[:, EP - int(h) : EP].sum(-1) == r).any():
+                raise RuntimeError(f"seed {seed}: no episode ends labelled ({r}, {h})")
 
     def probs(n: R.Nets) -> dict:
         out = {}
@@ -411,81 +377,85 @@ CASES["p7-UDRL"] = Case(
         Query(k, float(r == h), {"command ignored": 0.5})
         for k, (r, h) in P7_COMMANDS.items()
     ),
-    runs.readings(lambda: udrl_agent(**FIXED), _p7_read),
-    2048,
-    (0.02, 0.02, 0.027, 0.06),
-    note="1024 failed (0.078 on (2, 2)); cert 32/32; every label >= 25 windows;"
-    " cert 32/32 again once the sampler spanned slots",
+    runs.readings(udrl_agent, _p7_read),
+    16384,
+    (0.02, 0.062, 0.02, 0.053),
+    note="episode loop, bilinear network (2026-12-01): ladder 1024-16384 on"
+    " 1000-1031, 16384 the first within; cert 32/32 on 3000-3031",
 )
 
 
-# --- Q14: UDRL scales its command alike when acting and when training -------
-# P7's chain, the command pinned at (3, 8) (tau 0), scales 0.04 and 0.01
-# (unequal: a one-site fault is then not a pure change of magnitude). Every
-# episode must return exactly 3: P(a=1 | d_r = 0) = 0 and P(a=1 | d_r = d_h)
-# = 1 are exact hindsight labels and leave no other return reachable.
+# --- Q14: UDRL scales its command alike when training and when evaluating ----
+# P7's agent, its greedy policy then commanded through UDRL's evaluation
+# command (EvalCommand: scaled as when training, counting down as in
+# collection): from (8, 8) the labels (h, h) leave only ones, from (0, 8)
+# only zeros, so the returns differ by 8. A policy ignoring its command
+# returns the same from both.
 
-Q14 = {"command_target_tau": 0.0, "command_return_init": 3.0}
-Q14 |= {"command_horizon_init": 8.0, "command_scale_r": 0.04, "command_scale_h": 0.01}
-Q14 |= {"actor_learning_rate": 3e-4, "buffer_capacity": 64}
-SHARE = "share of episodes returning exactly 3"
+GAP = "return commanded (8, 8) less (0, 8)"
 
 
 def _q14_read(run: runs.Run) -> dict:
-    """Per seed, the share of the final buffer's whole episodes returning
-    exactly 3; raises unless there are 32, each commanded (3, 8)."""
-    share = []
-    for i, seed in enumerate(run.seeds):
-        cmd, _, reward, done = stream(run.state.buffer, i)
-        spans = episodes(done)
-        if len(spans) != 32 or any((cmd[a] != (3.0, 8.0)).any() for a, _ in spans):
-            raise RuntimeError(f"seed {seed}: not 32 whole episodes commanded (3, 8)")
-        share.append(np.mean([reward[a : b + 1].sum() == 3.0 for a, b in spans]))
-    return {SHARE: np.array(share)}
+    command = udrl.EvalCommand(1 / EP, 1 / EP)
+
+    def greedy_return(n: R.Nets, start: tuple[float, float]) -> jax.Array:
+        def step(carry: tuple, _: Any) -> tuple:
+            commanded, total = carry
+            x = command.actor_input(jnp.zeros((1, 1)), commanded)
+            reward = jnp.argmax(R.pi(n, x).probs, -1).astype(jnp.float32)
+            commanded = command.update(commanded, reward, jnp.zeros(1))
+            return (commanded, total + reward[0]), None
+
+        first = (jnp.array([start], jnp.float32), jnp.asarray(0.0))
+        return jax.lax.scan(step, first, None, length=EP)[0][1]
+
+    def gap(n: R.Nets) -> dict:
+        return {GAP: greedy_return(n, (8.0, 8.0)) - greedy_return(n, (0.0, 8.0))}
+
+    return R.per_seed(gap, R.nets(run.state))
 
 
-Q14_WRONG = {"command ignored (at most)": 56 * (3 / 8) ** 3 * (5 / 8) ** 5}
-Q14_WRONG |= {"acting site unscaled (static estimate)": 0.093}
 CASES["q14-UDRL"] = Case(
     "q14-UDRL",
-    (Query(SHARE, 1.0, Q14_WRONG),),
-    runs.readings(lambda: udrl_agent(**Q14), _q14_read),
-    4096,
-    (2 / 32,),
-    note="1024, 2048 failed; 2/32: at most 2 of 32 episodes off 3; cert 32/32;"
-    " cert 32/32 again once the sampler spanned slots",
+    (Query(GAP, 8.0, {"command ignored": 0.0}),),
+    runs.readings(udrl_agent, _q14_read),
+    1024,
+    (0.02,),
+    note="restated 2026-12-01 for the episode loop: chosen on 1000-1031; cert 32/32",
 )
 
 
 def test_q14_actor_sees_the_same_command_when_acting_and_training(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """One step acts on the raw command (3, 8) and training batches carry it
-    too: get_pi must be fed the declared (0, 3 * 0.04, 8 * 0.01) at both
-    sites, and the buffer keep the raw (0, 3, 8)."""
-    seen, get_pi = [], udrl.get_pi
+    """The warm-up's command (0, 100) where the actor acts, and a batch
+    whose realised command is (3, 8) where it trains: get_pi must be fed
+    each scaled once, by (1/8, 1/8)."""
+    seen, get_pi_ = [], udrl.get_pi
     raw = np.array([0.0, 3.0, 8.0], np.float32)
 
     def recording(actor_state: Any, actor_params: Any, obs: Any, **kw: Any) -> Any:
         jax.debug.callback(lambda o: seen.append(np.asarray(o)), obs)
-        return get_pi(actor_state, actor_params, obs, **kw)
+        return get_pi_(actor_state, actor_params, obs, **kw)
 
-    def batch(key: Any, buffer: Any, view: Any, size: int) -> tuple:
-        return jnp.tile(jnp.asarray(raw), (size, 1)), jnp.zeros((size, 1), jnp.int32)
+    def batch(replay: Any, key: Any, size: int) -> tuple:
+        observations = jnp.zeros((size, 1))
+        actions = jnp.zeros((size, 1), jnp.int32)
+        return observations, actions, jnp.full((size,), 3.0), jnp.full((size,), 8.0)
 
     monkeypatch.setattr(udrl, "get_pi", recording)
-    monkeypatch.setattr(udrl, "sample_training_batch", batch)
+    monkeypatch.setattr(udrl, "sample_trailing_segments", batch)
     one = {"n_steps": 1, "n_updates_per_iter": 1, "batch_size": 2}
-    state = runs.train(udrl_agent(**Q14, **one), (0,), 1).state
+    runs.train(udrl_agent(n_warm_up_episodes=1, **one), (0,), EP + 1)
     acting = [x.reshape(-1, 3)[0] for x in seen if x.shape[-2] == 1]
     training = [x.reshape(-1, 3) for x in seen if x.shape[-2] == 2]
-    if len(acting) != 1 or not training:
+    if not acting or not training:
         raise RuntimeError(f"recorded input shapes {[x.shape for x in seen]}")
-    np.testing.assert_array_equal(np.asarray(state.buffer.obs)[0, 0, 0, 0], raw)
+    np.testing.assert_allclose(acting[0], [0.0, 0.0, 100.0 / EP], 1e-6)
     fed = np.concatenate(training)
-    assert (fed == acting[0]).all(), (acting[0], np.unique(fed, axis=0))
-    declared = raw * np.array([1.0, 0.04, 0.01], np.float32)
-    np.testing.assert_allclose(acting[0], declared, 1e-6)
+    np.testing.assert_allclose(
+        fed, np.tile(raw * [1.0, 1 / EP, 1 / EP], (len(fed), 1)), 1e-6
+    )
 
 
 # --- Q3: a task wrapper holds on every episode, in training and evaluation --
@@ -505,7 +475,7 @@ def task(actions: int = 0, terminate: bool = True) -> tuple:
 
 
 # agent: (actions, terminates, budget, log every, the probe's own overrides);
-# UDRL's 14-step segment holds two whole episodes; TD-MPC2 only truncates.
+# UDRL's replay keeps its episodes whole; TD-MPC2 only truncates.
 Q3_AGENTS: dict[str, tuple] = {a: (0, True, 210, 70, {}) for a in P2_AGENTS[:8]}
 Q3_AGENTS |= {"DQN": (2, True, 210, 70, {}), "PQN": (2, True, 210, 70, {})}
 Q3_AGENTS |= {"UDRL": (0, True, 98, None, {"n_steps": 14})}
@@ -516,8 +486,8 @@ Q3_AGENTS |= {"APG": (0, True, 128, 32, {})}
 
 @functools.cache
 def q3_run(agent: str) -> dict[str, np.ndarray]:
-    """The training returns the agent keeps (collector window, UDRL's segment
-    means, APG's rollouts), the last Train mean, every Eval return, length."""
+    """The training returns the agent keeps (collector window, UDRL's kept
+    episodes, APG's rollouts), the last Train mean, every Eval return, length."""
     actions, terminate, budget, every, kw = Q3_AGENTS[agent]
     model = agents.make(agent, *task(actions, terminate), preset="bookkeeping", **kw)
     run = runs.train(model, (0, 1), budget, every, num_episode_test=4)
@@ -525,9 +495,7 @@ def q3_run(agent: str) -> dict[str, np.ndarray]:
     out = {k: v[~np.isnan(v)] for k, v in out.items()} | {TRAIN: run.logged(TRAIN)}
     s, train = run.state, -out["Train/matching_loss"].reshape(2, -1)
     if agent == "UDRL":
-        b = s.buffer
-        paid, ends = (np.asarray(x).sum((2, 3, 4)) for x in (b.rewards, b.dones))
-        train = (paid / ends)[:, : int(b.fill_count[0])]
+        train = np.asarray(s.replay.episode_return)[np.asarray(s.replay.kept)]
     elif agent != "APG":
         window = s.collector_state.episodic_return_state
         if (np.asarray(window.count) != window.buffer.shape[1]).any():

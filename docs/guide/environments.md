@@ -677,7 +677,7 @@ Where the agent stores what it learns from depends on how long it keeps it:
   learn from rows collected long before, so their replay keeps the
   environment's own observations and rewards, and a replayed row is
   normalised with the current statistics, as Stable-Baselines3's replay
-  buffer is under `VecNormalize`. UDRL's segments still keep their rewards
+  buffer is under `VecNormalize`. UDRL's replay still keeps its rewards
   normalised by the environment. The networks apply the observation
   statistics themselves, so `get_pi` takes raw observations; the statistics
   cover the columns SAC appends (an expert's action or state), not UDRL's

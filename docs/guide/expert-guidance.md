@@ -315,7 +315,7 @@ the performance.
     logs `jsrl/expert_frac` at 1.0 throughout: the expert drives every step.
     On a short run, lower `eval_every`.
 
-Where an extension hands the expert a step, UDRL's segment keeps the choice
+Where an extension hands the expert a step, UDRL's replay keeps the choice
 that executes the expert's action, which its actor then fits under the
 command the step realised: Ajax's composition of JSRL and EDGE with UDRL,
 not a published pairing.

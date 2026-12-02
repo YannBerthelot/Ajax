@@ -1,3 +1,5 @@
+from functools import partial
+
 import distrax
 import jax
 import jax.numpy as jnp
@@ -614,3 +616,28 @@ def test_the_log_std_head_start_is_set_exactly_once(
     )
     with pytest.raises(ValueError, match="log_std_init"):
         actor.init(jax.random.PRNGKey(0), sample_input)
+
+
+def test_a_sigmoid_log_std_range_bounds_the_standard_deviation():
+    """Srivastava et al.'s continuous head (App. C.1): log std = -6 + 8 *
+    sigmoid(out), so -2 where the head outputs 0 and within [-6, 2] however
+    far it reaches; the mean through tanh. Catches the range read as a clip
+    (a zero output would give log std 0) or not applied at all."""
+    actor = Actor(
+        ("4", "relu"),
+        action_dim=2,
+        continuous=True,
+        tanh_mean=True,
+        log_std_init=0.0,
+        log_std_sigmoid_range=(-6.0, 2.0),
+    )
+    obs = jnp.ones((1, 3))
+    params = actor.init(jax.random.PRNGKey(0), obs)
+    zero = actor.apply(jax.tree.map(jnp.zeros_like, params), obs)
+    np.testing.assert_allclose(jnp.log(zero.scale), -2.0, rtol=1e-6)
+    for scale in (100.0, -100.0):
+        far = jax.tree.map(partial(jnp.full_like, fill_value=scale), params)
+        pi = actor.apply(far, obs)
+        log_std = np.asarray(jnp.log(pi.scale))
+        assert (log_std >= -6.0 - 1e-5).all() and (log_std <= 2.0 + 1e-5).all()
+        assert (np.abs(np.asarray(pi.loc)) <= 1.0).all()

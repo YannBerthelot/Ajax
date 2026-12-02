@@ -310,8 +310,12 @@ SAC_FAMILY_CASES: dict[str, tuple[Any, dict[str, Any], int]] = {
 # actor-loss batch read by ActorKeyed) and the world models' row collector.
 OWN = {"env_id": "Pendulum-v1", "n_envs": 2, "actor_architecture": ("16", "relu")}
 APG_KW = {**OWN, "horizon": 8}
-UDRL_KW = {**OWN, "n_steps": 16, "batch_size": 16, "buffer_capacity": 8}
-UDRL_KW.update({"n_updates_per_iter": 4})
+# Pendulum's episodes cut to 16 steps, so that UDRL's training phases (one
+# per episode after a one-episode warm-up) run within the pins' 128 steps.
+SHORT_PENDULUM = gymnax.make("Pendulum-v1")[1].replace(max_steps_in_episode=16)
+UDRL_KW = {**OWN, "n_steps": 16, "batch_size": 16, "replay_size": 8}
+UDRL_KW.update({"n_updates_per_iter": 4, "env_params": SHORT_PENDULUM})
+UDRL_KW.update({"n_warm_up_episodes": 1, "n_episodes_per_iter": 1})
 ACTOR_RESIDUAL = {"expert_policy": push, "extensions": (ResidualPolicy(),)}
 KEYED_RESIDUAL = {"expert_policy": push, "extensions": (ResidualPolicy(), ActorKeyed())}
 DREAMER = {**DREAMER_TINY, "env_id": "CartPole-v1", "n_envs": 2}
@@ -323,7 +327,11 @@ OWN_COLLECTOR_CASES: dict[str, tuple[Any, dict[str, Any], int]] = {
     "APG": (APG, APG_KW, 80),
     "APG-residual": (APG, {**APG_KW, **KEYED_RESIDUAL}, 80),
     "UDRL": (UDRL, UDRL_KW, 128),
-    "UDRL-discrete": (UDRL, {**UDRL_KW, "env_id": "CartPole-v1"}, 128),
+    "UDRL-discrete": (
+        UDRL,
+        {**UDRL_KW, "env_id": "CartPole-v1", "env_params": None},
+        128,
+    ),
     "UDRL-residual": (UDRL, {**UDRL_KW, **ACTOR_RESIDUAL}, 128),
     "UDRL-keyed": (UDRL, {**UDRL_KW, "extensions": (ActorKeyed(),)}, 128),
     "DreamerV3": (DreamerV3, DREAMER, 80),

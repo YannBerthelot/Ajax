@@ -2799,16 +2799,27 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#080" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        0.8.0
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Unreleased">
+    <nav class="md-nav" aria-label="0.8.0">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changes-since-070" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes since 0.7.0
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#upgrading-from-070" class="md-nav__link">
@@ -3075,16 +3086,27 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#080" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        0.8.0
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Unreleased">
+    <nav class="md-nav" aria-label="0.8.0">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changes-since-070" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes since 0.7.0
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#upgrading-from-070" class="md-nav__link">
@@ -3309,80 +3331,35 @@
 <p>Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged <code>vX.Y.Z</code> on main and published to
 PyPI as <code>ajax-rl</code>.</p>
-<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h2 id="080">0.8.0<a class="headerlink" href="#080" title="Permanent link">&para;</a></h2>
+<p>2026-12-02. What a user of 0.7.0 meets:</p>
 <ul>
-<li><strong>The benchmark's MinAtar results train MinAtar's network.</strong> DQN, PQN,
-  PPO and UDRL ran their 16 MinAtar cells again (10 seeds, 5,242,880 steps)
-  with MinAtar's network, their default since #572, in place of an MLP on
-  the flattened image; the MLP's records moved to each cell's <code>mlp/</code>
-  folder. PQN's ran after it divided the image by 255 (#575) and UDRL's
-  after its image fix (#576). UDRL's MinAtar cells now run with 16 envs:
-  with one, its policy turned deterministic within 80,000 steps and stopped
-  improving. It learns Breakout and SpaceInvaders that way but not Asterix
-  or Freeway. The benchmark page compares the two networks' scores.</li>
-<li><strong>The performance page's Breakout timings train MinAtar's network.</strong> Its
-  CPU-or-GPU and gain-by-seeds tables timed DQN, PQN, PPO and UDRL on
-  Breakout with an MLP on the flattened image; they now time Ajax's default,
-  MinAtar's network. With 10 seeds, one L40S trains them 50 to 238 times as
-  fast as four CPU cores, against 3.7 to 17 times before. TD3's rows were
-  timed again after #577.</li>
-<li><strong>octax:brix in the speed comparison.</strong> PPO and PQN on octax's CHIP-8
-  Brix with 1, 10 and 50 seeds on the GPU, against octax's own agents at the
-  commit of riiswa/octax#21: Ajax runs at 0.91 to 0.92 times octax's speed
-  with PPO and 0.97 to 1.00 times with PQN. Ajax's PQN and TD3 cells were
-  timed again after #577 and #580, and the comparison's GPU runs keep JAX's
-  default memory preallocation (<code>benchmarks/speed</code>, figures in the README
-  and the guide).</li>
-<li><strong>DeepMind Control's walker and cheetah tasks, on MuJoCo.</strong>
-  <code>"gymnasium:dmc/&lt;domain&gt;-&lt;task&gt;-v0"</code> runs walker stand, walk, run, flip
-  and spin and cheetah run, run_backward, walk and walk_backward, the tasks
-  TD-JEPA and other zero-shot methods evaluate on (<code>ajax.environments.dmc</code>).
-  They step as dm_control steps them, without dm_control, which needs
-  labmaze and cannot be installed past Python 3.12: a conformance test
-  finds them equal to dm_control 1.0.48's recorded steps.
-  <code>ajax.datasets.exorl.relabel</code> computes a task's rewards from ExORL's
-  recorded simulator states, for <code>load</code>. The tasks' code and models are
-  copied from dm_control (Apache 2.0) and Touati et al.'s
-  <code>controllable_agent</code> (MIT), with their licences; walker spin is written
-  from the definition TD-JEPA's code uses.</li>
-<li><strong>ExORL's datasets load into transition datasets.</strong>
-  <code>ajax.datasets.exorl.load(folder, n_episodes)</code> reads ExORL's exploratory
-  DeepMind Control episodes (Yarats et al., 2022) once extracted, in
-  file-name order, optionally with a task's relabelled rewards in place of
-  the recorded ones; any replay agent then trains on them with
-  <code>train_offline</code>.</li>
-<li><strong>Latent pieces for task-conditioned networks.</strong> The architecture strings
-  take <code>"layernorm(eps, two_pass=True)"</code> (torch's LayerNorm at <code>eps=1e-5</code>;
-  plain <code>"layernorm"</code> is unchanged) and <code>"sphere"</code>, the projection of each
-  feature vector on the sphere of radius <code>sqrt(width)</code>. <code>ajax.latent</code> adds
-  <code>BranchedPredictor</code> (a latent read with the action in one embedding and
-  with a task vector in another, the forward-backward networks' layout),
-  <code>sphere</code>, and two losses: <code>latent_td_loss</code>, which trains a predictor of
-  discounted future latents by temporal difference, and
-  <code>orthonormality_loss</code>; <code>ajax.networks.ensembles.pessimistic_mean</code> reduces
-  an ensemble's outputs. They are the pieces TD-JEPA is built from.</li>
-<li><strong>Latent models as components: <code>ajax.latent</code>.</strong> Encoders, predictors, the
-  normalisations their latents take and their losses, for agents to compose
-  instead of writing networks of their own: <code>LatentEncoder</code> and
-  <code>LatentPredictor</code> (a trunk, then a head, reading an optional condition such
-  as a task embedding), <code>simnorm</code>, <code>unit_l2</code> and <code>symlog_mse</code>. TD-MPC2's
-  encoder and latent dynamics are now built from them; the critics' ensembles
-  and TD-MPC2's Q ensemble from one <code>ajax.networks.ensembles.stacked</code>; and
-  DreamerV3's head (<code>MLPHead</code>, its decoder among others) moves to
-  <code>ajax.networks.blocks</code>. Results do not change: Ajax's exact pins of TD-MPC2,
-  DreamerV3 and the SAC and TD3 families are bitwise. The old names still
-  import; <code>ajax.agents.TDMPC2.networks.Encoder</code> and <code>Dynamics</code> now build the
-  same modules with a FutureWarning, and go in a later release.</li>
-<li><strong>The README speed figures are drawn at the README column's width</strong> (838 px
-  on github.com), so their text is about the size of the README's; the
-  time-to-train curves take three columns at most.</li>
-<li><strong>UDRL's hidden layers come after the command on images.</strong> On images the
-  CNN reads the image alone and the (d_r, d_h) command joins its features,
-  which went straight to the output layer, so the command moved every
-  state's action scores alike. <code>actor_architecture</code>'s hidden layers and the
-  LayerNorm now come after the command (<code>head_architecture</code>), as they do
-  on vectors. A <code>head_architecture</code> the caller passes, or the environment
-  declares for UDRL, is used instead. UDRL's results on images change.</li>
+<li><strong>MinAtar's games train with MinAtar's network by default</strong>, so MinAtar
+  results differ from 0.7.0's; <code>cnn_image_shape=None</code> keeps the MLP. The
+  benchmark's MinAtar results were run again with it.</li>
+<li><strong>octax's arcade games</strong>, <code>"octax:&lt;game&gt;"</code> with the <code>octax</code> extra, each
+  agent with the network octax's own agents use.</li>
+<li><strong>Network options as arguments:</strong> <code>head_architecture</code> and
+  <code>head_kernel_init</code> on every agent whose networks Ajax assembles,
+  <code>CNNSpec</code>'s <code>dense_architecture</code> and <code>image_divisor</code>, and networks that an
+  environment declares per agent.</li>
+<li><strong>PQN and UDRL read images as their references do:</strong> PQN divides the
+  image by 255, as purejaxql does, and UDRL's hidden layers come after the
+  command.</li>
+<li><strong>Faster, leaner training on images.</strong> PPO runs a shared encoder once per
+  minibatch, PPO and PQN keep 0/1 images in a byte, and PQN reuses the
+  Q-values it acted with. On Breakout-MinAtar with 10 seeds on an L40S, PPO
+  went from 329,000 to 506,000 env steps a second.</li>
+<li><strong>Breakout-MinAtar and octax:brix in the speed comparison</strong>, with DQN,
+  PPO and PQN on Breakout-MinAtar, and PPO and PQN against octax's own
+  agents on octax:brix.</li>
+<li><strong><code>ajax.latent</code>, ExORL's datasets and DeepMind Control's walker and
+  cheetah tasks</strong>, pieces for task-conditioned latent models.</li>
+</ul>
+<p>The changes in full follow. "Upgrading from 0.7.0", after them, gives what
+to do for each change that can break code or results.</p>
+<h3 id="changes-since-070">Changes since 0.7.0<a class="headerlink" href="#changes-since-070" title="Permanent link">&para;</a></h3>
+<ul>
 <li><strong>Breaking: MinAtar's games train with MinAtar's network by default.</strong>
   Ajax read gymnax's images with a CNN only when the call passed
   <code>cnn_image_shape</code>, so <code>DQN("Breakout-MinAtar")</code> trained an MLP on the
@@ -3395,38 +3372,62 @@ PyPI as <code>ajax-rl</code>.</p>
   agents' other image settings, as a passed <code>cnn_image_shape</code> already
   gave them: DQN's centred RMSProp and Huber loss, and PPO's encoder
   shared by its actor and critic. Results on MinAtar change.</li>
-<li><strong>PQN's image network reads the image divided by 255</strong>, as its
-  reference's Q-network does (purejaxql's <code>pqn_minatar.py</code> and
-  <code>pqn_atari.py</code>), MinAtar's 0/1 images included; Ajax left the scaling to
-  the environment before. A new <code>CNNSpec</code> field, <code>image_divisor</code>, does the
-  division. octax's games keep octax's network, which does not divide.
-  PQN's results on MinAtar change.</li>
-<li><strong>octax's arcade games.</strong> <code>"octax:&lt;game&gt;"</code>, such as <code>"octax:brix"</code>, builds
+</ul>
+<p><em>Upgrading:</em> <code>cnn_image_shape=None</code> keeps 0.7.0's MLP on the flattened
+  image; a MinAtar checkpoint saved by 0.7.0 without a shape loads only so.
+  A call that passed <code>cnn_image_shape</code> on MinAtar already had a CNN: DQN and
+  PQN keep theirs, while the other agents now build MinAtar's network in
+  place of <code>CNNSpec()</code>'s; <code>cnn_spec=CNNSpec()</code> keeps 0.7.0's, and its
+  checkpoints load only so.
+- <strong>octax's arcade games.</strong> <code>"octax:&lt;game&gt;"</code>, such as <code>"octax:brix"</code>, builds
   one of <a href="https://github.com/riiswa/octax">octax</a>'s CHIP-8 games, emulated
   in JAX, as a gymnax environment: it trains in the same compiled program as
   the agent and its seeds. The images are 32 x 64 with a channel per frame,
   which agents read with octax's own networks. They come with the new
-  <code>octax</code> extra.</li>
-<li><strong>An environment can declare its networks.</strong> An environment whose
+  <code>octax</code> extra.
+- <strong>An environment can declare its networks.</strong> An environment whose
   <code>reference_networks</code> holds a <code>ReferenceNetworks</code> gives each agent the
   entry for its class, else its default, unless the call passes
   <code>cnn_spec</code>, <code>head_architecture</code> or <code>head_kernel_init</code>. octax's games
   declare the networks octax's agents use: PPO's shared convolutions with
   256 units per head, PQN's 256 units with a LayerNorm, and 256 units for
-  the other agents.</li>
-<li><strong>Head layers as arguments.</strong> Every agent whose networks Ajax assembles
+  the other agents.
+- <strong>Head layers as arguments.</strong> Every agent whose networks Ajax assembles
   takes <code>head_architecture</code> and <code>head_kernel_init</code>: hidden layers between
   each network's trunk and its outputs, now in DQN's and PQN's Q-networks
   too. APG, DreamerV3 and TD-MPC2 refuse them. Left out, each agent keeps
-  its reference's heads.</li>
-<li><strong>A CNN's dense layers.</strong> <code>CNNSpec(dense_architecture=...)</code> sets the
+  its reference's heads. The Q-network modules' field for their output
+  layer's initialiser is now named as the other networks' is.</p>
+<p><em>Upgrading:</em> code that builds <code>QNetwork</code>, <code>DuelingQNetwork</code> or
+  <code>PQNNetwork</code> itself and passed <code>head_kernel_init</code> for the output layer
+  passes <code>output_kernel_init</code>; <code>head_kernel_init</code> now initialises the head
+  layers.
+- <strong>A CNN's dense layers.</strong> <code>CNNSpec(dense_architecture=...)</code> sets the
   layers after the convolutions, written as an MLP's, <code>()</code> for none; left
-  out, the projection stays as before.</li>
-<li><strong>Breakout-MinAtar in the speed comparison.</strong> DQN, PPO and PQN on
-  Breakout-MinAtar with 1, 10 and 50 seeds, every library with MinAtar's
-  network; SB3, SBX and CleanRL step MinAtar's NumPy original
-  (<code>benchmarks/speed</code>, figures in the README and the guide).</li>
-<li><strong>A shared encoder runs once per minibatch.</strong> With <code>share_encoder=True</code>,
+  out, the projection stays as before.
+- <strong>Breaking: PQN's image network reads the image divided by 255</strong>, as its
+  reference's Q-network does (purejaxql's <code>pqn_minatar.py</code> and
+  <code>pqn_atari.py</code>), MinAtar's 0/1 images included; Ajax left the scaling to
+  the environment before. A new <code>CNNSpec</code> field, <code>image_divisor</code>, does the
+  division. octax's games keep octax's network, which does not divide.
+  PQN's results on images change.</p>
+<p><em>Upgrading:</em> a <code>cnn_spec</code> with <code>image_divisor=1.0</code> keeps 0.7.0's network,
+  for instance
+  <code>reference_cnn(shape)._replace(kernel_init="he_normal", layer_norm=True)</code>
+  (<code>ajax.networks.networks</code>). A PQN checkpoint trained on images by 0.7.0
+  has the same parameters but acts as trained only with that <code>cnn_spec</code>.
+- <strong>Breaking: UDRL's hidden layers come after the command on images.</strong> On
+  images the CNN reads the image alone and the (d_r, d_h) command joins its
+  features, which went straight to the output layer, so the command moved
+  every state's action scores alike. <code>actor_architecture</code>'s hidden layers
+  and the LayerNorm now come after the command (<code>head_architecture</code>), as
+  they do on vectors. A <code>head_architecture</code> the caller passes, or the
+  environment declares for UDRL, is used instead. UDRL's results on images
+  change.</p>
+<p><em>Upgrading:</em> <code>head_architecture=()</code> keeps 0.7.0's layout on images, the
+  command next to the output layer; on MinAtar, the CNN is the first
+  entry's.
+- <strong>A shared encoder runs once per minibatch.</strong> With <code>share_encoder=True</code>,
   PPO's and APO's updates run the encoder once for both heads instead of
   once per network; networks with memory still run it once each. The
   maths is the same, rounding aside. PPO shares its CNN on images by
@@ -3436,8 +3437,11 @@ PyPI as <code>ajax-rl</code>.</p>
   <code>compute_value_loss</code> take the policy and the values, as
   <code>policy_and_values_on_minibatch</code> gives them, instead of each network's
   parameters and state, and <code>compute_actor_critic_gradients</code> is gone (take
-  one gradient of the summed loss with <code>compute_gradients</code>).</li>
-<li><strong>PPO needs less memory on images.</strong> Its rollout keeps 0/1 images
+  one gradient of the summed loss with <code>compute_gradients</code>).</p>
+<p><em>Upgrading:</em> code calling those losses or
+  <code>ajax.agents.update_steps.compute_actor_critic_gradients</code> changes as
+  above. PPO's and APO's runs with a shared encoder can change by rounding.
+- <strong>PPO needs less memory on images.</strong> Its rollout keeps 0/1 images
   (MinAtar's and octax's, when the observations are not normalised) in a
   byte each, as a replay already did, and each minibatch is read back in
   float32; a CNN critic values the rollout a minibatch's worth of steps at
@@ -3445,15 +3449,18 @@ PyPI as <code>ajax-rl</code>.</p>
   <code>octax:brix</code> with octax's PPO settings (512 envs x 32 steps) on an L40S,
   the training program's temporary memory goes from 2.15 to 0.44 GB per
   seed, so 50 seeds fit under JAX's default memory cap (22 GB; they needed
-  about 108).</li>
-<li><strong>PQN needs less memory on images.</strong> Its rollout keeps 0/1 images
+  about 108).</p>
+<p><em>Upgrading:</em> PPO's runs on 0/1 images can change by rounding. Code that
+  reads PPO's or PQN's <code>agent_state.last_rollout</code> there finds the
+  observations as bool; <code>ajax.buffers.utils.as_read</code> gives them in float32.
+- <strong>PQN needs less memory on images.</strong> Its rollout keeps 0/1 images
   (MinAtar's and octax's, when the observations are not normalised) in a
   byte each, as PPO's does, and each minibatch is read back in float32. The
   maths is the same. On <code>octax:brix</code> with octax's PQN settings (512 envs x
   32 steps) on an L40S, the training program's temporary memory goes from
   1.23 to 0.42 GB per seed, so 50 seeds fit under JAX's default memory cap
-  (21 GB; they needed about 61).</li>
-<li><strong>PQN reads the Q-values it acted with.</strong> PQN's targets bootstrap on
+  (21 GB; they needed about 61).
+- <strong>PQN reads the Q-values it acted with.</strong> PQN's targets bootstrap on
   max_a Q at each step's next observation, for which it ran the Q-network
   over the whole rollout again after collecting it. It now keeps the
   Q-values its acting pass computed, as purejaxql does, and runs the network
@@ -3461,17 +3468,110 @@ PyPI as <code>ajax-rl</code>.</p>
   aside. On Breakout-MinAtar, 50 seeds on an L40S, it goes from 1,827,000
   to 2,026,000 env steps per second (purejaxql's PQN: 2,051,000). The
   rollout's transitions carry those Q-values (<code>Transition.q_values</code>, kept by
-  <code>explore_pipeline(keep_q_values=True)</code>).</li>
-<li><strong>TD3's actor step applies its first critic alone.</strong> TD3's actor loss
+  <code>explore_pipeline(keep_q_values=True)</code>).</p>
+<p><em>Upgrading:</em> PQN's runs can change by rounding.
+- <strong>TD3's actor step applies its first critic alone.</strong> TD3's actor loss
   reads Q1 only, but ran every critic forward and back to the action. The
   maths is the same, rounding aside; on Pendulum-v1, 10 seeds on 4 CPU
-  cores, TD3 trains about 8% faster.</li>
-</ul>
+  cores, TD3 trains about 8% faster.</p>
+<p><em>Upgrading:</em> TD3's runs can change by rounding.
+- <strong>Breakout-MinAtar in the speed comparison.</strong> DQN, PPO and PQN on
+  Breakout-MinAtar with 1, 10 and 50 seeds, every library with MinAtar's
+  network; SB3, SBX and CleanRL step MinAtar's NumPy original
+  (<code>benchmarks/speed</code>, figures in the README and the guide).
+- <strong>octax:brix in the speed comparison.</strong> PPO and PQN on octax's CHIP-8
+  Brix with 1, 10 and 50 seeds on the GPU, against octax's own agents at the
+  commit of riiswa/octax#21: Ajax runs at 0.91 to 0.92 times octax's speed
+  with PPO and 0.97 to 1.00 times with PQN. Ajax's PQN and TD3 cells were
+  timed again after #577 and #580, and the comparison's GPU runs keep JAX's
+  default memory preallocation (<code>benchmarks/speed</code>, figures in the README
+  and the guide).
+- <strong>The benchmark's MinAtar results train MinAtar's network.</strong> DQN, PQN,
+  PPO and UDRL ran their 16 MinAtar cells again (10 seeds, 5,242,880 steps)
+  with MinAtar's network, their default since #572, in place of an MLP on
+  the flattened image; the MLP's records moved to each cell's <code>mlp/</code>
+  folder. PQN's ran after it divided the image by 255 (#575) and UDRL's
+  after its image fix (#576). UDRL's MinAtar cells now run with 16 envs:
+  with one, its policy turned deterministic within 80,000 steps and stopped
+  improving. It learns Breakout and SpaceInvaders that way but not Asterix
+  or Freeway. The benchmark page compares the two networks' scores.
+- <strong>The performance page's Breakout timings train MinAtar's network.</strong> Its
+  CPU-or-GPU and gain-by-seeds tables timed DQN, PQN, PPO and UDRL on
+  Breakout with an MLP on the flattened image; they now time Ajax's default,
+  MinAtar's network. With 10 seeds, one L40S trains them 50 to 238 times as
+  fast as four CPU cores, against 3.7 to 17 times before. TD3's rows were
+  timed again after #577.
+- <strong>The README speed figures are drawn at the README column's width</strong> (838 px
+  on github.com), so their text is about the size of the README's; the
+  time-to-train curves take three columns at most.
+- <strong>Latent models as components: <code>ajax.latent</code>.</strong> Encoders, predictors, the
+  normalisations their latents take and their losses, for agents to compose
+  instead of writing networks of their own: <code>LatentEncoder</code> and
+  <code>LatentPredictor</code> (a trunk, then a head, reading an optional condition such
+  as a task embedding), <code>simnorm</code>, <code>unit_l2</code> and <code>symlog_mse</code>. TD-MPC2's
+  encoder and latent dynamics are now built from them; the critics' ensembles
+  and TD-MPC2's Q ensemble from one <code>ajax.networks.ensembles.stacked</code>; and
+  DreamerV3's head (<code>MLPHead</code>, its decoder among others) moves to
+  <code>ajax.networks.blocks</code>. Results do not change: Ajax's exact pins of TD-MPC2,
+  DreamerV3 and the SAC and TD3 families are bitwise. The old names still
+  import; <code>ajax.agents.TDMPC2.networks.Encoder</code> and <code>Dynamics</code> now build the
+  same modules with a FutureWarning, and go in a later release.
+- <strong>Latent pieces for task-conditioned networks.</strong> The architecture strings
+  take <code>"layernorm(eps, two_pass=True)"</code> (torch's LayerNorm at <code>eps=1e-5</code>;
+  plain <code>"layernorm"</code> is unchanged) and <code>"sphere"</code>, the projection of each
+  feature vector on the sphere of radius <code>sqrt(width)</code>. <code>ajax.latent</code> adds
+  <code>BranchedPredictor</code> (a latent read with the action in one embedding and
+  with a task vector in another, the forward-backward networks' layout),
+  <code>sphere</code>, and two losses: <code>latent_td_loss</code>, which trains a predictor of
+  discounted future latents by temporal difference, and
+  <code>orthonormality_loss</code>; <code>ajax.networks.ensembles.pessimistic_mean</code> reduces
+  an ensemble's outputs. They are the pieces TD-JEPA is built from.
+- <strong>ExORL's datasets load into transition datasets.</strong>
+  <code>ajax.datasets.exorl.load(folder, n_episodes)</code> reads ExORL's exploratory
+  DeepMind Control episodes (Yarats et al., 2022) once extracted, in
+  file-name order, optionally with a task's relabelled rewards in place of
+  the recorded ones; any replay agent then trains on them with
+  <code>train_offline</code>.
+- <strong>DeepMind Control's walker and cheetah tasks, on MuJoCo.</strong>
+  <code>"gymnasium:dmc/&lt;domain&gt;-&lt;task&gt;-v0"</code> runs walker stand, walk, run, flip
+  and spin and cheetah run, run_backward, walk and walk_backward, the tasks
+  TD-JEPA and other zero-shot methods evaluate on (<code>ajax.environments.dmc</code>).
+  They step as dm_control steps them, without dm_control, which needs
+  labmaze and cannot be installed past Python 3.12: a conformance test
+  finds them equal to dm_control 1.0.48's recorded steps.
+  <code>ajax.datasets.exorl.relabel</code> computes a task's rewards from ExORL's
+  recorded simulator states, for <code>load</code>. The tasks' code and models are
+  copied from dm_control (Apache 2.0) and Touati et al.'s
+  <code>controllable_agent</code> (MIT), with their licences; walker spin is written
+  from the definition TD-JEPA's code uses.</p>
 <h3 id="upgrading-from-070">Upgrading from 0.7.0<a class="headerlink" href="#upgrading-from-070" title="Permanent link">&para;</a></h3>
+<p>The changes above that can break code or results each end with an
+<em>Upgrading:</em> note. In brief:</p>
 <ul>
-<li>To keep an MLP on MinAtar's flattened images, pass
-  <code>cnn_image_shape=None</code>.</li>
+<li><strong>MinAtar's games read their image with MinAtar's network</strong>, so MinAtar
+  results differ from 0.7.0's. <em>What to do:</em> pass <code>cnn_image_shape=None</code>
+  to keep the MLP on the flattened image, or, where a call passed
+  <code>cnn_image_shape</code> to an agent other than DQN and PQN, <code>cnn_spec=CNNSpec()</code>
+  to keep that CNN; 0.7.0's MinAtar checkpoints load only with the same
+  setting.</li>
+<li><strong>PQN divides images by 255.</strong> <em>What to do:</em> pass a <code>cnn_spec</code> with
+  <code>image_divisor=1.0</code> (above) to keep 0.7.0's network, also to run a PQN
+  checkpoint trained on images by 0.7.0.</li>
+<li><strong>UDRL's hidden layers come after the command on images.</strong> <em>What to do:</em>
+  pass <code>head_architecture=()</code> to keep 0.7.0's layout.</li>
+<li><strong>Renamed and removed names:</strong></li>
+<li><code>QNetwork</code>'s, <code>DuelingQNetwork</code>'s and <code>PQNNetwork</code>'s output-layer
+    initialiser is <code>output_kernel_init</code>; <code>head_kernel_init</code> now initialises
+    their head layers.</li>
+<li><code>ajax.agents.update_steps.compute_actor_critic_gradients</code> is gone, and
+    PPO's and APO's <code>compute_policy_loss</code> and <code>compute_value_loss</code> take the
+    policy and the values (<code>policy_and_values_on_minibatch</code>).</li>
+<li>PPO's and PQN's <code>last_rollout</code> keeps 0/1 images as bool; read them with
+    <code>ajax.buffers.utils.as_read</code>.</li>
+<li><strong>Some results move by float32 rounding</strong>, with the same algorithms:
+  PPO and APO with a shared encoder, PPO on 0/1 images, PQN and TD3.</li>
 </ul>
+<p><em>What to do:</em> compare with runs of this version.</p>
 <h2 id="070">0.7.0<a class="headerlink" href="#070" title="Permanent link">&para;</a></h2>
 <p>2026-11-30. What a user of 0.6.0 meets:</p>
 <ul>

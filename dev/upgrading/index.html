@@ -2992,8 +2992,8 @@ page. <code>latest</code> is the newest release and <code>dev</code> is built fr
 changes not released yet.</p>
 <h2 id="what-a-version-number-tells-you">What a version number tells you<a class="headerlink" href="#what-a-version-number-tells-you" title="Permanent link">&para;</a></h2>
 <p>Versions follow semantic versioning. Before 1.0, a breaking change bumps
-the minor version (0.6.0 to 0.7.0) and a fix bumps the patch (0.6.0 to
-0.6.1). Breaking means one of:</p>
+the minor version (0.7.0 to 0.8.0) and a fix bumps the patch (0.7.0 to
+0.7.1). Breaking means one of:</p>
 <ul>
 <li>a public name removed or renamed;</li>
 <li>a default changed, or a result that a fixed seed gave before;</li>
@@ -3001,7 +3001,7 @@ the minor version (0.6.0 to 0.7.0) and a fix bumps the patch (0.6.0 to
 <li>a task or environment definition changed.</li>
 </ul>
 <p>A project that needs stable results pins the minor version, for example
-<code>ajax-rl&gt;=0.7,&lt;0.8</code>.</p>
+<code>ajax-rl&gt;=0.8,&lt;0.9</code>.</p>
 <h2 id="the-notes-of-each-release">The notes of each release<a class="headerlink" href="#the-notes-of-each-release" title="Permanent link">&para;</a></h2>
 <p>Each release's changelog entry has a section listing what can break code or
 results that worked on the release before, with what to do about each:</p>
@@ -3014,6 +3014,11 @@ results that worked on the release before, with what to do about each:</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>0.7.0</td>
+<td>0.8.0</td>
+<td><a href="../changelog/#upgrading-from-070">Upgrading from 0.7.0</a></td>
+</tr>
 <tr>
 <td>0.6.0</td>
 <td>0.7.0</td>

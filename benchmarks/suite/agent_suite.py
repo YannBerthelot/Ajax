@@ -89,7 +89,8 @@ def minatar(
 
 
 #: Label -> benchmark. The agent is the label's part before any "-". Every
-#: hyperparameter is the agent's default but n_envs, set to its paper's.
+#: hyperparameter is the agent's default but n_envs, set to its paper's
+#: (UDRL's, which its paper does not give, as its entry says).
 BENCHMARKS = {
     "SAC": cheetah("one env, as in its paper's MuJoCo runs"),
     "TD3": cheetah("one env, as in its paper's MuJoCo runs"),
@@ -126,7 +127,11 @@ BENCHMARKS = {
     "PQN": minatar("128 envs, its reference's MinAtar config", n_envs=128),
     "PPO-MinAtar": minatar("8 envs, the PPO paper's Atari actors", n_envs=8),
     "UDRL": minatar(
-        "one env; discrete actions and episodic returns, as most of its paper's tasks"
+        "16 envs: its defaults (64 steps and 64 batches of 64 per iteration, a"
+        " replay of 64 segments) fit 16 envs' updates per collected step and"
+        " replay size; with one env its policy turned deterministic within"
+        " 80,000 steps on MinAtar and stopped improving (2026-12-01)",
+        n_envs=16,
     ),
 }
 

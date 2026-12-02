@@ -37,6 +37,7 @@ timed stretch.
 | SB3, SBX | `Algorithm("MlpPolicy", env).learn(n)`, Gymnasium environments in a DummyVecEnv; on Breakout-MinAtar `"CnnPolicy"`, MinAtar's network its features extractor | on the CPU, all the processes at once or four at a time, torch at one thread each |
 | CleanRL | its single-file scripts (`../reference/vendor/cleanrl`), unmodified but on Breakout-MinAtar, where copies take MinAtar's network (`*_minatar.py`): JAX versions for TD3 and DQN, which its docs call faster | on the CPU, all the processes at once or four at a time, torch at one thread each |
 | Brax | `brax.training.agents.{sac,ppo}.train` | on the CPU, all the processes at once or four at a time |
+| octax | `octax.agents.{PPOOctax,PQNOctax}` built as its `train.py` builds them, `jax.jit(jax.vmap(...train))` | one program, the seeds vmapped; GPU only |
 
 Four at a time is one process per core: the four-process run's speed stands
 for ten seeds (2.5 rounds of four) and fifty (12.5 rounds), so a library is
@@ -89,6 +90,11 @@ it pins 0.9.2. torch is 2.15.0 for SB3, SBX and CleanRL. The projects of
 and an older JAX; changing them would change the fingerprints of their
 recorded runs, so the speed comparison has its own.
 
+`envs/octax` pins octax at the commit of riiswa/octax#21 (1f87b1f, not yet
+released), with gymnax 0.0.9 as octax's training requirements ask. For the
+octax cells, Ajax's environment gets the same commit installed without its
+dependencies; each record names the commit.
+
 Two seams adapt third-party code without editing it, as `../reference`
 does: gymnax 1.0's step returns `terminated, truncated`, and PureJaxRL and
 purejaxql, written for gymnax 0.0, get one `done`; PureJaxRL's `dqn.py` calls
@@ -137,6 +143,13 @@ The segments are sized so that a stretch lasts about a minute (twenty
 seconds at least) on four of bob's cores (`SEGMENTS` in `speed_specs.py`). Each
 record notes how busy its cores and their SMT siblings were meanwhile, against
 the run's own CPU time, so a stretch that shared its cores shows.
+
+On the GPU, each run keeps JAX's default memory handling: it takes 75% of the
+card at start-up, as one pool. The records up to 1 December 2026 turned that
+off (`XLA_PYTHON_CLIENT_PREALLOCATE=false`). After a fresh compile, whose
+autotuning had split the pool, 50 seeds on octax:brix then found no room for
+their one 20.5 GB buffer. Ajax's PPO there took 91.8 s with the default and
+92.0 s without for the same steps, so those records stand.
 
 ## Running it
 

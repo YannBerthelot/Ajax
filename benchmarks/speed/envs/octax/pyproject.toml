@@ -1,0 +1,28 @@
+# octax's own agents (octax.agents, on rejax: its "training" extra) for the
+# speed comparison (../../README.md), at the JAX, Flax and Optax versions of
+# Ajax's uv.lock. octax is the commit of riiswa/octax#21, not yet released:
+# its agents convolve over the screen's rows and columns with the frames as
+# channels, as Ajax's octax network does (owner, 2026-12-01). octax imports
+# OpenCV and Pillow when imported but lists them only in its gui extra, so
+# they are named here, as Ajax's octax extra does.
+[project]
+name = "speed-octax"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+    "jax==0.11.2",
+    "flax==0.12.12",
+    "optax==0.2.9",
+    "octax[training] @ git+https://github.com/YannBerthelot/octax@1f87b1f0cf5a310455ce64cdfbeccc9d3f930d5e",
+    # octax's requirements_training.txt: rejax reads gymnax 0.0's five-value step.
+    "gymnax==0.0.9",
+    "opencv-python-headless>=4.10.0.84",
+    "pillow>=10.1",
+]
+
+[tool.uv]
+package = false
+
+[project.optional-dependencies]
+# The GPU runs: `uv sync --extra cuda`.
+cuda = ["jax[cuda]==0.11.2"]

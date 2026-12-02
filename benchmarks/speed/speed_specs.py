@@ -24,9 +24,9 @@ FAMILIES = {
 TASKS = {
     "SAC": ("Pendulum-v1", "HalfCheetah-v5"),
     "TD3": ("Pendulum-v1", "HalfCheetah-v5"),
-    "PPO": ("CartPole-v1", "HalfCheetah-v5", "Breakout-MinAtar"),
+    "PPO": ("CartPole-v1", "HalfCheetah-v5", "Breakout-MinAtar", "octax:brix"),
     "DQN": ("CartPole-v1", "Breakout-MinAtar"),
-    "PQN": ("CartPole-v1", "Breakout-MinAtar"),
+    "PQN": ("CartPole-v1", "Breakout-MinAtar", "octax:brix"),
 }
 
 #: Algorithm -> the libraries that have it. Brax's PPO has no discrete
@@ -34,15 +34,29 @@ TASKS = {
 LIBRARIES = {
     "SAC": ("Ajax", "SB3", "SBX", "CleanRL", "Brax"),
     "TD3": ("Ajax", "SB3", "SBX", "CleanRL"),
-    "PPO": ("Ajax", "SB3", "SBX", "CleanRL", "PureJaxRL", "Brax"),
+    "PPO": ("Ajax", "SB3", "SBX", "CleanRL", "PureJaxRL", "Brax", "octax"),
     "DQN": ("Ajax", "SB3", "SBX", "CleanRL", "PureJaxRL"),
-    "PQN": ("Ajax", "CleanRL", "purejaxql"),
+    "PQN": ("Ajax", "CleanRL", "purejaxql", "octax"),
 }
 UNSUPPORTED = {("PPO", "CartPole-v1", "Brax"), ("PPO", "Breakout-MinAtar", "Brax")}
+#: octax's games exist only in JAX, as gymnax environments: Ajax and octax's
+#: own agents (octax.agents, on rejax) run them, and octax's agents run
+#: nothing else.
+OCTAX_TASKS = ("octax:brix",)
+#: Tasks timed on the GPU only: octax's emulator runs about 44 CHIP-8
+#: instructions per step for each of 512 environments a seed, and on four CPU
+#: cores neither Ajax nor octax's agents finished a one-update run in 15
+#: minutes (2026-11-30).
+GPU_ONLY_TASKS = OCTAX_TASKS
+for _algorithm in ("PPO", "PQN"):
+    for _task in TASKS[_algorithm]:
+        for _library in LIBRARIES[_algorithm]:
+            if _library != "Ajax" and (_library == "octax") != (_task in OCTAX_TASKS):
+                UNSUPPORTED.add((_algorithm, _task, _library))
 
 #: Libraries that train every seed in one compiled program; the others run
 #: one seed per process.
-ONE_PROGRAM = ("Ajax", "PureJaxRL", "purejaxql")
+ONE_PROGRAM = ("Ajax", "PureJaxRL", "purejaxql", "octax")
 #: The seed counts every cell is timed at.
 SEEDS = (1, 10, 50)
 #: A process-per-seed library is also timed with this many processes at
@@ -216,6 +230,39 @@ EXCEPTIONS = {
 #: Environment ids. The Gymnasium libraries step C MuJoCo; CleanRL's scripts
 #: need Gymnasium 0.29's vector API, which has HalfCheetah-v4, the same model.
 #: Ajax, Brax and PureJaxRL step gymnasium-mjx's HalfCheetah-v5 on MJX.
+#: octax's games as octax's agents train them: riiswa/octax @3aa53b5
+#: conf/config.yaml, the rest rejax 0.1.3's defaults (PPO, PQN and
+#: EpsilonGreedyMixin). Its train.py builds PPO whatever `agent` says
+#: (train.py:58-59); PQN takes the same file. Ajax reads the game with the
+#: networks "octax:<game>" declares, octax's agents' own. Neither clips
+#: gradients (rejax's max_grad_norm is inf).
+OCTAX = {"cnn": "octax", "hidden": (256,), "activation": "relu"}
+_OCTAX_LOOP = {
+    "n_envs": 512,
+    "n_steps": 32,
+    "n_epochs": 4,
+    "n_minibatches": 32,
+    "learning_rate": 5e-4,
+    "gamma": 0.99,
+    "max_grad_norm": None,
+}
+SETTINGS[("PPO", "octax:brix")] = {
+    **OCTAX,
+    **_OCTAX_LOOP,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.01,
+    "vf_coef": 0.5,
+    "normalize": False,
+}
+SETTINGS[("PQN", "octax:brix")] = {
+    **OCTAX,
+    **_OCTAX_LOOP,
+    "layer_norm": True,
+    "q_lambda": 0.9,
+    "epsilon": (1.0, 0.05, 0.1),
+}
+
 #: SB3, SBX and CleanRL step MinAtar's original NumPy Breakout, its minimal
 #: action set (the three gymnax has), registered by speed_clock.
 _MINATAR_IDS = {"Breakout-MinAtar": "BreakoutMinAtar-v1"}
@@ -274,6 +321,9 @@ WARMUP = {
     "DQN-Breakout-MinAtar": 6_000,
     "PPO-Breakout-MinAtar": 2_048,
     "PQN-Breakout-MinAtar": 8_192,
+    # One update of 512 environments by 32 steps.
+    "PPO-octax:brix": 16_384,
+    "PQN-octax:brix": 16_384,
 }
 #: (algorithm, task, "python" | "compiled", seeds, device) -> the timed
 #: stretch, in steps per seed: about a minute for the slowest library of its
@@ -349,6 +399,12 @@ SEGMENTS = {
     ("PQN", "Breakout-MinAtar", "compiled", 10, "cpu"): 36_864,
     ("PQN", "Breakout-MinAtar", "compiled", 1, "gpu"): 14_000_128,
     ("PQN", "Breakout-MinAtar", "compiled", 10, "gpu"): 3_641_344,
+    # octax:brix, from a calibration pass on 2026-12-01: 50,000 to 92,000
+    # steps a second with one seed, 51,000 to 56,000 with ten.
+    ("PPO", "octax:brix", "compiled", 1, "gpu"): 2_097_152,
+    ("PPO", "octax:brix", "compiled", 10, "gpu"): 163_840,
+    ("PQN", "octax:brix", "compiled", 1, "gpu"): 2_097_152,
+    ("PQN", "octax:brix", "compiled", 10, "gpu"): 163_840,
 }
 
 

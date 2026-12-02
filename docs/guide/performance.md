@@ -44,15 +44,15 @@ And Ajax against each library, with as many seeds:
 <!-- speed-by-family:start -->
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
-- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 76.7 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 0.9 times SB3's speed (PPO, HalfCheetah-v5) to 1.1 times PureJaxRL's speed (PPO, CartPole-v1)
-- **DQN and PQN**: 1.0 times purejaxql's speed (PQN, Breakout-MinAtar) to 1.3 times PureJaxRL's speed (DQN, CartPole-v1)
+- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 77.6 times SB3's speed (TD3, Pendulum-v1)
+- **PPO**: 0.9 times octax's speed (PPO, octax:brix) to 1.1 times PureJaxRL's speed (PPO, CartPole-v1)
+- **DQN and PQN**: 1.0 times octax's speed (PQN, octax:brix) to 1.3 times PureJaxRL's speed (DQN, CartPole-v1)
 
 With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
 
-- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 81.6 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 0.9 times PureJaxRL's speed (PPO, Breakout-MinAtar) to 1.0 times PureJaxRL's speed (PPO, CartPole-v1)
-- **DQN and PQN**: 0.8 times purejaxql's speed (PQN, CartPole-v1) to 1.5 times PureJaxRL's speed (DQN, Breakout-MinAtar)
+- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 89.7 times SB3's speed (TD3, Pendulum-v1)
+- **PPO**: 0.9 times octax's speed (PPO, octax:brix) to 1.0 times PureJaxRL's speed (PPO, CartPole-v1)
+- **DQN and PQN**: 0.9 times purejaxql's speed (PQN, CartPole-v1) to 1.5 times PureJaxRL's speed (DQN, Breakout-MinAtar)
 
 | Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together) | Fastest other (env steps/s, all seeds together) | Ajax ÷ fastest other (above 1: Ajax faster) |
 |---|---|---:|---|---|---:|
@@ -62,33 +62,39 @@ With 50 seeds, against the fastest other library on each task, each library on i
 | SAC | HalfCheetah-v5 | 1 | 650 (one L40S, one program) | Brax, 413 (one L40S, one process) | 1.57 |
 | SAC | HalfCheetah-v5 | 10 | 5,553 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 13.44 |
 | SAC | HalfCheetah-v5 | 50 | 15,409 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 37.29 |
-| TD3 | Pendulum-v1 | 1 | 7,005 (one L40S, one program) | CleanRL, 547 (one L40S, one process) | 12.81 |
-| TD3 | Pendulum-v1 | 10 | 43,733 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 76.68 |
-| TD3 | Pendulum-v1 | 50 | 46,553 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 81.63 |
-| TD3 | HalfCheetah-v5 | 1 | 656 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.27 |
-| TD3 | HalfCheetah-v5 | 10 | 5,634 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 10.87 |
-| TD3 | HalfCheetah-v5 | 50 | 17,359 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 33.48 |
+| TD3 | Pendulum-v1 | 1 | 6,895 (one L40S, one program) | CleanRL, 547 (one L40S, one process) | 12.61 |
+| TD3 | Pendulum-v1 | 10 | 44,274 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 77.63 |
+| TD3 | Pendulum-v1 | 50 | 51,157 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 89.70 |
+| TD3 | HalfCheetah-v5 | 1 | 663 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.28 |
+| TD3 | HalfCheetah-v5 | 10 | 5,679 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 10.95 |
+| TD3 | HalfCheetah-v5 | 50 | 18,261 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 35.22 |
 | PPO | CartPole-v1 | 1 | 153,975 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 0.93 |
 | PPO | CartPole-v1 | 10 | 983,365 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 1.08 |
 | PPO | CartPole-v1 | 50 | 4,198,491 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 1.01 |
 | PPO | HalfCheetah-v5 | 1 | 1,208 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.69 |
 | PPO | HalfCheetah-v5 | 10 | 6,589 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.93 |
 | PPO | HalfCheetah-v5 | 50 | 29,491 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.00 |
-| PPO | Breakout-MinAtar | 1 | 114,728 (one L40S, one program) | PureJaxRL, 105,458 (one L40S, one program) | 1.09 |
-| PPO | Breakout-MinAtar | 10 | 515,792 (one L40S, one program) | PureJaxRL, 552,843 (one L40S, one program) | 0.93 |
-| PPO | Breakout-MinAtar | 50 | 893,876 (one L40S, one program) | PureJaxRL, 988,196 (one L40S, one program) | 0.90 |
+| PPO | Breakout-MinAtar | 1 | 116,116 (one L40S, one program) | PureJaxRL, 105,458 (one L40S, one program) | 1.10 |
+| PPO | Breakout-MinAtar | 10 | 533,396 (one L40S, one program) | PureJaxRL, 552,843 (one L40S, one program) | 0.96 |
+| PPO | Breakout-MinAtar | 50 | 973,813 (one L40S, one program) | PureJaxRL, 988,196 (one L40S, one program) | 0.99 |
+| PPO | octax:brix | 1 | 69,940 (one L40S, one program) | octax, 77,164 (one L40S, one program) | 0.91 |
+| PPO | octax:brix | 10 | 50,168 (one L40S, one program) | octax, 55,422 (one L40S, one program) | 0.91 |
+| PPO | octax:brix | 50 | 44,707 (one L40S, one program) | octax, 48,763 (one L40S, one program) | 0.92 |
 | DQN | CartPole-v1 | 1 | 20,328 (one L40S, one program) | PureJaxRL, 18,221 (one L40S, one program) | 1.12 |
 | DQN | CartPole-v1 | 10 | 267,494 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 1.29 |
 | DQN | CartPole-v1 | 50 | 1,209,215 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 1.24 |
 | DQN | Breakout-MinAtar | 1 | 7,555 (one L40S, one program) | PureJaxRL, 7,176 (one L40S, one program) | 1.05 |
 | DQN | Breakout-MinAtar | 10 | 42,980 (one L40S, one program) | PureJaxRL, 35,163 (one L40S, one program) | 1.22 |
 | DQN | Breakout-MinAtar | 50 | 75,040 (one L40S, one program) | PureJaxRL, 48,434 (one L40S, one program) | 1.55 |
-| PQN | CartPole-v1 | 1 | 286,764 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 1.12 |
-| PQN | CartPole-v1 | 10 | 2,201,187 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 1.02 |
-| PQN | CartPole-v1 | 50 | 5,718,477 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.84 |
-| PQN | Breakout-MinAtar | 1 | 522,799 (one L40S, one program) | purejaxql, 468,370 (one L40S, one program) | 1.12 |
-| PQN | Breakout-MinAtar | 10 | 1,207,904 (one L40S, one program) | purejaxql, 1,250,800 (one L40S, one program) | 0.97 |
-| PQN | Breakout-MinAtar | 50 | 1,826,538 (one L40S, one program) | purejaxql, 2,050,704 (one L40S, one program) | 0.89 |
+| PQN | CartPole-v1 | 1 | 282,244 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 1.10 |
+| PQN | CartPole-v1 | 10 | 2,191,692 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 1.01 |
+| PQN | CartPole-v1 | 50 | 6,184,234 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.91 |
+| PQN | Breakout-MinAtar | 1 | 522,668 (one L40S, one program) | purejaxql, 468,370 (one L40S, one program) | 1.12 |
+| PQN | Breakout-MinAtar | 10 | 1,312,047 (one L40S, one program) | purejaxql, 1,250,800 (one L40S, one program) | 1.05 |
+| PQN | Breakout-MinAtar | 50 | 2,143,074 (one L40S, one program) | purejaxql, 2,050,704 (one L40S, one program) | 1.05 |
+| PQN | octax:brix | 1 | 76,975 (one L40S, one program) | octax, 79,627 (one L40S, one program) | 0.97 |
+| PQN | octax:brix | 10 | 56,219 (one L40S, one program) | octax, 56,230 (one L40S, one program) | 1.00 |
+| PQN | octax:brix | 50 | 49,806 (one L40S, one program) | octax, 49,681 (one L40S, one program) | 1.00 |
 
 Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor or one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
 <!-- speed-by-family:end -->
@@ -114,8 +120,16 @@ Environment steps per second over every seed together, from a stretch of trainin
   cut at 1,000 steps. Every library reads the 10 x 10 x 4 image with
   MinAtar's network (Young and Tian, 2019): a 3x3 convolution of 16
   channels, then a dense layer of 128 units.
-- **CartPole and Breakout-MinAtar**: Brax's PPO has no discrete actions, so
-  it skips both.
+- **octax:brix**: Ajax and octax's own agents (`octax.agents`, built on
+  rejax) step octax's JAX CHIP-8 emulator running Brix; only these two are
+  timed there. Both read the last 4 frames of the 32 x 64 screen with
+  octax's network: convolutions of 32, 64 and 64 channels, then a dense
+  layer of 256 units. octax runs at the commit of riiswa/octax#21, which
+  makes its agents' convolutions slide over the screen's rows and columns
+  (its 0.1.1 release slides them over frames and rows). Only the GPU is
+  timed: on four CPU cores a cell would take hours.
+- **CartPole, Breakout-MinAtar and octax:brix**: Brax's PPO has no discrete
+  actions, so it skips them.
 - **What is timed**: environment steps per second over every seed, during a
   stretch of training once the updates run. Compilation, start-up and
   evaluations are left out. The machine is shared, so every number in the
@@ -130,7 +144,14 @@ Environment steps per second over every seed together, from a stretch of trainin
   them. On the GPU, #551 and #555 also made SAC about 3 to
   4% faster. Its PPO Breakout-MinAtar cells were timed again after #571,
   which runs a shared encoder once per minibatch: 1.4 to 1.9 times as fast
-  as before with 10 and 50 seeds.
+  as before with 10 and 50 seeds, and once more after #578, where PPO keeps
+  0/1 images in a byte. Its PQN cells were timed again after #577, where PQN
+  bootstraps from the Q-values it acts with, and #580, where PQN keeps 0/1
+  images as booleans; its TD3 cells after #577, where TD3's actor step
+  applies one critic. Its octax:brix cells came after all three.
+  Its PPO and SAC cells on HalfCheetah with 50 seeds and MJX's physics on the
+  GPU were timed again with the card to themselves: the first run had shared
+  it with another user's jobs.
 - **Off by default**: `train(unroll_ticks=True)` runs an agent that updates
   every few steps as one GPU graph per update. DQN on CartPole with 10 seeds
   then trained at about 322,000 environment steps per second on the L40S,
@@ -147,35 +168,35 @@ purejaxql's MinAtar configuration for PQN:
 ??? note "Settings"
 
     <!-- speed-settings:start -->
-    | Setting | SAC | TD3 | PPO, CartPole-v1 | PPO, HalfCheetah-v5 | PPO, Breakout-MinAtar | DQN, CartPole-v1 | DQN, Breakout-MinAtar | PQN, CartPole-v1 | PQN, Breakout-MinAtar |
-    |---|---|---|---|---|---|---|---|---|---|
-    | Environments per seed | 1 | 1 | 4 | 1 | 8 | 1 | 1 | 32 | 128 |
-    | Rollout steps per environment |  |  | 128 | 2,048 | 128 |  |  | 64 | 32 |
-    | Epochs per rollout |  |  | 4 | 10 | 4 |  |  | 4 | 2 |
-    | Minibatches per epoch |  |  | 4 | 32 | 4 |  |  | 16 | 32 |
-    | Batch size | 256 | 256 |  |  |  | 128 | 32 |  |  |
-    | Replay buffer | 1,000,000 | 1,000,000 |  |  |  | 10,000 | 100,000 |  |  |
-    | Updates per environment step | 1 | 1 |  |  |  |  |  |  |  |
-    | Environment steps per update |  |  |  |  |  | 10 | 1 |  |  |
-    | Environment steps per target copy |  |  |  |  |  | 500 | 1,000 |  |  |
-    | Updates start after | 1,000 | 1,000 |  |  |  | 1,000 | 5,000 |  |  |
-    | Convolution before the hidden layers |  |  |  |  | 16 channels, 3x3 |  | 16 channels, 3x3 |  | 16 channels, 3x3 |
-    | Hidden layers | 256-256 | 256-256 | 64-64 | 64-64 | 128 | 120-84 | 128 | 256-256 | 128 |
-    | Activation | relu | relu | tanh | tanh | relu | relu | relu | relu | relu |
-    | Layer norm |  |  |  |  |  |  |  | yes | yes |
-    | Learning rate | 0.0003 | 0.0003 | 0.00025 | 0.0003 | 0.00025 | 0.00025 | 0.00025 | 0.0001 | 0.0005 |
-    | Discount | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 |
-    | Target smoothing | 0.005 | 0.005 |  |  |  |  |  |  |  |
-    | Policy delay |  | 2 |  |  |  |  |  |  |  |
-    | Target noise (clip) |  | 0.2 (0.5) |  |  |  |  |  |  |  |
-    | Exploration noise |  | 0.1 |  |  |  |  |  |  |  |
-    | Epsilon (final, decay share) |  |  |  |  |  | 1 to 0.05 (50%) | 1 to 0.1 (2%) | 1 to 0.2 (20%) | 1 to 0.05 (10%) |
-    | GAE lambda |  |  | 0.95 | 0.95 | 0.95 |  |  |  |  |
-    | Q(lambda) |  |  |  |  |  |  |  | 0.95 | 0.65 |
-    | Clip range |  |  | 0.2 | 0.2 | 0.1 |  |  |  |  |
-    | Entropy coefficient |  |  | 0.01 | 0 | 0.01 |  |  |  |  |
-    | Gradient norm clip |  |  | 0.5 | 0.5 | 0.5 |  |  | 10 | 10 |
-    | Observation and reward normalisation |  |  | no | yes | no |  |  |  |  |
+    | Setting | SAC | TD3 | PPO, CartPole-v1 | PPO, HalfCheetah-v5 | PPO, Breakout-MinAtar | PPO, octax:brix | DQN, CartPole-v1 | DQN, Breakout-MinAtar | PQN, CartPole-v1 | PQN, Breakout-MinAtar | PQN, octax:brix |
+    |---|---|---|---|---|---|---|---|---|---|---|---|
+    | Environments per seed | 1 | 1 | 4 | 1 | 8 | 512 | 1 | 1 | 32 | 128 | 512 |
+    | Rollout steps per environment |  |  | 128 | 2,048 | 128 | 32 |  |  | 64 | 32 | 32 |
+    | Epochs per rollout |  |  | 4 | 10 | 4 | 4 |  |  | 4 | 2 | 4 |
+    | Minibatches per epoch |  |  | 4 | 32 | 4 | 32 |  |  | 16 | 32 | 32 |
+    | Batch size | 256 | 256 |  |  |  |  | 128 | 32 |  |  |  |
+    | Replay buffer | 1,000,000 | 1,000,000 |  |  |  |  | 10,000 | 100,000 |  |  |  |
+    | Updates per environment step | 1 | 1 |  |  |  |  |  |  |  |  |  |
+    | Environment steps per update |  |  |  |  |  |  | 10 | 1 |  |  |  |
+    | Environment steps per target copy |  |  |  |  |  |  | 500 | 1,000 |  |  |  |
+    | Updates start after | 1,000 | 1,000 |  |  |  |  | 1,000 | 5,000 |  |  |  |
+    | Convolution before the hidden layers |  |  |  |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |  | 16 channels, 3x3 |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |
+    | Hidden layers | 256-256 | 256-256 | 64-64 | 64-64 | 128 | 256 | 120-84 | 128 | 256-256 | 128 | 256 |
+    | Activation | relu | relu | tanh | tanh | relu | relu | relu | relu | relu | relu | relu |
+    | Layer norm |  |  |  |  |  |  |  |  | yes | yes | yes |
+    | Learning rate | 0.0003 | 0.0003 | 0.00025 | 0.0003 | 0.00025 | 0.0005 | 0.00025 | 0.00025 | 0.0001 | 0.0005 | 0.0005 |
+    | Discount | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 |
+    | Target smoothing | 0.005 | 0.005 |  |  |  |  |  |  |  |  |  |
+    | Policy delay |  | 2 |  |  |  |  |  |  |  |  |  |
+    | Target noise (clip) |  | 0.2 (0.5) |  |  |  |  |  |  |  |  |  |
+    | Exploration noise |  | 0.1 |  |  |  |  |  |  |  |  |  |
+    | Epsilon (final, decay share) |  |  |  |  |  |  | 1 to 0.05 (50%) | 1 to 0.1 (2%) | 1 to 0.2 (20%) | 1 to 0.05 (10%) | 1 to 0.05 (10%) |
+    | GAE lambda |  |  | 0.95 | 0.95 | 0.95 | 0.95 |  |  |  |  |  |
+    | Q(lambda) |  |  |  |  |  |  |  |  | 0.95 | 0.65 | 0.9 |
+    | Clip range |  |  | 0.2 | 0.2 | 0.1 | 0.2 |  |  |  |  |  |
+    | Entropy coefficient |  |  | 0.01 | 0 | 0.01 | 0.01 |  |  |  |  |  |
+    | Gradient norm clip |  |  | 0.5 | 0.5 | 0.5 |  |  |  | 10 | 10 |  |
+    | Observation and reward normalisation |  |  | no | yes | no | no |  |  |  |  |  |
 
     - CleanRL's PQN: 120-84 layers with layer norm (fixed in pqn.py); on Breakout-MinAtar, MinAtar's network with layer norm (pqn_minatar.py).
     - PureJaxRL's PPO: 256-256 layers on HalfCheetah (fixed in ppo_continuous_action.py); on Breakout-MinAtar, MinAtar's network in place of its MLP, the image its scripts flatten restored in the network.
@@ -521,7 +542,7 @@ On four CPU cores and on one GPU, on CheetahRun (top) and Breakout-MinAtar
 | Agent | Task | Four CPU cores | One NVIDIA L40S | Gain | Compile s, CPU / GPU |
 |---|---|---:|---:|---:|---:|
 | SAC | CheetahRun | 45 | 1,171 | 26 times | 51 / 26 |
-| TD3 | CheetahRun | 62 | 1,351 | 22 times | 50 / 26 |
+| TD3 | CheetahRun | 65 | 1,369 | 21 times | 51 / 30 |
 | ASAC | CheetahRun | 42 | 1,155 | 27 times | 60 / 26 |
 | RVI-SAC | CheetahRun | 47 | 1,149 | 24 times | 58 / 32 |
 | AVG | CheetahRun | 592 | 1,640 | 2.8 times | 59 / 10 |
@@ -532,16 +553,20 @@ On four CPU cores and on one GPU, on CheetahRun (top) and Breakout-MinAtar
 | CrossQ | CheetahRun | 1 | 97 | 94 times | 68 / 32 |
 | DreamerV3 | CheetahRun | 0.064 | 7.1 | 110 times | 51 / 169 |
 | TD-MPC2 | CheetahRun | 0.38 | 38 | 101 times | 120 / 129 |
-| DQN | Breakout | 4,629 | 17,027 | 3.7 times | 10 / 5 |
-| PQN | Breakout | 24,766 | 433,098 | 17 times | 10 / 13 |
-| PPO | Breakout | 8,413 | 87,183 | 10 times | 16 / 18 |
-| UDRL | Breakout | 1,156 | 7,132 | 6.2 times | 13 / 12 |
+| DQN | Breakout | 182 | 9,119 | 50 times | 9 / 5 |
+| PQN | Breakout | 1,138 | 132,646 | 117 times | 16 / 14 |
+| PPO | Breakout | 224 | 53,477 | 238 times | 19 / 14 |
+| UDRL | Breakout | 704 | 41,809 | 59 times | 21 / 19 |
 
-Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits `aade1b5` and `7687a4d` and `7bc8b3c` ([records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6)). On CheetahRun and HalfCheetah-v5, the CPU column runs MJX's pure-JAX physics, the GPU column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX devices, one per core (`JAX_NUM_CPU_DEVICES`).
+Environment steps per second per seed, higher is faster, with 10 seeds trained together: the run makes 10 times as many in all. Each is timed on a segment of training once the agent's updates run, without evaluations; the compile seconds are those of the run's first call. The CPU column ran on four cores of an AMD EPYC 9454 48-Core Processor, the GPU column on one NVIDIA L40S of the same machine, at commits `aade1b5` and `b4b0db7` and `7687a4d` and `39403af` and `93f4872` and `7bc8b3c` ([records](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/suite/results/timing-0.6)). On CheetahRun and HalfCheetah-v5, the CPU column runs MJX's pure-JAX physics, the GPU column runs MuJoCo Warp. The CPU column splits the seeds over 4 JAX devices, one per core (`JAX_NUM_CPU_DEVICES`).
 <!-- agent-timing:end -->
 
-The Breakout rows, here and by seeds below, timed an MLP on the flattened
-image, not MinAtar's CNN, and will be re-timed with the CNN.
+The Breakout rows, here and by seeds below, train with MinAtar's network,
+Ajax's default on MinAtar's games since #572: PPO's after #578, PQN's after
+#580 and UDRL's after #576, with UDRL at 16 environments per seed, the
+setting #574 gives the benchmark. Their records' commits 39403af, 93f4872,
+01ab737 and b4b0db7 are local: main at 1a9e961, bab8cfc, 2cf13b2 and 8d258a7
+with timing records and UDRL's setting added.
 
 Each agent has the [benchmark's](../reproduction/benchmark.md) settings,
 except that the off-policy agents started their updates by step 256 in these
@@ -558,10 +583,11 @@ turns these speeds into hours.
 
 A GPU gains most where updates take the time: many critics, wide networks
 and world models (REDQ, TQC, CrossQ, DreamerV3, TD-MPC2) train about 60 to
-110 times as fast on the L40S. It gains little on one simulator step per seed:
-AVG, APO and DQN gain 1.7 to 3.7 times, and PPO on CheetahRun runs faster on
-the four CPU cores: with one environment per seed, the card steps only 10
-simulations at a time.
+110 times as fast on the L40S, and the Breakout agents, whose convolutions
+are slow on the CPU, 50 to 238 times. It gains little on one simulator step
+per seed: AVG and APO gain 1.7 to 2.8 times, and PPO on CheetahRun runs
+faster on the four CPU cores: with one environment per seed, the card steps
+only 10 simulations at a time.
 
 How the gain changes with the number of seeds trained together, on
 HalfCheetah-v5 through gymnasium-mjx, the
@@ -577,7 +603,7 @@ and at 50 about 500 GB.
 | Agent | Task | 1 seed | 10 seeds | 50 seeds |
 |---|---|---:|---:|---:|
 | SAC | HalfCheetah-v5 | 2.6 | 12 | 39 |
-| TD3 | HalfCheetah-v5 | 2.2 | 10 | 37 |
+| TD3 | HalfCheetah-v5 | 1.8 | 9.1 | 31 |
 | ASAC | HalfCheetah-v5 | 2.3 | 13 | 36 |
 | RVI-SAC | HalfCheetah-v5 | 2.3 | 13 | 38 |
 | AVG | HalfCheetah-v5 | 2.3 | 1.9 | 8.7 |
@@ -588,23 +614,24 @@ and at 50 about 500 GB.
 | CrossQ | HalfCheetah-v5 | 52 | 86 | 86 |
 | DreamerV3 | HalfCheetah-v5 | 140 | – | – |
 | TD-MPC2 | HalfCheetah-v5 | 66 | 101 | 102 |
-| DQN | Breakout | 1 | 3.7 | 20 |
-| PQN | Breakout | 17 | 17 | 49 |
-| PPO | Breakout | 2.7 | 10 | 36 |
-| UDRL | Breakout | 7.5 | 6.2 | 31 |
+| DQN | Breakout | 9.3 | 50 | 122 |
+| PQN | Breakout | 54 | 117 | 212 |
+| PPO | Breakout | 62 | 238 | 316 |
+| UDRL | Breakout | 20 | 59 | 109 |
 <!-- agent-gain-by-seeds:end -->
 
-With one seed, the GPU wins by little where updates are light: 1 to 7.5
-times (PQN 17), and PPO on HalfCheetah runs faster on the CPU. Agents with
-heavy updates gain 20 to 140 times already.
+With one seed, the GPU wins by little where updates are light: 1.8 to 5.9
+times on HalfCheetah, and PPO there runs faster on the CPU. Agents with heavy
+updates gain 20 to 140 times already, and the Breakout agents 9.3 to 62.
 
 On the CPU, the four devices are full by 10 seeds: from 10 to 50, each agent's
-total stays about the same or falls (Breakout's by up to 30%; PPO's and APO's
-on HalfCheetah grow about 1.4 times), so each seed runs about five times
-slower. The L40S still has room at 10 seeds for most agents: their total
-grows 2.1 to 4.5 times by 50 seeds, and their gain with it, SAC's from 12 to
-39 times and PPO's on HalfCheetah from 1 to 3.1. TQC, CrossQ and TD-MPC2 fill
-the card by 10 seeds, so their total stays about the same at 50. REDQ's total
+total stays within 15% (PPO's and APO's on HalfCheetah grow about 1.4 times),
+so each seed runs about five times slower. The L40S still has room at 10
+seeds for most agents: their total grows 2.6 to 4.5 times by 50 seeds, and
+their gain with it, SAC's from 12 to 39 times and PPO's on HalfCheetah from 1
+to 3.1. PQN, UDRL and PPO on Breakout use more of the card at 10 seeds: their
+total grows 1.2 to 1.7 times. TQC, CrossQ and TD-MPC2 fill the card by 10
+seeds, so their total stays about the same at 50. REDQ's total
 falls, from 591 to 361 steps per second, and its gain from 68 to 41 times:
 past about a dozen seeds its critics outgrow the L40S's L2 cache, which
 [seeds in groups](#seeds-in-groups) works around.

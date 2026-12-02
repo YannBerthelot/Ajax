@@ -272,7 +272,7 @@ LABELS = {
 
 
 #: The settings table's name for each network's convolution.
-CNNS = {"minatar": "16 channels, 3x3"}
+CNNS = {"minatar": "16 channels, 3x3", "octax": "32, 64, 64 channels; 8x4, 4x4, 3x3"}
 
 
 def shown(key: str, s: dict) -> str:

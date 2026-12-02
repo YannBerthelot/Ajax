@@ -18,8 +18,8 @@ changes not released yet.
 ## What a version number tells you
 
 Versions follow semantic versioning. Before 1.0, a breaking change bumps
-the minor version (0.6.0 to 0.7.0) and a fix bumps the patch (0.6.0 to
-0.6.1). Breaking means one of:
+the minor version (0.7.0 to 0.8.0) and a fix bumps the patch (0.7.0 to
+0.7.1). Breaking means one of:
 
 - a public name removed or renamed;
 - a default changed, or a result that a fixed seed gave before;
@@ -27,7 +27,7 @@ the minor version (0.6.0 to 0.7.0) and a fix bumps the patch (0.6.0 to
 - a task or environment definition changed.
 
 A project that needs stable results pins the minor version, for example
-`ajax-rl>=0.7,<0.8`.
+`ajax-rl>=0.8,<0.9`.
 
 ## The notes of each release
 
@@ -36,6 +36,7 @@ results that worked on the release before, with what to do about each:
 
 | From | To | Notes |
 | --- | --- | --- |
+| 0.7.0 | 0.8.0 | [Upgrading from 0.7.0](changelog.md#upgrading-from-070) |
 | 0.6.0 | 0.7.0 | [Upgrading from 0.6.0](changelog.md#upgrading-from-060) |
 | 0.5.0 | 0.6.0 | [Upgrading from 0.5.0](changelog.md#upgrading-from-050) |
 | 0.4.0 | 0.5.0 | [Upgrading from 0.4.0](changelog.md#upgrading-from-040) |

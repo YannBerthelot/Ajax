@@ -189,7 +189,7 @@ class UDRL(
     sweepable: ClassVar[frozenset[str]] = frozenset(
         {"actor_learning_rate", "command_scale_h", "command_scale_r"}
     )
-    #: The arguments 0.8.0 removed, each with what replaces it.
+    #: The arguments 0.9.0 removed, each with what replaces it.
     removed_arguments: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
             "buffer_capacity": "the replay keeps whole episodes, replay_size of them",

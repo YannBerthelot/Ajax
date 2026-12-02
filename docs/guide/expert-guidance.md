@@ -171,7 +171,7 @@ The agents in brackets accept each piece, as
 actor-critics" are
 <!-- agents: off-policy-actor-critics -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL<!-- /agents -->;
 "the replay agents" are
-<!-- agents: replay -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL, DQN, DAgger<!-- /agents -->.
+<!-- agents: replay -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL, DQN, DAgger, TD-JEPA<!-- /agents -->.
 "Developed with Ajax" marks a feature with no external reference.
 
 | You want to | Use | Method |
@@ -180,7 +180,7 @@ actor-critics" are
 | Keep good experience for the whole run | `RetainedDemonstrations(n_steps)`, with `CloningPretrain` for a BC start (the replay agents but DAgger) | DDPGfD (Vecerik et al., 2017); BC start plus prefill (Bhatt et al., 2026) |
 | Learn online with half of each batch from recorded data | `RLPD` on LayerNorm critics (the replay agents but DAgger) | RLPD (Ball et al., 2023) |
 | Clone the expert, warm up a fresh critic, then fine-tune | `porl(CloningPretrain(expert))`, the keyword arguments of SAC or REDQ | PORL (Xiao et al., 2025) |
-| Train on recorded transitions alone, then fine-tune online | `agent.train_offline(dataset, n_updates)` (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger<!-- /agents -->) | offline training on the agent's own update; IQL (Kostrikov et al., 2022) |
+| Train on recorded transitions alone, then fine-tune online | `agent.train_offline(dataset, n_updates)` (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA<!-- /agents -->) | offline training on the agent's own update; IQL (Kostrikov et al., 2022) |
 | Keep the actor near the dataset's actions | `ImitationLoss(None, target="replay", alpha=2.5)` (the off-policy actor-critics but AVG) | TD3+BC (Fujimoto and Gu, 2021) on TD3 |
 | Keep the critic's target near the dataset's actions too | `TargetBC`, with TD3+BC's term (SAC, TD3, REDQ, CrossQ, TQC) | ReBRAC (Tarasov et al., 2023) on TD3 |
 | Keep the critic low on actions the dataset lacks | `ConservativeQ` (the off-policy actor-critics but TD3), `CalQL` (SAC, REDQ, CrossQ, TQC, IQL) | CQL (Kumar et al., 2020), Cal-QL (Nakamoto et al., 2023) |

@@ -22,12 +22,14 @@ from ajax.environments.interaction import get_pi
 from tests.agents.test_agent_contract import CASES
 from tests.environments.identity_env import LIMIT, IdentityEnv
 
-#: The agents that replay stored transitions.
+#: The agents that replay stored transitions they collect (an offline-only
+#: agent, TD-JEPA, replays a dataset alone).
 REPLAYING = sorted(
     n
     for n in ajax.__all__
     if inspect.isclass(getattr(ajax, n))
     and getattr(getattr(ajax, n), "replays_transitions", False)
+    and getattr(getattr(ajax, n), "trains_online", True)
 )
 
 

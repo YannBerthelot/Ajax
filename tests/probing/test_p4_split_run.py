@@ -127,10 +127,11 @@ EQUIVALENT = {
 # Resumed on the bookkeeping preset, their counters checked: these agents'
 # whole states are not compared with an uninterrupted run yet.
 COUNTED = ("TD3", "REDQ", "ASAC", "RVISAC", "APO", "AVG", "CrossQ", "TQC")
-ELSEWHERE = {  # world models whose own tests assert a resume equals one call
+ELSEWHERE = {  # agents whose own tests assert a resume equals one call
     "DreamerV3": "DreamerV3/test_dreamerv3_agent.py::test_resume_continues_the_schedule_and_matches_an_uninterrupted_run",
     "TDMPC2": "TDMPC2/test_TDMPC2.py::test_a_new_agent_resumes_a_checkpoint_as_the_uninterrupted_run",
     "TDMPC2MultiTask": "TDMPC2/test_TDMPC2MultiTask.py::test_a_resumed_run_computes_the_uninterrupted_run",
+    "TDJEPA": "TDJEPA/test_TDJEPA.py::test_a_resumed_offline_run_computes_the_uninterrupted_run",
 }
 # PPO's and PQN's log points two iterations apart: ten a run, PQN's three.
 LOGGED = {"SAC": 40, "DQN": 40, "PPO": 64, "PQN": 256}

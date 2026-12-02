@@ -494,6 +494,7 @@ def _make_no_op(extra_eval_metrics=None, choosers=False):
         "controller",
         "phase",
         "evaluator",
+        "command",
     ],
 )
 def evaluate_and_log(
@@ -517,10 +518,12 @@ def evaluate_and_log(
     value_estimate: Optional[ValueEstimate] = None,
     phase: str = "online",
     evaluator: Optional["AsyncEvaluator"] = None,
+    command: Optional[Any] = None,
 ) -> tuple[BaseAgentState, Optional[dict]]:
     """Evaluate and log every ``log_frequency`` collected steps (offline:
     updates, ``phase``), each evaluation from the keys of its timestep
-    (:func:`evaluation_keys`); returns the
+    (:func:`evaluation_keys`), with ``command`` for a command-conditioned
+    actor (:func:`ajax.evaluate.evaluate`); returns the
     state (one more ``n_logs`` per evaluation) and the logged metrics, or
     the same structure filled with NaN (``-1``: the timestep) between
     evaluations. An ``evaluator`` scores the policy later, on a device of its
@@ -566,6 +569,7 @@ def evaluate_and_log(
             agent_state=agent_state,
             controller=controller,
             value_estimate=value_estimate,
+            command=command,
         )
         (
             eval_rewards,

@@ -83,7 +83,7 @@ Complete scripts are in [`examples/`](https://github.com/YannBerthelot/Ajax/tree
 
 ## Why Ajax
 
-Ajax has twenty agents, each from a published paper. Compared with
+Ajax has twenty-one agents, each from a published paper. Compared with
 [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and
 [SBX](https://github.com/araffin/sbx), it offers:
 
@@ -175,10 +175,11 @@ agent = SAC(
 - **World models**: [DreamerV3](https://yannberthelot.github.io/Ajax/latest/algorithms/dreamerv3/), [TDMPC2](https://yannberthelot.github.io/Ajax/latest/algorithms/tdmpc2/), [TDMPC2MultiTask](https://yannberthelot.github.io/Ajax/latest/algorithms/tdmpc2/) (multi-task, offline)
 - **Supervised**: [DAgger](https://yannberthelot.github.io/Ajax/latest/algorithms/dagger/) (imitation of an expert), [UDRL](https://yannberthelot.github.io/Ajax/latest/algorithms/udrl/) (command-conditioned)
 - **Differentiable simulation**: [APG](https://yannberthelot.github.io/Ajax/latest/algorithms/apg/)
+- **Zero-shot, reward-free**: [TDJEPA](https://yannberthelot.github.io/Ajax/latest/algorithms/tdjepa/) (TD-JEPA; offline, a policy per task vector)
 
 DQN and PQN take discrete actions; PPO, APO, REINFORCE, DAgger, UDRL and
 DreamerV3 take both; the others continuous ones. <!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC,
-DQN, IQL and DAgger<!-- /agents --> also train offline (`train_offline`). Each name opens the agent's page, with its paper;
+DQN, IQL, DAgger and TD-JEPA<!-- /agents --> also train offline (`train_offline`). Each name opens the agent's page, with its paper;
 the [compatibility table](https://yannberthelot.github.io/Ajax/latest/guide/compatibility/) lists every extension
 per agent.
 

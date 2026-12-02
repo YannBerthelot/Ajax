@@ -54,6 +54,21 @@ PyPI as `ajax-rl`.
   and an agent's `removed_arguments`, which names what replaces an argument
   it no longer takes.
 
+- **TD-JEPA: zero-shot reinforcement learning from reward-free data.**
+  `TDJEPA` (Bagatella et al., 2025, arXiv 2510.00739) learns from
+  transitions alone a policy for every task vector `z`: a state encoder φ, a
+  task encoder ψ, predictors of each policy's successor features trained by
+  temporal difference in latent space, and the policies, built from
+  `ajax.latent`. Given a reward, its `z` is a least-squares fit on ψ
+  (`ajax.zero_shot`). It trains offline only (`train_offline`; agents now
+  declare `trains_online`), and each evaluation infers its task from the
+  replay's rewards, through the command a replay agent's evaluation now
+  passes on (UDRL's mechanism). After a termination its replay keeps the
+  observation the step reached, which its target encodes, where other
+  agents' replays keep the reset one (`keeps_terminal_obs`, which any agent
+  can set). Its defaults are the authors' DeepMind Control configuration
+  (`facebookresearch/td_jepa`, CC BY-NC 4.0: Ajax copies none of it).
+
 ### Upgrading from 0.8.0
 
 - **UDRL.** Its defaults are the paper's LunarLander values, so its runs

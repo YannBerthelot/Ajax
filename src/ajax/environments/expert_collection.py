@@ -173,7 +173,9 @@ def collect_experience_from_expert_policy(
             obsv = jnp.concatenate([obsv, next_columns], axis=-1)
             next_obs = jnp.concatenate([next_obs, final_columns], axis=-1)
         if bootstrap_next_obs:
-            next_obs = bootstrap_obs(obsv, next_obs, terminated, truncated)
+            next_obs = bootstrap_obs(
+                obsv, next_obs, terminated, truncated, env_args.keep_terminal_obs
+            )
 
         transition = Transition(
             obs=last_obs,

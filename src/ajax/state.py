@@ -124,6 +124,10 @@ class EnvironmentConfig(Replaceable):
     # and its networks read them as stored (openai/baselines ppo2's
     # VecNormalize).
     store_normalized_obs: bool = struct.field(pytree_node=False, default=False)
+    # The replay's next observation after a termination is the terminal one,
+    # not the reset one (interaction.bootstrap_obs): the agent's target
+    # encodes the state each step reached (ActorCritic.keeps_terminal_obs).
+    keep_terminal_obs: bool = struct.field(pytree_node=False, default=False)
     # The extensions appending features to every observation, in column
     # order (ajax.controller.observers_of): the agent sees the env's
     # observation followed by their columns.

@@ -406,6 +406,15 @@ class ActorCritic:
     # agent's rollout keeps them normalised with the statistics of their
     # collection (EnvironmentConfig.store_normalized_obs).
     replays_transitions: bool = False
+    # False for an agent that trains offline only: train refuses it and
+    # train_offline runs it (TD-JEPA, whose policy acts only once a task
+    # vector is given).
+    trains_online: bool = True
+    # True for an agent whose target encodes the state each step reached, a
+    # termination's too (TD-JEPA's latent target): its replay keeps the
+    # terminal observation as the next one, where others keep the reset one
+    # (EnvironmentConfig.keep_terminal_obs).
+    keeps_terminal_obs: bool = False
     # Whether the agent can keep its last rollout on agent_state.last_rollout
     # (the on-policy and incremental families), for an extension reading it.
     keeps_last_rollout: bool = False
@@ -634,6 +643,7 @@ class ActorCritic:
             store_normalized_obs=normalize_observations
             and not self.replays_transitions,
             observation_clip=observation_clip,
+            keep_terminal_obs=self.keeps_terminal_obs,
         )
 
     def _set_up_extensions(self, extensions: Sequence[Extension]) -> None:
@@ -1148,6 +1158,11 @@ class ActorCritic:
         """The state train resumes (None: a fresh run), once the call's
         options, episodes and resume are checked."""
         self._check_train_options(train_options)
+        if not self.trains_online and train_options.get("offline_data") is None:
+            raise ValueError(
+                f"{type(self).__name__} trains offline only: call"
+                " train_offline(dataset, n_updates)."
+            )
         if num_episode_test < 1:
             raise ValueError(
                 f"num_episode_test={num_episode_test}: an evaluation"
@@ -1376,7 +1391,7 @@ class ActorCritic:
             raise ValueError(
                 f"{type(self).__name__} cannot train offline: offline training"
                 " runs an agent's update on a replay of transitions (SAC, TD3,"
-                " REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger)."
+                " REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA)."
             )
         state, out = self.train(
             seed=seed,

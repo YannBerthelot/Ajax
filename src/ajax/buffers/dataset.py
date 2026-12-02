@@ -203,14 +203,18 @@ def export(
     )
 
 
-def _replay_rows(data: TransitionDataset) -> dict[str, np.ndarray]:
+def _replay_rows(
+    data: TransitionDataset, keep_terminal_obs: bool = False
+) -> dict[str, np.ndarray]:
     """``data``'s rows in the fields a replay keeps (:func:`init_buffer`)."""
     col = lambda x: np.asarray(x, np.float32)[:, None]  # noqa: E731
     # After a termination collection stores the reset observation
     # (interaction.bootstrap_obs), which ASAC's differential target
-    # continues from: here the next episode's first.
+    # continues from: here the next episode's first. With
+    # keep_terminal_obs, the terminal one, as collection then does.
     after_end = np.roll(data.obs, -1, axis=0)
-    next_obs = np.where(data.terminated[:, None], after_end, data.next_obs)
+    reset = data.terminated[:, None] & (not keep_terminal_obs)
+    next_obs = np.where(reset, after_end, data.next_obs)
     return {
         "obs": data.obs,
         "action": data.action,
@@ -236,13 +240,17 @@ def next_actions(data: TransitionDataset) -> np.ndarray:
     return np.where(ends[:, None], np.nan, after).astype(np.float32)
 
 
-def fill_replay(buffer_state: Any, data: TransitionDataset) -> Any:
+def fill_replay(
+    buffer_state: Any, data: TransitionDataset, keep_terminal_obs: bool = False
+) -> Any:
     """``buffer_state`` with ``data``'s rows added where adding them one row
     per env at a time, as collection adds its own, would put them: each
     env's replay row gets a contiguous run of ``data``, so a sequence replay
     reads its episodes whole, and its last row is a seam (init_buffer's
     include_seam). A replay already holding rows drops its oldest when full,
-    as collection does.
+    as collection does. After a termination the replay's next observation
+    is the reset one, or with ``keep_terminal_obs`` the terminal one
+    (``EnvironmentConfig.keep_terminal_obs``).
 
     The rows go in with one call of flashbax's trajectory add, the add a
     replay's ``add`` makes one row at a time, given each env's whole run: a
@@ -253,7 +261,8 @@ def fill_replay(buffer_state: Any, data: TransitionDataset) -> Any:
     hold or of another width, when ``data``'s rows do not divide among its
     envs (flashbax advances every env's row together), or when they
     outnumber its capacity."""
-    schema, rows = buffer_state.experience, _replay_rows(data)
+    schema = buffer_state.experience
+    rows = _replay_rows(data, keep_terminal_obs)
     n_envs, capacity = jax.tree.leaves(schema)[0].shape[:2]
     missing = sorted(set(schema).difference(set(rows)))
     if missing:

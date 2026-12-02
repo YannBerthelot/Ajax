@@ -141,6 +141,7 @@ def bootstrap_obs(
     final_obs: jax.Array,
     terminated: jax.Array,
     truncated: jax.Array,
+    keep_terminal: bool = False,
 ) -> jax.Array:
     """The observation a replayed transition's target bootstraps on.
 
@@ -151,11 +152,15 @@ def bootstrap_obs(
     ``handle_timeout_termination``, CleanRL's ``real_next_obs``). After a
     termination the reset observation stays: a discounted target masks it,
     and ASAC's differential target, which never cuts, continues into the
-    next episode from it. Flags are shaped ``(n,)`` or ``(n, 1)``.
+    next episode from it. ``keep_terminal`` keeps the final observation
+    after a termination too (``EnvironmentConfig.keep_terminal_obs``), for
+    a target that encodes the state each step reached, as TD-JEPA's latent
+    target does. Flags are shaped ``(n,)`` or ``(n, 1)``.
     """
-    cut = (truncated > 0) & ~(terminated > 0)
-    cut = cut.reshape(cut.shape[0], *(1,) * (next_obs.ndim - 1))
-    return jnp.where(cut, final_obs, next_obs)
+    ended = (truncated > 0) | (terminated > 0)
+    kept = ended if keep_terminal else (truncated > 0) & ~(terminated > 0)
+    kept = kept.reshape(kept.shape[0], *(1,) * (next_obs.ndim - 1))
+    return jnp.where(kept, final_obs, next_obs)
 
 
 @partial(jax.jit, static_argnames=["mode", "env"])
@@ -1315,7 +1320,13 @@ def collect_experience(
             reward=(own_reward + entry_bonus[..., 0])[:, None],
             terminated=terminated[:, None],
             truncated=truncated[:, None],
-            next_obs=bootstrap_obs(new_last_obs, final_obs, terminated, truncated),
+            next_obs=bootstrap_obs(
+                new_last_obs,
+                final_obs,
+                terminated,
+                truncated,
+                env_args.keep_terminal_obs,
+            ),
             raw_obs=raw_obs,
             is_expert=is_expert_flag,
             a_expert=_a_expert_for_buf,

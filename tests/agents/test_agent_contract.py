@@ -623,7 +623,7 @@ def test_a_world_model_acts_on_the_whole_box(name: str) -> None:
 #: Every agent on ActorCritic (TD-MPC2 multi-task, offline, builds no env).
 ACTOR_CRITICS = (
     "APG APO ASAC AVG CrossQ DAgger DQN DreamerV3 IQL PPO PQN REDQ REINFORCE RVISAC SAC"
-    " TD3 TDMPC2 TQC UDRL"
+    " TD3 TDJEPA TDMPC2 TQC UDRL"
 )
 
 
@@ -679,7 +679,7 @@ def test_no_agent_class_lets_its_seeds_update_unequally() -> None:
 #: papers do.
 CLIPS: dict[str, tuple[str, float | None]] = {
     **dict.fromkeys(
-        "AVG CrossQ DAgger DQN IQL REDQ REINFORCE RVISAC SAC TD3 TQC UDRL".split(),
+        "AVG CrossQ DAgger DQN IQL REDQ REINFORCE RVISAC SAC TD3 TDJEPA TQC UDRL".split(),
         ("max_grad_norm", None),
     ),
     # BobMak/asac @4b68862: every hparams/*/asac.yaml sets max_grad_norm 10.

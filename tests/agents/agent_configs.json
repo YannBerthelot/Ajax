@@ -851,6 +851,70 @@
    "weight_decay": 0.0
   }
  },
+ "TDJEPA": {
+  "config": {
+   "action_noise": 0.2,
+   "action_noise_clip": 0.3,
+   "action_repeat": 1,
+   "actor_architecture": [
+    "1024",
+    "relu"
+   ],
+   "actor_learning_rate": 0.0001,
+   "actor_pessimism": 0.0,
+   "algo_name": "TDJEPA",
+   "batch_size": 1024,
+   "buffer_size": 10000000,
+   "embedding_architecture": [
+    "1024",
+    "layernorm(1e-5, two_pass=True)",
+    "tanh",
+    "512",
+    "relu"
+   ],
+   "encoder_tau": 0.001,
+   "env_id": "Pendulum-v1",
+   "env_params": null,
+   "episode_length": null,
+   "extensions": [],
+   "gamma": 0.98,
+   "goal_ratio": 0.5,
+   "head_architecture": null,
+   "head_kernel_init": null,
+   "inference_samples": 10000,
+   "learning_starts": 0,
+   "max_grad_norm": null,
+   "n_envs": 1,
+   "n_predictors": 2,
+   "phi_architecture": [
+    "256",
+    "sphere"
+   ],
+   "phi_learning_rate": 0.0001,
+   "phi_orthonormality": 0.1,
+   "predictor_architecture": [
+    "1024",
+    "relu"
+   ],
+   "predictor_learning_rate": 0.0001,
+   "predictor_pessimism": 0.0,
+   "predictor_tau": 0.001,
+   "psi_architecture": [
+    "256",
+    "layernorm(1e-5, two_pass=True)",
+    "tanh",
+    "256",
+    "relu",
+    "50",
+    "sphere"
+   ],
+   "psi_learning_rate": 0.0001,
+   "psi_orthonormality": 0.1,
+   "train_frequency": 1,
+   "weight_decay": 0.0,
+   "whiten_goals": false
+  }
+ },
  "TDMPC2": {
   "config": {
    "action_repeat": 1,

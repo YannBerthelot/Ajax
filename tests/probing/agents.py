@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 import ajax
+from ajax.agents.TDJEPA.TDJEPA import TORCH_LAYER_NORM
 
 GAMMA = 0.62
 """At 0.62 the discounting probe's wrong answers (gamma squared, 1 - gamma,
@@ -60,6 +61,25 @@ _PROBE = {
     "CrossQ": {"actor_width": 64, "critic_width": 64, **_NORM, **_REPLAY}
     | {"gamma": GAMMA, "n_envs": 1},
     "TQC": _SAC,
+    # Narrow networks, two-dimensional task vectors and a faster rate than the
+    # authors' 1e-4: the probe's one-step task needs few updates, and none of
+    # its answers depend on width.
+    "TDJEPA": {
+        "phi_architecture": ("16", "sphere"),
+        "psi_architecture": ("16", TORCH_LAYER_NORM, "tanh", "2", "sphere"),
+        "embedding_architecture": ("32", TORCH_LAYER_NORM, "tanh", "16", "relu"),
+        "predictor_architecture": ("32", "relu"),
+        "actor_architecture": ("32", "relu"),
+        "phi_learning_rate": 1e-3,
+        "psi_learning_rate": 1e-3,
+        "predictor_learning_rate": 1e-3,
+        "actor_learning_rate": 1e-3,
+        "encoder_tau": 0.01,
+        "predictor_tau": 0.01,
+        "batch_size": 64,
+        "buffer_size": 10_000,
+        "inference_samples": 256,
+    },
 }
 
 # One preset for every bookkeeping probe (decision D2): their answers do not
@@ -123,7 +143,7 @@ _TINY: dict[str, dict[str, Any]] = {
 PRESETS: Mapping[str, Mapping[str, Mapping[str, Any]]] = MappingProxyType(
     {"probe": _PROBE, "bookkeeping": _BOOKKEEPING, "tiny": _TINY}
 )
-DIGEST = "9646604dcc23"
+DIGEST = "a70000a28c3a"
 FAMILY = {"PPO": "v", "APO": "v", "DQN": "dqn", "PQN": "dqn"}
 """Which value an agent's readout reads (others: Q at the mean action)."""
 

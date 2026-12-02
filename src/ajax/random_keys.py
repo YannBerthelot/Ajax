@@ -127,6 +127,21 @@ NAMES: tuple[str, ...] = (
     # A sampled action's key in evaluation, off the step's key, apart from
     # the choosers' (ajax.policy.make_act, Controller.samples_discrete_actions).
     "evaluation_action",
+    # A task-conditioned agent's draws: the task vectors of an update's rows,
+    # the goals that replace some (their order and which), and the rows its
+    # evaluation infers a task from (ajax.zero_shot).
+    "task_vectors",
+    "goal_order",
+    "goal_choice",
+    "task_inference",
+    # TD-JEPA's networks, off its networks' key, and its update's draws, off
+    # the update's key, beside next_actions (ajax.agents.TDJEPA).
+    "state_encoder",
+    "task_encoder",
+    "task_policy",
+    "replay_batch",
+    "training_tasks",
+    "policy_noise",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

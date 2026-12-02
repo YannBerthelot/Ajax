@@ -39,7 +39,12 @@ CONFIGS = HERE / "agent_configs.json"
 CONTRACTS = HERE / "agent_contracts.json"
 #: The exported agents test_agent_contract has no row for: the env each is
 #: built on (TDMPC2MultiTask on the pins' two toy tasks).
-OTHERS = {"APG": "Pendulum-v1", "TDMPC2": "Pendulum-v1", "DreamerV3": "CartPole-v1"}
+OTHERS = {
+    "APG": "Pendulum-v1",
+    "TDMPC2": "Pendulum-v1",
+    "DreamerV3": "CartPole-v1",
+    "TDJEPA": "Pendulum-v1",
+}
 #: The agents holding a static maths configuration (model_config).
 WORLD_MODELS = ("DreamerV3", "TDMPC2", "TDMPC2MultiTask")
 #: ActorCritic's class attributes an agent declares for the extensions and

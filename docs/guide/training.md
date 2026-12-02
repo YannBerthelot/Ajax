@@ -239,7 +239,7 @@ The defaults differ by agent:
 
 | `n_envs` default | Agents |
 | --- | --- |
-| 1 | PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, AVG, DQN, UDRL, DAgger, TD-MPC2 |
+| 1 | PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, TD-JEPA, AVG, DQN, UDRL, DAgger, TD-MPC2 |
 | 8 | APG |
 | 10 | APO |
 | 16 | DreamerV3 |
@@ -350,7 +350,7 @@ To resume in another process, save the state first:
 
 A [replay agent](../algorithms/index.md#agent-families)
 (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL,
-DAgger<!-- /agents -->) can train on a
+DAgger, TD-JEPA<!-- /agents -->) can train on a
 [transition dataset](../api/buffers.md) alone, with no environment step.
 `train_offline(dataset, n_updates)` puts the dataset's rows in the replay
 and in the normalisers, then runs the agent's own update `n_updates` times.

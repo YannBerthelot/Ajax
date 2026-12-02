@@ -237,6 +237,7 @@ EXCLUDED = {
     "IQL": "offline: it learns from a dataset, not from interaction",
     "DAgger": "imitation: it needs an expert to query",
     "TDMPC2MultiTask": "multi-task: it trains on a suite of tasks",
+    "TDJEPA": "zero-shot: it learns from a reward-free dataset, not from interaction",
 }
 
 

@@ -29,7 +29,7 @@ print(evaluations.returns)  # one row per seed, one column per evaluation
 
 ## Why Ajax
 
-Ajax has twenty agents, each following the code behind its paper's results.
+Ajax has twenty-one agents, each following the code behind its paper's results.
 Next to [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and
 its JAX version [SBX](https://github.com/araffin/sbx), it offers:
 
@@ -73,6 +73,7 @@ Tianshou, and says when one of them fits better.
 | --- | --- |
 | Off-policy actor-critic | [SAC](algorithms/sac.md), [ASAC](algorithms/asac.md) and [RVI-SAC](algorithms/rvisac.md) (average reward), [REDQ](algorithms/redq.md), [CrossQ](algorithms/crossq.md), [TQC](algorithms/tqc.md), [TD3](algorithms/td3.md) |
 | Offline, then online | [IQL](algorithms/iql.md) |
+| Zero-shot, reward-free | [TDJEPA](algorithms/tdjepa.md) (TD-JEPA) |
 | Incremental, no replay | [AVG](algorithms/avg.md) |
 | Value-based, discrete actions | [DQN](algorithms/dqn.md), [PQN](algorithms/pqn.md) |
 | On-policy | [PPO](algorithms/ppo.md), [APO](algorithms/apo.md) (average reward), [REINFORCE](algorithms/reinforce.md) (the plain policy gradient) |

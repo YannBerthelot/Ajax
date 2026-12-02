@@ -32,7 +32,7 @@ from tests.test_exports import library_agents
 
 MARKED = re.compile(r"<!-- agents: ([a-z-]+) -->(.*?)<!-- /agents -->", re.DOTALL)
 #: The names the prose gives two agents, beside their class names.
-PROSE_NAMES = {"RVI-SAC": "RVISAC", "TD-MPC2": "TDMPC2"}
+PROSE_NAMES = {"RVI-SAC": "RVISAC", "TD-MPC2": "TDMPC2", "TD-JEPA": "TDJEPA"}
 
 
 def built_on(family: type) -> Callable[[type[ActorCritic]], bool]:

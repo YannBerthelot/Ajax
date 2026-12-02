@@ -341,7 +341,12 @@ EXCLUSIVE = [
 ]
 TABLE = {**CASES, "APG": Case(APG, {"horizon": 1, "pid": None}, ())}
 #: The exported agents off TABLE, and the tests that run their options.
-OWN_TESTS = {"DreamerV3": "DreamerV3", "TDMPC2": "TDMPC2", "TDMPC2MultiTask": "TDMPC2"}
+OWN_TESTS = {
+    "DreamerV3": "DreamerV3",
+    "TDJEPA": "TDJEPA",
+    "TDMPC2": "TDMPC2",
+    "TDMPC2MultiTask": "TDMPC2",
+}
 
 
 def _options(name: str) -> list[str]:

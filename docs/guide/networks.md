@@ -58,6 +58,7 @@ same layers, but TQC's, which have three of 512 units:
 | `("32", "tanh", "32", "tanh")` | DAgger |
 | `("128", "relu", "128", "relu")` | PQN, UDRL, APG (its controller) |
 | `("120", "relu", "84", "relu")` | DQN |
+| `("1024", "relu")` | TD-JEPA (after its two input embeddings) |
 
 CrossQ sets its widths with `actor_width` and `critic_width`, and DreamerV3
 and TD-MPC2 build their own networks to their papers' specifications: see

@@ -366,6 +366,18 @@ def test_bootstrap_obs_keeps_the_final_obs_where_the_time_limit_alone_ended():
     assert jnp.array_equal(column, got)
 
 
+def test_bootstrap_obs_keeps_the_terminal_obs_for_a_target_that_encodes_it():
+    """The same rows with keep_terminal: the final obs wherever an episode
+    ended (TD-JEPA's target would otherwise encode the reset state)."""
+    next_obs, final_obs = jnp.zeros((4, 2)), jnp.ones((4, 2))
+    terminated = jnp.array([0.0, 0.0, 1.0, 1.0])
+    truncated = jnp.array([0.0, 1.0, 0.0, 1.0])
+    got = step_module.bootstrap_obs(
+        next_obs, final_obs, terminated, truncated, keep_terminal=True
+    )
+    assert jnp.array_equal(got[:, 0], jnp.array([0.0, 1.0, 1.0, 1.0]))
+
+
 def test_replayed_next_obs_is_one_step_on_from_obs_through_time_limits():
     """Every replay row's (obs, next_obs) is one pendulum step (theta' =
     theta + thdot' dt), the time-limited rows too, whose next row holds the

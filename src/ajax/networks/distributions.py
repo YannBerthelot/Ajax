@@ -208,3 +208,21 @@ def policy_entropy(pi: Any, rng: Optional[jax.Array] = None) -> jax.Array:
     if isinstance(pi, distrax.Categorical):
         return pi.entropy()
     return entropy(pi, rng).sum(-1)
+
+
+def clipped_noise_action(
+    mean: jax.Array, noise: jax.Array, std: float, noise_clip: float
+) -> jax.Array:
+    """``mean`` plus ``std`` times the standard normal ``noise``, clipped to
+    ``+-noise_clip``, then clamped into ``[-1 + 1e-6, 1 - 1e-6]`` with a
+    straight-through gradient: the clamp changes the value, never the
+    gradient.
+
+    DrQ-v2's truncated normal (Yarats et al., ICLR 2022; ``TruncatedNormal.
+    sample(clip)``), which the forward-backward agents and TD-JEPA act and
+    bootstrap with (``facebookresearch/td_jepa@840a745``,
+    ``nn_models.py:573-594``). The caller draws ``noise``.
+    """
+    action = mean + jnp.clip(std * noise, -noise_clip, noise_clip)
+    clamped = jnp.clip(action, -1.0 + 1e-6, 1.0 - 1e-6)
+    return action - jax.lax.stop_gradient(action) + jax.lax.stop_gradient(clamped)

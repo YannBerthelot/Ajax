@@ -17,9 +17,9 @@ tiny run per agent with a recorder implementing each phase it folds of
 (g) the state ``on_target`` returns is the one the next update reads.
 
 The agents are every agent of ``ajax`` folding one of these phases (read
-from ``supported_extension_phases``): test_agent_contract's table, APG and
-the world models, which fold post_update alone; one without a run here
-fails.
+from ``supported_extension_phases``): test_agent_contract's table, APG,
+the world models, which fold post_update alone, and TD-JEPA, which trains on
+a dataset alone; one without a run here fails.
 """
 
 from __future__ import annotations
@@ -40,6 +40,8 @@ from ajax.agents.APG.APG import APG
 from ajax.extensions.base import COMMON_BATCH_KEYS, Extension
 from ajax.logging.wandb_logging import LoggingConfig
 from tests.agents.DreamerV3.test_dreamerv3_agent import TINY as DREAMER_TINY
+from tests.agents.TDJEPA.test_TDJEPA import SMALL as TDJEPA_SMALL
+from tests.agents.TDJEPA.test_TDJEPA import rows as tdjepa_rows
 from tests.agents.TDMPC2.common import TINY_AGENT as TDMPC2_TINY
 from tests.agents.TDMPC2.test_TDMPC2MultiTask import make_dataset
 from tests.agents.TDMPC2.toy_envs import ConstantRewardEnv
@@ -134,6 +136,11 @@ WORLD_MODELS: dict[str, Any] = {
     "TDMPC2": lambda: (ConstantRewardEnv(10), {"seed_steps": 5, **TDMPC2_TINY}, 20),
     "TDMPC2MultiTask": lambda: (make_dataset(), {"task_dim": 4, **TDMPC2_TINY}, 4),
 }
+#: The agents that train on a dataset alone (``train(offline_data=...)``):
+#: their evaluation env, options and updates, and the dataset.
+OFFLINE: dict[str, Any] = {
+    "TDJEPA": lambda: ("Pendulum-v1", TDJEPA_SMALL, 48, tdjepa_rows()),
+}
 
 
 def _phases(name: str) -> frozenset:
@@ -150,7 +157,8 @@ BATCHED = [name for name in AGENTS if _phases(name).difference({"post_update"})]
 def test_every_agent_folding_a_phase_has_a_run() -> None:
     """A clear failure, not a KeyError inside _run, for a new agent."""
     for name in AGENTS:
-        has_run = name == "APG" or name in WORLD_MODELS or name in CASES
+        has_run = name == "APG" or name in WORLD_MODELS or name in OFFLINE
+        has_run = has_run or name in CASES
         assert has_run, f"{name} folds {sorted(_phases(name))}: add its run"
 
 
@@ -162,12 +170,21 @@ def _setup(name: str) -> tuple[Any, Any, dict, int]:
         kwargs: dict = {"n_envs": 4, "horizon": 2, "pid": None}
     elif name in WORLD_MODELS:
         cls, (env_id, kwargs, n_timesteps) = getattr(ajax, name), WORLD_MODELS[name]()
+    elif name in OFFLINE:
+        cls, (env_id, kwargs, n_timesteps, _) = getattr(ajax, name), OFFLINE[name]()
     else:  # a new agent's run goes in CASES, WORLD_MODELS or here
         case = CASES[name]
         cls, n_timesteps = case.cls, case.n_timesteps
         env_id = "Pendulum-v1" if "Pendulum-v1" in case.envs else "CartPole-v1"
         kwargs = {**case.kwargs, **OVERRIDES.get(name, {})}
     return cls, env_id, kwargs, n_timesteps
+
+
+def _train(name: str, agent: Any, n_timesteps: int, **kwargs: Any) -> Any:
+    """``agent.train`` from seed 0, on its dataset for an agent of OFFLINE."""
+    if name in OFFLINE:
+        kwargs["offline_data"] = OFFLINE[name]()[3]
+    return agent.train(seed=0, n_timesteps=n_timesteps, **kwargs)
 
 
 #: Each agent's tests read one cached run (``_run``): under CI's --dist
@@ -188,7 +205,7 @@ def _run(name: str) -> SimpleNamespace:
     with mock.patch.multiple(jax.random, **spies):
         jax.clear_caches()  # a helper traced before would draw unseen
         agent = cls(env_id, **kwargs, extensions=(recorder,))
-        state, _ = agent.train(seed=0, n_timesteps=n_timesteps, logging_config=None)
+        state, _ = _train(name, agent, n_timesteps, logging_config=None)
         jax.effects_barrier()
     jax.clear_caches()  # no trace keeps a spy past the run
     drawn = {tuple(k) for d in DRAWN for k in np.reshape(d, (-1, 2)).tolist()}
@@ -229,7 +246,7 @@ class CountsTargets(Extension):
 def test_the_state_on_target_returns_is_kept(name: str) -> None:
     cls, env_id, kwargs, n_timesteps = _setup(name)
     agent = cls(env_id, **kwargs, extensions=(CountsTargets(),))
-    state, _ = agent.train(seed=0, n_timesteps=n_timesteps, logging_config=None)
+    state, _ = _train(name, agent, n_timesteps, logging_config=None)
     assert int(np.asarray(state.ext_state[0]).reshape(-1)[0]) > 0, (
         "a fold's state was lost"
     )
@@ -348,8 +365,8 @@ def test_each_phase_logs_its_metrics_with_the_updates(name: str, options: dict) 
     logger = type("Logger", (Extension,), {p: _logging(p) for p in phases})()
     agent = cls(env_id, **kwargs, extensions=(logger,))
     logging = LoggingConfig(log_frequency=32, backends=())
-    _, out = agent.train(
-        seed=0, n_timesteps=n_timesteps, num_episode_test=1, logging_config=logging
+    _, out = _train(
+        name, agent, n_timesteps, num_episode_test=1, logging_config=logging
     )
     if name == "APG":  # its aux, every update's, holds what each evaluated
         out = out.evaluations

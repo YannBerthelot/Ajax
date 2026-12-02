@@ -114,9 +114,9 @@ from . import readouts as R
 # PQN's image divided by 255 (two faults): faults/ + 2, this + 2 (this note, the budget's).
 # UDRL's command before its hidden layers on images: faults/ + 1, this + 2.
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 194, "runs.py": 250}
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 498})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 504})
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 357, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 358, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 855, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -323,14 +323,15 @@ def test_the_directory_keeps_to_its_budget() -> None:
     3 for UDRL's command before its hidden layers on images (12-01).
     6 for the DeepMind Control tasks' five faults (12-01).
     134 for TD-JEPA's zero-shot cell, its preset, three faults and resume
-    entry (12-01)."""
+    entry (12-01).
+    7 for the faults TD-JEPA's conformance check catches and this line (12-02)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9488, total
+    assert total <= 9495, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

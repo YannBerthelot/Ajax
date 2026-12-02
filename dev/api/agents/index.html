@@ -3658,6 +3658,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.families.OwnIterationAgent.update_metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        update_metrics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.families.OwnIterationAgent.configure_call" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6259,6 +6270,17 @@
     <span class="md-ellipsis">
       
         count_iteration_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.families.OwnIterationAgent.update_metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        update_metrics
       
     </span>
   </a>
@@ -11918,6 +11940,30 @@ aux, which report and make_iteration_output read).</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="ajax.agents.families.OwnIterationAgent.update_metrics" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">update_metrics</span>
+
+
+<a href="#ajax.agents.families.OwnIterationAgent.update_metrics" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">update_metrics</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>For an agent updating on some iterations only (UDRL's training
+phases): a state to the metrics of its update, whose structure gives
+the state the slot it keeps its last update's metrics in, logged
+between updates (BaseAgentState.last_update_metrics). None: an
+update every iteration.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="ajax.agents.families.OwnIterationAgent.configure_call" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">configure_call</span>
 
@@ -13801,7 +13847,8 @@ one, the policy's own (leave_unchanged).</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">transforms</span><span class="o">=</span><span class="p">(),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">choosers</span><span class="o">=</span><span class="p">(),</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">tracker</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">samples_discrete_actions</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">

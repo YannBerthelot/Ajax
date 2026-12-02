@@ -779,6 +779,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-context-the-actor-reads-through-its-own-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A context the actor reads through its own layer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-policy-head" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3066,6 +3077,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-context-the-actor-reads-through-its-own-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A context the actor reads through its own layer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-policy-head" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3238,7 +3260,11 @@ same layers, but TQC's, which have three of 512 units:</p>
 </tr>
 <tr>
 <td><code>("128", "relu", "128", "relu")</code></td>
-<td>PQN, UDRL, APG (its controller)</td>
+<td>PQN, APG (its controller)</td>
+</tr>
+<tr>
+<td><code>("64", "relu", "128", "relu", "128", "relu")</code></td>
+<td>UDRL (its first layer the command's)</td>
 </tr>
 <tr>
 <td><code>("120", "relu", "84", "relu")</code></td>
@@ -3288,9 +3314,9 @@ training:</p>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">agent</span><span class="o">.</span><span class="n">network_args</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">network_args</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">encoder_layer_norm</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">1_000</span><span class="p">)</span>
 </code></pre></div>
-<p>UDRL turns it on for its policy, and APG's controller always has one on its
-encoder. PQN puts one after every hidden layer, and AVG normalises its
-penultimate features instead, as their papers do, whatever the setting.</p>
+<p>APG's controller always has one on its encoder. PQN puts one after every
+hidden layer, and AVG normalises its penultimate features instead, as their
+papers do, whatever the setting.</p>
 <h3 id="layers-per-head">Layers per head<a class="headerlink" href="#layers-per-head" title="Permanent link">&para;</a></h3>
 <p>By default the output layers read the encoder's features, or the memory's,
 directly. <code>head_architecture</code> puts hidden layers in between, written as
@@ -3316,6 +3342,15 @@ which has PureJaxRL's 128-unit ReLU heads
 declares (<a href="#networks-an-environment-declares">below</a>). APG, DreamerV3 and
 TD-MPC2 build their own networks and take no <code>head_architecture</code>, and a
 PID policy, which has no hidden layers, refuses head layers.</p>
+<h3 id="a-context-the-actor-reads-through-its-own-layer">A context the actor reads through its own layer<a class="headerlink" href="#a-context-the-actor-reads-through-its-own-layer" title="Permanent link">&para;</a></h3>
+<p>An agent that appends columns to its observation, UDRL's command, can have
+its actor read them through a fast-weight layer (Srivastava et al., 2019,
+App. C): <code>NetworkConfig.context_layer</code>, <code>"bilinear"</code> (the context sets the
+layer's weights) or <code>"gated"</code> (it gates the layer's outputs). On a vector
+observation it is the first hidden layer, of the architecture's first
+width; after a CNN it is the output layer, reading the image's features.
+<code>ajax.networks.context.ContextLayer</code> is the layer itself. UDRL sets it with
+its <code>command_layer</code>.</p>
 <h3 id="the-policy-head">The policy head<a class="headerlink" href="#the-policy-head" title="Permanent link">&para;</a></h3>
 <p>PPO exposes the policy head's options:</p>
 <table>
@@ -3369,9 +3404,11 @@ standard deviation to <code>(-5.0, 2.0)</code> and DAgger leaves it unclipped, a
 their reference codes do; the other agents clip theirs, a PID policy's
 included, to <code>(-20.0, 2.0)</code>.</p>
 <h3 id="squashing">Squashing<a class="headerlink" href="#squashing" title="Permanent link">&para;</a></h3>
-<p>SAC, TQC, RVI-SAC, CrossQ, TD3, REDQ, ASAC, AVG and UDRL's continuous
-policy, and PPO's with <code>squash=True</code>, act through <code>tanh</code>, which keeps
-actions in <code>[-1, 1]</code>. The squashing is one wrapper, not an option of each
+<p>SAC, TQC, RVI-SAC, CrossQ, TD3, REDQ, ASAC and AVG, and PPO's with
+<code>squash=True</code>, act through <code>tanh</code>, which keeps actions in <code>[-1, 1]</code>.
+UDRL's continuous policy puts its mean through <code>tanh</code> and clips its
+samples, as its paper's (App. C.1); its log standard deviation lies in
+<code>[-6, 2]</code> through a sigmoid (<code>NetworkConfig.log_std_sigmoid_range</code>). The squashing is one wrapper, not an option of each
 head: <code>Squashed(actor)</code> wraps any actor, and its policy is <code>squash(pi)</code> of
 the actor's: <code>Squash(pi)</code> for a distribution, <code>tanh</code> of the action for
 TD3's deterministic one. <code>Squashed</code> shares the actor's parameters, so they

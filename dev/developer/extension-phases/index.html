@@ -3158,8 +3158,8 @@ target cut the bootstrap. <code>targets</code> is the target, held constant. The
 (<code>actor_params</code>) are the parameters being differentiated. <code>pi_mean</code> is the
 actor's mean action. <code>raw_observations</code> are the environment's own
 observations, before any normalisation; a replay agent keeps them only in a
-run with an expert, and passes <code>None</code> otherwise, except UDRL, whose segments
-hold them anyway. <code>next_actions</code> are the next actions the target scored
+run with an expert, and passes <code>None</code> otherwise, except UDRL, whose replay
+holds them anyway. <code>next_actions</code> are the next actions the target scored
 (None for a target on a state value, IQL's V(s')). <code>critic_subset</code> holds
 the indices of the target critics whose minimum the target took, where it
 took a random subset of them (REDQ's), and None where it took all of them.

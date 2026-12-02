@@ -3771,7 +3771,7 @@ evaluation, after <code>eval_every</code> steps (10,000 by default). A shorter r
 logs <code>jsrl/expert_frac</code> at 1.0 throughout: the expert drives every step.
 On a short run, lower <code>eval_every</code>.</p>
 </div>
-<p>Where an extension hands the expert a step, UDRL's segment keeps the choice
+<p>Where an extension hands the expert a step, UDRL's replay keeps the choice
 that executes the expert's action, which its actor then fits under the
 command the step realised: Ajax's composition of JSRL and EDGE with UDRL,
 not a published pairing.</p>

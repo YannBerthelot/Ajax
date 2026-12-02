@@ -3041,6 +3041,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.evaluate.infer_episode_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        infer_episode_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.evaluate.evaluate" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3790,6 +3801,17 @@
     <span class="md-ellipsis">
       
         step_environment_expert
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.evaluate.infer_episode_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        infer_episode_steps
       
     </span>
   </a>
@@ -5058,6 +5080,31 @@ rollout calls it (:func:<code>step_environment</code>): a stateful expert (one w
 stateless one as <code>expert_policy(obs) -&gt; action</code>, in agent units and
 mapped onto the env's bounds. A discrete expert's action index comes as
 an <code>(n, 1)</code> column, as a replay keeps it; the env takes <code>(n,)</code>.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.evaluate.infer_episode_steps" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">infer_episode_steps</span>
+
+
+<a href="#ajax.evaluate.infer_episode_steps" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">infer_episode_steps</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">env_params</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>An upper bound on an episode's length, from the env's time limit.</p>
+<p>Gymnax envs expose <code>max_steps_in_episode</code> via env_params; brax/playground
+envs expose <code>episode_length</code> through the EpisodeWrapper (propagated by
+<strong>getattr</strong> through outer wrappers). That length counts simulator steps;
+with an action repeat an episode lasts ceil(episode_length / repeat)
+env.step calls (the length itself when the repeat is 1).</p>
 
 
     </div>

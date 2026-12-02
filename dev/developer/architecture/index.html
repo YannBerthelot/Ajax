@@ -3498,8 +3498,8 @@ with. PPO's update cuts its rollout by a <code>RolloutSplit</code>
 (<code>agents/minibatch.py</code>), which also says where the advantages are computed.</p>
 <p>Three agents use the loop's parts without one of these shapes. UDRL and APG
 run their own iteration on <code>TrainLoop.train</code>, which evaluates, logs and
-resumes for them: UDRL a segment, its replay, its command statistics and the
-updates, evaluating its command-conditioned policy through an <code>Evaluation</code>;
+resumes for them: UDRL a tick, its replay of episodes, its training phases
+and command statistics, evaluating its command-conditioned policy through an <code>Evaluation</code>;
 APG a gradient step through a differentiable rollout. The offline
 <code>TDMPC2MultiTask</code> calls <code>build_resumable_train</code> itself, with the loop's
 <code>fresh_state</code> and its <code>post_update</code> fold.</p>

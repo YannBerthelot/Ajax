@@ -2886,6 +2886,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.split_first_layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        split_first_layer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.reference_cnn" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2967,6 +2978,17 @@
     <span class="md-ellipsis">
       
         check_log_std_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.check_context_layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_context_layer
       
     </span>
   </a>
@@ -5133,6 +5155,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.split_first_layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        split_first_layer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.reference_cnn" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5214,6 +5247,17 @@
     <span class="md-ellipsis">
       
         check_log_std_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.check_context_layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_context_layer
       
     </span>
   </a>
@@ -7632,6 +7676,27 @@ shared encoder's, on an ensemble axis of one.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.networks.networks.split_first_layer" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">split_first_layer</span>
+
+
+<a href="#ajax.networks.networks.split_first_layer" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">split_first_layer</span><span class="p">(</span><span class="n">architecture</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>An architecture's first hidden layer, its width and activation (None
+when a width or a norm follows it), and the layers after them.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.networks.networks.reference_cnn" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">reference_cnn</span>
 
@@ -7816,6 +7881,31 @@ learned parameter needs a float <code>log_std_init</code> and has no kernel; the
 Dense head takes <code>log_std_init</code> as its bias (a float: a constant; a
 string: an initializer) unless its kernel init is "torch_linear", whose
 layer draws the bias (<code>log_std_init</code> None).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.networks.check_context_layer" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_context_layer</span>
+
+
+<a href="#ajax.networks.networks.check_context_layer" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_context_layer</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">network_config</span><span class="p">,</span> <span class="n">extra_obs_dim</span><span class="p">,</span> <span class="n">memory</span><span class="p">,</span> <span class="n">actor</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Refuses a context layer (NetworkConfig.context_layer) the actor cannot
+build: it reads the columns the agent appends to its observation, in the
+Actor this module builds, its first layer before any memory or after a
+CNN with no memory between them.</p>
 
 
     </div>

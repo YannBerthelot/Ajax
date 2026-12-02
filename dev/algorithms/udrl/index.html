@@ -1759,6 +1759,50 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.train_phases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        train_phases
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.update_metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        update_metrics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.train_phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        train_phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.refresh_commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        refresh_commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.UDRL.UDRL.UDRL.report" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3247,6 +3291,50 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.train_phases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        train_phases
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.update_metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        update_metrics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.train_phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        train_phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.UDRL.UDRL.UDRL.refresh_commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        refresh_commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.UDRL.UDRL.UDRL.report" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3313,20 +3401,20 @@
 <p>Upside-Down RL turns reinforcement learning into supervised learning. The
 policy takes a <em>command</em> next to the observation: a return to obtain and a
 number of steps to obtain it in. It learns, from its own past experience,
-which action led to which outcome, then is asked for slightly better
-outcomes than the best it has seen.</p>
-<p><strong>Papers:</strong> Schmidhuber, <em>Reinforcement Learning Upside Down: Don't Predict
-Rewards -- Just Map Them to Actions</em>, 2019
-(<a href="https://arxiv.org/abs/1912.02875">arXiv:1912.02875</a>), whose training
-procedure Ajax follows. The companion paper by Srivastava, Shyam, Mutz,
-Jaśkowski and Schmidhuber, <em>Training Agents using Upside-Down Reinforcement
-Learning</em>, 2019 (<a href="https://arxiv.org/abs/1912.02877">arXiv:1912.02877</a>),
-reports the first experiments; its code is not public.</p>
+which action led to which outcome, then is asked for outcomes like the best
+it has seen.</p>
+<p><strong>Papers:</strong> Srivastava, Shyam, Mutz, Jaśkowski and Schmidhuber, <em>Training
+Agents using Upside-Down Reinforcement Learning</em>, 2019
+(<a href="https://arxiv.org/abs/1912.02877">arXiv:1912.02877</a>), whose algorithm
+Ajax runs, as the authors' LunarLander notebook (which the paper links)
+implements it; Schmidhuber, <em>Reinforcement Learning Upside Down: Don't
+Predict Rewards -- Just Map Them to Actions</em>, 2019
+(<a href="https://arxiv.org/abs/1912.02875">arXiv:1912.02875</a>), which proposes it.</p>
 <h2 id="when-to-use-it">When to use it<a class="headerlink" href="#when-to-use-it" title="Permanent link">&para;</a></h2>
-<p>UDRL has no critic, no value estimate and, by default, no discount: it
-learns only by supervised steps on its own replayed experience. Its
-commands are a return and a horizon, so it suits episodic tasks, and
-research on command-conditioned policies.</p>
+<p>UDRL has no critic, no value estimate and no discount: it learns only by
+supervised steps on the best episodes it has run. Its commands are a return
+and a horizon, so it suits episodic tasks, and research on
+command-conditioned policies.</p>
 <table>
 <thead>
 <tr>
@@ -3341,7 +3429,7 @@ research on command-conditioned policies.</p>
 </tr>
 <tr>
 <td>Continuous actions</td>
-<td>yes, a <code>tanh</code>-squashed Gaussian, mapped onto the environment's bounds</td>
+<td>yes, a Normal per action, its mean through <code>tanh</code>, its samples clipped to the bounds</td>
 </tr>
 <tr>
 <td>Memory (<code>memory=</code>)</td>
@@ -3349,7 +3437,7 @@ research on command-conditioned policies.</p>
 </tr>
 <tr>
 <td>Environments</td>
-<td>gymnax, Brax, MuJoCo Playground</td>
+<td>gymnax, Brax, MuJoCo Playground, Gymnasium</td>
 </tr>
 <tr>
 <td>Image observations</td>
@@ -3374,8 +3462,8 @@ research on command-conditioned policies.</p>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoggingConfig</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">UDRL</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">logging</span> <span class="o">=</span> <span class="n">LoggingConfig</span><span class="p">(</span><span class="n">log_frequency</span><span class="o">=</span><span class="mi">10_240</span><span class="p">,</span> <span class="n">backends</span><span class="o">=</span><span class="p">())</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">51_200</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="n">logging</span><span class="p">)</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">logging</span> <span class="o">=</span> <span class="n">LoggingConfig</span><span class="p">(</span><span class="n">log_frequency</span><span class="o">=</span><span class="mi">51_200</span><span class="p">,</span> <span class="n">backends</span><span class="o">=</span><span class="p">())</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">102_400</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="n">logging</span><span class="p">)</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;Eval/episodic mean reward&quot;</span><span class="p">])</span>   <span class="c1"># the policy, commanded as below</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;Train/episodic mean reward&quot;</span><span class="p">])</span>  <span class="c1"># returns of the episodes collected</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">command_target_return</span><span class="p">)</span>                <span class="c1"># the return the agent now asks for</span>
@@ -3386,9 +3474,11 @@ steps on <code>num_episode_test</code> episodes. <code>train</code> returns the 
 <code>Eval/mean episodic length</code>, and <code>Eval/commanded return</code> and
 <code>Eval/commanded horizon</code>, the command each episode starts from) and the
 training metrics of those iterations (<code>Train/episodic mean reward</code>,
-<code>Train/actor_loss</code>, <code>Train/mean_rtg</code>, <code>Train/mean_horizon</code>,
-<code>Train/n_completed_episodes</code>).</p>
+<code>Train/actor_loss</code>, the last training phase's mean loss, <code>Train/mean_rtg</code>,
+<code>Train/mean_horizon</code>, <code>Train/n_completed_episodes</code>).</p>
 <h2 id="key-hyperparameters">Key hyperparameters<a class="headerlink" href="#key-hyperparameters" title="Permanent link">&para;</a></h2>
+<p>The defaults are the paper's LunarLander-v2 values (Table 4), as the
+authors' notebook sets them.</p>
 <table>
 <thead>
 <tr>
@@ -3404,34 +3494,64 @@ training metrics of those iterations (<code>Train/episodic mean reward</code>,
 <td>environments stepped in parallel</td>
 </tr>
 <tr>
-<td><code>n_steps</code></td>
-<td><code>64</code></td>
-<td>length of the segment collected per iteration</td>
+<td><code>n_warm_up_episodes</code></td>
+<td><code>50</code></td>
+<td>episodes of random actions before the first training phase</td>
 </tr>
 <tr>
-<td><code>buffer_capacity</code></td>
-<td><code>64</code></td>
-<td>segments kept in the replay</td>
+<td><code>n_episodes_per_iter</code></td>
+<td><code>20</code></td>
+<td>episodes between two training phases</td>
 </tr>
 <tr>
 <td><code>n_updates_per_iter</code></td>
-<td><code>64</code></td>
-<td>gradient steps per iteration</td>
+<td><code>150</code></td>
+<td>gradient steps per training phase</td>
 </tr>
 <tr>
 <td><code>batch_size</code></td>
-<td><code>64</code></td>
+<td><code>768</code></td>
 <td>samples per gradient step</td>
 </tr>
 <tr>
-<td><code>actor_learning_rate</code></td>
-<td><code>3e-4</code></td>
-<td>Adam step size</td>
+<td><code>replay_size</code></td>
+<td><code>600</code></td>
+<td>the best episodes the replay keeps, by return</td>
+</tr>
+<tr>
+<td><code>command_topk</code></td>
+<td><code>100</code></td>
+<td>best episodes the commands are read from (the paper's <code>last_few</code>)</td>
+</tr>
+<tr>
+<td><code>command_scale_r</code>, <code>command_scale_h</code></td>
+<td><code>0.015</code>, <code>0.03</code></td>
+<td>scaling of the command before the network</td>
+</tr>
+<tr>
+<td><code>command_return_max</code></td>
+<td><code>None</code></td>
+<td>the most return the actor is commanded; the notebook's 300 on LunarLander</td>
+</tr>
+<tr>
+<td><code>command_layer</code></td>
+<td><code>"bilinear"</code></td>
+<td>how the actor reads the command: <code>"bilinear"</code> or <code>"gated"</code> fast weights, or <code>"concat"</code></td>
 </tr>
 <tr>
 <td><code>actor_architecture</code></td>
-<td><code>("128", "relu", "128", "relu")</code></td>
-<td>hidden layers</td>
+<td><code>("64", "relu", "128", "relu", "128", "relu")</code></td>
+<td>hidden layers, the first of them the command's</td>
+</tr>
+<tr>
+<td><code>actor_learning_rate</code></td>
+<td><code>8.7096e-4</code></td>
+<td>Adam step size (eps <code>1e-8</code>)</td>
+</tr>
+<tr>
+<td><code>n_steps</code></td>
+<td><code>16</code></td>
+<td>steps each env takes between two checks for a training phase</td>
 </tr>
 <tr>
 <td><code>max_grad_norm</code></td>
@@ -3441,32 +3561,7 @@ training metrics of those iterations (<code>Train/episodic mean reward</code>,
 <tr>
 <td><code>gamma</code></td>
 <td><code>1.0</code></td>
-<td>discount of the returns-to-go logged as <code>Train/mean_rtg</code>, a diagnostic only: commands, the top-K statistics and the training targets sum rewards undiscounted, as in the paper</td>
-</tr>
-<tr>
-<td><code>command_return_init</code>, <code>command_horizon_init</code></td>
-<td><code>1.0</code>, <code>100.0</code></td>
-<td>the first command</td>
-</tr>
-<tr>
-<td><code>command_topk</code></td>
-<td><code>32</code></td>
-<td>best episodes the next command is built from</td>
-</tr>
-<tr>
-<td><code>command_return_boost</code></td>
-<td><code>1.0</code></td>
-<td>multiplies the top episodes' mean return</td>
-</tr>
-<tr>
-<td><code>command_target_tau</code></td>
-<td><code>1.0</code></td>
-<td>smoothing of the command (1: replaced every iteration)</td>
-</tr>
-<tr>
-<td><code>command_scale_r</code>, <code>command_scale_h</code></td>
-<td><code>0.02</code>, <code>0.01</code></td>
-<td>scaling of the command before the network</td>
+<td>discount of the returns-to-go logged as <code>Train/mean_rtg</code>, a diagnostic only: commands, statistics and training targets sum rewards undiscounted, as in the paper</td>
 </tr>
 <tr>
 <td><code>normalize_observations</code>, <code>normalize_rewards</code>, <code>reward_normalization_gamma</code></td>
@@ -3475,13 +3570,13 @@ training metrics of those iterations (<code>Train/episodic mean reward</code>,
 </tr>
 <tr>
 <td><code>cnn_image_shape</code>, <code>cnn_extra_obs_dim</code>, <code>cnn_spec</code></td>
-<td><code>None</code>, <code>0</code>, <code>None</code></td>
-<td>convolutional encoder for flat image observations, the features after the image, and the encoder's layers; the command joins the encoder's output, before the actor's hidden layers</td>
+<td><code>"auto"</code>, <code>0</code>, <code>None</code></td>
+<td>convolutional encoder for flat image observations, the features after the image, and the encoder's layers; <code>"auto"</code> reads the image an environment declares</td>
 </tr>
 <tr>
 <td><code>episode_length</code>, <code>action_repeat</code></td>
 <td><code>None</code>, <code>1</code></td>
-<td>simulator steps per episode and per agent step, on Brax and Playground; <code>None</code> is 1,000 steps, or a <code>mujoco:</code> task's own time limit (<a href="../../guide/environments/#brax-and-playground">Environments</a>)</td>
+<td>simulator steps per episode and per agent step, on Brax and Playground</td>
 </tr>
 <tr>
 <td><code>expert_policy</code></td>
@@ -3501,63 +3596,71 @@ training metrics of those iterations (<code>Train/episodic mean reward</code>,
 </tbody>
 </table>
 <h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
-<p>Each iteration:</p>
 <ol>
-<li>collects <code>n_steps</code> steps per environment with the current policy and
-   commands, decreasing each command as reward is received and steps pass;</li>
-<li>stores that segment in a first-in first-out replay of <code>buffer_capacity</code>
-   segments;</li>
-<li>sets the next command from the <code>command_topk</code> best episodes in the replay:
-   a return between their mean and their mean plus one standard deviation, and
-   their mean length as the horizon;</li>
-<li>takes <code>n_updates_per_iter</code> supervised steps, each maximising the
-   log-likelihood of the action taken. Each sample is a state, the action
-   taken there, and as command what actually followed: the reward summed up
-   to a random later step of the same episode, and that number of steps.</li>
+<li>The first <code>n_warm_up_episodes</code> episodes act at random, and the replay
+   keeps them.</li>
+<li>Then, after every <code>n_episodes_per_iter</code> more, a training phase takes
+   <code>n_updates_per_iter</code> supervised steps. Each sample is an episode drawn
+   from the replay, a step drawn in it, the action taken there, and as
+   command what actually followed: the reward from that step to the
+   episode's end and the steps it took. The loss is the action's negative
+   log-likelihood.</li>
+<li>After each phase, the commands come from the <code>command_topk</code> best
+   episodes: their mean return M, its spread S and the floor of their mean
+   length H. Each episode then starts from a return drawn between M and
+   M + S and the horizon H, and its command counts down as reward arrives
+   and steps pass.</li>
+<li>The replay keeps the <code>replay_size</code> best episodes by return: a new
+   episode tied with the worst kept replaces it.</li>
 </ol>
+<p>The actor reads the command through a fast-weight layer (the paper's
+Sec. 3 and App. C): <code>"bilinear"</code> sets the layer's weights from the command,
+<code>"gated"</code> multiplies its outputs by a gate of the command. On a vector
+observation it is the first hidden layer; after a CNN it is the output
+layer, which reads the image's features. Before scaling, the command's
+return is capped at <code>command_return_max</code> and its horizon kept at least 1,
+wherever the actor reads it.</p>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
-<p>From Srivastava et al. (arXiv:1912.02877v2):</p>
+<p>From the paper and the authors' notebook:</p>
 <ul>
-<li><strong>The replay</strong> is first-in first-out; the paper's keeps the best
-  episodes by return (Sec. 2.2.1).</li>
-<li><strong>Training intervals</strong> end at a random later step of their episode, the
-  paper's general form; its experiments all end them at the episode's end
-  (Sec. 2.2.3).</li>
-<li><strong>No warm-up.</strong> The paper first fills the replay with 30 to 50 episodes
-  of random actions (Algorithm 1, Table 4); in Ajax the first segments are
-  the untrained policy's.</li>
+<li><strong>Training phases wait for the end of a tick.</strong> Ajax's loop steps each
+  env <code>n_steps</code> at a time, and a phase that falls due starts after them.
+  With one env and <code>n_steps=1</code> the phases fall where the notebook's do;
+  otherwise up to <code>n_steps - 1</code> steps per env act with the earlier weights
+  and command, and with several envs the episodes running at a phase go on
+  through it. Every example is relabelled in hindsight, so the data stays
+  exact.</li>
+<li><strong>Continuous actions</strong> are the paper's (App. C.1), which the notebook,
+  being discrete, does not implement: their warm-up is uniform in the
+  bounds (the paper's "Std. dev. for warmup" is not explained), and their
+  output layers start at torch's default, as the notebook's discrete one.</li>
+<li><strong>Where the paper and its code differ, Ajax follows the code:</strong> the
+  return cap and horizon floor apply everywhere, not in evaluation only
+  (Sec. 2.2.2); the output layer starts at torch's default, not orthogonal
+  (App. E); a sample's horizon counts the drawn step itself (Eq. 4 counts
+  the steps after it).</li>
 </ul>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Segments, read as episodes.</strong> The replay stores fixed-length segments
-  rather than whole episodes, so arrays keep a fixed shape. The sampler and
-  the top-K statistics read episodes whole across segments, so a training
-  command can span any part of an episode the replay holds, not only one
-  segment.</li>
-<li><strong>Evaluation.</strong> Each evaluated episode starts from the current command
-  (<code>state.command_target_return</code> and its horizon), without the random spread
-  that collection adds, and the command decreases as in collection. The
-  policy acts deterministically.</li>
+<li><strong>The replay's memory.</strong> It holds <code>replay_size + n_envs</code> episodes, each
+  as long as the environment's time limit, whatever their length: on
+  MinAtar's images (time limit 1,000) about 1 GB per seed. Lower
+  <code>replay_size</code> for many seeds on images.</li>
+<li><strong>Evaluation.</strong> Each evaluated episode starts from M and H, without the
+  spread S, and the command counts down as in collection. Discrete actions
+  are sampled, as the paper evaluates (Algorithm 2) and the notebook does;
+  continuous ones take the mean.</li>
 <li><strong>Command scaling.</strong> The command enters the network multiplied by
-  <code>command_scale_r</code> and <code>command_scale_h</code> (two values of the paper's
-  LunarLander search), so that it is of order one; the replay keeps it
-  unscaled.</li>
-<li><strong>Network.</strong> The policy's encoder ends with a LayerNorm, unlike the other
-  agents' plain MLPs. The command is carried in the last two entries of the
-  observation, after the observation features; with <code>cnn_image_shape</code> the
-  image is flattened in front of them. On images the CNN reads the image
-  alone and the command joins its features; <code>actor_architecture</code>'s hidden
-  layers and the LayerNorm then come after the command
-  (<code>head_architecture</code>), as they come after it on vectors, so the command
-  can change the action scores differently in different states.</li>
+  <code>command_scale_r</code> and <code>command_scale_h</code>; the replay keeps it unscaled.</li>
+<li><strong>The notebook</strong> is checked against Ajax's network, command scaling,
+  loss and optimiser step by <code>tests/conformance/test_udrl_notebook.py</code>.</li>
 </ul>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
-<p>No learning curves are published for UDRL yet. The probes (<code>tests/probing</code>)
-train it briefly on tiny environments with known answers: that it learns
-from the commands that actually followed, that it scales its command alike
-when acting and when training, its extension phases, and a run split by a
-checkpoint matching the run left whole. <a href="../../guide/performance/">Performance</a>
-compares its speed with the other agents'.</p>
+<p>The probes (<code>tests/probing</code>) train UDRL briefly on tiny environments with
+known answers: that it learns from the commands that actually followed,
+and that it scales its command alike when training and when evaluating.
+<a href="../../guide/performance/">Performance</a> compares its speed with the other
+agents'.</p>
 <h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h2>
 
 
@@ -3595,21 +3698,28 @@ compares its speed with the other agents'.</p>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">normalize_observations</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">observation_clip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">max_grad_norm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;128&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">,</span> <span class="s2">&quot;128&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">),</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">n_steps</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">command_return_init</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">command_horizon_init</span><span class="o">=</span><span class="mf">100.0</span><span class="p">,</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">command_topk</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">command_return_boost</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">command_target_tau</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">command_scale_r</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">command_scale_h</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">buffer_capacity</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">n_updates_per_iter</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="p">)</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0008709635899560805</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>        <span class="s2">&quot;64&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>        <span class="s2">&quot;relu&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>        <span class="s2">&quot;128&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>        <span class="s2">&quot;relu&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>        <span class="s2">&quot;128&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>        <span class="s2">&quot;relu&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="p">),</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">command_layer</span><span class="o">=</span><span class="s2">&quot;bilinear&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">n_steps</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">768</span><span class="p">,</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">n_updates_per_iter</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">n_warm_up_episodes</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">n_episodes_per_iter</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">replay_size</span><span class="o">=</span><span class="mi">600</span><span class="p">,</span>
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">command_topk</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">command_scale_r</span><span class="o">=</span><span class="mf">0.015</span><span class="p">,</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">command_scale_h</span><span class="o">=</span><span class="mf">0.03</span><span class="p">,</span>
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">command_return_max</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -3653,8 +3763,9 @@ compares its speed with the other agents'.</p>
 
 
 
-        <p>Upside-Down RL (Schmidhuber, 2019): command-conditioned supervised
-policy learning on a replay of rollout segments (the module's program).</p>
+        <p>Upside-Down RL (Srivastava et al., 2019): command-conditioned
+supervised policy learning on a replay of the best episodes (the
+module's program).</p>
 <p>With an image (cnn_image_shape), the (d_r, d_h) command joins the CNN's
 embedding after the convolutions, beside cnn_extra_obs_dim features. With
 an expert_policy, a residual policy or gain mode acts through it, and
@@ -3694,12 +3805,12 @@ each evaluation logs its return.</p>
 
     <div class="doc doc-contents ">
 
-        <p>On images the CNN replaces the MLP encoder and the command joins its
-features (CNNEncoder): the actor's hidden layers and the encoder's
-LayerNorm then come after the command, so that, as on vectors, where
-the command enters the MLP beside the observation, the command can
-move the action scores differently in different states. Through the
-output layer alone it would move every state's scores alike.</p>
+        <p>The command's layer (command_layer), unless joined to the
+observation or read by a PID policy, which has no layers. Joined on
+images, the command meets the CNN's features (CNNEncoder) and the
+actor's hidden layers come after it, so that it can move the action
+scores differently in different states: through a plain output layer
+alone it would move every state's scores alike.</p>
 
 
     </div>
@@ -3720,8 +3831,9 @@ output layer alone it would move every state's scores alike.</p>
     <div class="doc doc-contents ">
 
         <p>The actor (its input the observation and the command), the
-collector, whose observations carry the initial command, and the
-empty replay of segments.</p>
+collector, whose observations carry the warm-up's command, and the
+empty replay of episodes, each as long as the environment's time
+limit.</p>
 
 
     </div>
@@ -3746,7 +3858,7 @@ sample of the actor on the observation with its command scaled,
 executed through the run's residual transform where it has one. With
 keeps_choice (an action extension in the stack), it gives the action
 stage the choice that executes the expert's action, in the
-segment's layout: the expert's own, or a residual of 0.</p>
+replay's layout: the expert's own, or a residual of 0.</p>
 
 
     </div>
@@ -3761,17 +3873,18 @@ segment's layout: the expert's own, or a residual of 0.</p>
 
 
 <a href="#ajax.agents.UDRL.UDRL.UDRL.collect_step" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">collect_step</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">collect_step</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">warming_up</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>One env step: the actor reads the observation and its command
-(the last two columns of last_obs) scaled, the env steps, and the
-next observation carries the next command. With an expert, called
+(the last two columns of last_obs) scaled, or acts at random while
+warming_up; the env steps, and the next observation carries the next
+command. With an expert, called
 first as every collector calls it (expert_collect_kwargs), the action
 is executed through the run's transform (residual RL, gain mode) and
-the tracked expert; the segment keeps the policy's own action, which
+the tracked expert; the replay keeps the policy's own action, which
 the actor fits.</p>
 
 
@@ -3792,8 +3905,96 @@ the actor fits.</p>
 
     <div class="doc doc-contents ">
 
-        <p>A segment, appended to the replay; the command targets from the
-replay's top-K episodes; n_updates_per_iter fits of the actor.</p>
+        <p>A tick: n_steps per env, written into the replay; then the
+training phases now due, after which the commands are read from the
+replay's best episodes.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.UDRL.UDRL.UDRL.train_phases" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">train_phases</span>
+
+
+<a href="#ajax.agents.UDRL.UDRL.UDRL.train_phases" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">train_phases</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">replay</span><span class="p">,</span> <span class="n">pending</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>pending training phases, one after another; the extensions' metrics
+of the last, NaN when none ran.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.UDRL.UDRL.UDRL.update_metrics" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">update_metrics</span>
+
+
+<a href="#ajax.agents.UDRL.UDRL.UDRL.update_metrics" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">update_metrics</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>A training phase's metrics, the extensions', from a state.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.UDRL.UDRL.UDRL.train_phase" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">train_phase</span>
+
+
+<a href="#ajax.agents.UDRL.UDRL.UDRL.train_phase" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">train_phase</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">replay</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>n_updates_per_iter fits of the actor, each on batch_size trailing
+segments of the replay (Algorithm 1, line 4; Sec. 2.2.3), then the
+extensions' post_update; the extensions' metrics averaged.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.UDRL.UDRL.UDRL.refresh_commands" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">refresh_commands</span>
+
+
+<a href="#ajax.agents.UDRL.UDRL.UDRL.refresh_commands" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">refresh_commands</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">trained</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>After training, the exploratory commands from the replay's best
+command_topk episodes (Sec. 2.2.4; the notebook's train_step): the
+targets M and S, their returns' mean and spread, and H, the floor of
+their mean length; every env starting an episode takes d_r drawn in
+[M, M + S) and d_h = H. Unchanged when no phase ran.</p>
 
 
     </div>
@@ -3813,7 +4014,7 @@ replay's top-K episodes; n_updates_per_iter fits of the actor.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The iteration's segment and updates.</p>
+        <p>The tick's steps and the last training phase.</p>
 
 
     </div>
@@ -3857,9 +4058,10 @@ run's transform and the expert.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The deterministic policy's return, entropy and length on
-num_episode_test episodes of the shared evaluation, commanded by
-EvalCommand (acting through the run's transform and the expert), and
+        <p>The policy's return, entropy and length on num_episode_test
+episodes of the shared evaluation, commanded by EvalCommand (acting
+through the run's transform and the expert; discrete actions sampled,
+continuous ones the mean, Sec. 2.2.6, the notebook's _eval), and
 the return and horizon each episode is commanded with at its start;
 the expert's return on the same episodes, eval_expert_policy's when
 given (read in agent units, as the family evaluation reads it).</p>

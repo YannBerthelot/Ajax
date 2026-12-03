@@ -11,7 +11,9 @@ PyPI as `ajax-rl`.
   convolution, and compute a gradient holding one a seed at a time. On
   octax's games with 50 seeds on an L40S, PPO went from 53,000 to 97,000
   env steps a second and PQN from 60,000 to 120,000. MinAtar's network
-  keeps its batched program.
+  keeps its batched program. The actor while it acts and PPO's values of a
+  rollout run one seed at a time too, which took PPO with 50 seeds a further
+  5% to 102,000 and PQN 2% to 123,000.
 
 ## 0.8.0
 

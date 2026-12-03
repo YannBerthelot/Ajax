@@ -1822,6 +1822,16 @@ but still slower with more seeds.
 979k and 985k, PQN 2.145M and 2.148M, DQN 76.6k and 76.7k. The CPU agent
 bench (`agent_bench.py --compare`) moved no agent by more than 5%.
 
+**Forward passes too (2026-12-03).** The actor while it collects and PPO's
+values of a rollout still stacked each layer's outputs per seed. Nothing
+differentiates them, so they now run one seed at a time as well
+(`one_seed_at_a_time` in `ajax.networks.convolution`, which
+`compute_gradients` also uses). Same GPU, main c1fd813 then this change,
+total env steps a second at 1/10/50 seeds: PPO 86,827/95,904/97,024 to
+86,515/100,745/101,857; PQN 98,184/120,960/120,336 to
+98,084/122,857/122,738. Breakout-MinAtar at 50 seeds: PPO 985,889 and
+985,251, PQN 2,135,766 and 2,138,311, DQN 75,703 and 75,662.
+
 **What did not help.** On top of the per-seed convolution, at 1/10/50
 seeds: bfloat16 (opt-in, `precision="bfloat16"`) gave 0 to 2%; XLA's
 `--xla_gpu_force_conv_nhwc` flag 2 to 4%; XLA's CUDA graphs for loops and

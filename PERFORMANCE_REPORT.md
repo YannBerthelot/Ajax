@@ -1776,6 +1776,59 @@ slowest run of main.
 Applying the first barrier only where it helps would need the agent to
 tell the env wrapper about its normaliser, so main is left as it was.
 
+## More seeds, more speed on octax (2026-12-02)
+
+On octax's games, PPO and PQN ran slower in total with more seeds: PPO
+went from 75k env steps a second at 1 seed to 51k at 10. Two changes
+reverse that.
+
+**Grouped convolutions.** Ajax trains seeds with `jax.vmap`, each with
+its own parameters. Batched over a kernel, JAX makes a convolution
+grouped (`feature_group_count` = seeds), and cuDNN ran octax's network
+4.4 times as slow per frame that way as one dense convolution per seed.
+`per_seed_convolution` (`ajax.networks.convolution`), which every image
+encoder's `nn.Conv` uses, runs one dense convolution per seed from
+`MIN_MULTIPLY_ADDS` (2**27) multiply-adds a call. Below that it is the lax
+convolution itself: MinAtar's layer, at most 29M a call, ran 1.6 to 7
+times as slow per seed.
+
+**Copies between layers.** Per seed, each convolution still hands its
+outputs back stacked, and the next layer splits them again. A profile at
+50 seeds (nsys with `--cuda-graph-trace=node`, so kernels inside XLA's
+CUDA graphs count) put copies at 4.5 us per env step against 1.0 at one
+seed, more than the emulator gained from batching (2.4 to 0.3 us). A
+gradient holding such a convolution is now computed one seed at a time
+(`compute_gradients`, through `splits_by_seed`), so each seed's layers
+read each other's outputs directly. Smaller gradients keep the batched
+program: MinAtar's is unchanged, a test compares the jaxprs.
+
+**Timings.** bob's GPU 1 (L40S), the speed harness's method (a long
+stretch less a short one, compile times subtracted), octax's lean
+emulator (riiswa/octax#22) for every row. Total env steps a second:
+
+| octax:brix | 1 seed | 10 seeds | 50 seeds |
+| --- | ---: | ---: | ---: |
+| PPO, main (80941ee) | 75,440 | 51,200 | 52,761 |
+| PPO, this change | 86,616 | 95,606 | 97,079 |
+| octax's own PPO | 84,567 | 56,904 | 58,864 |
+| PQN, main (80941ee) | 83,989 | 57,666 | 59,854 |
+| PQN, this change | 97,754 | 120,273 | 119,646 |
+| octax's own PQN | 86,361 | 57,334 | 59,545 |
+
+The per-seed convolution alone gave PPO 86.0k, 81.1k and 78.8k: faster,
+but still slower with more seeds.
+
+**Guardrails.** Breakout-MinAtar at 50 seeds, main then this change: PPO
+979k and 985k, PQN 2.145M and 2.148M, DQN 76.6k and 76.7k. The CPU agent
+bench (`agent_bench.py --compare`) moved no agent by more than 5%.
+
+**What did not help.** On top of the per-seed convolution, at 1/10/50
+seeds: bfloat16 (opt-in, `precision="bfloat16"`) gave 0 to 2%; XLA's
+`--xla_gpu_force_conv_nhwc` flag 2 to 4%; XLA's CUDA graphs for loops and
+its dynamic-slice fusion nothing. Leaving octax's third layer grouped
+made PPO 8% slower at 50 seeds. Valuing PPO's observations and next
+observations in one critic call per piece changed nothing measurable.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

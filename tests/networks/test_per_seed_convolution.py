@@ -3,6 +3,8 @@ values and gradients alone, batched over seeds that each have their own
 kernel, and batched over images that share one. Batched over seeds, a
 convolution doing enough work per seed compiles to dense convolutions, not
 the grouped one ``jax.vmap`` makes; a smaller one is the lax convolution.
+``one_seed_at_a_time`` gives each seed its own outputs of a forward pass,
+and keeps a small one's batched program.
 
 Expected values come from ``jax.lax.conv_general_dilated`` itself, the
 specification this function promises to match. Float32 tolerance: each
@@ -16,7 +18,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from ajax.networks.convolution import per_seed_convolution
+from ajax.networks.convolution import one_seed_at_a_time, per_seed_convolution
 
 DIMS = ("NHWC", "HWIO", "NHWC")
 # octax's first layer's stride and padding: not square, not symmetric.
@@ -128,6 +130,35 @@ def test_octax_sized_convolutions_run_per_seed_by_default():
 
     for program in programs(convolution, x, w):
         assert "feature_group_count = 2" not in program
+
+
+def two_layers(x, w):
+    """A forward pass with two outputs, as a policy's or a critic's."""
+    hidden = jax.nn.relu(reference(x, w))
+    return {"mean": jnp.mean(hidden, axis=(1, 2, 3)), "peak": jnp.max(hidden)}
+
+
+def test_a_forward_pass_one_seed_at_a_time_gives_each_seed_its_outputs():
+    """Catches a batching rule that hands a seed another seed's frames or
+    kernel, or stacks the outputs in the wrong order (acting, PPO's values)."""
+    x, w = frames_and_kernels(3)
+    got = jax.vmap(
+        lambda x, w: one_seed_at_a_time(two_layers, x, w, min_multiply_adds=0)
+    )(x, w)
+    jax.tree.map(
+        lambda a, b: np.testing.assert_allclose(a, b, **TOLERANCE),
+        got,
+        jax.vmap(two_layers)(x, w),
+    )
+
+
+def test_a_small_forward_pass_keeps_the_batched_program():
+    x, w = frames_and_kernels(2)
+
+    def jaxpr(function):
+        return str(jax.make_jaxpr(jax.vmap(function))(x, w))
+
+    assert jaxpr(lambda x, w: one_seed_at_a_time(two_layers, x, w)) == jaxpr(two_layers)
 
 
 def test_minatar_sized_convolutions_stay_the_lax_convolution_by_default():

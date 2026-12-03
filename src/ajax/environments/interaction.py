@@ -48,6 +48,7 @@ from ajax.environments.utils import (
     get_state_action_shapes,
     raw_obs_columns,
 )
+from ajax.networks.convolution import one_seed_at_a_time
 from ajax.networks.distributions import sample_with_raw
 from ajax.networks.memory import flatten_carry, tree_where_reset
 from ajax.random_keys import derive_key, split_carry_first
@@ -294,11 +295,15 @@ def get_pi(
     obs: jax.Array,
     done: Optional[jax.Array] = None,
     recurrent: bool = False,
+    acting: bool = False,
 ) -> Tuple[distrax.Distribution, LoadedTrainState]:
     """Get the policy distribution for the given observation and actor state.
 
     Args:
         done: Done flags for recurrent mode.
+        acting: the policy acts (nothing differentiates it), so seeds
+            batched together run a network with a large convolution one at
+            a time (ajax.networks.convolution.one_seed_at_a_time).
 
     Returns:
         The policy distribution and the updated actor state.
@@ -308,17 +313,24 @@ def get_pi(
     # online collection step. None disables normalisation.
     obs = apply_obs_norm(obs, getattr(actor_state, "obs_norm_info", None))
     obs = maybe_add_axis(obs, recurrent)
+
+    def run(network: Callable, *args: Any) -> Any:
+        return one_seed_at_a_time(network, *args) if acting else network(*args)
+
     if recurrent:
         assert done is not None
         done = maybe_add_axis(done, recurrent)
-        pi, new_actor_hidden_state = actor_state.apply(
+        pi, new_actor_hidden_state = run(
+            lambda params, obs, hidden, done: actor_state.apply(
+                params, obs, hidden_state=hidden, done=done
+            ),
             actor_params,
             obs,
-            hidden_state=actor_state.hidden_state,
-            done=done,
+            actor_state.hidden_state,
+            done,
         )
     else:
-        pi = actor_state.apply(actor_params, obs)
+        pi = run(actor_state.apply, actor_params, obs)
         new_actor_hidden_state = None
     return pi, actor_state.replace(hidden_state=new_actor_hidden_state)
 
@@ -382,6 +394,7 @@ def get_action_and_new_agent_state(
         obs=obs,
         done=done,
         recurrent=recurrent,
+        acting=True,
     )
     # raw_action, the pre-tanh sample, lets PPO/APO recompute the log-prob
     # without arctanh.
@@ -716,7 +729,9 @@ def explore_pipeline(
     def pipeline(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key):
         del rng  # the collection's carry, the action stage's
         actor = agent_state.actor_state.replace(hidden_state=acting.carry)
-        pi, actor = get_pi(actor, actor.params, acting.obs, acting.done, recurrent)
+        pi, actor = get_pi(
+            actor, actor.params, acting.obs, acting.done, recurrent, acting=True
+        )
         action = explore(pi, action_key, acting.timestep)
         action = action.squeeze(0) if recurrent else action
         env_action = executed_action(transform, action, acting, raw_obs)

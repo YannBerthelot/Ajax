@@ -15,12 +15,11 @@ from typing import Any, Callable, Optional, Union
 import jax
 import jax.numpy as jnp
 import optax
-from jax.custom_batching import custom_vmap
 
 from ajax.agents.recurrent import q_values
 from ajax.extensions.base import ExtensionStack, merge_metrics
 from ajax.log import unevaluated
-from ajax.networks.convolution import MIN_MULTIPLY_ADDS, splits_by_seed
+from ajax.networks.convolution import MIN_MULTIPLY_ADDS, one_seed_at_a_time
 from ajax.networks.sharing import mirror_shared_encoder
 from ajax.random_keys import EXTENSIONS_KEY_TAG, derive_key, fold_index
 
@@ -263,39 +262,9 @@ def compute_gradients(
     and PQN from 96k to 120k. Other gradients stay batched: one seed at a
     time, MinAtar's small network ran 29% (PPO) to 56% (PQN) slower.
     """
-    gradient = jax.grad(loss, has_aux=True)
-    traced, shapes = jax.make_jaxpr(gradient, return_shape=True)(params)
-
-    def run(consts: list, *leaves: jax.Array) -> list:
-        return jax.core.eval_jaxpr(traced.jaxpr, consts, *leaves)
-
-    if splits_by_seed(traced.jaxpr, min_multiply_adds):
-        run = _one_member_at_a_time(run)
-    leaves = run(traced.consts, *jax.tree.leaves(params))
-    return jax.tree.unflatten(jax.tree.structure(shapes), leaves)
-
-
-def _one_member_at_a_time(function: Callable) -> Callable:
-    """function, batched over members (seeds) by running it on each one's
-    part of the batched arguments in turn and stacking the results, not by
-    batching its operations. Unbatched arguments go to every member whole."""
-
-    @custom_vmap
-    def run(*args: Any) -> Any:
-        return function(*args)
-
-    @run.def_vmap
-    def _(axis_size: int, in_batched: list, *args: Any) -> tuple[Any, Any]:
-        def member(index: int) -> tuple:
-            return jax.tree.map(
-                lambda x, batched: x[index] if batched else x, args, tuple(in_batched)
-            )
-
-        outs = [run(*member(index)) for index in range(axis_size)]
-        stacked = jax.tree.map(lambda *parts: jnp.stack(parts), *outs)
-        return stacked, jax.tree.map(lambda _: True, stacked)
-
-    return run
+    return one_seed_at_a_time(
+        jax.grad(loss, has_aux=True), params, min_multiply_adds=min_multiply_adds
+    )
 
 
 def gradient_step(train_state: Any, loss_fn: Callable) -> tuple[Any, Any, jax.Array]:

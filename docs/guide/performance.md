@@ -38,8 +38,8 @@ Ajax has a line for each, each on its faster device.
 
 And Ajax against each library, with as many seeds:
 
-![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-light.svg#only-light)
-![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-dark.svg#only-dark)
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-light.svg#only-light)
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-dark.svg#only-dark)
 
 <!-- speed-by-family:start -->
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:

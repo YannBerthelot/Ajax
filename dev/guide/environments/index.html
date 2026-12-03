@@ -4352,6 +4352,13 @@ action of 1 applies a torque of 2.</p>
   APO, IQL and DreamerV3 one whose mean is bounded by <code>tanh</code>: the map clips
   their samples, as TD-MPC2's planner clips its actions.</li>
 </ul>
+<p>PPO and REINFORCE can act in the environment's own units instead, with
+<code>action_units="env"</code>: their Gaussian's sample then reaches the environment
+only clipped to <code>[low, high]</code>, as Stable-Baselines3 steps an unsquashed
+Gaussian policy. On Pendulum a standard deviation of 1 is then one unit of
+torque, where the default map makes it two. The option refuses <code>squash</code>,
+an expert and discrete actions, whose actions stay in <code>[-1, 1]</code>, and
+evaluation steps the same way.</p>
 <p><code>ajax.environments.utils.agent_action_to_env</code> is the map and
 <code>env_action_to_agent</code> its inverse, which does not clip. An expert policy
 returns actions in the environment's units, and Ajax reads them through the

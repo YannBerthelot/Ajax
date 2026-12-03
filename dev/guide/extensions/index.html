@@ -3125,7 +3125,7 @@
 <p>An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-four of them,
+or measurements logged at each evaluation. Ajax ships forty-five of them,
 listed in the <a href="#catalogue">catalogue</a>. This page shows how to pass them, which
 agent takes which, and what each one does.</p>
 <h2 id="using-extensions">Using extensions<a class="headerlink" href="#using-extensions" title="Permanent link">&para;</a></h2>
@@ -3624,6 +3624,12 @@ given an <code>expert_policy</code>.</p>
 <td>Lets the expert act in place of the policy, step by step, as its <code>gate</code> decides: by default with probability <code>fixed_prob</code>, fading out over <code>decay_frac</code> of training (<a href="../expert-guidance/#collection">details</a>).</td>
 <td><code>action</code>, <code>eval_metrics</code></td>
 <td>the off-policy actor-critics, DAgger and UDRL, with an expert and continuous actions</td>
+</tr>
+<tr>
+<td><code>GSDE</code></td>
+<td>Generalized state-dependent exploration (Raffin et al., 2021), as stable-baselines3's <code>use_sde=True</code>: the actor's noise is its last hidden layer times a learned random matrix, each env's matrix redrawn every <code>sample_freq</code> steps of a rollout and at its start (<a href="../../api/extensions/#ajax.extensions.exploration.GSDE">details</a>).</td>
+<td><code>network_settings</code>, <code>action_noise_key</code>, <code>post_update</code></td>
+<td>PPO, APO and REINFORCE, with continuous actions</td>
 </tr>
 </tbody>
 </table>

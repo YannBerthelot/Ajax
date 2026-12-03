@@ -2747,6 +2747,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.StateDependentNoiseStd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        StateDependentNoiseStd
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.Squashed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2978,6 +2989,17 @@
     <span class="md-ellipsis">
       
         check_log_std_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.check_state_dependent_noise_head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_state_dependent_noise_head
       
     </span>
   </a>
@@ -3294,6 +3316,34 @@
     <span class="md-ellipsis">
       
         log_prob
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.StateDependentNormal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        StateDependentNormal
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="StateDependentNormal">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.StateDependentNormal.exploration_noise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        exploration_noise
       
     </span>
   </a>
@@ -5016,6 +5066,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.StateDependentNoiseStd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        StateDependentNoiseStd
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.Squashed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5247,6 +5308,17 @@
     <span class="md-ellipsis">
       
         check_log_std_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.check_state_dependent_noise_head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_state_dependent_noise_head
       
     </span>
   </a>
@@ -5563,6 +5635,34 @@
     <span class="md-ellipsis">
       
         log_prob
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.StateDependentNormal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        StateDependentNormal
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="StateDependentNormal">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.StateDependentNormal.exploration_noise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        exploration_noise
       
     </span>
   </a>
@@ -7366,6 +7466,59 @@ features computed once for the actor and the critic
 
 
 
+<h3 id="ajax.networks.networks.StateDependentNoiseStd" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">StateDependentNoiseStd</span>
+
+
+<a href="#ajax.networks.networks.StateDependentNoiseStd" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="flax.linen.Module">Module</span></code></p>
+
+
+
+        <p>gSDE's exploration std matrix, <code>exp(log_std)</code> with one learned
+log-std per (feature, action), every one starting at <code>log_std_init</code>:
+stable-baselines3 2.9.2's full_std=True, use_expln=False defaults
+(common/policies.py:458-459), its matrix built by proba_distribution_net
+(common/distributions.py:539-543) and read by get_std (:497-501).
+<code>log_std_bounds</code>, when given, clips it as the log-std head's.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
 <h3 id="ajax.networks.networks.Squashed" class="doc doc-heading">
             <span class="doc doc-object-name doc-class-name">Squashed</span>
 
@@ -7881,6 +8034,27 @@ learned parameter needs a float <code>log_std_init</code> and has no kernel; the
 Dense head takes <code>log_std_init</code> as its bias (a float: a constant; a
 string: an initializer) unless its kernel init is "torch_linear", whose
 layer draws the bias (<code>log_std_init</code> None).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.networks.check_state_dependent_noise_head" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_state_dependent_noise_head</span>
+
+
+<a href="#ajax.networks.networks.check_state_dependent_noise_head" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_state_dependent_noise_head</span><span class="p">(</span><span class="n">actor</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>gSDE's head replaces the log-std head: refuse the settings that only
+the latter reads, rather than ignore them.</p>
 
 
     </div>
@@ -8723,6 +8897,91 @@ x=action, -∞ elsewhere. We use the negative-MSE proxy so that
 maximizing log_prob is equivalent to MSE-minimizing the actor toward
 the target action. Shape: (..., action_dim) -&gt; (..., action_dim)
 (per-dim, summed by caller).</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.networks.distributions.StateDependentNormal" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">StateDependentNormal</span>
+
+
+<a href="#ajax.networks.distributions.StateDependentNormal" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">StateDependentNormal</span><span class="p">(</span><span class="n">loc</span><span class="p">,</span> <span class="n">latent</span><span class="p">,</span> <span class="n">std_matrix</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="distrax.Normal">Normal</span></code></p>
+
+
+
+        <p>Generalized State-Dependent Exploration's policy (gSDE; Raffin, Kober
+and Stulp, CoRL 2021), as stable-baselines3 2.9.2's
+<code>StateDependentNoiseDistribution</code> builds it for PPO.</p>
+<p>Its noise is <code>latent @ W</code>: <code>latent</code> the policy's last hidden
+features, <code>W</code> a <code>(features, actions)</code> exploration matrix with entries
+<code>N(0, std_matrix**2)</code> (sample_weights, distributions.py:514-519). Given
+the state, an action is then the Gaussian <code>N(mean, latent**2 @
+std_matrix**2 + eps)</code> (proba_distribution, :560-562), which this class
+is for log-probabilities and entropy. The features enter the variance
+without their gradient (<code>learn_features=False</code>, :560, which PPO's
+ActorCriticPolicy passes, common/policies.py:526).</p>
+<p>Sampling draws <code>W</code> from <code>seed</code>, one matrix per batch row (one per
+env, get_noise, :603-610), so the same seed gives the same matrices:
+the collector keeps the noise of an exploration period by passing one
+seed through it (<code>ajax.extensions.exploration.GSDE</code>). The deterministic
+action is the mean (mode, :594-598).</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.networks.distributions.StateDependentNormal.exploration_noise" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">exploration_noise</span>
+
+
+<a href="#ajax.networks.distributions.StateDependentNormal.exploration_noise" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">exploration_noise</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>n</code> draws of <code>latent @ W</code>, <code>W</code> drawn from <code>key</code> for each
+batch row: <code>(n, *batch_shape)</code>.</p>
 
 
     </div>

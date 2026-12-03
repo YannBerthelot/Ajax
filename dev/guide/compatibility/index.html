@@ -3555,6 +3555,35 @@
 <td>no</td>
 </tr>
 <tr>
+<td><code>GSDE</code></td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+</tr>
+<tr>
 <td><code>IBRL</code></td>
 <td>yes</td>
 <td>yes</td>
@@ -4475,6 +4504,10 @@
 <li><code>ExpertValueMetrics</code> needs replay: not on AVG, PQN</li>
 <li><code>ExpertWarmup</code> needs warmup, warmup_steps: not on TQC, APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete, UDRL, UDRL/discrete, DAgger, DAgger/discrete, DreamerV3, DreamerV3/discrete, PQN, TDMPC2MultiTask</li>
 <li><code>ExpertWarmup</code> needs warmup_steps: not on AVG, IQL</li>
+<li><code>GSDE</code> needs actor, continuous_actions, policy_density: not on DQN, PQN</li>
+<li><code>GSDE</code> needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DreamerV3/discrete</li>
+<li><code>GSDE</code> needs continuous_actions, policy_density: not on DAgger/discrete</li>
+<li><code>GSDE</code> needs policy_density: not on TD3, APG, DAgger</li>
 <li><code>IBRL</code> needs actor: not on DQN</li>
 <li><code>IBRL</code> needs actor, target_critic: not on PQN</li>
 <li><code>IBRL</code> needs critic, discounted, off_policy, q_critic, target_critic: not on APG</li>
@@ -4603,6 +4636,7 @@
 <li>TD-MPC2's own collector does not run the choose_warmup_action phase in its seed phase yet, and it takes no expert_policy: <code>ExpertWarmup</code> on TDMPC2</li>
 <li>REINFORCE takes no expert and folds no loss phase for extensions yet: <code>BiasVorePenalty</code> on REINFORCE REINFORCE/discrete; <code>BumplessTracking</code> on REINFORCE REINFORCE/discrete; <code>CloningPretrain</code> on REINFORCE REINFORCE/discrete; <code>ExpertActionInput</code> on REINFORCE REINFORCE/discrete; <code>ExpertStateInput</code> on REINFORCE REINFORCE/discrete; <code>ImitationLoss</code> on REINFORCE REINFORCE/discrete; <code>ExpertGains</code> on REINFORCE; <code>OuterLoopReference</code> on REINFORCE; <code>ResidualPolicy</code> on REINFORCE</li>
 <li>APG's closed-loop rollout passes the features no reward yet: <code>PreviousReward</code> on APG</li>
+<li>gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: <code>GSDE</code> on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask</li>
 <li>only PPO folds the reward phase (GAIL's AdversarialReward): <code>AdversarialReward</code> on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask</li>
 <li>the agent's own collector does not run choose_replay_action yet: <code>StorePolicyAction</code> on DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask</li>
 <li>the agent's own replay is not handed to its pretraining yet: <code>PriorData</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>ExpertPrefill</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>RLPD</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>RetainedDemonstrations</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask</li>

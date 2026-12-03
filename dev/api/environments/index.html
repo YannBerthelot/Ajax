@@ -9525,7 +9525,9 @@ rollout keeps both (<code>obs</code>, <code>policy_observation</code>).</p>
 
 
 <a href="#ajax.environments.utils.agent_action_to_env" class="headerlink" title="Permanent link">&para;</a></h2>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">agent_action_to_env</span><span class="p">(</span><span class="n">action</span><span class="p">,</span> <span class="n">env</span><span class="p">,</span> <span class="n">env_params</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">agent_action_to_env</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">action</span><span class="p">,</span> <span class="n">env</span><span class="p">,</span> <span class="n">env_params</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">units</span><span class="o">=</span><span class="s2">&quot;unit&quot;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -9549,6 +9551,10 @@ Per-env (batched) gymnax params (<code>ajax.environments.system_class</code>)
 give per-env bounds: env <code>e</code>'s action is mapped with its own system's
 bounds. Discrete actions pass through. Replay stores the agent's raw
 action, not this one. :func:<code>env_action_to_agent</code> is the inverse.</p>
+<p>With <code>units="env"</code> the action is already in the env's units: it is
+only clipped to the box <code>[low, high]</code>, as stable-baselines3 clips an
+unsquashed Gaussian's sample (2.9.2, common/on_policy_algorithm.py:
+213-216); an infinite bound clips nothing.</p>
 
 
     </div>

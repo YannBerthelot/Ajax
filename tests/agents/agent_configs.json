@@ -468,6 +468,7 @@
  "PPO": {
   "config": {
    "action_repeat": 1,
+   "action_units": "unit",
    "actor_architecture": [
     "64",
     "tanh",
@@ -632,6 +633,7 @@
  "REINFORCE": {
   "config": {
    "action_repeat": 1,
+   "action_units": "unit",
    "actor_architecture": [
     "64",
     "tanh",

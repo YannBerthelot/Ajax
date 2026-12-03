@@ -513,6 +513,9 @@ class Controller:
     # A discrete actor's action drawn from its distribution rather than its
     # most probable, as an agent whose reference evaluates so (UDRL's).
     samples_discrete_actions: bool = False
+    # The units of the executed action (EnvironmentConfig.action_units),
+    # which evaluation maps onto the env's box as collection does.
+    action_units: str = "unit"
 
     @property
     def actuates(self) -> bool:
@@ -590,4 +593,6 @@ def make_run_controller(
         controller = replace(controller, observers=env_args.observers)
     if env_args.transforms:
         controller = replace(controller, transforms=env_args.transforms)
+    if env_args.action_units != controller.action_units:
+        controller = replace(controller, action_units=env_args.action_units)
     return controller

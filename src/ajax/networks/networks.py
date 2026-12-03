@@ -24,7 +24,7 @@ from ajax.modules.pid_actor import PIDActor, PIDPolicy, check_pid_actor
 from ajax.networks import values
 from ajax.networks.context import CONTEXT_LAYERS, ContextLayer
 from ajax.networks.convolution import per_seed_convolution
-from ajax.networks.distributions import squash
+from ajax.networks.distributions import StateDependentNormal, squash
 from ajax.networks.ensembles import stacked
 from ajax.networks.memory import (
     MemoryCell,
@@ -558,6 +558,11 @@ class Actor(nn.Module):
     # the log-std head reads the features alone).
     context_layer: Optional[str] = None
     context_width: int = 0
+    # gSDE's head (NetworkConfig.state_dependent_noise, which the GSDE
+    # extension sets): a log-std matrix over the last hidden features, each
+    # entry starting at log_std_init, in place of the log-std head; the
+    # policy is a StateDependentNormal.
+    state_dependent_noise: bool = False
 
     @property
     def reads_context_at_output(self) -> bool:
@@ -582,11 +587,12 @@ class Actor(nn.Module):
         # (ppo.py:115), PureJaxRL @31756b1 (ppo.py:33) and SB3 2.5.0
         # (common/policies.py:620), and like the mean head below.
         if self.continuous:
-            check_log_std_head(
-                self.log_std_state_independent,
-                self.log_std_init,
-                self.log_std_kernel_init,
-            )
+            if not self.state_dependent_noise:
+                check_log_std_head(
+                    self.log_std_state_independent,
+                    self.log_std_init,
+                    self.log_std_kernel_init,
+                )
             if self.reads_context_at_output:
                 self.mean = ContextLayer(self.context_layer, self.action_dim)
             else:
@@ -602,7 +608,12 @@ class Actor(nn.Module):
             # lives outside the encoder so exploration does not couple to
             # the value-estimating features; flax requires it declared in
             # setup() (or an @nn.compact method).
-            if not self.log_std_state_independent:
+            if self.state_dependent_noise:
+                check_state_dependent_noise_head(self)
+                self.noise_std = StateDependentNoiseStd(
+                    self.action_dim, self.log_std_init, self.log_std_bounds
+                )
+            elif not self.log_std_state_independent:
                 # A float log_std_init is the bias's constant; a string is
                 # its initializer (Ni et al.'s uniform, actor.py:118-121).
                 bias_init = self.log_std_init
@@ -654,6 +665,10 @@ class Actor(nn.Module):
                 mean = self.mean(embedding, context)
             if self.tanh_mean:
                 mean = jnp.tanh(mean)
+            if self.state_dependent_noise:
+                # SB3 reads the noise off the policy's last hidden layer,
+                # latent_pi (common/policies.py:600-603, :705).
+                return StateDependentNormal(mean, embedding, self.noise_std(embedding))
             if self.log_std_state_independent:
                 log_std = jnp.broadcast_to(self.log_std_param, mean.shape)
             else:
@@ -681,6 +696,44 @@ class Actor(nn.Module):
                 embedding = self.head(join_after_memory(self, embedding, obs))
             return self.policy_from_features(embedding), hidden_state
         return self.policy_from_features(embedding)
+
+
+def check_state_dependent_noise_head(actor: "Actor") -> None:
+    """gSDE's head replaces the log-std head: refuse the settings that only
+    the latter reads, rather than ignore them."""
+    if not isinstance(actor.log_std_init, (int, float)):
+        raise ValueError("gSDE's log-std matrix starts at a float log_std_init.")
+    others = {
+        "log_std_kernel_init": actor.log_std_kernel_init,
+        "log_std_sigmoid_range": actor.log_std_sigmoid_range,
+        "log_variance_head": actor.log_variance_head,
+    }
+    given = sorted(name for name, value in others.items() if value)
+    if given:
+        raise ValueError(
+            f"gSDE replaces the log-std head, which {', '.join(given)} shape."
+        )
+
+
+class StateDependentNoiseStd(nn.Module):
+    """gSDE's exploration std matrix, ``exp(log_std)`` with one learned
+    log-std per (feature, action), every one starting at ``log_std_init``:
+    stable-baselines3 2.9.2's full_std=True, use_expln=False defaults
+    (common/policies.py:458-459), its matrix built by proba_distribution_net
+    (common/distributions.py:539-543) and read by get_std (:497-501).
+    ``log_std_bounds``, when given, clips it as the log-std head's."""
+
+    action_dim: int
+    log_std_init: float
+    log_std_bounds: Optional[Tuple[float, float]] = None
+
+    @nn.compact
+    def __call__(self, latent: jax.Array) -> jax.Array:
+        shape = (latent.shape[-1], self.action_dim)
+        log_std = self.param("log_std", constant(self.log_std_init), shape)
+        if self.log_std_bounds is not None:
+            log_std = jnp.clip(log_std, *self.log_std_bounds)
+        return jnp.exp(log_std)
 
 
 class Squashed(nn.Module):
@@ -1183,6 +1236,8 @@ def get_initialized_actor_critic(
         # are for its Gaussian MLP actor's head, often its reference code's:
         # the PID actor in its place has one learned log-std parameter and
         # always starts it at its own PID_LOG_STD_INIT, whatever the agent.
+        if network_config.state_dependent_noise:
+            raise ValueError("gSDE reads hidden features a PID actor does not have.")
         policy = network_config.actor_architecture
         actor = PIDActor(
             policy=policy,
@@ -1221,6 +1276,7 @@ def get_initialized_actor_critic(
             embedding_kernel_init=network_config.embedding_kernel_init,
             context_layer=network_config.context_layer,
             context_width=extra_obs_dim,
+            state_dependent_noise=network_config.state_dependent_noise,
         )
     if squash and continuous:  # a discrete policy has no range to bound
         actor = Squashed(

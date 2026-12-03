@@ -915,6 +915,28 @@ def applied_action(
     return env_action_to_agent(info[APPLIED_ACTION_KEY], env, env_params)
 
 
+def with_action_noise_keys(
+    action_pipeline: Optional[Callable], extensions: Any, recurrent: bool, n_envs: int
+) -> Optional[Callable]:
+    """action_pipeline (the policy's, when None) sampling its policy with
+    the key its stack's ``action_noise_key`` phases make of the collector's
+    (GSDE: one per exploration period); action_pipeline itself when no
+    extension has the phase, decided before tracing."""
+    if not any("action_noise_key" in e.implemented_phases() for e in extensions):
+        return action_pipeline
+    inner = action_pipeline or partial(
+        policy_pipeline, recurrent=recurrent, n_envs=n_envs
+    )
+
+    def keyed(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key):
+        action_key = extensions.apply_action_noise_key(
+            agent_state, action_key, acting.timestep
+        )
+        return inner(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key)
+
+    return keyed
+
+
 def expert_collect_kwargs(
     expert_policy: Any,
     action_pipeline: Optional[Callable],
@@ -1247,7 +1269,9 @@ def collect_experience(
         step(
             rng_step,
             agent_state.collector_state.env_state,
-            agent_action_to_env(env_action, env_args.env, env_args.env_params),
+            agent_action_to_env(
+                env_action, env_args.env, env_args.env_params, env_args.action_units
+            ),
             env_args.env,
             mode,
             env_args.env_params,

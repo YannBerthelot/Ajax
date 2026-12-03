@@ -88,6 +88,9 @@ PHASE_NEEDS: Mapping[str, frozenset[str]] = {
     "choose_warmup_action": frozenset({"warmup", "warmup_steps"}),
     # Only a replay stores actions to learn from.
     "choose_replay_action": frozenset({"replay"}),
+    # It shapes the policy network, or the noise of its samples.
+    "network_settings": frozenset({"actor"}),
+    "action_noise_key": frozenset({"policy_density"}),
 }
 
 

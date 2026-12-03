@@ -403,7 +403,10 @@ def evaluation_policy(
             value,
             previous_action,
         )
-        return agent_action_to_env(acted.actions, env, env_params), carry
+        executed = agent_action_to_env(
+            acted.actions, env, env_params, env_args.action_units
+        )
+        return executed, carry
 
     reads_reward = command is not None or reads_previous_reward(observers)
     return PolicyParts(initial, step, reads_reward=reads_reward)

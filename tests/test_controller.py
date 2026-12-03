@@ -222,8 +222,11 @@ def test_observers_and_a_stateful_expert_restart_where_an_episode_starts():
 
 def test_the_run_controller_carries_the_runs_features_and_transforms():
     run = SimpleNamespace(store_normalized_obs=False, observers=(_Count(),))
-    run.transforms = (_Mix(),)
+    run.transforms, run.action_units = (_Mix(), "unit")
     expected = Controller(observers=run.observers, transforms=run.transforms)
     assert make_run_controller(run) == expected
     run.observers, run.transforms = (), ()
     assert make_run_controller(run) == Controller()
+    # Evaluation steps an agent acting in env units as collection does.
+    run.action_units = "env"
+    assert make_run_controller(run) == Controller(action_units="env")

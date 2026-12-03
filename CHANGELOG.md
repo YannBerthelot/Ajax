@@ -14,6 +14,14 @@ PyPI as `ajax-rl`.
   keeps its batched program. The actor while it acts and PPO's values of a
   rollout run one seed at a time too, which took PPO with 50 seeds a further
   5% to 102,000 and PQN 2% to 123,000.
+- **gSDE, as Stable-Baselines3's `use_sde=True`:** the `GSDE(sample_freq=n)`
+  extension gives PPO, APO and REINFORCE state-dependent exploration noise,
+  each env's noise matrix kept for `n` steps of a rollout. Extensions gain
+  two phases for it, `network_settings` and `action_noise_key`.
+- **Actions in the environment's units:** PPO and REINFORCE take
+  `action_units="env"`, which sends the Gaussian's sample to the
+  environment clipped to its box instead of mapping `[-1, 1]` onto it, as
+  Stable-Baselines3 does. The default, `"unit"`, is unchanged.
 - **octax:brix is back in the speed comparison**, timed again with these
   changes on octax 0.1.1, as Ajax's `octax` extra installs it.
 

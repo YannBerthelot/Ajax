@@ -172,6 +172,20 @@ start, never clipped, whatever the observation (OpenAI Baselines at
 `log_std_init=-1.0` builds SAC's head instead, which
 `log_std_bounds=(-20.0, 2.0)` clips as SAC's is.
 
+The `GSDE` extension (`ajax.extensions.exploration`) replaces the
+log-std head with generalized state-dependent exploration's (Raffin, Kober
+and Stulp, 2021), on PPO, APO and REINFORCE: the noise is the last hidden
+layer's features times a random matrix whose entries have learned standard
+deviations, a `(features, actions)` matrix of them starting at
+`exp(log_std_init)`. Each env keeps its matrix for `sample_freq` steps of a
+rollout and draws a new one at each rollout's start, as Stable-Baselines3's
+`use_sde=True, sde_sample_freq=n` does (`GSDE()` draws one per rollout,
+SB3's `-1`). Given the state, an action is Gaussian with variance
+`features**2 @ std**2 + 1e-6`, which the losses read; the deterministic
+action is the mean. With `action_units="env"` ([Actions](environments.md#actions)),
+`PPO(..., log_std_init=0.0, action_units="env", extensions=(GSDE(sample_freq=4),))`
+explores as SB3's PPO on RL Zoo's Pendulum-v1 settings.
+
 APO sets its reference code's head (`xtma/apo`, built on the authors' rlpyt
 fork): PPO's, around a mean passed through `tanh` (`tanh_mean`), with an
 unsquashed sample and a `lecun_uniform` mean layer. IQL clips its log

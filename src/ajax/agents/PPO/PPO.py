@@ -51,7 +51,7 @@ from ajax.agents.families import (
     RewardNormalization,
     TrainContext,
 )
-from ajax.agents.loop import LOOP_PHASES
+from ajax.agents.loop import LOOP_PHASES, POLICY_NOISE_PHASES
 from ajax.agents.minibatch import (
     RolloutSplit,
     check_rollout_split,
@@ -244,6 +244,10 @@ class PPO(
     #: Squashed or not, the action is read in [-1, 1] and mapped onto the
     #: env's bounds (agent_action_to_env), clipped there first.
     squash: bool = False
+    #: "env" reads the Gaussian's sample in the env's own units, only
+    #: clipped to its box: stable-baselines3's PPO, whose torque std on
+    #: Pendulum's [-2, 2] starts at 1, where "unit"'s map doubles it.
+    action_units: str = "unit"
     #: ppo2's MuJoCo run normalises observations and discounted returns by
     #: running statistics, both clipped to +-10 (baselines run.py:115-116,
     #: common/vec_env/vec_normalize.py: clipob=10, cliprew=10, epsilon 1e-8);
@@ -648,6 +652,7 @@ class PPO(
         }
     )
     supported_extension_phases = LOOP_PHASES.union(
+        POLICY_NOISE_PHASES,
         {
             "reward",
             "on_target",
@@ -655,7 +660,7 @@ class PPO(
             "actor_loss",
             "transform_action",
             "actuate",
-        }
+        },
     )
     # Unannotated, as the whole contract, so the dataclass makes it no field.
     phase_batch_keys = {  # noqa: RUF012

@@ -41,7 +41,7 @@ from ajax.agents.families import (
     RewardNormalization,
     TrainContext,
 )
-from ajax.agents.loop import LOOP_PHASES
+from ajax.agents.loop import LOOP_PHASES, POLICY_NOISE_PHASES
 from ajax.agents.minibatch import (
     get_actions_and_log_probs,
     get_minibatches_from_batch,
@@ -485,7 +485,8 @@ class APO(
         {"actor", "obs_networks", "policy_density", "v_critic", "reward_learning"}
     )
     supported_extension_phases = LOOP_PHASES.union(
-        {"on_target", "critic_loss", "actor_loss", "transform_action", "actuate"}
+        POLICY_NOISE_PHASES,
+        {"on_target", "critic_loss", "actor_loss", "transform_action", "actuate"},
     )
     # Unannotated, as the whole contract, so the dataclass makes it no field.
     phase_batch_keys = {  # noqa: RUF012

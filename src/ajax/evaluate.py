@@ -405,7 +405,7 @@ def step_environment(
         obs, new_state, new_rewards, new_term, new_trunc, info = step(
             step_keys,
             state,
-            agent_action_to_env(actions, env, env_params),
+            agent_action_to_env(actions, env, env_params, controller.action_units),
             env,
             mode,
             env_params,
@@ -1065,7 +1065,7 @@ def evaluate_policy(
         obs, env_state, reward, terminated, truncated, _ = step(
             env_keys(step_key, mode, num_episodes),
             env_state,
-            agent_action_to_env(action, env, env_params),
+            agent_action_to_env(action, env, env_params, env_args.action_units),
             env,
             mode,
             env_params,

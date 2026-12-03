@@ -44,7 +44,7 @@ from ajax.agents.families import (
     RewardNormalization,
     TrainContext,
 )
-from ajax.agents.loop import LOOP_PHASES
+from ajax.agents.loop import LOOP_PHASES, POLICY_NOISE_PHASES
 from ajax.agents.minibatch import get_actions_and_log_probs
 from ajax.agents.presets import Preset
 from ajax.agents.recurrent import compute_rollout_values, get_policy_on_minibatch
@@ -114,6 +114,9 @@ class REINFORCE(
     #: The critic's full-batch Adam steps per rollout (vpg's train_v_iters).
     value_steps: int = 80
     normalize_advantage: bool = True
+    #: "env" reads the Gaussian's sample in the env's own units, only
+    #: clipped to its box; "unit" maps [-1, 1] onto it (ActorCritic's).
+    action_units: str = "unit"
 
     sweepable: ClassVar[frozenset[str]] = frozenset(
         {"actor_learning_rate", "critic_learning_rate", "gamma", "gae_lambda"}
@@ -241,7 +244,7 @@ class REINFORCE(
             "reward_learning",
         }
     )
-    supported_extension_phases = LOOP_PHASES
+    supported_extension_phases = LOOP_PHASES.union(POLICY_NOISE_PHASES)
 
 
 # -- REINFORCE's equations, in the order the update calls them ----------------

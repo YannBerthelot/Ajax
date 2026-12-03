@@ -6353,7 +6353,9 @@ and a checkpoint of it, has the gated run's structure.</p>
 
 
 <a href="#ajax.agents.update_steps.compute_gradients" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">compute_gradients</span><span class="p">(</span><span class="n">loss</span><span class="p">,</span> <span class="n">params</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">compute_gradients</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">loss</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">min_multiply_adds</span><span class="o">=</span><span class="n">MIN_MULTIPLY_ADDS</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6365,6 +6367,13 @@ the loss's other inputs first, in a small local function. params is one
 network's parameters, or a tuple of several networks' (PPO's and APO's
 summed losses), and the gradients have the same structure. A caller that
 logs the loss's value puts it in aux.</p>
+<p>Seeds training together compute these gradients one seed after another
+when a convolution in them runs per seed (min_multiply_adds a call,
+ajax.networks.convolution): batched, every layer's outputs would be
+stacked and split again for the next layer. On octax's network (one
+L40S, 2026-12-02) that took PPO at 50 seeds from 79k to 97k env steps/s
+and PQN from 96k to 120k. Other gradients stay batched: one seed at a
+time, MinAtar's small network ran 29% (PPO) to 56% (PQN) slower.</p>
 
 
     </div>

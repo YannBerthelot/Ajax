@@ -42,6 +42,7 @@ another action never changes the memory (Critic.query_dim), as in Ni et al.
 policies/models/recurrent_critic.py:129-139 and 165-186).
 """
 
+from functools import partial
 from typing import Any, Optional, Sequence, Tuple
 
 import jax
@@ -58,6 +59,7 @@ from ajax.buffers.utils import (
 from ajax.environments.interaction import get_pi, get_pi_sequence, reward_statistics
 from ajax.extensions.base import Extension
 from ajax.extensions.observe import PreviousAction, PreviousReward
+from ajax.networks.convolution import one_seed_at_a_time
 from ajax.networks.memory import (
     MemoryConfig,
     flat_carry_dim,
@@ -751,10 +753,16 @@ def predict_value_in_pieces(
     activations are held at a time. A convolution's activations take many
     times its images' memory: on octax's 512 envs x 32 steps, 0.5 GB per
     layer per seed in one pass. Observations kept compact are read back
-    with as_read, a piece at a time."""
+    with as_read, a piece at a time. Nothing differentiates these values,
+    so seeds batched together run a critic with a large convolution one at
+    a time (ajax.networks.convolution.one_seed_at_a_time)."""
 
     def values_of(piece: jax.Array) -> jax.Array:
-        values = predict_value(critic_state, critic_state.params, as_read(piece))
+        values = one_seed_at_a_time(
+            partial(predict_value, critic_state),
+            critic_state.params,
+            as_read(piece),
+        )
         return values.squeeze(0)
 
     if pieces == 1:

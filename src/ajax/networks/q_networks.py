@@ -39,6 +39,7 @@ from ajax.state import (
 from ajax.types import ActivationFunction, InitializationFunction
 
 
+@jax.tree_util.register_pytree_node_class
 class GreedyQPolicy:
     """Distrax-compatible wrapper around a Q-value vector.
 
@@ -56,6 +57,16 @@ class GreedyQPolicy:
 
     def __init__(self, q_values: jax.Array):
         self.q_values = q_values
+
+    # A pytree, as distrax's distributions are, so a traced function can
+    # return it (ajax.networks.convolution.one_seed_at_a_time).
+    def tree_flatten(self) -> tuple[tuple[jax.Array], None]:
+        return (self.q_values,), None
+
+    @classmethod
+    def tree_unflatten(cls, aux: None, children: tuple) -> "GreedyQPolicy":
+        del aux
+        return cls(*children)
 
     def mode(self) -> jax.Array:
         return jnp.argmax(self.q_values, axis=-1)

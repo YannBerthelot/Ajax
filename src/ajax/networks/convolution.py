@@ -15,14 +15,15 @@ it is ``jax.lax.conv_general_dilated`` itself.
 
 Per-seed convolutions still hand their outputs back stacked, and the next
 layer splits them again: a copy of every activation, forward and backward,
-that one seed alone never makes. A gradient holding such a convolution is
-therefore computed one seed at a time as a whole
-(ajax.agents.update_steps.compute_gradients, which asks splits_by_seed).
+that one seed alone never makes. A computation holding such a convolution is
+therefore run one seed at a time as a whole (one_seed_at_a_time): the
+gradients (ajax.agents.update_steps.compute_gradients), the actor while it
+acts and PPO's values of a rollout.
 """
 
 import functools
 import math
-from typing import Any, Optional, Sequence, Union, cast
+from typing import Any, Callable, Optional, Sequence, Union, cast
 
 import jax
 import jax.extend.core
@@ -65,6 +66,52 @@ def per_seed_convolution(
     if _multiply_adds(lhs, rhs, plain, dimension_numbers) < min_multiply_adds:
         return plain(lhs, rhs)
     return convolution(lhs, rhs)
+
+
+def one_seed_at_a_time(
+    function: Callable, *args: Any, min_multiply_adds: int = MIN_MULTIPLY_ADDS
+) -> Any:
+    """function(*args). Seeds batched with jax.vmap run it one after another,
+    each on its own part of every batched input, when it holds a convolution
+    of min_multiply_adds or more (splits_by_seed); otherwise it is batched as
+    usual. Unbatched inputs go to every seed whole.
+
+    The one-at-a-time path cannot be differentiated (JAX has no reverse-mode
+    rule for a custom batching rule), so it serves a gradient itself or a
+    forward pass nothing differentiates.
+    """
+    traced, shapes = jax.make_jaxpr(function, return_shape=True)(*args)
+
+    def run(consts: list, *leaves: Any) -> list:
+        return jax.core.eval_jaxpr(traced.jaxpr, consts, *leaves)
+
+    if splits_by_seed(traced.jaxpr, min_multiply_adds):
+        run = _one_member_at_a_time(run)
+    leaves = run(traced.consts, *jax.tree.leaves(args))
+    return jax.tree.unflatten(jax.tree.structure(shapes), leaves)
+
+
+def _one_member_at_a_time(function: Callable) -> Callable:
+    """function, batched over members (seeds) by running it on each one's
+    part of the batched arguments in turn and stacking the results, not by
+    batching its operations."""
+
+    @custom_vmap
+    def run(*args: Any) -> Any:
+        return function(*args)
+
+    @run.def_vmap
+    def _(axis_size: int, in_batched: list, *args: Any) -> tuple[Any, Any]:
+        def member(index: int) -> tuple:
+            return jax.tree.map(
+                lambda x, batched: x[index] if batched else x, args, tuple(in_batched)
+            )
+
+        outs = [run(*member(index)) for index in range(axis_size)]
+        stacked = jax.tree.map(lambda *parts: jnp.stack(parts), *outs)
+        return stacked, jax.tree.map(lambda _: True, stacked)
+
+    return run
 
 
 def splits_by_seed(

@@ -5603,7 +5603,9 @@ the values of one pass, up to float rounding; only one piece's
 activations are held at a time. A convolution's activations take many
 times its images' memory: on octax's 512 envs x 32 steps, 0.5 GB per
 layer per seed in one pass. Observations kept compact are read back
-with as_read, a piece at a time.</p>
+with as_read, a piece at a time. Nothing differentiates these values,
+so seeds batched together run a critic with a large convolution one at
+a time (ajax.networks.convolution.one_seed_at_a_time).</p>
 
 
     </div>

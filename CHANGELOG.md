@@ -4,6 +4,15 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
+## Unreleased
+
+- **More seeds train faster on large images.** Seeds batched together run
+  a large convolution as one dense convolution per seed, not one grouped
+  convolution, and compute a gradient holding one a seed at a time. On
+  octax's games with 50 seeds on an L40S, PPO went from 53,000 to 97,000
+  env steps a second and PQN from 60,000 to 120,000. MinAtar's network
+  keeps its batched program.
+
 ## 0.8.0
 
 2026-12-02. What a user of 0.7.0 meets:

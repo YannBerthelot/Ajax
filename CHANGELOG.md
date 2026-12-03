@@ -14,6 +14,8 @@ PyPI as `ajax-rl`.
   keeps its batched program. The actor while it acts and PPO's values of a
   rollout run one seed at a time too, which took PPO with 50 seeds a further
   5% to 102,000 and PQN 2% to 123,000.
+- **octax:brix is back in the speed comparison**, timed again with these
+  changes on octax 0.1.1, as Ajax's `octax` extra installs it.
 
 ## 0.8.0
 

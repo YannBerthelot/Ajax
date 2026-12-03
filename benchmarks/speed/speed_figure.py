@@ -58,21 +58,12 @@ PAGE_URL = "https://yannberthelot.github.io/Ajax/latest/guide/performance/#again
 #: be told apart, side by side, by colour-blind readers).
 AJAX, OTHER, MUTED = "#2a78d6", "#5f5e5a", "#8a8984"
 DEVICES = {"cpu": "four CPU cores", "gpu": "one L40S"}
-#: Timed, but left out of the figures and tables until it is settled why
-#: octax:brix trains fewer steps per second in all with more seeds, octax's
-#: own agents as much as Ajax's (owner, 2026-12-02).
-HIDDEN_TASKS = specs.OCTAX_TASKS
-TASKS = {
-    algorithm: tuple(task for task in tasks if task not in HIDDEN_TASKS)
-    for algorithm, tasks in specs.TASKS.items()
-}
 
 
 def records(path: pathlib.Path) -> list[dict]:
     if not path.exists():
         return []
-    found = [json.loads(line) for line in path.read_text().splitlines() if line]
-    return [r for r in found if r.get("task") not in HIDDEN_TASKS]
+    return [json.loads(line) for line in path.read_text().splitlines() if line]
 
 
 def pure_jax_on_gpu(record: dict) -> bool:
@@ -142,7 +133,7 @@ def cells() -> list[tuple[str, str, str]]:
         (family, algorithm, task)
         for family, algorithms in specs.FAMILIES.items()
         for algorithm in algorithms
-        for task in TASKS[algorithm]
+        for task in specs.TASKS[algorithm]
     ]
 
 
@@ -309,7 +300,7 @@ def shown(key: str, s: dict) -> str:
 
 def settings_block() -> str:
     """Every algorithm's settings, and what a library keeps of its own."""
-    columns = [(a, t) for a in TASKS for t in TASKS[a]]
+    columns = [(a, t) for a in specs.TASKS for t in specs.TASKS[a]]
     columns = [
         c for c in columns if not (c[0] in ("SAC", "TD3") and c[1] != "Pendulum-v1")
     ]

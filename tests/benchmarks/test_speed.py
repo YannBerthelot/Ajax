@@ -187,14 +187,13 @@ def test_wall_clock_is_every_seeds_steps_at_the_shown_speed(tmp_path):
     assert speed_figure.wall_clock(speeds, "SAC", "Pendulum-v1", "SB3", 10) is None
 
 
-def test_table_says_how_many_times_faster_or_slower_ajax_is():
-    """Catches a ratio below 1 written as "faster", or one near 1 called
-    faster or slower."""
-    assert speed_figure.verdict(45.2) == "45\u00d7 faster"
-    assert speed_figure.verdict(2.04) == "2.0\u00d7 faster"
-    assert speed_figure.verdict(1 / 1.5) == "1.5\u00d7 slower"
-    assert speed_figure.verdict(1.03) == "as fast"
-    assert speed_figure.verdict(1 / 1.03) == "as fast"
+def test_table_writes_ajax_over_the_library_as_one_ratio():
+    """Catches a ratio inverted (the library over Ajax) or rounded past its
+    meaning: whole numbers from 10, one decimal below, so 0.67 stays 0.7."""
+    assert speed_figure.times(45.2) == "45\u00d7"
+    assert speed_figure.times(2.04) == "2.0\u00d7"
+    assert speed_figure.times(1 / 1.5) == "0.7\u00d7"
+    assert speed_figure.times(1.03) == "1.0\u00d7"
 
 
 def test_table_rows_divide_ajax_by_each_library_at_as_many_seeds(tmp_path):
@@ -258,17 +257,22 @@ def test_full_run_is_set_against_its_projection_and_its_early_pace(tmp_path):
     assert abs(pace - 1080 / 990) < 1e-12
 
 
-def test_readme_table_wraps_a_block_rather_than_stretch_a_band():
-    """Catches a band packed past the README's width, blocks reordered, or a
-    block split across bands: the README's table stays readable at full screen
-    only if no band is wider than the figure."""
-    # Widths 2, 1, 2, 3 in a width of 5 with gaps of 0.5: 2 + 0.5 + 1 = 3.5
-    # fits; adding 2 gives 6 > 5, so it starts a band; 2 + 0.5 + 3 = 5.5 > 5,
-    # so 3 starts another.
-    assert speed_figure.table_bands([2, 1, 2, 3], available=5, gap=0.5) == [
-        [0, 1],
-        [2],
-        [3],
+def test_tasks_timed_only_against_octax_share_one_panel_a_row_per_algorithm():
+    """Catches octax's one-row panels drawn apart again, an algorithm's row
+    under the wrong one, or the shared panel placed among the others: it
+    comes after every algorithm's own panels."""
+    speeds = {
+        ("SAC", "Pendulum-v1", "Ajax", 1): (20.0, "gpu", "one program"),
+        ("SAC", "Pendulum-v1", "SB3", 1): (10.0, "cpu", "one process"),
+        ("PPO", "octax:brix", "Ajax", 1): (30.0, "gpu", "one program"),
+        ("PPO", "octax:brix", "octax", 1): (10.0, "gpu", "one program"),
+        ("PQN", "octax:brix", "Ajax", 1): (40.0, "gpu", "one program"),
+        ("PQN", "octax:brix", "octax", 1): (20.0, "gpu", "one program"),
+    }
+    panels = speed_figure.table_panels(speeds)
+
+    assert [title for title, _ in panels] == [
+        "SAC \u00b7 Pendulum-v1",
+        "octax:brix \u00b7 against octax",
     ]
-    # A block wider than any band has one of its own.
-    assert speed_figure.table_bands([6, 1], available=5, gap=0.5) == [[0], [1]]
+    assert panels[1][1] == [("PPO", [3.0, None, None]), ("PQN", [2.0, None, None])]

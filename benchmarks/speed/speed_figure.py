@@ -591,14 +591,9 @@ def clock(seconds: float) -> str:
     return f"{seconds / 3600:.2g} h"
 
 
-def verdict(ratio: float) -> str:
-    """Ajax's speed over a library's in words: 45 times faster, 1.5 times
-    slower (with the multiplication sign), or as fast within AS_FAST."""
-    if 1 / AS_FAST < ratio < AS_FAST:
-        return "as fast"
-    times = ratio if ratio > 1 else 1 / ratio
-    number = f"{times:.0f}" if times >= 10 else f"{times:.1f}"
-    return f"{number}\u00d7 {'faster' if ratio > 1 else 'slower'}"
+def times(ratio: float) -> str:
+    """A ratio as the table and the gain figure write it: 45\u00d7, 2.0\u00d7, 0.7\u00d7."""
+    return f"{ratio:.0f}\u00d7" if ratio >= 10 else f"{ratio:.1f}\u00d7"
 
 
 def table_rows(speeds: dict) -> list:
@@ -871,11 +866,6 @@ def draw_wall_clock(
         plt.close(figure)
 
 
-def times_over_one(ratio: float) -> str:
-    """A speed over the one-seed speed as the gain figure writes it: 24x, 1.3x."""
-    return f"{ratio:.0f}\u00d7" if ratio >= 10 else f"{ratio:.1f}\u00d7"
-
-
 def draw_readme_bars(
     speeds: dict,
     theme_name: str = "light",
@@ -933,7 +923,7 @@ def draw_readme_bars(
                 start = min(1.0, value) if gains else low
                 end = max(1.0, value) if gains else value
                 axis.barh(y, end - start, left=start, height=height * 0.9, color=colour)
-                label = times_over_one(value) if gains else clock(value)
+                label = times(value) if gains else clock(value)
                 below = gains and value < 1
                 axis.text(
                     value / 1.08 if below else end * 1.08,
@@ -1021,7 +1011,7 @@ def draw_readme_bars(
 def tint(ratio: float, theme: dict) -> str:
     """A cell's colour: teal where Ajax is faster, coral where it is slower,
     grey within AS_FAST, deeper with the ratio on a log scale (full at 100
-    times). The cell's words say the same, for readers who cannot tell the
+    times). The cell's ratio says the same, for readers who cannot tell the
     hues apart."""
     if 1 / AS_FAST < ratio < AS_FAST:
         return theme["same"]
@@ -1062,8 +1052,8 @@ def table_cell(
     fontsize: float = 7.5,
     inset: float = 0.06,
 ) -> None:
-    """One cell: Ajax's speed over the library's in words on its tint, or a
-    dash where the library has no record at that seed count."""
+    """One cell: Ajax's speed over the library's as a ratio on its tint, or
+    a dash where the library has no record at that seed count."""
     import matplotlib.patches as patches
 
     x, y = left + width / 2, top + height / 2
@@ -1091,7 +1081,7 @@ def table_cell(
     axis.text(
         x,
         y,
-        verdict(ratio),
+        times(ratio),
         ha="center",
         va="center",
         fontsize=fontsize,
@@ -1099,203 +1089,111 @@ def table_cell(
     )
 
 
-def draw_table(
-    speeds: dict,
-    theme_name: str = "light",
-    path: pathlib.Path | None = None,
-) -> None:
-    """Ajax against each library as a table: a row per library, grouped by
-    algorithm and task, a column per seed count, each cell Ajax's speed over
-    the library's in words and in a tint. A figure, as Markdown cannot merge
-    cells and GitHub strips the colours of HTML tables."""
-    theme = THEMES[theme_name]
-    path = path or TABLE_FIGURE.with_name(f"speed-vs-each-library-{theme_name}.svg")
-    plt = pyplot()
-    rows = table_rows(speeds)
-    widths = [1.7, 1.6, *[1.2] * len(specs.SEEDS)]
-    row_height, head_height, gap, margin = 0.3, 0.5, 0.08, 0.75
-    groups = len({row[:2] for row in rows})
-    width = sum(widths)
-    height = head_height + row_height * len(rows) + gap * (groups - 1)
-    with plt.rc_context(theme_style(theme)):
-        figure, axis = table_canvas(plt, width, height, margin)
-        lefts = [sum(widths[:column]) for column in range(len(widths))]
-        heads = ["algorithm · task", "library"]
-        heads += [f"{seeds} seed{'' if seeds == 1 else 's'}" for seeds in specs.SEEDS]
-        for column, head in enumerate(heads):
-            centred = column >= 2
-            x = lefts[column] + (widths[column] / 2 if centred else 0.1)
-            axis.text(
-                x,
-                head_height / 2,
-                tracked(head),
-                ha="center" if centred else "left",
-                va="center",
-                fontsize=7.5,
-                color=theme["muted"],
-            )
-        top, first_of_group = head_height, 0
-        for index, (algorithm, task, library, ratios) in enumerate(rows):
-            for slot, ratio in enumerate(ratios):
-                column = 2 + slot
-                table_cell(
-                    axis, lefts[column], top, widths[column], row_height, ratio, theme
-                )
-            axis.text(
-                lefts[1] + 0.1,
-                top + row_height / 2,
-                library_name(task, library),
-                va="center",
-                fontsize=7.5,
-                color=theme["text"],
-            )
-            next_group = rows[index + 1][:2] if index + 1 < len(rows) else None
-            if next_group != (algorithm, task):
-                group_top = top - row_height * (index - first_of_group)
-                middle = (group_top + top + row_height) / 2
-                axis.text(
-                    0.1,
-                    middle,
-                    f"{algorithm} · {task}",
-                    va="center",
-                    fontsize=8,
-                    color=theme["accent"],
-                )
-                top += gap
-                first_of_group = index + 1
-            top += row_height
-        figure.text(
-            0.01,
-            1 - 0.14 / (height + margin),
-            "Ajax against each library with as many seeds, each on its faster device.\n"
-            "On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the L40S"
-            " and MJX's\npure JAX on the CPU; on Breakout-MinAtar, the JAX libraries"
-            " step gymnax's port\nand the others MinAtar's NumPy original.",
-            fontsize=7.5,
-            color=theme["muted"],
-            va="top",
-        )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        figure.savefig(path, metadata={"Date": None})
-        plt.close(figure)
-
-
-#: Algorithm-and-task groups in a band of the README's table: four, as the
-#: time figure has four panels a row.
-def table_bands(widths: list, available: float, gap: float) -> list:
-    """Blocks of the given widths, in order, in bands no wider than
-    ``available`` with ``gap`` between blocks: a block that does not fit
-    starts the next band rather than stretch this one (one too wide for any
-    band has a band of its own). Returns each band's block indices."""
-    bands: list = []
-    used = 0.0
-    for index, width in enumerate(widths):
-        if bands and used + gap + width <= available:
-            bands[-1].append(index)
-            used += gap + width
+def table_panels(speeds: dict) -> list:
+    """The table's panels, (title, [(row, ratios)]): a panel per algorithm
+    and task with a row per library, in the figures' order, then one for the
+    tasks only octax's own agents are timed on, a row per algorithm."""
+    panels: dict = {}
+    for algorithm, task, library, ratios in table_rows(speeds):
+        if task in specs.OCTAX_TASKS:
+            title, row = f"{task} \u00b7 against octax", algorithm
         else:
-            bands.append([index])
-            used = width
-    return bands
+            title, row = f"{algorithm} \u00b7 {task}", library
+        panels.setdefault(title, []).append((row, ratios))
+    octax = [title for title in panels if title.endswith("against octax")]
+    order = [title for title in panels if title not in octax] + octax
+    return [(title, panels[title]) for title in order]
 
 
 def draw_wide_table(
     speeds: dict, theme_name: str = "light", path: pathlib.Path | None = None
 ) -> None:
-    """The README's table, the guide's flipped: under each algorithm and task
-    a column per library that has it, and a row per seed count. The groups
-    wrap in bands as wide as the README's column at its text size
-    (table_bands), in the time figure's order."""
+    """Ajax against each library as a table, in the README and the guide: a
+    panel per algorithm and task (table_panels), three a row, with a row per
+    library and a column per seed count, each cell Ajax's speed over the
+    library's as a ratio on its tint. A figure, as GitHub strips the colours
+    of HTML tables."""
     theme = THEMES[theme_name]
     path = path or TABLE_FIGURE.with_name(
         f"speed-vs-each-library-wide-{theme_name}.svg"
     )
     plt = pyplot()
-    groups: dict = {}
-    for algorithm, task, library, ratios in table_rows(speeds):
-        groups.setdefault((algorithm, task), []).append((library, ratios))
-    keys = list(groups)
-    # A cell fits "105\u00d7 faster" at README_CELL: eight cells a band.
-    label_width, cell_width, group_gap = 0.82, 0.93, 0.11
-    title_height, name_height, row_height, band_gap = 0.5, 0.33, 0.37, 0.33
+    panels = table_panels(speeds)
+    columns, panel_gap, band_gap = 3, 0.18, 0.22
     width = README_WIDTH - 0.2
-    spans = [cell_width * len(groups[key]) for key in keys]
-    bands = [
-        [keys[index] for index in band]
-        for band in table_bands(spans, width - label_width, group_gap)
+    panel_width = (width - panel_gap * (columns - 1)) / columns
+    name_width = 0.9
+    value_width = (panel_width - name_width) / len(specs.SEEDS)
+    title_height, head_height, row_height = 0.36, 0.26, 0.3
+    bands = [panels[i : i + columns] for i in range(0, len(panels), columns)]
+    band_heights = [
+        title_height + head_height + row_height * max(len(rows) for _, rows in band)
+        for band in bands
     ]
-    caption = (
-        "Ajax against each library with as many seeds, each on its faster device."
-        " On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the L40S and"
-        " MJX's pure JAX on the CPU, the others C MuJoCo; on Breakout-MinAtar, the"
-        " JAX libraries step gymnax's port and the others MinAtar's NumPy original."
+    caption = textwrap.fill(
+        "Ajax's speed over each library's with as many seeds trained together (the"
+        " columns), each on its faster device: teal, Ajax faster; coral, slower;"
+        " grey, within 5%. On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo"
+        " Warp on the L40S and MJX's pure JAX on the CPU, the others C MuJoCo; on"
+        " Breakout-MinAtar, the JAX libraries step gymnax's port and the others"
+        " MinAtar's NumPy original.",
+        92,
     )
-    caption = textwrap.fill(caption, 92)
     margin = (caption.count("\n") + 1) * README_SMALL * 1.5 / 72 + 0.25
-    band_height = title_height + name_height + row_height * len(specs.SEEDS)
-    height = band_height * len(bands) + band_gap * (len(bands) - 1)
+    height = sum(band_heights) + band_gap * (len(bands) - 1)
     with plt.rc_context(theme_style(theme, README_SMALL)):
         figure, axis = table_canvas(plt, width, height, margin)
-        for number, band in enumerate(bands):
-            top = (band_height + band_gap) * number
-            rows_top = top + title_height + name_height
-            for slot, seeds in enumerate(specs.SEEDS):
+        top = 0.0
+        for band, band_height in zip(bands, band_heights, strict=True):
+            for slot, (title, rows) in enumerate(band):
+                left = slot * (panel_width + panel_gap)
                 axis.text(
-                    0.1,
-                    rows_top + row_height * (slot + 0.5),
-                    f"{seeds} seed{'' if seeds == 1 else 's'}",
-                    va="center",
-                    fontsize=README_SMALL,
-                    color=theme["muted"],
-                )
-            left = label_width
-            for algorithm, task in band:
-                libraries = groups[(algorithm, task)]
-                span = cell_width * len(libraries)
-                # A title wider than its block takes two lines.
-                title = f"{algorithm} · {task}"
-                if len(title) * README_TEXT * 0.6 / 72 > span:
-                    title = f"{algorithm}\n{task}"
-                axis.text(
-                    left + span / 2,
+                    left + 0.04,
                     top + title_height / 2,
                     title,
-                    ha="center",
                     va="center",
                     fontsize=README_TEXT,
                     color=theme["accent"],
                 )
                 axis.plot(
-                    [left + 0.06, left + span - 0.06],
+                    [left + 0.04, left + panel_width - 0.04],
                     [top + title_height - 0.02] * 2,
                     color=theme["grid"],
                     linewidth=0.8,
                 )
-                for column, (library, ratios) in enumerate(libraries):
-                    x = left + cell_width * column
+                for k, seeds in enumerate(specs.SEEDS):
                     axis.text(
-                        x + cell_width / 2,
-                        top + title_height + name_height / 2,
-                        library,
+                        left + name_width + value_width * (k + 0.5),
+                        top + title_height + head_height / 2,
+                        str(seeds),
                         ha="center",
+                        va="center",
+                        fontsize=README_SMALL,
+                        color=theme["muted"],
+                    )
+                for row, (name, ratios) in enumerate(rows):
+                    y = top + title_height + head_height + row_height * row
+                    axis.text(
+                        left + 0.04,
+                        y + row_height / 2,
+                        name,
                         va="center",
                         fontsize=README_SMALL,
                         color=theme["text"],
                     )
-                    for slot, ratio in enumerate(ratios):
-                        top_of_cell = rows_top + row_height * slot
+                    for k, ratio in enumerate(ratios):
                         table_cell(
                             axis,
-                            x,
-                            top_of_cell,
-                            cell_width,
+                            left + name_width + value_width * k,
+                            y,
+                            value_width,
                             row_height,
                             ratio,
                             theme,
                             fontsize=README_CELL,
                             inset=0.03,
                         )
-                left += span + group_gap
+            top += band_height + band_gap
         figure.text(
             0.01,
             1 - 0.14 / (height + margin),
@@ -1304,6 +1202,7 @@ def draw_wide_table(
             color=theme["muted"],
             va="top",
         )
+        path.parent.mkdir(parents=True, exist_ok=True)
         figure.savefig(path, metadata={"Date": None})
         plt.close(figure)
 
@@ -1398,8 +1297,6 @@ def main() -> None:
         # The README's: one task a family, as bars.
         draw_readme_bars(speeds, theme)
         draw_readme_bars(speeds, theme, gains=True)
-        draw_table(speeds, theme)
-        # The README's: the same table flipped, as its many rows are long there.
         draw_wide_table(speeds, theme)
     page = replace_block(PAGE.read_text(), "speed-by-family", table(speeds))
     page = replace_block(page, "speed-full-runs", full_runs_block(speeds))

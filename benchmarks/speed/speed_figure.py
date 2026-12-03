@@ -38,6 +38,16 @@ CLOCK_FIGURE = FIGURE.with_name("time-to-train-by-family.svg")
 TABLE_FIGURE = FIGURE.with_name("speed-vs-each-library.svg")
 #: Steps per seed of the run the time figure shows.
 RUN_STEPS = 1_000_000
+#: The README's bar figures show one task a family (the performance page
+#: shows every task): (algorithm, task).
+README_CELLS = (
+    ("SAC", "HalfCheetah-v5"),
+    ("PPO", "Breakout-MinAtar"),
+    ("DQN", "CartPole-v1"),
+    ("PQN", "octax:brix"),
+)
+#: The gain figure's ticks: how many times a library's one-seed speed.
+GAIN_TICKS = (0.5, 1, 3, 10, 30, 100)
 #: The time figure's ticks: seconds and their labels.
 CLOCK_TICKS = {
     1: "1 s",
@@ -622,6 +632,9 @@ THEMES = {
         "faster": ("#e3f5f1", "#7fcfc0"),
         "slower": ("#fbe9e5", "#f0a594"),
         "same": "#e6eaf0",
+        # The README's bars with 1, 10 and 50 seeds, lightest to darkest.
+        "accent_steps": ("#bfe0f3", "#5fa8d3", "#0369a1"),
+        "other_steps": ("#dde3ec", "#a8b3c4", "#5b6b82"),
     },
     "dark": {
         "ground": "#0b1120",
@@ -633,6 +646,8 @@ THEMES = {
         "faster": ("#123734", "#196b5f"),
         "slower": ("#3a1f22", "#87403a"),
         "same": "#1d2533",
+        "accent_steps": ("#0e3a55", "#1d7fb8", "#38bdf8"),
+        "other_steps": ("#1e2838", "#4b5a70", "#8794a8"),
     },
 }
 #: Each other library's line: (dash pattern, marker), so colour is not the
@@ -851,6 +866,153 @@ def draw_wall_clock(
         bottom = key_inches / figure.get_figheight()
         # Room right of each panel for its end labels.
         figure.tight_layout(rect=(0, bottom, 0.92, 1), h_pad=1.5, w_pad=6)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        figure.savefig(path, metadata={"Date": None})
+        plt.close(figure)
+
+
+def times_over_one(ratio: float) -> str:
+    """A speed over the one-seed speed as the gain figure writes it: 24x, 1.3x."""
+    return f"{ratio:.0f}\u00d7" if ratio >= 10 else f"{ratio:.1f}\u00d7"
+
+
+def draw_readme_bars(
+    speeds: dict,
+    theme_name: str = "light",
+    gains: bool = False,
+    path: pathlib.Path | None = None,
+) -> None:
+    """The README's figures: a panel per task of README_CELLS, a row per
+    library timed there (Ajax first), a bar per seed count. Without gains,
+    the wall clock to train every seed for RUN_STEPS steps with 1, 10 and 50
+    seeds; with gains, the library's speed with 10 and 50 seeds over its
+    speed with one, a bar from 1x (seeds one after another) to it."""
+    theme = THEMES[theme_name]
+    stem = "speed-gain" if gains else "time-to-train"
+    path = path or FIGURE.with_name(f"{stem}-readme-{theme_name}.svg")
+    counts = specs.SEEDS[1:] if gains else specs.SEEDS
+    steps = len(specs.SEEDS) - len(counts)  # gains use the two darker shades
+    plt = pyplot()
+    with plt.rc_context(theme_style(theme, README_SMALL)):
+        figure, axes = plt.subplots(2, 2, figsize=(README_WIDTH, 6.6), squeeze=False)
+        rows = 0
+        for (algorithm, task), axis in zip(README_CELLS, axes.flat, strict=True):
+            libraries = [
+                library
+                for library in specs.LIBRARIES[algorithm]
+                if (algorithm, task, library, 1) in speeds
+            ]
+            libraries.sort(key=lambda library: library != "Ajax")
+            rows = max(rows, len(libraries))
+            height = 0.8 / len(counts)
+            bars = []  # (y, value, colour, library)
+            for row, library in enumerate(libraries):
+                one = speeds[(algorithm, task, library, 1)][0]
+                shades = theme["accent_steps" if library == "Ajax" else "other_steps"]
+                for k, seeds in enumerate(counts):
+                    shown = speeds.get((algorithm, task, library, seeds))
+                    if shown is None:
+                        continue
+                    value = (
+                        shown[0] / one
+                        if gains
+                        else wall_clock(speeds, algorithm, task, library, seeds)
+                    )
+                    y = row - 0.4 + height * (k + 0.5)
+                    bars.append((y, value, shades[steps + k], library))
+            values = [value for _, value, _, _ in bars]
+            if gains:
+                # Room left of 1x for a slower library's labels.
+                low, high = 0.2, 150.0
+                axis.axvline(
+                    1, color=theme["muted"], linewidth=0.8, linestyle=(0, (3, 2))
+                )
+            else:
+                low, high = min(values) / 2.5, max(values) * 8
+            for y, value, colour, library in bars:
+                start = min(1.0, value) if gains else low
+                end = max(1.0, value) if gains else value
+                axis.barh(y, end - start, left=start, height=height * 0.9, color=colour)
+                label = times_over_one(value) if gains else clock(value)
+                below = gains and value < 1
+                axis.text(
+                    value / 1.08 if below else end * 1.08,
+                    y,
+                    label,
+                    ha="right" if below else "left",
+                    va="center",
+                    fontsize=README_SMALL - 1.5,
+                    color=theme["text"] if library == "Ajax" else theme["muted"],
+                )
+            axis.set_xscale("log")
+            axis.set_xlim(low, high)
+            ticks = (
+                [t for t in GAIN_TICKS if low <= t <= high]
+                if gains
+                else [t for t in CLOCK_TICKS if low <= t <= high]
+            )
+            labels = (
+                [f"{t:g}\u00d7" for t in ticks]
+                if gains
+                else [CLOCK_TICKS[t] for t in ticks]
+            )
+            axis.set_xticks(ticks, labels)
+            axis.minorticks_off()
+            axis.set_yticks(range(len(libraries)), libraries)
+            for label in axis.get_yticklabels():
+                if label.get_text() == "Ajax":
+                    label.set_color(theme["accent"])
+            themed_axes(
+                axis, theme, f"{algorithm} · {task}", "", README_TEXT, spaced=False
+            )
+            axis.yaxis.grid(False)
+        for axis in axes.flat:
+            axis.set_ylim(rows - 0.5, -0.5)
+        from matplotlib.patches import Patch
+
+        handles = [
+            Patch(
+                color=theme["accent_steps"][steps + k],
+                label=f"{seeds} seed" + "s" * (seeds > 1),
+            )
+            for k, seeds in enumerate(counts)
+        ]
+        note = (
+            "A library's total env steps a second with that many seeds over its speed"
+            " with one;\n1\u00d7 (dashed): no faster than seeds one after another.\n"
+            "Libraries on the CPU run at most four seeds side by side, one per core."
+            if gains
+            else f"The time to train every seed for {RUN_STEPS:,} steps. On small tasks"
+            " a step is mostly fixed GPU overhead,\nso more seeds can take no longer."
+        )
+        note += (
+            "\nEach library on its faster device and way (Ajax in blue, the others"
+            " grey); on HalfCheetah\nthe JAX libraries step MuJoCo Warp, the others"
+            " C MuJoCo. Every task: the performance page."
+        )
+        figure.legend(
+            handles=handles,
+            loc="lower left",
+            bbox_to_anchor=(0.0, 0.0),
+            ncol=len(handles),
+            frameon=False,
+            fontsize=README_SMALL,
+        )
+        figure.text(
+            0.01,
+            0.045,
+            note,
+            fontsize=README_SMALL - 0.5,
+            color=theme["muted"],
+            va="bottom",
+            linespacing=1.5,
+        )
+        # The note's lines and the key below the panels, in inches.
+        lines = note.count("\n") + 1
+        below = lines * 1.5 * (README_SMALL - 0.5) / 72 + 0.45
+        figure.tight_layout(
+            rect=(0, below / figure.get_figheight(), 1, 1), h_pad=1.5, w_pad=2.5
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         figure.savefig(path, metadata={"Date": None})
         plt.close(figure)
@@ -1233,6 +1395,9 @@ def main() -> None:
     draw(speeds)
     for theme in THEMES:
         draw_wall_clock(speeds, theme)
+        # The README's: one task a family, as bars.
+        draw_readme_bars(speeds, theme)
+        draw_readme_bars(speeds, theme, gains=True)
         draw_table(speeds, theme)
         # The README's: the same table flipped, as its many rows are long there.
         draw_wide_table(speeds, theme)

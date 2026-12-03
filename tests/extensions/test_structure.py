@@ -674,6 +674,7 @@ def test_the_run_controller_carries_the_option() -> None:
         store_normalized_obs = False
         observers: tuple = ()
         transforms: tuple = ()
+        action_units = "unit"
 
     assert make_run_controller(Args(), None, (TRACKING,)).tracker is TRACKING
     assert make_run_controller(Args(), None, ()).tracker is None

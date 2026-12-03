@@ -1,5 +1,9 @@
 """Exploration research features as composable Extensions.
 
+GSDE (Raffin, Kober and Stulp, CoRL 2021) explores with noise linear in the
+policy's last hidden features, its weights redrawn every sample_freq steps,
+as stable-baselines3's PPO does with use_sde=True.
+
 EDGE (Expert Decayed Guided Exploration) substitutes the expert action
 for the policy action during collection, gated by a value comparison
 that decays over training. EDGEExploration selects one of six gates with
@@ -18,11 +22,12 @@ from the collection's.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, ClassVar, Tuple
+from dataclasses import dataclass, replace
+from typing import Any, ClassVar, Optional, Tuple
 
 import jax
 import jax.numpy as jnp
+from flax import struct
 
 from ajax.extensions.base import Extension, ExtensionContext
 from ajax.networks.networks import phi_star_critic_state, predict_value
@@ -471,4 +476,74 @@ class EDGEExploration(Extension):
         return metrics
 
 
-__all__ = ["EDGEExploration"]
+@struct.dataclass
+class GSDEState:
+    """The current exploration period's noise: the key its matrices are
+    drawn from, and the timestep its rollout started at."""
+
+    key: jax.Array
+    rollout_start: jax.Array
+
+
+@dataclass(frozen=True)
+class GSDE(Extension):
+    """Generalized State-Dependent Exploration, stable-baselines3 2.9.2's
+    ``use_sde=True`` with ``sde_sample_freq=sample_freq``.
+
+    The actor's Gaussian head becomes gSDE's (network_settings): its noise
+    is ``latent @ W``, ``latent`` its last hidden features, ``W`` a matrix
+    per env with entries ``N(0, exp(log_std)**2)``, ``log_std`` a learned
+    ``(features, actions)`` matrix starting at the agent's log_std_init
+    (:class:`ajax.networks.distributions.StateDependentNormal`). Each env
+    keeps its ``W`` for ``sample_freq`` steps, counted from each rollout's
+    start, and draws a new one at every rollout's start: SB3 resamples
+    when the rollout's step count is a multiple of sde_sample_freq and
+    before each rollout (common/on_policy_algorithm.py:189-197). A
+    sample_freq of 0 or less keeps one ``W`` per rollout (SB3's default -1).
+    The draws are SB3's in distribution, not its numbers.
+
+    The policy's log-probability and entropy are those of the Gaussian
+    ``N(mean, latent**2 @ exp(log_std)**2 + 1e-6)``, the deterministic
+    action its mean. An episode's end draws no new ``W``, as in SB3.
+    """
+
+    name: str = "gsde"
+    sample_freq: int = -1
+    env_args: Optional[Any] = None
+
+    requires: ClassVar[frozenset[str]] = frozenset({"continuous_actions"})
+    context: ClassVar[frozenset[str]] = frozenset({"env_args"})
+
+    def bind_to_agent(self, **agent_context: Any) -> "GSDE":
+        """Copy the agent's env_args: the steps of a period count its envs."""
+        env_args = agent_context.get("env_args")
+        if self.env_args is not None or env_args is None:
+            return self
+        return replace(self, env_args=env_args)
+
+    def network_settings(self) -> dict[str, Any]:
+        return {"state_dependent_noise": True}
+
+    def init_state(self, agent_state: Any, rng: jax.Array) -> GSDEState:
+        return GSDEState(key=rng, rollout_start=agent_state.collector_state.timestep)
+
+    def post_update(
+        self, agent_state: Any, ext_state: GSDEState, context: ExtensionContext
+    ) -> tuple[Any, GSDEState]:
+        """A new rollout starts: its noise is drawn from a new key."""
+        del ext_state
+        return agent_state, GSDEState(key=context.rng, rollout_start=context.step)
+
+    def action_noise_key(
+        self, ext_state: GSDEState, key: jax.Array, context: ExtensionContext
+    ) -> jax.Array:
+        """One key per period: every step of a period draws the same ``W``."""
+        del key
+        if self.env_args is None:
+            raise ValueError("GSDE acts once bound to its agent (bind_to_agent).")
+        steps = (context.step - ext_state.rollout_start) // self.env_args.n_envs
+        period = steps // self.sample_freq if self.sample_freq > 0 else 0
+        return jax.random.fold_in(ext_state.key, period)
+
+
+__all__ = ["GSDE", "EDGEExploration", "GSDEState"]

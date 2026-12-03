@@ -265,10 +265,20 @@ def _action_bounds(
     env: EnvType, env_params: Optional[EnvParams], n_envs: Optional[int] = None
 ) -> Optional[tuple[jax.Array, jax.Array]]:
     """The centre ``(high + low) / 2`` and half-range ``(high - low) / 2``
-    of ``env``'s continuous action box, or None for discrete actions.
+    of ``env``'s continuous action box (:func:`_action_box`), or None for
+    discrete actions. A dimension with an infinite bound gets ``(0, 1)``,
+    as a ``[-1, 1]`` one."""
+    box = _action_box(env, env_params, n_envs)
+    return None if box is None else _centre_and_half_range(*box)
 
-    A dimension with an infinite bound gets ``(0, 1)``, as a ``[-1, 1]``
-    one. brax / playground actions live in ``[-1, 1]``, unless the env
+
+def _action_box(
+    env: EnvType, env_params: Optional[EnvParams], n_envs: Optional[int] = None
+) -> Optional[tuple[jax.Array, jax.Array]]:
+    """``(low, high)`` of ``env``'s continuous action box, or None for
+    discrete actions.
+
+    brax / playground actions live in ``[-1, 1]``, unless the env
     declares its own ``action_bounds`` ``(low, high)``, as the "mujoco:"
     tasks do with Gymnasium's action space (each motor's ctrlrange).
     Per-env (batched)
@@ -282,9 +292,9 @@ def _action_bounds(
         declared = getattr(get_raw_env(env), "action_bounds", None)
         if declared is None:
             n_actions = get_action_dim(env)
-            return jnp.zeros(n_actions), jnp.ones(n_actions)
+            return -jnp.ones(n_actions), jnp.ones(n_actions)
         low, high = (jnp.asarray(bound) for bound in declared)
-        return _centre_and_half_range(low, high)
+        return low, high
 
     def box(params):
         space = env.action_space(params)
@@ -302,7 +312,7 @@ def _action_bounds(
         )
     else:
         low, high = jax.vmap(box)(env_params)
-    return _centre_and_half_range(low, high)
+    return low, high
 
 
 def _centre_and_half_range(
@@ -315,8 +325,17 @@ def _centre_and_half_range(
     )
 
 
+#: The units an agent acts in (EnvironmentConfig.action_units): "unit",
+#: ``[-1, 1]`` mapped onto the env's box; "env", the env's own, clipped to
+#: its box.
+ACTION_UNITS = ("unit", "env")
+
+
 def agent_action_to_env(
-    action: jax.Array, env: EnvType, env_params: Optional[EnvParams] = None
+    action: jax.Array,
+    env: EnvType,
+    env_params: Optional[EnvParams] = None,
+    units: str = "unit",
 ) -> jax.Array:
     """Map an agent action in ``[-1, 1]`` to the env's action bounds.
 
@@ -338,7 +357,18 @@ def agent_action_to_env(
     give per-env bounds: env ``e``'s action is mapped with its own system's
     bounds. Discrete actions pass through. Replay stores the agent's raw
     action, not this one. :func:`env_action_to_agent` is the inverse.
+
+    With ``units="env"`` the action is already in the env's units: it is
+    only clipped to the box ``[low, high]``, as stable-baselines3 clips an
+    unsquashed Gaussian's sample (2.9.2, common/on_policy_algorithm.py:
+    213-216); an infinite bound clips nothing.
     """
+    if units == "env":
+        box = _action_box(env, env_params, action.shape[0])
+        if box is None:
+            return action
+        low, high = (jnp.asarray(x, dtype=action.dtype) for x in box)
+        return jnp.clip(action, low, high)
     bounds = _action_bounds(env, env_params, action.shape[0])
     if bounds is None:
         return action

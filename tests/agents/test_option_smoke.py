@@ -175,6 +175,7 @@ ELSEWHERE = {
     "policy_delay": "agents/TD3/test_TD3.py",
     "command_layer": "agents/UDRL/test_UDRL.py",
     "command_return_max": "agents/UDRL/test_UDRL.py",
+    "action_units": "agents/PPO/test_ppo_sb3_exploration.py",
 }
 #: Each src extension's builder and the agents whose rows take it, in stack
 #: order (cloning seeds the statistics the other pretraining reads).
@@ -192,6 +193,7 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "IBRL": (lambda: tm.IBRL(EXPERT), "SAC"),
     "LCBGatedBootstrap": (lambda: tm.LCBGatedBootstrap(EXPERT), "SAC"),
     "EDGEExploration": (exploration.EDGEExploration, "SAC"),
+    "GSDE": (lambda: exploration.GSDE(sample_freq=4), "PPO"),
     "JSRLCurriculum": (
         lambda: expert.JSRLCurriculum(episode_length=8, schedule="time"),
         "SAC DQN PQN UDRL",
@@ -334,6 +336,8 @@ EXCLUSIVE = [
     # Cal-QL is CQL's term with a floor: a stack holds one of them.
     ({"ConservativeQ"}, {"CalQL"}),
     ({"AdversarialReward"}, {"fast", "CartPole-v1"}),
+    # gSDE's noise is a Gaussian's: CartPole's actions are discrete.
+    ({"GSDE"}, {"CartPole-v1"}),
     # The probe's states come from the env alone, and it reads a network's
     # activation layers, which a CNN encoder has not.
     (

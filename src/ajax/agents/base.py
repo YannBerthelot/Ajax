@@ -38,7 +38,11 @@ from ajax.controller import (
 from ajax.environments.action_stage import check_action_slots
 from ajax.environments.create import prepare_env
 from ajax.environments.system_class import env_params_is_batched
-from ajax.environments.utils import ExpertInAgentUnits, steps_in_python
+from ajax.environments.utils import (
+    ACTION_UNITS,
+    ExpertInAgentUnits,
+    steps_in_python,
+)
 from ajax.extensions.base import (
     CONTROLLER_PHASES,
     Extension,
@@ -485,6 +489,7 @@ class ActorCritic:
         squash: bool = False,
         episode_length: Optional[int] = None,
         action_repeat: int = 1,
+        action_units: str = "unit",
         extensions: Sequence[Extension] = (),
     ) -> None:
         """
@@ -515,6 +520,12 @@ class ActorCritic:
                 playground envs (``episode_length`` then counts simulator
                 steps); stored on ``env_args``. gymnax envs and prebuilt
                 envs support only 1.
+            action_units (str): the units of a continuous action. "unit"
+                (the default): ``[-1, 1]``, clipped there and mapped
+                affinely onto the env's box. "env": the env's own, only
+                clipped to its box, as stable-baselines3 steps an
+                unsquashed Gaussian policy; for an on-policy agent without
+                squash or an expert. Stored on ``env_args``.
         """
 
         self.network_args = NetworkConfig(
@@ -550,6 +561,9 @@ class ActorCritic:
             action_repeat,
             observation_clip,
         )
+        if action_units != "unit":
+            self._check_env_unit_actions(action_units, squash)
+            self.env_args = self.env_args.replace(action_units=action_units)
         self.actor_optimizer_args = OptimizerConfig(
             learning_rate=actor_learning_rate,
             max_grad_norm=max_grad_norm,
@@ -582,6 +596,29 @@ class ActorCritic:
                 f"{type(self).__name__} runs its networks with their running"
                 " statistics fixed, so a 'batchrenorm' layer would never learn"
                 " them. CrossQ trains them; remove 'batchrenorm' here."
+            )
+
+    def _check_env_unit_actions(self, action_units: str, squash: bool) -> None:
+        """Refuse action_units other than ACTION_UNITS, and "env" where some
+        action stays in ``[-1, 1]``: a squashed policy's, a replay's stored
+        rows, an expert's, or where there is no box to act in."""
+        if action_units not in ACTION_UNITS:
+            raise ValueError(
+                f"action_units is one of {ACTION_UNITS}, got {action_units!r}."
+            )
+        reasons = {
+            "squash bounds the actions to [-1, 1]": squash,
+            "a replay stores its actions in [-1, 1]": self.replays_transitions,
+            "an expert acts in [-1, 1] units": getattr(self, "expert_policy", None)
+            is not None,
+            "discrete actions have no box": not self.env_args.continuous,
+        }
+        given = [reason for reason, holds in reasons.items() if holds]
+        if given:
+            raise ValueError(
+                f"action_units='env' does not fit {type(self).__name__} here: "
+                + "; ".join(given)
+                + "."
             )
 
     def _make_environment(

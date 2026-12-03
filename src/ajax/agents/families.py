@@ -648,6 +648,8 @@ class DeclaredAgent(ActorCritic):
         self.actor_optimizer_args = self.actor_optimizer_args.replace(**settings)
         self.critic_optimizer_args = self.critic_optimizer_args.replace(**settings)
         network_settings = self.network_settings()
+        # The extensions' (GSDE's actor head) over the agent's reference.
+        network_settings.update(self.extension_stack.network_settings())
         if network_settings:
             self.network_args = self.network_args.replace(**network_settings)
         if isinstance(self, EncoderSharing):
@@ -1030,9 +1032,16 @@ class DeclaredAgent(ActorCritic):
             name: getattr(self, name) if config is None else config
             for name, config in configs.items()
         }
-        env_args, network_args = configs["env_args"], configs["network_args"]
         if extensions is None:
             extensions = tuple(self.extension_stack.extensions)
+        # The networks this call's extensions shape (GSDE's actor head), as
+        # the agent's own extensions shaped its network_args when it was built.
+        network_settings = ExtensionStack(extensions).network_settings()
+        if network_settings:
+            configs["network_args"] = configs["network_args"].replace(
+                **network_settings
+            )
+        env_args, network_args = configs["env_args"], configs["network_args"]
         buffer = getattr(self, "buffer", None)  # a replay agent's
         recurrent = network_args.memory is not None
         given = dict(configs)

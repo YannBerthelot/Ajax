@@ -25,6 +25,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 | `ExpertStateInput` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | yes | yes | yes | yes | not yet | not yet | yes | yes | yes | yes | not yet | not yet | yes | yes | not yet |
 | `ExpertValueMetrics` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | not yet |
 | `ExpertWarmup` | yes | yes | yes | yes | yes | no | yes | no | no | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
+| `GSDE` | not yet | no | not yet | not yet | not yet | not yet | not yet | not yet | not yet | no | not yet | yes | no | yes | no | yes | no | not yet | no | no | no | not yet | no | no | no | not yet |
 | `IBRL` | yes | yes | yes | no | no | no | no | yes | yes | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet |
 | `ImitationLoss` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | yes | not yet | yes | not yet | not yet | not yet | yes | not yet | yes | not yet | not yet | not yet | no | no | not yet |
 | `JSRLCurriculum` | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | not yet | no | no | no | no | no | no | yes | yes | yes | yes | not yet | not yet | yes | yes | not yet |
@@ -133,6 +134,10 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `ExpertValueMetrics` needs replay: not on AVG, PQN
 - `ExpertWarmup` needs warmup, warmup_steps: not on TQC, APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete, UDRL, UDRL/discrete, DAgger, DAgger/discrete, DreamerV3, DreamerV3/discrete, PQN, TDMPC2MultiTask
 - `ExpertWarmup` needs warmup_steps: not on AVG, IQL
+- `GSDE` needs actor, continuous_actions, policy_density: not on DQN, PQN
+- `GSDE` needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DreamerV3/discrete
+- `GSDE` needs continuous_actions, policy_density: not on DAgger/discrete
+- `GSDE` needs policy_density: not on TD3, APG, DAgger
 - `IBRL` needs actor: not on DQN
 - `IBRL` needs actor, target_critic: not on PQN
 - `IBRL` needs critic, discounted, off_policy, q_critic, target_critic: not on APG
@@ -261,6 +266,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - TD-MPC2's own collector does not run the choose_warmup_action phase in its seed phase yet, and it takes no expert_policy: `ExpertWarmup` on TDMPC2
 - REINFORCE takes no expert and folds no loss phase for extensions yet: `BiasVorePenalty` on REINFORCE REINFORCE/discrete; `BumplessTracking` on REINFORCE REINFORCE/discrete; `CloningPretrain` on REINFORCE REINFORCE/discrete; `ExpertActionInput` on REINFORCE REINFORCE/discrete; `ExpertStateInput` on REINFORCE REINFORCE/discrete; `ImitationLoss` on REINFORCE REINFORCE/discrete; `ExpertGains` on REINFORCE; `OuterLoopReference` on REINFORCE; `ResidualPolicy` on REINFORCE
 - APG's closed-loop rollout passes the features no reward yet: `PreviousReward` on APG
+- gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: `GSDE` on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask
 - only PPO folds the reward phase (GAIL's AdversarialReward): `AdversarialReward` on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask
 - the agent's own collector does not run choose_replay_action yet: `StorePolicyAction` on DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask
 - the agent's own replay is not handed to its pretraining yet: `PriorData` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `ExpertPrefill` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `RLPD` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `RetainedDemonstrations` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask

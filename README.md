@@ -89,7 +89,7 @@ Ajax has twenty-one agents, each from a published paper. Compared with
 
 - **[Faster](#speed)**: the environment steps beside the agent on a CPU or a GPU, with no Python in the loop, and every seed and environment copy trains in the same program.
 - **[More experiments per run](#research-in-a-few-lines)**: several seeds and several values of a hyperparameter train in one compiled program, so ten seeds of three learning rates are one call.
-- **[Variations in one argument, parts that compose](#research-in-a-few-lines)**: recurrent PPO is PPO with a memory, and memories, CNN encoders, a PID policy and forty-four extensions (cloning, an expert's transitions in the replay, diagnostics) add up in one constructor. The [compatibility table](https://yannberthelot.github.io/Ajax/latest/guide/compatibility/) shows which go together.
+- **[Variations in one argument, parts that compose](#research-in-a-few-lines)**: recurrent PPO is PPO with a memory, and memories, CNN encoders, a PID policy and forty-five extensions (cloning, an expert's transitions in the replay, diagnostics) add up in one constructor. The [compatibility table](https://yannberthelot.github.io/Ajax/latest/guide/compatibility/) shows which go together.
 - **[Trustworthy](https://yannberthelot.github.io/Ajax/latest/developer/testing/)**: each agent follows the code behind its paper's results, and its page lists where it departs. Unit tests check each update's maths, probes with known answers check that agents learn, and conformance tests compare updates with the original implementations. Comparisons of learning results with reference libraries are in progress ([Reproduction](https://yannberthelot.github.io/Ajax/latest/reproduction/results/)).
 - **Multi-paradigm**: discounted and average-reward agents ([ASAC](https://yannberthelot.github.io/Ajax/latest/algorithms/asac/), [RVI-SAC](https://yannberthelot.github.io/Ajax/latest/algorithms/rvisac/), [APO](https://yannberthelot.github.io/Ajax/latest/algorithms/apo/)), model-free and model-based, online and offline.
 - **[Expert-guided](https://yannberthelot.github.io/Ajax/latest/guide/expert-guidance/)**: cloning, imitation, prior data and offline training.
@@ -205,7 +205,7 @@ each method's paper and the agents that take it.
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/extensions/"><b>Extensions</b></a><br/>Forty-four research features, passed as <code>extensions=(...)</code></td>
+<td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/extensions/"><b>Extensions</b></a><br/>Forty-five research features, passed as <code>extensions=(...)</code></td>
 <td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/memory/"><b>Recurrent memory</b></a><br/>GRU, LSTM, transformer or Mamba, with sequence replay</td>
 <td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/differentiable-simulation/"><b>Differentiable simulation</b></a><br/>APG back-propagates the return through gymnax dynamics</td>
 </tr>

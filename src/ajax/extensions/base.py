@@ -56,6 +56,12 @@ Phases
                  the policy's), the executed one by default
 ``track_memory`` the agent's expert's memory after a step that executed
                  another's action (BumplessTracking); its own step by default
+``network_settings`` NetworkConfig fields it sets, read when the agent is
+                 built and when a train call binds the stack (GSDE's actor
+                 head); none by default
+``action_noise_key`` the key a collection step's policy sample draws its
+                 noise with (GSDE: one key per exploration period); the
+                 collector's own by default
 
 ``on_target``, ``critic_loss`` and ``actor_loss`` may return ``(value,
 metrics)`` instead of their value: ``metrics``, a dict of scalars named
@@ -136,6 +142,8 @@ PHASES: tuple[str, ...] = (
     "choose_warmup_action",
     "choose_replay_action",
     "track_memory",
+    "network_settings",
+    "action_noise_key",
     "post_update",
     "eval_metrics",
 )
@@ -498,6 +506,21 @@ class Extension:
         them. Returns ``(rewards, ext_state, metrics)``."""
         del agent_state, batch, context
         return rewards, ext_state, {}
+
+    # -- the policy's structure and its exploration noise ---------------
+    def network_settings(self) -> dict[str, Any]:
+        """NetworkConfig fields it sets (GSDE's ``state_dependent_noise``);
+        none by default."""
+        return {}
+
+    def action_noise_key(
+        self, ext_state: Any, key: jax.Array, context: ExtensionContext
+    ) -> jax.Array:
+        """The key a collection step's policy sample draws its noise with,
+        from the collector's ``key`` for that step; ``key`` itself by
+        default. ``context.step`` is the collector's timestep."""
+        del ext_state, context
+        return key
 
     # -- state-threading + logging --------------------------------------
     def post_update(
@@ -875,6 +898,30 @@ class ExtensionStack:
             total = total + term
             metrics = merge_metrics(metrics, ext_metrics)
         return total, metrics
+
+    def network_settings(self) -> dict[str, Any]:
+        """The NetworkConfig fields its extensions set, in stack order; two
+        setting one field differently raise."""
+        settings: dict[str, Any] = {}
+        for ext in self.extensions:
+            for name, value in ext.network_settings().items():
+                if name in settings and settings[name] != value:
+                    raise ValueError(
+                        f"Two extensions set the network's {name} differently."
+                    )
+                settings[name] = value
+        return settings
+
+    def apply_action_noise_key(
+        self, agent_state: Any, key: jax.Array, step: Any
+    ) -> jax.Array:
+        """key through every extension's ``action_noise_key``, in stack
+        order (``key`` itself without one)."""
+        for i, ext in enumerate(self.extensions):
+            if "action_noise_key" in ext.implemented_phases():
+                context = ExtensionContext(step=step, rng=key)
+                key = ext.action_noise_key(agent_state.ext_state[i], key, context)
+        return key
 
     def apply_eval_metrics(
         self,

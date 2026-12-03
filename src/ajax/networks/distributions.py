@@ -55,6 +55,58 @@ class Deterministic:
         return -((x - self._action) ** 2)
 
 
+#: gSDE's variance floor, stable-baselines3 2.9.2's
+#: (common/distributions.py:466, epsilon=1e-6, added at :562).
+GSDE_EPSILON = 1e-6
+
+
+class StateDependentNormal(distrax.Normal):
+    """Generalized State-Dependent Exploration's policy (gSDE; Raffin, Kober
+    and Stulp, CoRL 2021), as stable-baselines3 2.9.2's
+    ``StateDependentNoiseDistribution`` builds it for PPO.
+
+    Its noise is ``latent @ W``: ``latent`` the policy's last hidden
+    features, ``W`` a ``(features, actions)`` exploration matrix with entries
+    ``N(0, std_matrix**2)`` (sample_weights, distributions.py:514-519). Given
+    the state, an action is then the Gaussian ``N(mean, latent**2 @
+    std_matrix**2 + eps)`` (proba_distribution, :560-562), which this class
+    is for log-probabilities and entropy. The features enter the variance
+    without their gradient (``learn_features=False``, :560, which PPO's
+    ActorCriticPolicy passes, common/policies.py:526).
+
+    Sampling draws ``W`` from ``seed``, one matrix per batch row (one per
+    env, get_noise, :603-610), so the same seed gives the same matrices:
+    the collector keeps the noise of an exploration period by passing one
+    seed through it (``ajax.extensions.exploration.GSDE``). The deterministic
+    action is the mean (mode, :594-598).
+    """
+
+    def __init__(self, loc: jax.Array, latent: jax.Array, std_matrix: jax.Array):
+        latent = jax.lax.stop_gradient(latent)
+        variance = (latent**2) @ (std_matrix**2)
+        super().__init__(loc, jnp.sqrt(variance + GSDE_EPSILON))
+        self.latent = latent
+        self.std_matrix = std_matrix
+
+    def exploration_noise(self, key: jax.Array, n: int) -> jax.Array:
+        """``n`` draws of ``latent @ W``, ``W`` drawn from ``key`` for each
+        batch row: ``(n, *batch_shape)``."""
+        rows = self.batch_shape[:-1]
+        shape = (n, *rows, *self.std_matrix.shape)
+        weights = jax.random.normal(key, shape, self.std_matrix.dtype)
+        weights = weights * jax.lax.stop_gradient(self.std_matrix)
+        return jnp.einsum("...f,n...fa->n...a", self.latent, weights)
+
+    def _sample_n(self, key: jax.Array, n: int) -> jax.Array:
+        return self.loc + self.exploration_noise(key, n)
+
+    def _sample_n_and_log_prob(
+        self, key: jax.Array, n: int
+    ) -> Tuple[jax.Array, jax.Array]:
+        samples = self._sample_n(key, n)
+        return samples, self.log_prob(samples)
+
+
 class GuardedTanh(distrax.Tanh):
     """``tanh`` whose log-det-Jacobian is ``log(1 - tanh(x)^2 + eps)``, as
     stable-baselines3's squashed Gaussian (eps 1e-6) and REDQ (core.py:232)

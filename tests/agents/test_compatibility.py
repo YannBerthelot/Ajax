@@ -105,6 +105,11 @@ LOGGED = (
     " inherent, refused as unwired"
 )
 WORLD_ROWS = "TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask"
+GSDE_OFF_POLICY = (
+    "gSDE's noise periods are wired into the on-policy collector only; SB3's"
+    " off-policy form (noise redrawn every sde_sample_freq env steps across"
+    " updates, the actor's own sample in the losses) is not written yet"
+)
 
 #: Module forms not written yet: a refusal for these capabilities alone is
 #: a gap, not inherent.
@@ -194,6 +199,10 @@ GAPS: dict[str, dict[str, str]] = {
         ),
     },
     ROLLOUT_REWARD: {"PreviousReward": "APG"},
+    GSDE_OFF_POLICY: {
+        "GSDE": "SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2"
+        " TDMPC2MultiTask"
+    },
     REWARD: {
         "AdversarialReward": "SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger"
         " IQL DreamerV3 REINFORCE"

@@ -145,6 +145,10 @@ class EnvironmentConfig(Replaceable):
     # The dimension of the actions the policy chooses where it is not the
     # env's (gain mode: the expert's learnable gains); None: the env's.
     policy_action_dim: Optional[int] = struct.field(pytree_node=False, default=None)
+    # The units the agent's continuous actions are in (ActorCritic's
+    # action_units, environments.utils.ACTION_UNITS): "unit", [-1, 1] mapped
+    # onto the env's box; "env", the env's own, clipped to the box.
+    action_units: str = struct.field(pytree_node=False, default="unit")
 
     @property
     def mode(self) -> str:
@@ -515,6 +519,10 @@ class NetworkConfig(Replaceable):
     # recurrent critic's two Q-networks read one RNN. share_encoder, which
     # gives the actor the critics' encoder too, implies it.
     critics_share_encoder: bool = flax.struct.field(pytree_node=False, default=False)
+    # The Gaussian actor's gSDE head (Actor.state_dependent_noise), which
+    # the GSDE extension sets (ajax.extensions.exploration). Static: it
+    # decides the actor's structure.
+    state_dependent_noise: bool = flax.struct.field(pytree_node=False, default=False)
 
     def __post_init__(self):
         check_log_std_bounds(self.log_std_bounds)

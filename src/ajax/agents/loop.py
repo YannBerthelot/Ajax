@@ -79,6 +79,7 @@ from ajax.environments.interaction import (
     preallocate_last_rollout,
     reward_statistics,
     should_use_uniform_sampling,
+    with_action_noise_keys,
     with_reward_statistics,
 )
 from ajax.environments.obs_norm import mirror_obs_norm, update_obs_norm
@@ -103,6 +104,11 @@ from ajax.state import EnvironmentConfig
 from ajax.types import NormalizationInfo
 from ajax.user_warnings import warn_user
 from ajax.utils import online_normalize
+
+#: The phases of an on-policy agent acting with its own Gaussian policy,
+#: which the loop's collector samples (GSDE): the policy network's settings
+#: and the key of its noise.
+POLICY_NOISE_PHASES = frozenset({"network_settings", "action_noise_key"})
 
 #: The extension phases the loop applies for every agent: a fresh run's
 #: one-shot pretrain, post_update after each update, eval_metrics at each
@@ -590,8 +596,14 @@ class TrainLoop:
         common = {"recurrent": recurrent, "mode": self.mode, "env_args": self.env_args}
         args = dict(common)
         args.update(kwargs)
-        pipeline = kwargs.get("action_pipeline")
         n_envs = self.env_args.n_envs
+        # The policy samples its noise with the extensions' key (GSDE's),
+        # inside every stage below.
+        pipeline = with_action_noise_keys(
+            kwargs.get("action_pipeline"), self.extensions, recurrent, n_envs
+        )
+        if pipeline is not None:
+            args["action_pipeline"] = pipeline
         if self.expert_policy is None:
             stage = expert_collect_kwargs(
                 None,

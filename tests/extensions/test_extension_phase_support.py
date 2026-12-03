@@ -46,6 +46,9 @@ WARMUP = {"SAC", "TD3", "REDQ", "ASAC", "AVG", "DQN"}
 #: The agents whose collector runs the stored action's chooser
 #: (StorePolicyAction): the replay family's, and UDRL's own.
 CHOOSES_STORED = {"ASAC", "REDQ", "SAC", "TD3", "TQC", "DQN", "UDRL"}
+#: The on-policy agents sampling their own Gaussian policy, whose networks
+#: and noise an extension may shape (GSDE).
+SHAPES_ITS_POLICY = {"PPO", "APO", "REINFORCE"}
 #: The collection phases an agent collecting on its own folds itself.
 OWN_FOLDS = {("APG", "observe"), ("UDRL", "observe"), ("UDRL", "action")}
 OWN_FOLDS.update({("DreamerV3", "observe"), ("TDMPC2", "observe")})
@@ -125,6 +128,12 @@ class EveryPhase(Extension):
 
     def track_memory(self, expert, memory, obs, command, applied):
         return expert(memory, obs)[1]
+
+    def network_settings(self):
+        return {}
+
+    def action_noise_key(self, ext_state, key, context):
+        return key
 
     def post_update(self, agent_state, ext_state, context):
         return agent_state, ext_state
@@ -304,7 +313,8 @@ def test_agents_accept_only_the_phases_they_fold():
     transform_action (a residual policy) the agents whose
     critics score executed actions, and choose_warmup_action those whose
     collection has a uniform warm-up, choose_replay_action those whose
-    collector runs the stored action's chooser."""
+    collector runs the stored action's chooser, network_settings and
+    action_noise_key the on-policy agents sampling their own Gaussian."""
     assert ActorCritic.supported_extension_phases == frozenset()
     assert EveryPhase().implemented_phases() == frozenset(PHASES)
     # PPO, on policy, lacks what replacing the executed action needs.
@@ -324,6 +334,9 @@ def test_agents_accept_only_the_phases_they_fold():
         # TD-MPC2, whose own collector does not run it yet.
         assert ("choose_warmup_action" in phases) == (name in WARMUP), name
         assert ("choose_replay_action" in phases) == (name in CHOOSES_STORED), name
+        noise = {"network_settings", "action_noise_key"}
+        assert (noise <= phases) == (name in SHAPES_ITS_POLICY), name
+        assert noise <= phases or not noise & phases, name
 
 
 @dataclass(frozen=True)

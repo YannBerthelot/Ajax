@@ -112,9 +112,18 @@ Ajax's speed over the fastest other library on each task, each library on its fa
   <img alt="How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-wide-light.svg">
 </picture>
 
+One task a family below; every task is on the [performance page](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries). The time to train every seed:
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-by-family-dark.svg">
-  <img alt="The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-by-family-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-readme-dark.svg">
+  <img alt="The wall clock to train every seed for 1,000,000 steps on one task a family, by library, with 1, 10 and 50 seeds" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-readme-light.svg">
+</picture>
+
+And how much faster each library trains 10 and 50 seeds together than one after another:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-gain-readme-dark.svg">
+  <img alt="Each library's speed with 10 and 50 seeds over its speed with one, on one task a family; 1x is no faster than seeds one after another" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-gain-readme-light.svg">
 </picture>
 
 ## Research in a few lines

@@ -1452,6 +1452,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1497,43 +1508,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_architecture" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        task_architecture
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.init" class="md-nav__link">
     <span class="md-ellipsis">
       
         init
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.make_encoder_and_predictor" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        make_encoder_and_predictor
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_features" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        task_features
       
     </span>
   </a>
@@ -3103,6 +3081,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3148,43 +3137,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_architecture" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        task_architecture
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.init" class="md-nav__link">
     <span class="md-ellipsis">
       
         init
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.make_encoder_and_predictor" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        make_encoder_and_predictor
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_features" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        task_features
       
     </span>
   </a>
@@ -3446,6 +3402,76 @@ proprioception. The <a href="#api">API</a> section lists every argument.</p>
 <p>Each evaluation infers its task vector by least squares from
 <code>inference_samples</code> replay rows and their rewards
 (<code>ajax.zero_shot.ReplayRewardTask</code>), then acts with the policy's mean.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in <code>facebookresearch/td_jepa</code>
+at <code>840a745</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The DeepMind Control configuration from proprioception: Adam at <code>1e-4</code>, <code>gamma</code> 0.98, batch 1024, both orthonormality weights 0.1, EMA 0.001, half the task vectors goals, no gradient clipping</td>
+<td><code>scripts/train/proprio/launch_td_jepa_dmc.py:14-59</code>, <code>agents/td_jepa/agent.py:22-40</code></td>
+</tr>
+<tr>
+<td>φ a linear map to 256 units on the <code>sqrt(256)</code> sphere; ψ two 256-unit layers to 50 on the <code>sqrt(50)</code> sphere</td>
+<td><code>nn_models.py</code>, with the launch script above</td>
+</tr>
+<tr>
+<td>Each predictor two embeddings of 1024 then 512 units, a 1024-unit layer and a linear output, two of them averaged; layers orthogonal at gain <code>sqrt(2)</code></td>
+<td><code>nn_models.py:60-76</code></td>
+</tr>
+<tr>
+<td>The policy alike on φ(s), its mean <code>tanh</code>, other layers orthogonal at gain 1, biases 0</td>
+<td><code>nn_models.py:253-277</code></td>
+</tr>
+<tr>
+<td>torch's LayerNorm (epsilon <code>1e-5</code>, two-pass variance)</td>
+<td>the reference's <code>torch.nn.LayerNorm</code></td>
+</tr>
+<tr>
+<td>Adam epsilon <code>1e-8</code>, one optimiser per encoder and per predictor</td>
+<td>torch's default; <code>agents/td_jepa/agent.py:22-40</code></td>
+</tr>
+<tr>
+<td>The update's order</td>
+<td><code>agents/td_jepa/agent.py:191-256</code>; paper Alg. 1</td>
+</tr>
+<tr>
+<td>Task vectors: uniform on the sphere or another row's ψ-latent, optionally whitened (<code>scale_train_goals</code>)</td>
+<td><code>agents/td_jepa/agent.py:156-171</code></td>
+</tr>
+<tr>
+<td>The bootstrap: the policy's noisy action at φ⁻(s'), the target predictors' ensemble mean</td>
+<td><code>agents/td_jepa/agent.py:300-316</code></td>
+</tr>
+<tr>
+<td>The latent TD and orthonormality losses</td>
+<td><code>agents/td_jepa/agent.py:318-334</code></td>
+</tr>
+<tr>
+<td>The actor's loss</td>
+<td><code>agents/td_jepa/agent.py:426-454</code></td>
+</tr>
+<tr>
+<td>The ensemble's mean, with an optional pessimism penalty</td>
+<td><code>agents/td_jepa/agent.py:456-471</code></td>
+</tr>
+<tr>
+<td>The EMA targets, encoders and predictors at their own rates</td>
+<td><code>agents/td_jepa/agent.py:245-254</code></td>
+</tr>
+<tr>
+<td>A 1024-unit actor and 3 million updates, where the paper's Table 4 has 256 units and 2 million</td>
+<td>the launch script above</td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>The update follows the authors' equations and order
 (<a href="#how-it-works">How it works</a>). Where the paper and their code differ (3
@@ -3532,36 +3558,310 @@ vectors of the rewards <code>s'</code> and <code>-s'</code> must act on opposite
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.ReplayAgent)" href="../../api/agents/#ajax.agents.families.ReplayAgent">ReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.TDJEPA.wiring.TDJEPAWiring">TDJEPAWiring</span></code></p>
 
 
 
         <p>TD-JEPA: latent predictors of each task policy's successor features,
 and the policies, trained from reward-free transitions (the module's
-equations).</p>
-<p>Defaults are the authors' DeepMind Control configuration from
-proprioception (td_jepa@840a745, scripts/train/proprio/
-launch_td_jepa_dmc.py:14-59, agents/td_jepa/agent.py:22-40,
-nn_models.py): phi a linear map to 256 units on the sqrt(256) sphere;
-psi two 256-unit layers to 50 on the sqrt(50) sphere; each predictor
-two embeddings of 1024 then 512 units, a 1024-unit layer and a linear
-output, two of them averaged; the policy alike on phi(s), its mean tanh,
-acting with clipped noise of 0.2 (clip 0.3); Adam at 1e-4 (torch's eps
-1e-8); gamma 0.98, batch 1024, both orthonormality weights 0.1, EMA
-0.001, half the task vectors goals, no gradient clipping. Where the
-paper's Table 4 differs
-(2M steps, a 256-unit actor) the code is followed. Layers start
-orthogonal (gain 1, sqrt 2 in the predictors' ensemble), biases 0.</p>
+equations). The defaults are the authors' DeepMind Control
+configuration from proprioception (sources in docs/algorithms/tdjepa.md).</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>phi_architecture</code>
+            </td>
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="str">str</span>, ...]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The state encoder phi; it ends on the sphere.</p>
+              </div>
+            </td>
+            <td>
+                  <code>(&#39;256&#39;, &#39;sphere&#39;)</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>psi_architecture</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="tuple">tuple</span>[<span title="str">str</span>, ...]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The task encoder psi, whose width is the task
+vectors'; it ends on the sphere. None: phi is both (the
+symmetric variant).</p>
+              </div>
+            </td>
+            <td>
+                  <code>(*(&#39;256&#39;, <span title="ajax.agents.TDJEPA.networks.TORCH_LAYER_NORM">TORCH_LAYER_NORM</span>, &#39;tanh&#39;, &#39;256&#39;, &#39;relu&#39;), *(&#39;50&#39;, &#39;sphere&#39;))</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>embedding_architecture</code>
+            </td>
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="str">str</span>, ...]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Each predictor's and the policy's two input
+embeddings, of the latent with the action and with the task.</p>
+              </div>
+            </td>
+            <td>
+                  <code>(&#39;1024&#39;, <span title="ajax.agents.TDJEPA.networks.TORCH_LAYER_NORM">TORCH_LAYER_NORM</span>, &#39;tanh&#39;, &#39;512&#39;, &#39;relu&#39;)</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>predictor_architecture</code>
+            </td>
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="str">str</span>, ...]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The predictors' layers after the embeddings.</p>
+              </div>
+            </td>
+            <td>
+                  <code>(&#39;1024&#39;, &#39;relu&#39;)</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>actor_architecture</code>
+            </td>
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="str">str</span>, ...]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The policy's layers after the embeddings.</p>
+              </div>
+            </td>
+            <td>
+                  <code>(&#39;1024&#39;, &#39;relu&#39;)</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>n_predictors</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Predictors per encoder, their predictions averaged.</p>
+              </div>
+            </td>
+            <td>
+                  <code>2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>phi_orthonormality</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Weight of phi's orthonormality term.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>psi_orthonormality</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Weight of psi's orthonormality term.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>encoder_tau</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>EMA rate of the target encoders.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.001</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>predictor_tau</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>EMA rate of the target predictors.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.001</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>goal_ratio</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Share of the training task vectors taken from the
+batch's next states through psi; the rest are uniform on the
+sphere.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.5</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>whiten_goals</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whiten those goals by the inverse of psi's running
+covariance.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>action_noise</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Scale of the Gaussian noise on the policy's actions in
+training.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>action_noise_clip</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Clip of that noise.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.3</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>predictor_pessimism</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>How far the bootstrap's ensemble mean falls
+below the members' mean, per unit of their spread.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>actor_pessimism</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The same for the actor's value.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>inference_samples</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Replay rows an evaluation infers its task vector
+from.</p>
+              </div>
+            </td>
+            <td>
+                  <code>10000</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3587,26 +3887,6 @@ orthogonal (gain 1, sqrt 2 in the predictors' ensemble), biases 0.</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_architecture" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">task_architecture</span>
-
-
-<a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_architecture" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">task_architecture</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>psi's layers: phi's in the symmetric variant.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
 <h3 id="ajax.agents.TDJEPA.TDJEPA.TDJEPA.init" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">init</span>
 
@@ -3619,53 +3899,6 @@ orthogonal (gain 1, sqrt 2 in the predictors' ensemble), biases 0.</p>
 
         <p>phi with T_phi, psi with T_psi (none in the symmetric variant),
 each with its EMA target, and the policy, which reads phi's copy.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.TDJEPA.TDJEPA.TDJEPA.make_encoder_and_predictor" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">make_encoder_and_predictor</span>
-
-
-<a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.make_encoder_and_predictor" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">make_encoder_and_predictor</span><span class="p">(</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">key</span><span class="p">,</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">inputs</span><span class="p">,</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">encoder_architecture</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">prediction_dim</span><span class="p">,</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">encoder_learning_rate</span><span class="p">,</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>An encoder and its ensemble of predictors, each part on its own
-Adam (the reference's optimisers), with an EMA target.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_features" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">task_features</span>
-
-
-<a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.task_features" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">task_features</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">observations</span><span class="p">)</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>psi(s), the task encoder a reward is regressed on.</p>
 
 
     </div>

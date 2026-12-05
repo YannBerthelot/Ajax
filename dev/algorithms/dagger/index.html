@@ -1676,6 +1676,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1741,6 +1752,17 @@
   
     <nav class="md-nav" aria-label="DAgger">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.DAgger.DAgger.DAgger.fits_whole_replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fits_whole_replay
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.DAgger.DAgger.DAgger.compute_beta" class="md-nav__link">
@@ -3125,6 +3147,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3190,6 +3223,17 @@
   
     <nav class="md-nav" aria-label="DAgger">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.DAgger.DAgger.DAgger.fits_whole_replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fits_whole_replay
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.DAgger.DAgger.DAgger.compute_beta" class="md-nav__link">
@@ -3487,6 +3531,72 @@ parameter-free <code>beta_i = I(i = 1)</code>, which it reports "often performs 
 in practice" (Sec. 3): <code>ExponentialBetaSchedule(0.0)</code>. Any decay in (0, 1]
 gives its exponential schedule. The guarantee needs only that the mean of
 the <code>beta_i</code> goes to 0.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+<code>HumanCompatibleAI/imitation</code> at <code>e5ef188</code>, under <code>src/imitation/algorithms/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The expert and the policy mixed per environment and per step</td>
+<td><code>dagger.py</code> (<code>InteractiveTrajectoryCollector</code>)</td>
+</tr>
+<tr>
+<td><code>LinearBetaSchedule(15)</code></td>
+<td><code>dagger.py:45-67, :355</code></td>
+</tr>
+<tr>
+<td><code>ExponentialBetaSchedule</code>, there with a decay in (0, 1]</td>
+<td><code>dagger.py:70-91</code>; decay 0 is the paper's <code>beta_i = I(i = 1)</code> (Sec. 3)</td>
+</tr>
+<tr>
+<td>500-step iterations</td>
+<td><code>dagger.py</code> (<code>rollout_round_min_timesteps</code>)</td>
+</tr>
+<tr>
+<td>At each iteration's end, behaviour cloning over the whole replay</td>
+<td><code>dagger.py:455-497</code> (<code>DAggerTrainer.extend_and_update</code>)</td>
+</tr>
+<tr>
+<td>4 epochs</td>
+<td><code>dagger.py:326</code> (<code>DEFAULT_N_EPOCHS</code>)</td>
+</tr>
+<tr>
+<td>Each epoch shuffled, a short last minibatch dropped</td>
+<td><code>dagger.py:445-451</code> (the <code>DataLoader</code>'s <code>shuffle</code> and <code>drop_last</code>)</td>
+</tr>
+<tr>
+<td>The policy: SB3's <code>ActorCriticPolicy</code></td>
+<td><code>bc.py:347</code></td>
+</tr>
+<tr>
+<td>Its hidden layers orthogonal with gain <code>sqrt(2)</code>, the action head 0.01, the log-std starting at 0</td>
+<td>Stable-Baselines3 2.5.0, <code>common/policies.py</code> (<code>ortho_init</code>)</td>
+</tr>
+<tr>
+<td>Negative log-likelihood minus <code>1e-3</code> times the entropy, no L2 term</td>
+<td><code>bc.py:130-146</code> (<code>BehaviorCloningLossCalculator</code>), <code>:286</code> (<code>ent_weight</code>), <code>:287</code> (<code>l2_weight</code> 0)</td>
+</tr>
+<tr>
+<td>The policy acts by sampling</td>
+<td><code>dagger.py:511</code> (<code>policy.predict</code>'s default)</td>
+</tr>
+<tr>
+<td>Batches of 32, 32-32 tanh layers, Adam at <code>1e-3</code> with epsilon <code>1e-8</code> (torch's)</td>
+<td>the reference's behaviour cloning defaults</td>
+</tr>
+<tr>
+<td>A round also waits for 3 episodes and keeps finished episodes only (not in Ajax)</td>
+<td><code>dagger.py:619, :664-667</code> (<code>rollout_round_min_episodes</code>), <code>:277-285</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Iterations.</strong> An iteration is <code>iteration_steps</code> steps, and every step
@@ -3575,47 +3685,103 @@ continuous and discrete actions.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="ReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.ReplayAgent)" href="../../api/agents/#ajax.agents.families.ReplayAgent">ReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.DAgger.wiring.DAggerWiring">DAggerWiring</span></code></p>
 
 
 
         <p>DAgger (Ross, Gordon and Bagnell, AISTATS 2011): imitation of an
 expert by dataset aggregation (the module's program).</p>
 <p>At iteration i the expert acts with probability beta_i (beta_schedule)
-at each step, the actor otherwise; every visited state joins
-the replay with the expert's action there, and the actor fits those
-actions (fit). It needs no reward and has no critic. The expert follows
-the conventions of the expert guide: it may be stateful; a discrete
-expert returns its action index as an integer (n, 1) column.</p>
-<p>Defaults are the reference code's, HumanCompatibleAI/imitation@e5ef188:
-beta falling linearly to 0 over 15 iterations (LinearBetaSchedule; the
-paper prefers beta_i = I(i = 1), ExponentialBetaSchedule(0.0), as
-"often performs best in practice", Sec. 3; the code that made the
-reference's numbers ramps); 500-step iterations
-(rollout_round_min_timesteps), each ending with 4 epochs of behaviour
-cloning over the whole replay (IterationFit); its behaviour cloning's
-batch of 32, 32-32 tanh network and torch Adam (learning rate 1e-3, eps
-1e-8).</p>
+at each step, the actor otherwise; every visited state joins the replay
+with the expert's action there, and the actor fits those actions (fit).
+It needs no reward and has no critic. The expert follows the
+conventions of the expert guide: it may be stateful; a discrete expert
+returns its action index as an integer (n, 1) column.</p>
+<p>The defaults are the reference code's (sources in
+docs/algorithms/dagger.md). Its beta ramps down over 15 iterations,
+where the paper prefers beta_i = I(i = 1), ExponentialBetaSchedule(0.0),
+as "often performs best in practice" (Sec. 3); the code that made the
+reference's numbers ramps.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>expert_policy</code>
+            </td>
+            <td>
+                  <code><span title="typing.Callable">Callable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The expert DAgger imitates (required).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>beta_schedule</code>
+            </td>
+            <td>
+                  <code><span title="typing.Union">Union</span>[<span title="ajax.agents.DAgger.DAgger.LinearBetaSchedule">LinearBetaSchedule</span>, <span title="ajax.agents.DAgger.DAgger.ExponentialBetaSchedule">ExponentialBetaSchedule</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>beta_i, the expert's share of iteration i's actions.</p>
+              </div>
+            </td>
+            <td>
+                  <code><span title="ajax.agents.DAgger.DAgger.LinearBetaSchedule">LinearBetaSchedule</span>()</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>fit</code>
+            </td>
+            <td>
+                  <code><span title="typing.Union">Union</span>[<span title="ajax.agents.DAgger.DAgger.IterationFit">IterationFit</span>, <span title="ajax.agents.DAgger.DAgger.OnlineFit">OnlineFit</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>How the actor fits the replay: the reference's IterationFit,
+or OnlineFit.</p>
+              </div>
+            </td>
+            <td>
+                  <code><span title="ajax.agents.DAgger.DAgger.IterationFit">IterationFit</span>()</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>iteration_steps</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The timesteps of one iteration, over all envs.</p>
+              </div>
+            </td>
+            <td>
+                  <code>500</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3637,6 +3803,27 @@ batch of 32, 32-32 tanh network and torch Adam (learning rate 1e-3, eps
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.DAgger.DAgger.DAgger.fits_whole_replay" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">fits_whole_replay</span>
+
+
+<a href="#ajax.agents.DAgger.DAgger.DAgger.fits_whole_replay" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">fits_whole_replay</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether the actor fits the whole replay once per iteration (an
+IterationFit), which sets its networks and its update's frequency.</p>
+
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-function">
 

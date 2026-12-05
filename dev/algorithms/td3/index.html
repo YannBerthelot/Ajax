@@ -1368,6 +1368,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1446,10 +1457,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.TD3.TD3.TD3.keeps_actor_metrics" class="md-nav__link">
+  <a href="#ajax.agents.TD3.TD3.TD3.choose_behaviour" class="md-nav__link">
     <span class="md-ellipsis">
       
-        keeps_actor_metrics
+        choose_behaviour
       
     </span>
   </a>
@@ -3125,6 +3136,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3203,10 +3225,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.TD3.TD3.TD3.keeps_actor_metrics" class="md-nav__link">
+  <a href="#ajax.agents.TD3.TD3.TD3.choose_behaviour" class="md-nav__link">
     <span class="md-ellipsis">
       
-        keeps_actor_metrics
+        choose_behaviour
       
     </span>
   </a>
@@ -3484,6 +3506,67 @@ datasets (<code>sfujim/TD3_BC</code> at <code>8791ad7</code>, <code>main.py:56-5
 <a href="../../guide/training/#presets">Presets</a>): <code>ImitationLoss</code> cloning the
 dataset's actions at <code>alpha=2.5</code>, and <code>normalize_observations=True</code>. Train
 it with <code>train_offline</code> (<a href="#td3bc-offline">TD3+BC</a>).</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in <code>sfujim/TD3</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The update's order: critic step, then every <code>policy_delay</code>-th update the actor and both targets</td>
+<td><code>34770cc</code>, <code>TD3.py</code> (<code>train</code>)</td>
+</tr>
+<tr>
+<td>The update counted before the delay is checked, so the first actor step is the <code>policy_delay</code>-th update</td>
+<td><code>34770cc</code>, <code>TD3.py</code> (<code>total_it += 1</code>)</td>
+</tr>
+<tr>
+<td>256-256 ReLU networks, Adam at <code>3e-4</code>, <code>tau</code> 0.005, <code>gamma</code> 0.99, exploration <code>N(0, 0.1)</code>, target noise <code>N(0, 0.2)</code> clipped at 0.5, policy delay 2, a <code>1e6</code> replay, batches of 256, 25,000 warm-up steps</td>
+<td>the 2019 update, <code>a8d53f7</code> and <code>ade6260</code>; the paper used 400-300 layers, <code>1e-3</code>, batches of 100 and 10,000 warm-up steps</td>
+</tr>
+<tr>
+<td>Adam's epsilon <code>1e-8</code></td>
+<td>torch's default, which the reference keeps</td>
+</tr>
+<tr>
+<td>Every layer, the actor's last included, as torch's <code>nn.Linear</code>: kernel and bias uniform in <code>±1/sqrt(fan_in)</code></td>
+<td><code>bc98e62</code>, <code>TD3.py:24-26, :43-50</code></td>
+</tr>
+<tr>
+<td>Critics read the action in the environment's units, <code>max_action * tanh</code></td>
+<td><code>34770cc</code>, <code>TD3.py</code> (<code>Actor</code>)</td>
+</tr>
+<tr>
+<td>The critics' squared errors summed, not averaged</td>
+<td><code>34770cc</code>, <code>TD3.py</code> (<code>train</code>)</td>
+</tr>
+<tr>
+<td>The actor loss reads the first critic only</td>
+<td><code>34770cc</code>, <code>TD3.py:59, :140</code> (<code>Critic.Q1</code>)</td>
+</tr>
+<tr>
+<td>With memory: Ni et al.'s recurrent TD3, its actor maximising <code>min(Q_1, Q_2)</code></td>
+<td><code>twni2016/pomdp-baselines</code> at <code>e7c19c3</code>, <code>policies/rl/td3.py:155-157</code></td>
+</tr>
+<tr>
+<td>With memory: the actor and both targets step at every update (<code>policy_delay</code> 1)</td>
+<td>same, <code>policy_rnn.py:180-206</code></td>
+</tr>
+<tr>
+<td>With memory: critics read the <code>[-1, 1]</code> actions</td>
+<td>same, <code>policies/rl/td3.py:45-47, :60</code></td>
+</tr>
+<tr>
+<td>The D4RL preset: <code>ImitationLoss</code> at <code>alpha=2.5</code>, observations normalised by the dataset's statistics</td>
+<td><code>sfujim/TD3_BC</code> at <code>8791ad7</code>, <code>TD3_BC.py:76</code>, <code>main.py:56-57, :106-107</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>None in the update: one update of Ajax's TD3 and of <code>sfujim/TD3</code> from the
 same state agree to within float32 rounding (<a href="#results">Results</a>). TD3+BC
@@ -3653,76 +3736,178 @@ agents'.</p>
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">observation_clip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">max_grad_norm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">policy_update_start</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">,</span> <span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">),</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">,</span> <span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">),</span>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.99</span><span class="p">,</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span>
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">reward_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">num_critics</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">policy_delay</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">target_policy_noise</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">target_noise_clip</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">exploration_noise</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">action_pipeline</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">action_pipeline</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">,</span> <span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">),</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">,</span> <span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">),</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.99</span><span class="p">,</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">reward_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">num_critics</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">policy_delay</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">target_policy_noise</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">target_noise_clip</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">exploration_noise</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
 <a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="RecurrentReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.RecurrentReplayAgent)" href="../../api/agents/#ajax.agents.families.RecurrentReplayAgent">RecurrentReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.TD3.wiring.TD3Wiring">TD3Wiring</span></code></p>
 
 
 
         <p>Twin Delayed DDPG: twin critics, a smoothed target action and a
-delayed actor (the module's equations).</p>
-<p>Defaults are the authors' code as updated in 2019 (sfujim/TD3 a8d53f7,
-ade6260), not the paper's 400-300, lr 1e-3, batch 100 and 1e4 warm-up:
-256-256 ReLU plain MLPs; Adam at 3e-4 with torch's eps 1e-8; tau 0.005,
-gamma 0.99; exploration N(0, 0.1); target noise N(0, 0.2) clipped to
-0.5; policy delay 2 (1 with memory, Ni et al.'s); a 1e6 replay, batch
-256, 25e3 warm-up steps. Its
-layers keep torch's nn.Linear initialisation (bc98e62 TD3.py:24-26,
-:43-50), kernel and bias uniform in +-1/sqrt(fan_in), the actor's last
-layer included (DDPG's uniform(+-3e-3) is in neither), and its critics
-read the env's units, max_action * tanh. With memory, TD3 is Ni et
-al.'s recurrent TD3 (ajax.agents.recurrent).</p>
+delayed actor. The defaults are the authors' code as updated in 2019,
+not the paper's (sources in docs/algorithms/td3.md).</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>reward_scale</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Multiplies the rewards in the target.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>num_critics</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Critics; the target takes their minimum.</p>
+              </div>
+            </td>
+            <td>
+                  <code>2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>policy_delay</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Critic steps per actor and target step. None: 2, or 1
+with memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>target_policy_noise</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Standard deviation of the target action's
+smoothing noise.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>target_noise_clip</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The clip of that noise.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.5</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>exploration_noise</code>
+            </td>
+            <td>
+                  <code><span title="ajax.schedule.Schedule">Schedule</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Standard deviation of the behaviour noise, a
+float or a function of the timestep.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>None: 256 rows, or 64 windows with memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>learning_starts</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Steps of uniform random actions before the first
+update.</p>
+              </div>
+            </td>
+            <td>
+                  <code><span title="int">int</span>(25000.0)</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3748,17 +3933,18 @@ al.'s recurrent TD3 (ajax.agents.recurrent).</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="ajax.agents.TD3.TD3.TD3.keeps_actor_metrics" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">keeps_actor_metrics</span>
+<h3 id="ajax.agents.TD3.TD3.TD3.choose_behaviour" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">choose_behaviour</span>
 
 
-<a href="#ajax.agents.TD3.TD3.TD3.keeps_actor_metrics" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">keeps_actor_metrics</span><span class="p">()</span>
+<a href="#ajax.agents.TD3.TD3.TD3.choose_behaviour" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">choose_behaviour</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>The policy delay skips the actor on some updates.</p>
+        <p>Collection's actions: make_gaussian_exploration, unless the run
+passed its own action_pipeline.</p>
 
 
     </div>

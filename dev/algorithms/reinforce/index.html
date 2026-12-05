@@ -1631,6 +1631,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3081,6 +3092,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3356,6 +3378,65 @@ of 32 <code>tanh</code> units, and Adam at <code>1e-2</code>.</p>
    squared error between V(s_t) and the returns, all on the whole rollout.</li>
 </ol>
 <p>Both steps read the advantages and returns computed before either moves.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in openai/spinningup at
+<code>038665d</code>, under <code>spinup/</code>; <code>vpg.py</code> and <code>core.py</code> are in
+<code>algos/pytorch/vpg/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4,000 steps per update from one environment, <code>gamma</code> 0.99, <code>lambda</code> 0.97, <code>max_ep_len</code> 1,000</td>
+<td><code>vpg.py:88-90</code> (<code>vpg()</code>'s defaults)</td>
+</tr>
+<tr>
+<td>Separate 64-64 tanh networks, torch's <code>nn.Linear</code> initialisation</td>
+<td><code>core.py:111-124</code></td>
+</tr>
+<tr>
+<td>The Gaussian's log-std, one learned parameter per action dimension starting at -0.5</td>
+<td><code>core.py:84</code></td>
+</tr>
+<tr>
+<td>Advantages normalised over the rollout</td>
+<td><code>vpg.py:80-81</code></td>
+</tr>
+<tr>
+<td>Returns bootstrapped where an episode is cut (<code>finish_path</code>)</td>
+<td><code>vpg.py:42-68</code></td>
+</tr>
+<tr>
+<td>The policy loss <code>-mean log pi A</code></td>
+<td><code>vpg.py:211-216</code></td>
+</tr>
+<tr>
+<td>The value loss, the squared error with no 1/2</td>
+<td><code>vpg.py:226-228</code></td>
+</tr>
+<tr>
+<td>Adam at <code>3e-4</code> (policy) and <code>1e-3</code> (critic), torch's epsilon <code>1e-8</code>, no clipping</td>
+<td><code>vpg.py:88-90, :231-232</code></td>
+</tr>
+<tr>
+<td>One full-batch policy step, then 80 of the critic (<code>train_v_iters</code>), both on the returns computed before either moves</td>
+<td><code>vpg.py:237-259</code></td>
+</tr>
+<tr>
+<td>Without a baseline, the reward-to-go stopped at every episode end</td>
+<td><code>examples/pytorch/pg_math/2_rtg_pg.py:17-22</code></td>
+</tr>
+<tr>
+<td>The <code>rtg_pg</code> preset: one 32-unit tanh layer, Adam at <code>1e-2</code>, batches of 5,000 steps</td>
+<td><code>examples/pytorch/pg_math/2_rtg_pg.py:24-25, :38, :55</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Episodes cut by the rollout, without a baseline.</strong> Spinning Up's
@@ -3440,39 +3521,98 @@ neither learns at that budget, and the comparison is inconclusive.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="OnPolicyAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.OnPolicyAgent)" href="../../api/agents/#ajax.agents.families.OnPolicyAgent">OnPolicyAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.REINFORCE.wiring.REINFORCEWiring">REINFORCEWiring</span></code></p>
 
 
 
-        <p>REINFORCE with a learned baseline, for discrete and continuous actions.</p>
-<p>Defaults are Spinning Up's vpg() (vpg.py:88-90, core.py:84, :111-124):
-4000 steps per update from one env, gamma 0.99, GAE lambda 0.97, the
-advantages normalised over the rollout (vpg.py:80-81), one full-batch
-Adam step of the policy at 3e-4, then 80 of the critic at 1e-3, torch's
-Adam (eps 1e-8), no gradient clipping; separate 64-64 tanh networks with
-torch's nn.Linear initialisation; the Gaussian's log-std one learned
-parameter per action dimension starting at -0.5; nothing normalised but
-the advantages. vpg's max_ep_len (1000) is the env's time limit here.</p>
+        <p>REINFORCE with a learned baseline, for discrete and continuous actions.
+The defaults are Spinning Up's vpg() (sources in
+docs/algorithms/reinforce.md): separate networks with torch's Linear
+initialisation, one full-batch policy step then value_steps critic
+steps, torch's Adam, no gradient clipping, nothing normalised but the
+advantages. vpg's max_ep_len (1000) is the env's time limit here.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>baseline</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Subtract a learned V(s) (GAE) from the returns; False
+weights each log-probability by its reward-to-go alone
+(PRESETS["rtg_pg"]).</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>value_steps</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The critic's full-batch Adam steps per rollout.</p>
+              </div>
+            </td>
+            <td>
+                  <code>80</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>normalize_advantage</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Normalise the advantages over the rollout.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>action_units</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>"env" reads the Gaussian's sample in the env's own
+units, only clipped to its box; "unit" maps [-1, 1] onto it.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;unit&#39;</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3515,7 +3655,7 @@ the advantages. vpg's max_ep_len (1000) is the env's time limit here.</p>
 
         <p>One policy step, then value_steps critic steps, on the
 (n_steps, n_envs) rollout; both read the returns and advantages
-computed before either moves (vpg.py:237-259).</p>
+computed before either moves.</p>
 
 
     </div>

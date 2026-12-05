@@ -1592,6 +1592,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3081,6 +3092,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3424,6 +3446,93 @@ target is shifted by <code>nu * b</code>, which pulls the values back towards a 
 Without that penalty the values are defined only up to a constant and can
 drift. Each minibatch then takes one step of both networks down the sum of
 PPO's clipped surrogate, the value loss and the entropy bonus.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in xtma/apo at
+<code>bfcd997</code>, under <code>apo/</code>; rlpyt paths are in the authors' fork, xtma/rlpyt
+at <code>e28bb20</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 environments of 200 steps, 2,000 samples per update</td>
+<td><code>experiments/configs/mujoco/apg/mujoco_appo.py:27-28</code> (<code>batch_B</code>, <code>batch_T</code>)</td>
+</tr>
+<tr>
+<td>One Adam over the whole model at <code>3e-4</code>, unscheduled, torch's epsilon <code>1e-8</code></td>
+<td><code>algos/apg/base.py:28</code>; <code>mujoco_appo.py:5, :16</code></td>
+</tr>
+<tr>
+<td>64-64 tanh layers for the mean and the value, torch's Linear initialisation</td>
+<td>the model config sets only <code>normalize_observation</code> (<code>mujoco_appo.py:20</code>, <code>exp.py:38</code>), so rlpyt's <code>MujocoFfModel</code> builds them (<code>rlpyt/models/pg/mujoco_ff_model.py:21-22, :33-49</code>; <code>rlpyt/models/mlp.py:27-31</code>)</td>
+</tr>
+<tr>
+<td>One gradient clip of 10 over both networks</td>
+<td><code>algos/apg/appo.py:106-112</code>; <code>mujoco_appo.py:8</code></td>
+</tr>
+<tr>
+<td><code>TORCH_CLIP_EPS</code>, the <code>1e-6</code> added to the norm before dividing</td>
+<td>torch 1.5.1 (rlpyt's pin), <code>torch/nn/utils/clip_grad.py:33-37</code></td>
+</tr>
+<tr>
+<td>Entropy bonus 0.01, the Gaussian's entropy summed over the action dimensions</td>
+<td><code>mujoco_appo.py:9</code>; <code>appo.py:155-158</code>; <code>rlpyt/distributions/gaussian.py:81-103</code></td>
+</tr>
+<tr>
+<td><code>vf_coef</code> 1</td>
+<td><code>appo.py:27, :152-153</code> (<code>value_loss_coeff</code>, which <code>mujoco_appo.py</code> leaves)</td>
+</tr>
+<tr>
+<td>Ratio clip 0.2</td>
+<td><code>mujoco_appo.py:14</code></td>
+</tr>
+<tr>
+<td>10 epochs of 20 minibatches of shuffled single steps</td>
+<td><code>mujoco_appo.py:12-13</code>; <code>appo.py:100-103</code></td>
+</tr>
+<tr>
+<td><code>gae_lambda</code> 0.95, <code>alpha</code> 0.1 (<code>lr_eta</code>), <code>nu</code> 1 (<code>rm_vbias_coeff</code>)</td>
+<td><code>mujoco_appo.py:6-7, :11</code>; the run grid sweeps all three per task (<code>run_exp.py:53-55</code>)</td>
+</tr>
+<tr>
+<td>GAE with discount 1 on <code>r - rho</code></td>
+<td><code>algos/utils.py</code> (<code>generalized_advantage_estimation</code>), <code>algos/apg/base.py</code> (<code>process_returns</code>); discount 1 is the run grid's (<code>run_exp.py:52</code>), replacing the 0.99 of <code>mujoco_appo.py:10</code></td>
+</tr>
+<tr>
+<td>Time-limited rows leave the loss</td>
+<td><code>base.py:73-77</code> (<code>bootstrap_timelimit</code>); <code>rlpyt/utils/tensor.py</code> (<code>valid_mean</code>)</td>
+</tr>
+<tr>
+<td><code>rho</code> and <code>b</code> set to the first rollout's means</td>
+<td><code>base.py:43-50</code> (<code>eta</code> and <code>value_bias</code> start as <code>None</code>)</td>
+</tr>
+<tr>
+<td>The value bias subtracted from the critic's target</td>
+<td><code>algos/apg/</code> (the paper's value bias penalty)</td>
+</tr>
+<tr>
+<td>Advantages not normalised; when normalised, over the trained rows with torch's unbiased std, floored at <code>1e-6</code></td>
+<td><code>mujoco_appo.py:15</code>; <code>base.py:79-88</code></td>
+</tr>
+<tr>
+<td>The Gaussian's mean is tanh of the mean layer, one learned log-std per action dimension starting at 0, no clip, no squash</td>
+<td><code>exp.py:17, :38</code> (rlpyt's <code>MujocoFfAgent</code>); <code>rlpyt/models/pg/mujoco_ff_model.py:23-24, :40-41, :50, :78</code>; <code>rlpyt/agents/pg/gaussian.py:34-38</code>; <code>rlpyt/distributions/gaussian.py:81-97, :108-134, :208</code></td>
+</tr>
+<tr>
+<td>The raw sample sent to the environment</td>
+<td><code>rlpyt/envs/gym.py:66-67</code></td>
+</tr>
+<tr>
+<td>No output LayerNorm in the encoder</td>
+<td><code>rlpyt/models/mlp.py:27-35</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>Each is a default the constructor can set.</p>
 <ul>
@@ -3552,22 +3661,22 @@ agents'.</p>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">reward_normalization_gamma</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">normalize_observations</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">observation_clip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">max_grad_norm</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">ent_coef</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">vf_coef</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">clip_range</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">adam_eps</span><span class="o">=</span><span class="mf">1e-08</span><span class="p">,</span>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">gae_lambda</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">alpha</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">nu</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">normalize_advantage</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">actor_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">critic_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">actor_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">critic_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">max_grad_norm</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">ent_coef</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">vf_coef</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">clip_range</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">adam_eps</span><span class="o">=</span><span class="mf">1e-08</span><span class="p">,</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">gae_lambda</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">alpha</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">nu</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">normalize_advantage</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">encoder_kernel_init</span><span class="o">=</span><span class="n">TORCH_LINEAR</span><span class="p">,</span>
 <a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">log_std_bounds</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a><span class="p">)</span>
@@ -3575,40 +3684,234 @@ agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="OnPolicyAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.OnPolicyAgent)" href="../../api/agents/#ajax.agents.families.OnPolicyAgent">OnPolicyAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.APO.wiring.APOWiring">APOWiring</span></code></p>
 
 
 
-        <p>APO for discrete and continuous actions.</p>
-<p>Defaults are its reference code's, each cited where it is declared. An
-expert feeds the CloningPretrain extension and the evaluation's
+        <p>APO for discrete and continuous actions. The defaults are its
+reference code's MuJoCo configuration (sources in docs/algorithms/apo.md).</p>
+<p>An expert feeds the CloningPretrain extension and the evaluation's
 expert-bias metric; online cloning is the ImitationLoss extension, which
 reads the expert's actions that collection stores at each row.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>actor_learning_rate</code>
+            </td>
+            <td>
+                  <code><span title="ajax.types.FloatOrCallable">FloatOrCallable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The reference steps the whole model with one
+Adam; Adam acts per coordinate, so the two networks' Adams,
+stepped together on one gradient, are that Adam, each at its
+own rate.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.0003</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>max_grad_norm</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="float">float</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One gradient-norm clip over both networks together;
+None turns it off.</p>
+              </div>
+            </td>
+            <td>
+                  <code>10.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ent_coef</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The entropy bonus's weight; the Gaussian's entropy is
+summed over the action dimensions.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.01</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>vf_coef</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The value loss's weight in the summed loss.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>clip_range</code>
+            </td>
+            <td>
+                  <code><span title="ajax.schedule.Schedule">Schedule</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The ratio clip, a float or a function of the timestep.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>With num_minibatches at 0, sets the number of
+minibatches (max(batch_size, n_steps) // min(batch_size,
+n_steps)), not their size.</p>
+              </div>
+            </td>
+            <td>
+                  <code>64</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>num_minibatches</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Minibatches of shuffled single steps per epoch,
+when positive; n_steps * n_envs must be a multiple of it.</p>
+              </div>
+            </td>
+            <td>
+                  <code>20</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>alpha</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The rate of the reward rate's and the value bias's moving
+averages.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>nu</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The value-bias penalty's weight (compute_value_loss).</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>normalize_advantage</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Normalise the advantages once over the
+rollout's trained rows.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>encoder_kernel_init</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Union">Union</span>[<span title="str">str</span>, <span title="ajax.types.InitializationFunction">InitializationFunction</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The hidden layers' initialiser, torch's Linear
+default as the reference's.</p>
+              </div>
+            </td>
+            <td>
+                  <code><span title="ajax.networks.utils.TORCH_LINEAR">TORCH_LINEAR</span></code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>log_std_bounds</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Tuple">Tuple</span>[<span title="float">float</span>, <span title="float">float</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The (low, high) clip of the continuous actor's
+log-std; None, no clip.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3672,16 +3975,11 @@ and the reward rate and the value bias at 0.</p>
 
         <p>One APO update (the module docstring); with an expert, the
 rollout's a_expert reaches the actor-loss extensions.</p>
-<p>The GAE is PPO's with gamma = 1 on r - rho, as in APO's
-official code (xtma/apo, apo/algos/utils.py,
-generalized_advantage_estimation with discount = 1, and
-apo/algos/apg/base.py, process_returns). Discount 1 is the
-authors' run grid's (run_exp.py:52), which replaces the 0.99 of
-mujoco_appo.py:10. V(s') is dropped
-at every episode end, a time limit included (the reference's
-done, gym's, includes them), and the lambda-carry is cut there; a
-time-limited row then leaves the loss (bootstrap_timelimit,
-base.py:73-77).</p>
+<p>The GAE is PPO's with gamma = 1 on r - rho, the discount of the
+authors' run grid. V(s') is dropped at every episode end, a time
+limit included (the reference's done, gym's, includes them), and
+the lambda-carry is cut there; a time-limited row then leaves the
+loss.</p>
 
 
     </div>
@@ -3701,17 +3999,13 @@ base.py:73-77).</p>
 
     <div class="doc doc-contents ">
 
-        <p>One step of both networks on the minibatch, as APO's
-official code takes it (xtma/apo, apo/algos/apg/): one Adam
-over the whole model (base.py:28) down the clipped surrogate plus
-vf_coef times the value loss minus ent_coef times the entropy
-(appo.py:145-158), its gradient clipped to global norm
-max_grad_norm over every parameter (appo.py:106-112): the two
-networks' Adams on that one gradient (actor_learning_rate).</p>
+        <p>One step of both networks on the minibatch, as the reference
+takes it: one Adam over the whole model down the clipped surrogate
+plus vf_coef times the value loss minus ent_coef times the entropy,
+its gradient clipped to global norm max_grad_norm over every
+parameter. Here, the two networks' Adams on that one gradient.</p>
 <p>The extensions' critic and actor terms join the sum, on two keys
-derived from the minibatch's entropy key; the actor's also read
-a_expert, the expert's actions collection stored at the rows
-(None without an expert).</p>
+derived from the minibatch's entropy key.</p>
 
 
     </div>

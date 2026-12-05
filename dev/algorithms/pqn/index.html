@@ -1536,6 +1536,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1607,17 +1618,6 @@
     <span class="md-ellipsis">
       
         choose_behaviour
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PQN.PQN.PQN.decayed_optimizer_args" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        decayed_optimizer_args
       
     </span>
   </a>
@@ -3103,6 +3103,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3174,17 +3185,6 @@
     <span class="md-ellipsis">
       
         choose_behaviour
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PQN.PQN.PQN.decayed_optimizer_args" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        decayed_optimizer_args
       
     </span>
   </a>
@@ -3476,6 +3476,60 @@ its MinAtar configuration is the defaults.</p>
 </tbody>
 </table>
 <p>Atari's frame skip, life loss and reward clipping are the environment's.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in mttga/purejaxql at
+<code>47af6d7</code>, under <code>purejaxql/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The MinAtar configuration: 128 environments of 32 steps, 2 epochs of 32 minibatches, learning rate <code>5e-4</code>, <code>lambda</code> 0.65, <code>gamma</code> 0.99, epsilon from 1 to 0.05 over the first 10% of the run</td>
+<td><code>config/alg/pqn_minatar.yaml</code></td>
+</tr>
+<tr>
+<td>The rate decayed linearly to <code>1e-20</code> over the run's gradient steps (<code>LR_LINEAR_DECAY</code>)</td>
+<td><code>pqn_minatar.py:140-147</code>; every PQN configuration sets it</td>
+</tr>
+<tr>
+<td>RAdam (epsilon <code>1e-8</code>) after a global gradient clip of 10 (<code>MAX_GRAD_NORM</code>)</td>
+<td><code>pqn_minatar.py:159-162</code>, <code>pqn_atari.py:194-197</code>; every PQN configuration</td>
+</tr>
+<tr>
+<td>Half the mean squared TD error</td>
+<td><code>pqn_minatar.py:285</code></td>
+</tr>
+<tr>
+<td>The image network: Mnih et al.'s, or MinAtar's for small images, <code>he_normal</code> layers each followed by a LayerNorm, the image divided by 255</td>
+<td><code>pqn_minatar.py:66</code>, <code>pqn_atari.py:86</code></td>
+</tr>
+<tr>
+<td>Epsilon read once per update, at the update count</td>
+<td><code>pqn_gymnax.py:189</code></td>
+</tr>
+<tr>
+<td>The carried key split first</td>
+<td><code>pqn_gymnax.py:318</code></td>
+</tr>
+<tr>
+<td>The acting pass's Q-values reused for the bootstrap; only the last step's next observations take a pass</td>
+<td><code>pqn_gymnax.py:202, :221-243</code></td>
+</tr>
+<tr>
+<td>The Q(lambda) targets, the last step's bootstrap seeding the backward pass</td>
+<td><code>pqn_gymnax.py:216-254</code>; the off-by-one is purejaxql issue #12</td>
+</tr>
+<tr>
+<td>The <code>CartPole</code> and <code>Atari</code> presets</td>
+<td><code>config/alg/pqn_cartpole.yaml:4-20</code>, <code>config/alg/pqn_atari.yaml:4-16</code>; Atari's environment settings at <code>:20-25</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Evaluation.</strong> Ajax scores one episode per environment; purejaxql
@@ -3591,37 +3645,7 @@ compares its speed with the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="ImageObservations
-
-
-  
-      dataclass
-   (ajax.agents.families.ImageObservations)" href="../../api/agents/#ajax.agents.families.ImageObservations">ImageObservations</a></code>, <code><a class="autorefs autorefs-internal" title="OnPolicyAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.OnPolicyAgent)" href="../../api/agents/#ajax.agents.families.OnPolicyAgent">OnPolicyAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.PQN.wiring.PQNWiring">PQNWiring</span></code></p>
 
 
 
@@ -3630,13 +3654,210 @@ compares its speed with the other agents'.</p>
 targets, no replay buffer and no target network -- training stability
 instead comes from LayerNorm in the Q-network. The policy is greedy
 over Q, with epsilon-greedy exploration during collection.</p>
-<p>Defaults are its reference's MinAtar config (mttga/purejaxql @47af6d7,
-purejaxql/config/alg/pqn_minatar.yaml): 128 envs of 32 steps, 2 epochs
-of 32 minibatches, RAdam at 5e-4 decayed linearly over the run, lambda
-0.65, gamma 0.99, epsilon from 1 to 0.05 over the first 10% of the run,
-and MinAtar's network on images, which it reads divided by 255. On
-vector observations, which that config does not cover, the network is
-the 128-128 LayerNorm MLP.</p>
+<p>The defaults are its reference's MinAtar config (sources in
+docs/algorithms/pqn.md): RAdam decayed linearly over the run, and
+MinAtar's network on images, which it reads divided by 255. On vector
+observations, which that config does not cover, the network is the
+128-128 LayerNorm MLP.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>learning_rate</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The one Q-network's learning rate.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.0005</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>learning_rate_decay</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Literal">Literal</span>[&#39;linear&#39;]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>"linear" makes the rate fall linearly to 1e-20
+over the run's gradient steps, as every reference config does;
+None keeps it constant. A schedule given as learning_rate runs
+as given.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;linear&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>architecture</code>
+            </td>
+            <td>
+                  <code><span title="ajax.types.Architecture">Architecture</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The one Q-network's hidden layers.</p>
+              </div>
+            </td>
+            <td>
+                  <code>(&#39;128&#39;, &#39;relu&#39;, &#39;128&#39;, &#39;relu&#39;)</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>q_lambda</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Q(lambda)'s trace decay (0, 1-step TD; 1, Monte Carlo).</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.65</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>num_minibatches</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Minibatches per epoch; must divide the rollout's
+n_steps * n_envs rows.</p>
+              </div>
+            </td>
+            <td>
+                  <code>32</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>reward_scale</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Multiplies the rewards in the targets.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>max_grad_norm</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="float">float</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The global clip of the gradient; None turns it off.</p>
+              </div>
+            </td>
+            <td>
+                  <code>10.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epsilon_start</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Epsilon-greedy's rate at the start of its linear
+decay, which ends at epsilon_end after the first
+epsilon_decay_frac of training.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epsilon_end</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Epsilon-greedy's rate after the decay.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.05</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epsilon_decay_frac</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The fraction of training epsilon decays over.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>td_loss_fn</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Callable">Callable</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The TD loss: None is compute_half_mse_td_loss, the
+reference's; make_huber_td_loss(delta) (from
+ajax.agents.critics) the Huber loss.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3694,31 +3915,6 @@ epsilon_decay_frac of the horizon, then flat.</p>
     <div class="doc doc-contents ">
 
         <p>Epsilon-greedy collection on the greedy Q-network.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.PQN.PQN.PQN.decayed_optimizer_args" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">decayed_optimizer_args</span>
-
-
-<a href="#ajax.agents.PQN.PQN.PQN.decayed_optimizer_args" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">decayed_optimizer_args</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>The Q-network's optimiser, its rate falling linearly from
-learning_rate to 1e-20 over the run's gradient steps when
-learning_rate_decay is "linear": its updates (total_timesteps over a
-rollout's n_steps * n_envs), each n_epochs of num_minibatches steps
-(pqn_minatar.py:140-147). The schedule counts the optimiser's steps,
-so a run split into calls passes its whole horizon to each.</p>
 
 
     </div>

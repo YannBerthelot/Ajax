@@ -1508,6 +1508,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1562,17 +1573,6 @@
   
     <nav class="md-nav" aria-label="DQN">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.DQN.DQN.DQN.default_td_loss" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        default_td_loss
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.DQN.DQN.DQN.make_epsilon_schedule" class="md-nav__link">
@@ -3147,6 +3147,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3201,17 +3212,6 @@
   
     <nav class="md-nav" aria-label="DQN">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.DQN.DQN.DQN.default_td_loss" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        default_td_loss
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.DQN.DQN.DQN.make_epsilon_schedule" class="md-nav__link">
@@ -3572,6 +3572,61 @@ warm-up (<code>epsilon_decay_start=50_000</code>) then falling to 0.1 over a mil
 steps. That million is a fraction of the reference's 50M-step run
 (<code>epsilon_decay_frac=0.02</code>), so a shorter run decays faster. Atari's frame
 skip and stack, no-op starts and reward clipping are the environment's.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. CleanRL paths are in vwxyzjn/cleanrl at
+<code>fe8d8a0</code>, under <code>cleanrl/</code>; Mnih et al.'s are in google-deepmind/dqn at
+<code>9d9b1d1</code>, under <code>dqn/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>On vector observations, CleanRL's configuration: learning rate <code>2.5e-4</code>, <code>gamma</code> 0.99, a 10,000-row replay, batches of 128, 10,000 warm-up steps, one update every 10 steps, <code>tau</code> 1</td>
+<td><code>dqn.py:47-71</code> (<code>Args</code>)</td>
+</tr>
+<tr>
+<td>The 120-84 ReLU network</td>
+<td><code>dqn.py:95-99</code> (<code>QNetwork</code>)</td>
+</tr>
+<tr>
+<td>The target refreshed every 500 env steps, after that step's update: every 50 updates</td>
+<td><code>dqn.py:59, :215</code></td>
+</tr>
+<tr>
+<td>Epsilon from 1 to 0.05 over half the run, from step 0</td>
+<td><code>dqn.py:63-67, :165</code></td>
+</tr>
+<tr>
+<td>CleanRL's torch Adam (epsilon <code>1e-8</code>) and squared loss</td>
+<td><code>dqn.py:148, :201</code></td>
+</tr>
+<tr>
+<td>CleanRL's first update after <code>global_step &gt; learning_starts</code></td>
+<td><code>dqn.py:194</code></td>
+</tr>
+<tr>
+<td>Torch7 layers never re-initialised; <code>nn.Linear</code> uniform in <code>±1/sqrt(fan_in)</code></td>
+<td><code>convnet.lua:23-61</code>; torch/nn at <code>8726825</code>, <code>Linear.lua:21-41</code></td>
+</tr>
+<tr>
+<td>On images, centred RMSProp, both averages at 0.95, epsilon 0.01 inside the square root of a gradient summed over the batch</td>
+<td><code>NeuralQLearner.lua:254, :265-277</code></td>
+</tr>
+<tr>
+<td>On images, the TD error clipped to <code>[-1, 1]</code> (the Huber loss of delta 1)</td>
+<td><code>NeuralQLearner.lua:232-236</code></td>
+</tr>
+<tr>
+<td>The <code>Atari</code> preset</td>
+<td><code>run_gpu:12-32</code>; <code>NeuralQLearner.lua:341-342, :356</code> (updates and refresh), <code>:369-371</code> (epsilon)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Step counting.</strong> CleanRL numbers its steps from 0, so an update or
@@ -3703,56 +3758,281 @@ compares its speed with the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="ImageObservations
-
-
-  
-      dataclass
-   (ajax.agents.families.ImageObservations)" href="../../api/agents/#ajax.agents.families.ImageObservations">ImageObservations</a></code>, <code><a class="autorefs autorefs-internal" title="ReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.ReplayAgent)" href="../../api/agents/#ajax.agents.families.ReplayAgent">ReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.DQN.wiring.DQNWiring">DQNWiring</span></code></p>
 
 
 
         <p>Deep Q-Network (Mnih et al., 2015) for discrete action spaces: a
 Q-network trained by TD against a periodically refreshed target network
 (the module's equations), acting epsilon-greedy.</p>
-<p>Defaults: on vector observations, CleanRL's dqn.py (vwxyzjn/cleanrl
-@fe8d8a0, its Args at lines 47-71 and QNetwork at 95-99), the
-classic-control reference, with its Adam and squared loss (dqn.py:148,
-:201); on image observations (cnn_image_shape), Mnih et al.'s optimiser
-and Huber loss (optimizer_settings, default_td_loss), which
-google-deepmind/dqn @9d9b1d1 runs on Atari, where rewards are clipped
-to [-1, 1]: on CartPole's unclipped rewards that loss does not learn.
-Ajax counts the steps collected, CleanRL numbers them
-from 0 (global_step): an update and a refresh of Ajax's at its 10,500th
-step are CleanRL's at global_step 10,500, its 10,501st. Ajax also
-updates and refreshes at step 10,000, where CleanRL waits for
-global_step &gt; learning_starts (dqn.py:194): learning_starts counts the
-steps collected before the first update (ReplayAgent).</p>
+<p>The defaults (sources in docs/algorithms/dqn.md): on vector
+observations, CleanRL's dqn.py, the classic-control reference, with its
+Adam and squared loss; on image observations (cnn_image_shape), Mnih et
+al.'s optimiser and Huber loss (optimizer_settings, default_td_loss),
+which the reference runs on Atari, where rewards are clipped to
+[-1, 1]: on CartPole's unclipped rewards that loss does not learn.</p>
+<p>Ajax counts the steps collected, CleanRL numbers them from 0
+(global_step): an update and a refresh of Ajax's at its 10,500th step
+are CleanRL's at global_step 10,500, its 10,501st. Ajax also updates
+and refreshes at step 10,000, where CleanRL waits for global_step &gt;
+learning_starts: learning_starts counts the steps collected before the
+first update (ReplayAgent).</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>learning_rate</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The one Q-network's learning rate.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.00025</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>architecture</code>
+            </td>
+            <td>
+                  <code><span title="ajax.types.Architecture">Architecture</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The one Q-network's hidden layers.</p>
+              </div>
+            </td>
+            <td>
+                  <code>(&#39;120&#39;, &#39;relu&#39;, &#39;84&#39;, &#39;relu&#39;)</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>train_frequency</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Env steps between updating ticks.</p>
+              </div>
+            </td>
+            <td>
+                  <code>10</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>tau</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The target's refresh rate: 1 every target_update_interval
+updates is the hard refresh, below 1 every update a Polyak one.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>target_update_interval</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Updates between the target's refreshes.
+CleanRL refreshes every 500 env steps, after that step's
+update, so every 50 updates at train_frequency 10. The interval
+counts updates so that it keeps its meaning where no env step
+is taken (train_offline, a pretraining's updates).</p>
+              </div>
+            </td>
+            <td>
+                  <code>50</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>reward_scale</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Multiplies the rewards in the target.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>n_gradient_steps</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The updates per updating tick, once
+learning_starts is reached.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epsilon_start</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Epsilon-greedy's rate until epsilon_decay_start; it
+then falls linearly to epsilon_end over epsilon_decay_frac of
+training.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epsilon_end</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Epsilon-greedy's rate after the decay.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.05</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epsilon_decay_frac</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The fraction of training epsilon decays over.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.5</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epsilon_decay_start</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The step the decay starts at: 0 as CleanRL;
+Mnih et al.'s code starts it after its warm-up (the preset).</p>
+              </div>
+            </td>
+            <td>
+                  <code>0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>td_target_fn</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Callable">Callable</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The TD target: None is compute_dqn_td_target;
+compute_double_dqn_td_target is Double DQN's. Either returns the
+target, the next actions it scored and the values it
+bootstrapped there, which the extensions learning from the
+target read; a function may return the target alone.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>td_loss_fn</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Callable">Callable</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The TD loss: None is default_td_loss, the observation
+kind's reference; compute_mse_td_loss and
+compute_huber_1_td_loss (ajax.agents.critics) name either.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>q_network_cls</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="type">type</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The Q-network module: None is QNetwork;
+DuelingQNetwork (ajax.networks.q_networks) the dueling
+architecture.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3774,28 +4054,6 @@ steps collected before the first update (ReplayAgent).</p>
 
 
 
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.DQN.DQN.DQN.default_td_loss" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">default_td_loss</span>
-
-
-<a href="#ajax.agents.DQN.DQN.DQN.default_td_loss" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">default_td_loss</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>The reference's TD loss: CleanRL's squared error on vector
-observations (dqn.py:201); on images Mnih et al.'s TD error clipped
-to [-1, 1] (NeuralQLearner.lua:232-236), the Huber loss of delta 1.</p>
-
-
-    </div>
-
-</div>
 
 <div class="doc doc-object doc-function">
 

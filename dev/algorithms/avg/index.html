@@ -1469,6 +1469,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1523,17 +1534,6 @@
   
     <nav class="md-nav" aria-label="AVG">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.AVG.AVG.AVG.alpha_args" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        alpha_args
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.AVG.AVG.AVG.init" class="md-nav__link">
@@ -3092,6 +3092,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3146,17 +3157,6 @@
   
     <nav class="md-nav" aria-label="AVG">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.AVG.AVG.AVG.alpha_args" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        alpha_args
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.AVG.AVG.AVG.init" class="md-nav__link">
@@ -3408,6 +3408,52 @@ argument.</p>
 <code>alpha_learning_rate</code> or <code>target_entropy_per_dim</code>. It always normalises
 its observations and never its rewards, so it has no
 <code>normalize_observations</code> or <code>normalize_rewards</code> argument.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in <code>gauthamvasan/avg</code>, at
+<code>6b6822c</code> where a line is given.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>256-256 leaky-ReLU networks with penultimate normalisation, Adam at <code>6.3e-3</code> (actor) and <code>8.7e-3</code> (critic), a fixed <code>alpha</code> of 0.07</td>
+<td><code>avg.py</code></td>
+</tr>
+<tr>
+<td>Adam with <code>beta_1</code> 0, <code>beta_2</code> 0.999 and epsilon <code>1e-8</code> (torch's, as of torch 2.7.0)</td>
+<td><code>avg.py:116-117</code></td>
+</tr>
+<tr>
+<td>Every layer, the mean and log-std heads included, orthogonal with gain 1 and a zero bias</td>
+<td><code>avg.py:16-20, :59-62, :97-98</code></td>
+</tr>
+<tr>
+<td>The log-std head read as a log-variance</td>
+<td><code>avg.py:70-72</code> (<code>MultivariateNormal</code> takes <code>exp(log_std)</code> as the covariance's diagonal)</td>
+</tr>
+<tr>
+<td><code>alpha</code> never steps</td>
+<td><code>avg.py</code></td>
+</tr>
+<tr>
+<td>Both losses built from the same parameters, then the actor and the critic stepped</td>
+<td><code>AVG.update</code> in <code>avg.py</code> and <code>incremental_rl/avg_ablation.py</code></td>
+</tr>
+<tr>
+<td>Only a termination cuts the bootstrap</td>
+<td><code>avg.py</code> (the update's done is <code>terminated</code>)</td>
+</tr>
+<tr>
+<td>The TD-error scale</td>
+<td><code>incremental_rl/td_error_scaler.py</code> (<code>TDErrorScaler</code>), after Schaul et al. (2021)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Actions.</strong> The authors' code hands its <code>tanh</code> action to the
@@ -3522,43 +3568,15 @@ agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="IncrementalAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.IncrementalAgent)" href="../../api/agents/#ajax.agents.families.IncrementalAgent">IncrementalAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.AVG.wiring.AVGWiring">AVGWiring</span></code></p>
 
 
 
         <p>AVG: an incremental soft actor-critic whose critic's TD error is
 divided by a running estimate of its scale (the module's update). It
 always normalises its observations, never its rewards, and squashes its
-actions; with learning_starts above 0 it acts uniformly until then.</p>
-<p>Defaults are the authors' (gauthamvasan/avg): 256-256 leaky-ReLU
-networks with penultimate normalisation, Adam at 6.3e-3 (actor) and
-8.7e-3 (critic) with beta_1 0, beta_2 0.999 and torch's eps 1e-8
-(avg.py:116-117, torch &gt;= 2.7.0), a fixed alpha of 0.07.</p>
+actions; with learning_starts above 0 it acts uniformly until then. The
+defaults are the authors' (sources in docs/algorithms/avg.md).</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3658,31 +3676,6 @@ read.</p>
 
 
 
-<div class="doc doc-object doc-attribute">
-
-
-
-<h3 id="ajax.agents.AVG.AVG.AVG.alpha_args" class="doc doc-heading">
-            <span class="doc doc-object-name doc-attribute-name">alpha_args</span>
-
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-property"><code>property</code></small>
-  </span>
-
-<a href="#ajax.agents.AVG.AVG.AVG.alpha_args" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">alpha_args</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>AVG keeps its entropy coefficient at alpha_init, as its reference
-code does (avg.py): the temperature's optimizer never steps.</p>
-
-    </div>
-
-</div>
-
 
 
 
@@ -3746,11 +3739,10 @@ episode ended, its return.</p>
 both from the current parameters (the actor's loss sees the critic
 before its step, the critic's TD target the actor before its), the
 actor's kept from policy_update_start; alpha is not updated.</p>
-<p>The official code's order (gauthamvasan/avg, AVG.update in
-incremental_rl/avg_ablation.py and in avg.py): both losses are built
-before popt.step(), then qopt.step(). Vasan et al. (2024), Algorithm
-1, writes the critic's update line before the actor's; the paper's
-runs come from that code.</p>
+<p>This is the authors' code's order: both losses are built before
+either optimiser steps. Algorithm 1 of the paper writes the critic's
+update line before the actor's; the paper's runs come from the
+code.</p>
 
 
     </div>

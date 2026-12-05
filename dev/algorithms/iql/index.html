@@ -1435,6 +1435,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1495,17 +1506,6 @@
     <span class="md-ellipsis">
       
         init
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.IQL.IQL.IQL.with_decayed_actor_rate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        with_decayed_actor_rate
       
     </span>
   </a>
@@ -3136,6 +3136,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3196,17 +3207,6 @@
     <span class="md-ellipsis">
       
         init
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.IQL.IQL.IQL.with_decayed_actor_rate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        with_decayed_actor_rate
       
     </span>
   </a>
@@ -3507,6 +3507,80 @@ each dataset's rewards, which a preset cannot do:</p>
    terminated) V(s')</code>, their squared errors summed.</li>
 <li><strong>Targets.</strong> The target critics move by Polyak averaging at rate <code>tau</code>.</li>
 </ol>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in
+<code>ikostrikov/implicit_q_learning</code> at <code>09d7002</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The update's order: value, actor, critics, target critics</td>
+<td><code>learner.py</code> (<code>_update_jit</code>)</td>
+</tr>
+<tr>
+<td>Expectile 0.7 and temperature 3 (locomotion)</td>
+<td><code>configs/mujoco_config.py</code></td>
+</tr>
+<tr>
+<td>256-256 ReLU networks</td>
+<td><code>configs/mujoco_config.py</code></td>
+</tr>
+<tr>
+<td>Orthogonal kernels with gain <code>sqrt(2)</code></td>
+<td><code>common.py</code> (<code>default_init</code>)</td>
+</tr>
+<tr>
+<td>Adam at <code>3e-4</code> for the actor, the critics and the value, epsilon <code>1e-8</code> (optax's)</td>
+<td><code>configs/mujoco_config.py</code>, <code>learner.py</code></td>
+</tr>
+<tr>
+<td>A Gaussian on a <code>tanh</code> mean, one learned log-std per action dimension, clipped to <code>[-5, 2]</code></td>
+<td><code>policy.py</code></td>
+</tr>
+<tr>
+<td>Samples acting clipped to <code>[-1, 1]</code>, and stored clipped</td>
+<td><code>learner.py</code> (<code>sample_actions</code>), <code>train_finetune.py</code></td>
+</tr>
+<tr>
+<td>Batches of 256, <code>gamma</code> 0.99, <code>tau</code> 0.005</td>
+<td><code>configs/mujoco_config.py</code></td>
+</tr>
+<tr>
+<td>The actor's cosine decay to 0</td>
+<td><code>learner.py:63, :85-86</code> (<code>opt_decay_schedule="cosine"</code>)</td>
+</tr>
+<tr>
+<td>A constant actor rate when fine-tuning</td>
+<td><code>configs/antmaze_finetune_config.py:21</code></td>
+</tr>
+<tr>
+<td>The expectile loss, V's regression</td>
+<td><code>critic.py</code> (<code>loss</code>, <code>update_v</code>)</td>
+</tr>
+<tr>
+<td>The advantage weights and the weighted regression</td>
+<td><code>actor.py</code></td>
+</tr>
+<tr>
+<td>The critics' target and their summed losses</td>
+<td><code>learner.py</code>, <code>critic.py</code> (<code>update_q</code>)</td>
+</tr>
+<tr>
+<td>Fine-tuning online with the offline rows kept in the replay</td>
+<td>the paper, Section 5.3; <code>train_finetune.py</code></td>
+</tr>
+<tr>
+<td>The AntMaze preset</td>
+<td><code>configs/antmaze_config.py:15-16</code>; its reward shift <code>train_offline.py:68-69</code>, the locomotion scale <code>:35-52</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>The update follows the reference's equations and order
 (<a href="#how-it-works">How it works</a>); no conformance check runs it against the
@@ -3588,42 +3662,7 @@ agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="ReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.ReplayAgent)" href="../../api/agents/#ajax.agents.families.ReplayAgent">ReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.IQL.wiring.IQLWiring">IQLWiring</span></code></p>
 
 
 
@@ -3633,21 +3672,84 @@ advantage-weighted regression (the module's equations). Train it on a
 dataset with train_offline (the paper's setting), then fine-tune
 online with train: the same update, the offline rows kept in its
 replay (Sec. 5.3).</p>
-<p>Defaults are the reference code's (configs/mujoco_config.py,
-learner.py, policy.py): expectile 0.7 and temperature 3
-(locomotion; antmaze takes 0.9 and 10, PRESETS); 256-256 ReLU networks,
-orthogonal(sqrt 2) initialisation; Adam at 3e-4 with optax's eps 1e-8
-for the actor, the critics and the value; the actor a Gaussian on a
-tanh mean with one learned log-std per action dimension, clipped to
-[-5, 2], whose samples act clipped to [-1, 1] and are stored clipped
-(learner.py sample_actions, train_finetune.py); batch 256, gamma 0.99, tau
-0.005. The actor's learning rate decays to 0 by a cosine over the run's
-updates, as the reference Learner's does by default
-(actor_learning_rate_decay). Its locomotion rewards are scaled by 1000
-over the dataset's range of returns: reward_scale. normalize_rewards, off by default, is
-Ajax's, not the reference's: it divides them by a running standard
-deviation that counts a dataset's rows and each step collected, as on the
-other agents.</p>
+<p>The defaults are the authors' locomotion configuration (sources in
+docs/algorithms/iql.md); AntMaze takes expectile 0.9 and temperature
+10 (PRESETS). The actor's samples act clipped to [-1, 1] and are stored
+clipped, as the reference's are. The reference scales its locomotion
+rewards by 1000 over the dataset's range of returns: pass that as
+reward_scale. normalize_rewards, off by default, is Ajax's, not the
+reference's: it divides them by a running standard deviation that
+counts a dataset's rows and each step collected, as on the other agents.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>expectile</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The expectile V fits: 0.5 the mean, towards 1 the best
+action in the data.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.7</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>temperature</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The advantage weights' inverse temperature.</p>
+              </div>
+            </td>
+            <td>
+                  <code>3.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>actor_learning_rate_decay</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Literal">Literal</span>[&#39;cosine&#39;]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>"cosine" decays the actor's learning
+rate to 0 over the run's updates, spanning train's
+total_timesteps (so a run split into calls passes its whole
+horizon to each); None keeps it constant, as fine-tuning does.
+An offline run's decayed rate carries into a
+train(initial_state=...) that fine-tunes it: train both with
+None. A schedule given as actor_learning_rate runs as given.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;cosine&#39;</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3684,31 +3786,6 @@ other agents.</p>
     <div class="doc doc-contents ">
 
         <p>A Gaussian actor, two Q critics with their targets, and V(s).</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.IQL.IQL.IQL.with_decayed_actor_rate" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">with_decayed_actor_rate</span>
-
-
-<a href="#ajax.agents.IQL.IQL.IQL.with_decayed_actor_rate" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">with_decayed_actor_rate</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>The context whose actor optimiser follows actor_learning_rate_decay:
-a cosine from actor_learning_rate to 0 over the run's updates: those
-its extensions' pretrain runs before any env step, then one per
-timestep offline, one per tick of n_envs online from update_start.
-The schedule counts the optimiser's steps, so a resumed call of the
-same run continues it.</p>
 
 
     </div>

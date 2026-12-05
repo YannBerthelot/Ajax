@@ -1312,6 +1312,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1366,17 +1377,6 @@
   
     <nav class="md-nav" aria-label="REDQ">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.REDQ.REDQ.REDQ.target_entropy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        target_entropy
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.REDQ.REDQ.REDQ.init" class="md-nav__link">
@@ -3103,6 +3103,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3157,17 +3168,6 @@
   
     <nav class="md-nav" aria-label="REDQ">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.REDQ.REDQ.REDQ.target_entropy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        target_entropy
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.REDQ.REDQ.REDQ.init" class="md-nav__link">
@@ -3492,6 +3492,64 @@ whole action's value over the task's action dimensions.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+<code>watchernyu/REDQ</code> at <code>7b5d1bf</code>, under <code>redq/algos/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ten critics, a subset of two, 20 critic steps per environment step (<code>utd_ratio</code>)</td>
+<td><code>redq_sac.py</code> defaults</td>
+</tr>
+<tr>
+<td>Adam at <code>3e-4</code>, torch's epsilon <code>1e-8</code></td>
+<td><code>redq_sac.py:48, :51</code> (torch 1.3.1); with <code>memory=</code>, Ni et al.'s <code>pomdp-baselines</code> <code>e7c19c3</code>, <code>policy_rnn.py:75, :93</code></td>
+</tr>
+<tr>
+<td>Glorot-uniform kernels (gain 1) and zero biases in every layer, the mean and log-std layers included</td>
+<td><code>core.py:18-22</code> (<code>weights_init_</code>), applied at <code>:96-98, :194-198</code></td>
+</tr>
+<tr>
+<td>The log-density subtracts <code>log(1 - tanh^2 + 1e-6)</code></td>
+<td><code>core.py:232</code></td>
+</tr>
+<tr>
+<td>The critics read the actions in the environment's units</td>
+<td><code>core.py:238</code> (<code>act_limit * tanh</code>); with <code>memory=</code>, <code>[-1, 1]</code> as <code>pomdp-baselines</code> <code>policies/models/actor.py:94</code></td>
+</tr>
+<tr>
+<td>Target entropy -1 per action dimension (<code>"auto"</code>); <code>"mbpo"</code>, its default, and the presets</td>
+<td><code>redq_sac.py:33, :55-58</code>; MBPO's table <code>core.py:10-13</code></td>
+</tr>
+<tr>
+<td><code>alpha_init</code> 1.0, then 0.2 until the first temperature step (<code>FIRST_ALPHA</code>)</td>
+<td><code>redq_sac.py:59-61</code> (<code>log_alpha</code> from 0), <code>:80</code> (<code>self.alpha = alpha</code>), the first temperature step <code>:214-236</code></td>
+</tr>
+<tr>
+<td>5,000 uniform steps, the updates waiting as long</td>
+<td><code>redq_sac.py:34, :85</code> (<code>start_steps</code>, <code>delay_update_steps='auto'</code>)</td>
+</tr>
+<tr>
+<td>The actor reads the critics from before the last critic step</td>
+<td>the actor loss at <code>redq_sac.py:220</code>, the critics' step at <code>:242</code></td>
+</tr>
+<tr>
+<td>Only the subset's target critics evaluated</td>
+<td><code>redq_sac.py:158-160</code></td>
+</tr>
+<tr>
+<td>The critic loss: each critic's mean squared error, summed</td>
+<td><code>redq_sac.py:207</code> (<code>mse_criterion(...) * self.num_Q</code>), with one Adam per critic (<code>:49-51</code>)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Target entropy.</strong> The default is <code>-1</code> per action dimension, the
@@ -3606,62 +3664,16 @@ the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="EntropyTemperature
-
-
-  
-      dataclass
-   (ajax.agents.families.EntropyTemperature)" href="../../api/agents/#ajax.agents.families.EntropyTemperature">EntropyTemperature</a></code>, <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="RecurrentReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.RecurrentReplayAgent)" href="../../api/agents/#ajax.agents.families.RecurrentReplayAgent">RecurrentReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.REDQ.wiring.REDQWiring">REDQWiring</span></code></p>
 
 
 
         <p>REDQ: an ensemble of num_critics SAC critics, each target the minimum
 over subset_size of them drawn at random, num_critic_updates critic
-steps per env step (the module's update).</p>
-<p>Defaults are REDQ's official code's (watchernyu/REDQ@7b5d1bf): ten
-critics, a subset of two, 20 critic steps per env step (utd_ratio),
-Adam at 3e-4 with torch's eps 1e-8 (redq_sac.py:48, :51), xavier-uniform
-layers, a log-probability subtracting log(1 - tanh^2 + 1e-6)
-(core.py:232). One default is not its default: the target entropy is
-its "auto" option, -1 per action dimension (redq_sac.py:55-56). Its
-default, "mbpo" (redq_sac.py:33, :57-58), is a table of five tasks
-(core.py:11-13) that raises on any other env, so it is the option
-"mbpo" and the presets here.</p>
+steps per env step. The defaults are REDQ's official code's (sources in
+docs/algorithms/redq.md), except the target entropy: its default,
+"mbpo", is a table of five tasks that raises on any other env, so it is
+an option and the presets here.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3685,12 +3697,11 @@ default, "mbpo" (redq_sac.py:33, :57-58), is a table of five tasks
             <td>
               <div class="doc-md-description">
                 <p>The temperature's initial value: 1.0 as in REDQ's
-official code, which learns log_alpha from 0 (redq_sac.py:59-61).
-Its self.alpha = alpha at :80 then sets the temperature to the
-unused alpha=0.2 default until its first temperature step
-(:214-236), on the last of the 20 critic updates (utd_ratio) of
-the first env step that trains: those updates' targets and the
-first actor loss read 0.2, and so do Ajax's (FIRST_ALPHA).</p>
+official code, which learns log_alpha from 0. That code then
+reads 0.2 until its first temperature step, on the last of the
+20 critic updates of the first env step that trains: those
+updates' targets and the first actor loss read 0.2, and so do
+Ajax's (FIRST_ALPHA).</p>
               </div>
             </td>
             <td>
@@ -3751,6 +3762,40 @@ reads.</p>
                   <code>2</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Rows per update; None is 256, or 64 windows with
+memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>learning_starts</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The uniform random steps before the first update;
+the updates wait as long.</p>
+              </div>
+            </td>
+            <td>
+                  <code>5000</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -3771,32 +3816,6 @@ reads.</p>
 
 
 
-
-<div class="doc doc-object doc-attribute">
-
-
-
-<h3 id="ajax.agents.REDQ.REDQ.REDQ.target_entropy" class="doc doc-heading">
-            <span class="doc doc-object-name doc-attribute-name">target_entropy</span>
-
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-property"><code>property</code></small>
-  </span>
-
-<a href="#ajax.agents.REDQ.REDQ.REDQ.target_entropy" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">target_entropy</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>MBPO's target entropy for the env (target_entropy_per_dim
-"mbpo"), else the shared rule's: per dimension times the policy's
-action width.</p>
-
-    </div>
-
-</div>
 
 
 
@@ -3839,9 +3858,8 @@ targets, and the temperature.</p>
 batch, then one actor step and one temperature step on the last
 batch (Chen et al., 2021, Algorithm 1), each kept from its start.</p>
 <p>The actor step reads the critics from before the last critic step,
-as REDQ's official code, which computes the actor loss
-(redq_sac.py:220) before the critics' optimizers step (:242);
-Algorithm 1 reads them after. The critic and actor steps read
+as REDQ's official code, which computes the actor loss before the
+critics' optimizers step; Algorithm 1 reads them after. The critic and actor steps read
 read_temperature's temperature; the temperature step updates the
 learned one.</p>
 

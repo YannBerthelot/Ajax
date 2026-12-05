@@ -1256,6 +1256,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3092,6 +3103,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3481,6 +3503,72 @@ Gymnasium MuJoCo task (<code>hparams/&lt;task&gt;-v5/asac.yaml</code>;
 </table>
 <p>Their Swimmer-v3 configuration (<code>tau_theta</code> 0.1, the critics averaged
 rather than minimised) has no preset: Ajax runs v5.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+<code>BobMak/asac</code> at <code>4b68862</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Critic learning rate <code>5e-4</code>, actor <code>1e-4</code>, gradient clip 10</td>
+<td>every <code>hparams/*/asac.yaml</code></td>
+</tr>
+<tr>
+<td>Temperature learning rate <code>1e-4</code>, unclipped; each critic and the actor clipped on its own</td>
+<td><code>darer/ASAC.py:87, :92, :104</code>; clips <code>:228-229, :249-250</code></td>
+</tr>
+<tr>
+<td><code>tau_theta</code> 0.005</td>
+<td><code>darer/BaseAgent.py:80</code>, and six of the 11 configs; the rate of both averages, <code>darer/ASAC.py:188, :213</code></td>
+</tr>
+<tr>
+<td>A fixed temperature, <code>alpha_init</code> 0.2 = 1 / <code>beta</code></td>
+<td><code>hparams/*/asac.yaml</code>, <code>darer/ASAC.py:56-57</code>, <code>experiments/finetuned_runs.py:67-76</code></td>
+</tr>
+<tr>
+<td><code>p_0</code> 20, and the termination penalty's two-row read</td>
+<td><code>darer/ASAC.py:187</code></td>
+</tr>
+<tr>
+<td>The update's order: the temperature and theta read the actor's own sample, drawn before its step</td>
+<td><code>darer/ASAC.py:146-213</code></td>
+</tr>
+<tr>
+<td>The target: termination drops the next value, the origin shift on every row</td>
+<td><code>darer/ASAC.py:179-205</code></td>
+</tr>
+<tr>
+<td>theta averages the rewards without the penalty</td>
+<td><code>darer/ASAC.py:191</code></td>
+</tr>
+<tr>
+<td><code>log(1/nA)</code> in the entropy term</td>
+<td><code>darer/ASAC.py:54, :182, :191</code></td>
+</tr>
+<tr>
+<td>Two critics</td>
+<td><code>darer/Models.py</code></td>
+</tr>
+<tr>
+<td>torch's default initialisation, biases included</td>
+<td>the actor is stable-baselines3 2.4.0's SAC <code>Actor</code> (<code>darer/ASAC.py:15, :78-82</code>; SB3 <code>sac/policies.py:85, :102-103</code>), the critics <code>Qsa</code> (<code>darer/Models.py:409-411</code>)</td>
+</tr>
+<tr>
+<td>Adam's epsilon <code>1e-8</code>; the squash's <code>1e-6</code> in the log-density</td>
+<td>torch 2.8.0's default (<code>darer/ASAC.py:87-92</code>); SB3 2.4.0 <code>distributions.py</code>; with <code>memory=</code>, Ni et al.'s <code>pomdp-baselines</code> <code>e7c19c3</code>, <code>policy_rnn.py:75, :93</code></td>
+</tr>
+<tr>
+<td>The presets</td>
+<td><code>hparams/&lt;task&gt;-v5/asac.yaml:3,5,9,12</code>, read by <code>experiments/finetuned_runs.py:67-76</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>None in the update: one update of Ajax's ASAC and of <code>BobMak/asac</code> from the
 same state agree to within float32 rounding (<a href="#results">Results</a>). Ajax
@@ -3597,58 +3685,14 @@ other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="EntropyTemperature
-
-
-  
-      dataclass
-   (ajax.agents.families.EntropyTemperature)" href="../../api/agents/#ajax.agents.families.EntropyTemperature">EntropyTemperature</a></code>, <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="RecurrentReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.RecurrentReplayAgent)" href="../../api/agents/#ajax.agents.families.RecurrentReplayAgent">RecurrentReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.ASAC.wiring.ASACWiring">ASACWiring</span></code></p>
 
 
 
-        <p>ASAC: SAC on the average reward, its targets differential (the
-module's update). It takes no discount.</p>
-<p>The learning rates, the gradient clip (each critic and the actor on its
-own; the temperature unclipped) and tau_theta are the authors'
-(BobMak/asac @4b68862: every hparams/*/asac.yaml sets learning_rate 5e-4
-for the critics, actor_learning_rate 1e-4 and max_grad_norm 10;
-darer/ASAC.py:87, :92, :104 for the temperature's 1e-4, :228-229 and
-:249-250 for the clips), with torch's Adam eps 1e-8.</p>
+        <p>ASAC: SAC on the average reward, its targets differential. It takes
+no discount. The learning rates, the gradient clip (each critic and the
+actor on its own; the temperature unclipped) and tau_theta are the
+authors' (sources in docs/algorithms/asac.md).</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3671,10 +3715,9 @@ darer/ASAC.py:87, :92, :104 for the temperature's 1e-4, :228-229 and
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Rate of the theta and penalty averages (darer/ASAC.py:188,
-:213). The authors tune it per environment, 0.0005 to 0.1
-(PRESETS); 0.005 is their default (darer/BaseAgent.py:80) and six
-of their 11 configs'.</p>
+                <p>Rate of the theta and penalty averages. The authors tune
+it per environment, 0.0005 to 0.1 (PRESETS); 0.005 is their
+default and six of their 11 configs'.</p>
               </div>
             </td>
             <td>
@@ -3709,9 +3752,8 @@ is False.</p>
               <div class="doc-md-description">
                 <p>Keep the temperature at alpha_init. The authors'
 published runs fix it at 1/beta: 0.2, and 0.05 for Humanoid and
-Swimmer (PRESETS; hparams/*/asac.yaml, darer/ASAC.py:56-57,
-experiments/finetuned_runs.py:67-76). False learns it towards
-the target entropy, as SAC does.</p>
+Swimmer (PRESETS). False learns it towards the target entropy,
+as SAC does.</p>
               </div>
             </td>
             <td>
@@ -3727,11 +3769,28 @@ the target entropy, as SAC does.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The termination penalty's scale (darer/ASAC.py:187).</p>
+                <p>The termination penalty's scale.</p>
               </div>
             </td>
             <td>
                   <code>20</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Rows per update; None is 256, or 64 windows with
+memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
       </tbody>

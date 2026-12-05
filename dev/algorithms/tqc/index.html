@@ -1396,6 +1396,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3092,6 +3103,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3444,14 +3466,72 @@ task (<code>README.md:42-48</code>, the paper's Table 6;
 </tr>
 </tbody>
 </table>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in <code>bayesgroup/tqc_pytorch</code>
+(Software Heritage <code>swh:1:rev:65114eba5d868e9f0355e33b96acab7530191f16</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One Adam at <code>3e-4</code> each for the actor, the critics and the temperature, torch's epsilon <code>1e-8</code></td>
+<td><code>tqc/trainer.py:25-27</code>, torch 1.3.0</td>
+</tr>
+<tr>
+<td>Critics of three 512-unit layers, an actor of two of 256</td>
+<td><code>tqc/structures.py:94, :108</code></td>
+</tr>
+<tr>
+<td>Five critics of 25 quantiles, two dropped per critic</td>
+<td><code>main.py:92-94</code></td>
+</tr>
+<tr>
+<td>Target entropy -1 per action dimension</td>
+<td><code>main.py:45</code></td>
+</tr>
+<tr>
+<td>Training from the 257th step, the policy acting from the first</td>
+<td><code>main.py:65</code></td>
+</tr>
+<tr>
+<td>torch's default initialisation, biases included; the exact tanh log-determinant</td>
+<td><code>tqc/structures.py:36-58</code> ("TODO: initialization"), <code>:142</code></td>
+</tr>
+<tr>
+<td>The target: the pooled quantiles sorted, the largest dropped</td>
+<td><code>tqc/trainer.py:45-53</code></td>
+</tr>
+<tr>
+<td>The quantile Huber loss</td>
+<td><code>tqc/functions.py:22-32</code></td>
+</tr>
+<tr>
+<td>The actor's loss on the mean of every quantile, built before the critics' step</td>
+<td><code>tqc/trainer.py:59-61</code>, the critics' step <code>:64-66</code>; differentiated after it, <code>:71-73</code></td>
+</tr>
+<tr>
+<td>The presets</td>
+<td><code>README.md:42-48</code>, the paper's Table 6; <code>main.py:93</code> defaults to 2</td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The actor's step.</strong> As in the authors' code, the critics step and the
   targets update first, then the actor and the temperature, the actor's
   loss built on the critics from before their step. The authors' torch
   (1.3.0) backpropagated that loss through the critics' stepped weights;
-  Ajax differentiates it at the critics from before their step. Nothing
-  else differs (<a href="#results">Results</a>).</li>
+  Ajax differentiates it at the critics from before their step. Their
+  <code>Trainer</code>, run unchanged on torch 1.4, which steps the same way, shows
+  the difference (<code>benchmarks/reference/conformance_tqc.py</code> records it,
+  <code>tests/conformance/test_tqc_original.py</code> compares). It is logged as an
+  upstream bug, and matching it is planned. Nothing else differs
+  (<a href="#results">Results</a>).</li>
 </ul>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3549,60 +3629,15 @@ agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="EntropyTemperature
-
-
-  
-      dataclass
-   (ajax.agents.families.EntropyTemperature)" href="../../api/agents/#ajax.agents.families.EntropyTemperature">EntropyTemperature</a></code>, <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="RecurrentReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.RecurrentReplayAgent)" href="../../api/agents/#ajax.agents.families.RecurrentReplayAgent">RecurrentReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.TQC.wiring.TQCWiring">TQCWiring</span></code></p>
 
 
 
         <p>TQC: SAC with num_critics distributional critics, each predicting
 n_quantiles quantiles of the return, whose largest pooled target
-quantiles are dropped (the module's update).</p>
-<p>Defaults are the authors' code's (main.py, tqc/): one Adam at 3e-4 for
-each of the actor, the critics and the temperature, with torch's eps
-1e-8 (trainer.py:25-27, torch 1.3.0); critics of three 512-unit layers
-and an actor of two of 256 (structures.py:94, :108); five critics of 25
-quantiles, two dropped per critic (main.py:92-94); a target entropy of
--1 per action dimension (main.py:45); training from the 257th step, the
-policy acting from the first (main.py:65).</p>
+quantiles are dropped. The defaults are the authors' code's (sources in
+docs/algorithms/tqc.md); training starts at the 257th step, the policy
+acting from the first.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3658,13 +3693,28 @@ policy acting from the first (main.py:65).</p>
             <td>
               <div class="doc-md-description">
                 <p>The pooled target quantiles dropped
-per critic. The paper tunes it per task (Appendix B, Table 6: 5
-on Hopper, 0 on HalfCheetah, 2 on Walker2d, Ant and Humanoid:
-PRESETS).</p>
+per critic. The paper tunes it per task (PRESETS).</p>
               </div>
             </td>
             <td>
                   <code>2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Rows per update; None is 256, or 64 windows with
+memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
       </tbody>
@@ -3729,18 +3779,11 @@ targets, and the temperature.</p>
 update, then the actor's and the temperature's steps, each kept from
 its start.</p>
 <p>The actor step reads the critics from before their step, as the
-authors' code builds its actor loss (trainer.py:59-61) before the
-critics' optimizer steps (:64-66). Their code differentiates that
-loss after the step (:71-73): the torch their environment pins
-(1.3.0, environment.yml:36) steps parameters in place through .data,
-which autograd does not track, so that backward pass reads the
-stepped critics' weights. Their Trainer, run unchanged on torch 1.4,
-which steps the same way, shows it: its actor's step differs from
-Ajax's, which differentiates at the critics before their step
-(benchmarks/reference/conformance_tqc.py records theirs,
-tests/conformance/test_tqc_original.py compares). The order is logged
-as an upstream bug; matching it is the owner's decision of 2026-10-24,
-not yet carried out here.</p>
+authors' code builds its actor loss before the critics' optimizer
+steps. Their code differentiates that loss after the step, and its
+torch, which steps parameters in place outside autograd, then reads
+the stepped critics' weights; Ajax differentiates at the critics
+before their step (docs/algorithms/tqc.md, Differences).</p>
 
 
     </div>
@@ -3781,9 +3824,9 @@ not yet carried out here.</p>
     <div class="doc doc-contents ">
 
         <p>The actor step on alpha log pi(a|s) - mean Z(s, a), the mean over
-every critic's quantiles (trainer.py:61), the critics scoring a
-residual policy's executed actions; also returns its sample's
-log-probs, which the temperature step reads.</p>
+every critic's quantiles, the critics scoring a residual policy's
+executed actions; also returns its sample's log-probs, which the
+temperature step reads.</p>
 
 
     </div>

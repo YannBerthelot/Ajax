@@ -1340,6 +1340,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1394,17 +1405,6 @@
   
     <nav class="md-nav" aria-label="CrossQ">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.CrossQ.CrossQ.CrossQ.keeps_actor_metrics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        keeps_actor_metrics
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.CrossQ.CrossQ.CrossQ.init" class="md-nav__link">
@@ -3103,6 +3103,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3157,17 +3168,6 @@
   
     <nav class="md-nav" aria-label="CrossQ">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.CrossQ.CrossQ.CrossQ.keeps_actor_metrics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        keeps_actor_metrics
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.CrossQ.CrossQ.CrossQ.init" class="md-nav__link">
@@ -3434,6 +3434,48 @@ them (<code>critic_width=256</code>), or train on a GPU
 task the authors set apart (<code>train.py:200</code>, on Swimmer-v4;
 <a href="../../guide/training/#presets">Presets</a>). Every other task takes the
 defaults.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in <code>adityab/CrossQ</code> at
+<code>a318a26</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>train.py -algo crossq</code>: Batch Renorm MLPs, the actor 256 wide and the critics 2048, Adam at <code>1e-3</code> with beta1 0.5, the actor and the temperature every 3rd update, a target entropy of -1 per action dimension</td>
+<td><code>train.py:126-136, :171-200</code></td>
+</tr>
+<tr>
+<td>Adam's epsilon <code>1e-8</code></td>
+<td>optax's default, which <code>optax.adam</code> in <code>train.py</code> keeps</td>
+</tr>
+<tr>
+<td>Lecun-normal kernels and zero biases</td>
+<td>flax's <code>Dense</code> defaults, which the authors' layers keep</td>
+</tr>
+<tr>
+<td>Batch Renorm on the input and after each of two ReLU layers</td>
+<td><code>sbx/sac/policies.py:199-231</code></td>
+</tr>
+<tr>
+<td>The update's order</td>
+<td><code>sbx/sac/sac.py:195-400</code>: the delay <code>(n_updates + i + 1) % policy_delay</code> at <code>:201</code>, the critic step <code>:251-342</code>, the actor and temperature steps <code>:355-400</code></td>
+</tr>
+<tr>
+<td>The temperature loss with <code>alpha</code>, not <code>log alpha</code></td>
+<td><code>sbx/sac/sac.py:414-416</code></td>
+</tr>
+<tr>
+<td>The Swimmer preset</td>
+<td><code>train.py:200</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>None in the update: one update of each from the same state agrees in every
 parameter, running statistic and Adam moment, to within float32 rounding
@@ -3522,54 +3564,17 @@ compares its speed with the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="EntropyTemperature
-
-
-  
-      dataclass
-   (ajax.agents.families.EntropyTemperature)" href="../../api/agents/#ajax.agents.families.EntropyTemperature">EntropyTemperature</a></code>, <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="ReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.ReplayAgent)" href="../../api/agents/#ajax.agents.families.ReplayAgent">ReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.CrossQ.wiring.CrossQWiring">CrossQWiring</span></code></p>
 
 
 
         <p>CrossQ: SAC without target networks, its actor and critics
 batch-renormalised, its critics trained on one pass over the rows and
-their next states (the module's equations).</p>
-<p>Defaults are the authors' train.py -algo crossq
-(adityab/CrossQ@a318a26, train.py:126-136, :171-200): Batch
-Renorm MLPs, the actor 256 wide and the critics 2048; a squashed
-Gaussian actor whose log-std head starts at 0; Adam at 1e-3 with beta1
-0.5 and optax's eps 1e-8; the actor and the temperature stepping every
-3rd update; a target entropy of -1 per action dimension.</p>
+their next states. The defaults are the authors' (sources in
+docs/algorithms/crossq.md): Batch Renorm MLPs, a squashed Gaussian actor
+whose log-std head starts at 0, Adam with beta1 0.5, the actor and the
+temperature stepping every 3rd update, a target entropy of -1 per action
+dimension.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3635,6 +3640,23 @@ paper's are 2048 wide (SBX's 1024).</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>policy_delay</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The actor and the temperature step every
+policy_delay-th update.</p>
+              </div>
+            </td>
+            <td>
+                  <code>3</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>adam_beta_1</code>
             </td>
             <td>
@@ -3677,26 +3699,6 @@ temperature's Adam keeps 0.9, as the authors'.</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="ajax.agents.CrossQ.CrossQ.CrossQ.keeps_actor_metrics" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">keeps_actor_metrics</span>
-
-
-<a href="#ajax.agents.CrossQ.CrossQ.CrossQ.keeps_actor_metrics" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">keeps_actor_metrics</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>The policy delay skips the actor on some updates.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
 <h3 id="ajax.agents.CrossQ.CrossQ.CrossQ.init" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">init</span>
 
@@ -3730,8 +3732,7 @@ targets, and the temperature.</p>
 
         <p>A critic step on a fresh replay batch, then, on the
 policy_delay-th, an actor and a temperature step on the same
-batch (the authors' (n_updates + i + 1) % policy_delay,
-sbx/sac/sac.py:201).</p>
+batch (the authors' (n_updates + i + 1) % policy_delay).</p>
 
 
     </div>
@@ -3751,9 +3752,8 @@ sbx/sac/sac.py:201).</p>
 
     <div class="doc doc-contents ">
 
-        <p>One critic step on one training pass over (s, a) and (s',
-a'), its running statistics kept (sbx/sac/sac.py:251-342);
-a' is executed (a residual policy's).</p>
+        <p>One critic step on one training pass over (s, a) and (s', a'),
+its running statistics kept; a' is executed (a residual policy's).</p>
 
 
     </div>
@@ -3775,7 +3775,7 @@ a' is executed (a residual policy's).</p>
 
         <p>The actor step in training, the critics read with their running
 statistics (at the executed actions, a residual policy's), then the
-temperature's on the same samples (sbx/sac/sac.py:355-400).</p>
+temperature's on the same samples.</p>
 
 
     </div>

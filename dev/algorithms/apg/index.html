@@ -1704,6 +1704,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1771,17 +1782,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.APG.APG.APG.configure_call" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        configure_call
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#ajax.agents.APG.APG.APG.iterate" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1797,28 +1797,6 @@
     <span class="md-ellipsis">
       
         evaluation_metrics
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.APG.APG.APG.policy_parts" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        policy_parts
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.APG.APG.APG.make_iteration_output" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        make_iteration_output
       
     </span>
   </a>
@@ -3169,6 +3147,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3236,17 +3225,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.APG.APG.APG.configure_call" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        configure_call
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#ajax.agents.APG.APG.APG.iterate" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3262,28 +3240,6 @@
     <span class="md-ellipsis">
       
         evaluation_metrics
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.APG.APG.APG.policy_parts" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        policy_parts
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.APG.APG.APG.make_iteration_output" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        make_iteration_output
       
     </span>
   </a>
@@ -3597,6 +3553,56 @@ the input embedding, LayerNorm epsilon 1e-5 and an MLP four times as wide
 records no closed-loop run's arguments (its script defaults to a sequence
 of 500 and width 32), so the sizes are the paper's. Controllers saved by
 earlier versions: see <code>final_norm</code> in <a href="../../guide/memory/">Memory</a>.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+<code>buswayne/in-context-controller</code> at <code>7eb094ce17</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>contextual_controller</code>'s sizes: 8 layers, 4 heads, width 128, context 100, one system per update, horizon 100</td>
+<td>The paper, Table 2. The reference records no closed-loop run's arguments: the closed-loop script defaults to a sequence of 500 and width 32 (<code>train_onestep_lin_CL.py:85, :99</code>), and the repository's one checkpoint (<code>out/ckpt_onestep_lin.pt</code>, from the open-loop script) ran sequences of 800, width 32, batch 32</td>
+</tr>
+<tr>
+<td>AdamW betas (0.9, 0.95), 5,000 warmup updates then cosine decay to a tenth, no gradient clipping</td>
+<td>The reference's training script</td>
+</tr>
+<tr>
+<td>Adam's epsilon <code>1e-8</code> (torch's default; Ajax's shared default is <code>1e-5</code>)</td>
+<td><code>transformer_onestep_CL.py:86</code></td>
+</tr>
+<tr>
+<td>The schedule steps the matrices alone; biases, LayerNorm scales and PID gains keep the peak rate</td>
+<td><code>train_onestep_lin_CL.py:241</code> (the scheduled rate is set on the first parameter group only)</td>
+</tr>
+<tr>
+<td>Weight decay on tensors of two or more dimensions only (not reproduced)</td>
+<td><code>transformer_onestep_CL.py:72-77</code></td>
+</tr>
+<tr>
+<td>Transformer layers: no bias, LayerNorm epsilon 1e-5, an MLP four times as wide</td>
+<td><code>transformer_onestep.py:33, :44-46, :93-95, :156</code>; <code>train_onestep_lin_CL.py:103</code> defaults <code>--bias</code> to False</td>
+</tr>
+<tr>
+<td>A transformer memory starts as the reference's GPT: normal(0.02) kernels, residual projections at 0.02/√(2 <code>n_layers</code>), zero biases (<code>APG_MEMORY_INITS</code>)</td>
+<td><code>transformer_onestep.py:162-166, :189-195</code></td>
+</tr>
+<tr>
+<td>The PID layer starts as the identity, not the reference's all-ones gains</td>
+<td>Ajax's runs on pendulum tracking: fresh-system M-RMSE 0.25 against 0.33 with all-ones gains (torque then capped at ±1 of ±2)</td>
+</tr>
+<tr>
+<td><code>max_grad_norm=1.0</code> by default</td>
+<td>Ajax's runs: backpropagating through 100 steps across a system class diverged without it (M-RMSE rose from 1.2 to 1.7 within a stage)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>Each of the first two is backed by runs on the pendulum tracking task (see
 the <code>APG</code> docstrings).</p>
@@ -3691,22 +3697,7 @@ speed with the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="OwnIterationAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.OwnIterationAgent)" href="../../api/agents/#ajax.agents.families.OwnIterationAgent">OwnIterationAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.APG.wiring.APGWiring">APGWiring</span></code></p>
 
 
 
@@ -3967,7 +3958,7 @@ trains on the env's own params only.</p>
                 <code>controller_factory</code>
             </td>
             <td>
-                  <code><span title="typing.Optional">Optional</span>[<span title="ajax.agents.APG.APG.ControllerFactory">ControllerFactory</span>]</code>
+                  <code><span title="typing.Optional">Optional</span>[<span title="ajax.agents.APG.wiring.ControllerFactory">ControllerFactory</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4049,69 +4040,28 @@ features read it, its gradient included.</p>
     <div class="doc doc-contents ">
 
         <p>The in-context controller of Busetto et al. 2024.</p>
-<p>Defaults follow the paper (Table 2: 8 layers, 4 heads, context 100,
-width 128, b=1 system per iteration, N=100 horizon) and the
-reference code (AdamW betas (0.9, 0.95), eps 1e-8, 5k-step warmup
-then cosine decay to lr/10, no gradient clipping). The sizes are the
-paper's, the owner's choice (2026-11-13): no closed-loop run's
-arguments are recorded, the closed-loop script's argparse defaults
-are a sequence of 500 and width 32 (train_onestep_lin_CL.py:85,
-:99), and the repository's one checkpoint, from the open-loop
-script (out/ckpt_onestep_lin.pt), ran sequences of 800, width 32,
-batch 32. Deviations,
-each backed by runs on the pendulum tracking test bed: actions are
-tanh-bounded (Ajax convention; the reference leaves u unbounded),
-and the PID head starts at the identity rather than the reference's
-all-ones coefficients (see _DEFAULT_PID). As in the reference
-(buswayne/in-context-controller at 7eb094ce17), which sets its
-scheduled rate on its first parameter group only
-(train_onestep_lin_CL.py:241), the schedule steps the matrices
-alone: the biases, LayerNorm scales and PID gains keep the peak
-rate. Not reproduced: the reference decays only tensors of two or
-more dimensions (transformer_onestep_CL.py:72-77; moot at
-weight_decay=0). The transformer's layers are the reference's: no
-bias in its attention and MLP layers or its LayerNorms, LayerNorm
-epsilon 1e-5 and an MLP 4x wide (transformer_onestep.py:33, :44-46,
-:93-95, :156; train_onestep_lin_CL.py:103 defaults --bias to False),
-and it starts as the reference's GPT does (APG_MEMORY_INITS). A
-checkpoint saved before 2026-11-13 restores with bias=True,
-layer_norm_epsilon=1e-6 and mlp_ratio=2, the layers Ajax had then.
+<p>The sizes are the paper's (Table 2: 8 layers, 4 heads, context 100,
+width 128, one system per update, a horizon of 100), as the
+reference code records no closed-loop run's arguments. The training
+is the reference's: AdamW betas (0.9, 0.95), eps 1e-8, a 5,000-update
+warmup then cosine decay to a tenth of the rate, no gradient
+clipping. The schedule steps the matrices alone; the biases,
+LayerNorm scales and PID gains keep the peak rate, as the reference
+schedules its first parameter group only. Its transformer layers are
+the reference's too (no biases in attention, MLP or LayerNorm,
+LayerNorm epsilon 1e-5, an MLP 4x wide), started as its GPT
+(APG_MEMORY_INITS).</p>
+<p>Two deviations, each backed by runs on the pendulum tracking task:
+actions are tanh-bounded (the reference leaves them unbounded), and
+the PID head starts at the identity rather than the reference's
+all-ones gains (_DEFAULT_PID). docs/algorithms/apg.md gives the
+sources.</p>
+<p>A checkpoint saved before 0.6.0 restores with bias=True,
+layer_norm_epsilon=1e-6 and mlp_ratio=2, the layers Ajax had then;
 final_norm=False rebuilds the transformer without its final
 LayerNorm, only to restore a checkpoint saved before it (see
-MemoryConfig); an expand-then-contract shim (CLAUDE.md, refactoring
-rule 10), it is removed together with MemoryConfig.final_norm. Extra
-kwargs go to APG.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.APG.APG.APG.configure_call" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">configure_call</span>
-
-
-<a href="#ajax.agents.APG.APG.APG.configure_call" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">configure_call</span><span class="p">(</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">context</span><span class="p">,</span> <span class="n">n_iterations</span><span class="p">,</span> <span class="n">reset_optimizer_on_resume</span><span class="o">=</span><span class="kc">True</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>The call's optimiser, its learning-rate schedule over the call's
-updates, and its rebuild on resume (reset_optimizer_on_resume: a
-call is a curriculum stage).</p>
-<p>The schedule counts the optimiser's steps and lives in its update
-rule (tx), a static field of the state: the call that builds the
-optimiser sets it. By default a resume rebuilds it (reset_optimizer),
-so it spans each call's updates. Kept, the resumed call runs the tx
-of the state it is given, built by the run's fresh call or a
-checkpoint's 0-step skeleton; there it spans the run's updates, from
-0 to the horizon, and a resumed call's value goes unused.</p>
+MemoryConfig), and goes with MemoryConfig.final_norm. Extra kwargs
+go to APG.</p>
 
 
     </div>
@@ -4159,49 +4109,6 @@ num_episode_test fresh systems, over the training horizon, and the
 return of eval_expert_policy, else of the agent's expert, acting
 alone on the same systems (NaN without one), as every agent's
 evaluation logs it.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.APG.APG.APG.policy_parts" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">policy_parts</span>
-
-
-<a href="#ajax.agents.APG.APG.APG.policy_parts" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_parts</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>As its evaluation's rollout acts (make_closed_loop_policy), its
-action mapped onto the env's bounds.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.APG.APG.APG.make_iteration_output" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">make_iteration_output</span>
-
-
-<a href="#ajax.agents.APG.APG.APG.make_iteration_output" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">make_iteration_output</span><span class="p">(</span><span class="n">aux</span><span class="p">,</span> <span class="n">evaluations</span><span class="p">)</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Every update's metrics, as train returns them, with what it
-evaluated and logged (NaN on the updates that do not evaluate; None
-without a logging config).</p>
 
 
     </div>

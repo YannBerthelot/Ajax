@@ -2768,6 +2768,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.families.TrainContext.executed_action_maps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        executed_action_maps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.families.TrainContext.make_scored_actions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4343,10 +4354,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.controller.ScoredActions" class="md-nav__link">
+  <a href="#ajax.controller.ExecutedActionMaps" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ScoredActions
+        ExecutedActionMaps
       
     </span>
   </a>
@@ -4602,10 +4613,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.controller.make_scored_actions" class="md-nav__link">
+  <a href="#ajax.controller.executed_action_maps" class="md-nav__link">
     <span class="md-ellipsis">
       
-        make_scored_actions
+        executed_action_maps
       
     </span>
   </a>
@@ -5387,6 +5398,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.families.TrainContext.executed_action_maps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        executed_action_maps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.families.TrainContext.make_scored_actions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6962,10 +6984,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.controller.ScoredActions" class="md-nav__link">
+  <a href="#ajax.controller.ExecutedActionMaps" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ScoredActions
+        ExecutedActionMaps
       
     </span>
   </a>
@@ -7221,10 +7243,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.controller.make_scored_actions" class="md-nav__link">
+  <a href="#ajax.controller.executed_action_maps" class="md-nav__link">
     <span class="md-ellipsis">
       
-        make_scored_actions
+        executed_action_maps
       
     </span>
   </a>
@@ -8656,6 +8678,28 @@ global).</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="ajax.agents.families.TrainContext.executed_action_maps" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">executed_action_maps</span>
+
+
+<a href="#ajax.agents.families.TrainContext.executed_action_maps" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">executed_action_maps</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The maps from the policy's actions to the actions the env
+executed at batch's rows, at s and at s', which the critics score
+(controller.executed_action_maps).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="ajax.agents.families.TrainContext.make_scored_actions" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">make_scored_actions</span>
 
@@ -8666,8 +8710,8 @@ global).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The maps to the actions the critics score at batch's rows, at s
-and at s' (controller.make_scored_actions).</p>
+        <p>executed_action_maps's name before 0.9.0, with a warning until a
+later release.</p>
 
 
     </div>
@@ -13801,11 +13845,11 @@ drawn on.</p>
 
 
 
-<h3 id="ajax.controller.ScoredActions" class="doc doc-heading">
-            <span class="doc doc-object-name doc-class-name">ScoredActions</span>
+<h3 id="ajax.controller.ExecutedActionMaps" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ExecutedActionMaps</span>
 
 
-<a href="#ajax.controller.ScoredActions" class="headerlink" title="Permanent link">&para;</a></h3>
+<a href="#ajax.controller.ExecutedActionMaps" class="headerlink" title="Permanent link">&para;</a></h3>
 
 
     <div class="doc doc-contents ">
@@ -13814,11 +13858,11 @@ drawn on.</p>
 
 
 
-        <p>The maps from the policy's actions at a batch's rows to those the
-critics score there: at each row's s (map_actions) and at its s'
-(map_next_actions). Under a residual policy they are the executed
-actions, from the expert's actions the rows stored at s and s'; without
-one, the policy's own (leave_unchanged).</p>
+        <p>Maps from the policy's actions at a batch's rows to the actions the
+env executed there, which the critics score: at each row's s (at_obs)
+and at its s' (at_next_obs). Under a residual policy the env executes
+the expert's action plus the policy's, from the expert's actions the rows
+stored at s and s'; without one, the policy's own (leave_unchanged).</p>
 
 
 
@@ -14384,17 +14428,17 @@ policy (a Python identity, which adds nothing to the traced program).</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="ajax.controller.make_scored_actions" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">make_scored_actions</span>
+<h3 id="ajax.controller.executed_action_maps" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">executed_action_maps</span>
 
 
-<a href="#ajax.controller.make_scored_actions" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">make_scored_actions</span><span class="p">(</span><span class="n">executed</span><span class="p">,</span> <span class="n">batch</span><span class="p">)</span>
+<a href="#ajax.controller.executed_action_maps" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">executed_action_maps</span><span class="p">(</span><span class="n">executed</span><span class="p">,</span> <span class="n">batch</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>The ScoredActions of batch's rows (a Transition), from executed,
+        <p>The ExecutedActionMaps of batch's rows (a Transition), from executed,
 executed_fn's map (None without a residual policy).</p>
 
 

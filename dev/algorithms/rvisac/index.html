@@ -1273,6 +1273,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3070,6 +3081,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3387,6 +3409,56 @@ average-reward agent.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+<code>yhisaki/average-reward-drl</code> at <code>b5b0d31</code>, under <code>average_reward_drl/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One learning rate, <code>3e-4</code>, for every Adam, torch's epsilon <code>1e-8</code>; no gradient clip; the temperature learned from 1 towards <code>-dim A</code></td>
+<td>the paper's Table 1, <code>experiments/conf/algo/rvi_sac.yaml</code> and <code>common.yaml</code></td>
+</tr>
+<tr>
+<td>The offset's rate <code>kappa</code> 0.005</td>
+<td><code>rvi_sac.yaml</code>; the constructor's 0.01 is not the runs'</td>
+</tr>
+<tr>
+<td>Two critics</td>
+<td><code>algorithms/rvi_sac.py:52-61</code></td>
+</tr>
+<tr>
+<td>The update's order</td>
+<td><code>algorithms/rvi_sac.py:139-254</code></td>
+</tr>
+<tr>
+<td>The critics', the reset critic's and the offsets' steps</td>
+<td><code>algorithms/rvi_sac.py:151-202</code></td>
+</tr>
+<tr>
+<td>Each critic's mean squared error, summed</td>
+<td><code>algorithms/rvi_sac.py:176-178</code></td>
+</tr>
+<tr>
+<td>The temperature on the actor's own sample, drawn before its step</td>
+<td><code>algorithms/rvi_sac.py:216-241</code></td>
+</tr>
+<tr>
+<td>Every layer orthogonal with gain <code>sqrt(1/3)</code>, zero biases</td>
+<td><code>algorithms/rvi_sac.py:54-89</code>, <code>modules.py:40-43, :79-83</code></td>
+</tr>
+<tr>
+<td>Evaluation at the mean of <code>tanh</code> at <code>mu +- sigma</code>; torch's exact <code>TanhTransform</code></td>
+<td><code>modules.py:115-116</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>One update of each from the same state agrees to within float32 rounding
 (<a href="#results">Results</a>). Two details differ from the authors' code or paper:</p>
@@ -3503,56 +3575,14 @@ speed with the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="EntropyTemperature
-
-
-  
-      dataclass
-   (ajax.agents.families.EntropyTemperature)" href="../../api/agents/#ajax.agents.families.EntropyTemperature">EntropyTemperature</a></code>, <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="RecurrentReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.RecurrentReplayAgent)" href="../../api/agents/#ajax.agents.families.RecurrentReplayAgent">RecurrentReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.RVISAC.wiring.RVISACWiring">RVISACWiring</span></code></p>
 
 
 
-        <p>RVI-SAC: SAC on the average reward by RVI Q-learning (the module's
-update). It takes no discount.</p>
-<p>Every default is the authors' (their Table 1, experiments/conf/algo/
-rvi_sac.yaml and common.yaml): one learning rate, 3e-4, for every Adam
-(torch's eps 1e-8), no gradient clip, the temperature learned from 1
-towards -dim A.</p>
+        <p>RVI-SAC: SAC on the average reward by RVI Q-learning. It takes no
+discount. Every default is the authors' (sources in
+docs/algorithms/rvisac.md): one learning rate, 3e-4, for every Adam, no
+gradient clip, the temperature learned from 1 towards -dim A.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3577,8 +3607,8 @@ towards -dim A.</p>
               <div class="doc-md-description">
                 <p>The reference function f(Q) the offset xi follows
 (ajax.agents.centering): the batch mean of the next values at
-rate 0.005, their kappa (rvi_sac.yaml; the constructor's 0.01 is
-not their runs'), or another rule (ReferencePoint is their
+rate 0.005, their kappa (their runs', not their constructor's
+0.01), or another rule (ReferencePoint is their
 rvi_sac_with_reference).</p>
               </div>
             </td>
@@ -3618,6 +3648,23 @@ rate following at kappa; None charges no cost.</p>
             </td>
             <td>
                   <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Rows per update; None is 256, or 64 windows with
+memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
       </tbody>
@@ -3701,7 +3748,7 @@ the targets' steps, in the authors' order.</p>
     <div class="doc doc-contents ">
 
         <p>The critics' step on the RVI target, then the reset critic's and
-the offsets' (rvi_sac.py:151-202).</p>
+the offsets'.</p>
 
 
     </div>

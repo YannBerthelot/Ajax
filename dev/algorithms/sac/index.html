@@ -1234,6 +1234,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1299,28 +1310,6 @@
   
     <nav class="md-nav" aria-label="SAC">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.SAC.SAC.SAC.update_start" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        update_start
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.SAC.SAC.SAC.uniform_steps" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        uniform_steps
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.SAC.SAC.SAC.init" class="md-nav__link">
@@ -3137,6 +3126,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3202,28 +3202,6 @@
   
     <nav class="md-nav" aria-label="SAC">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.SAC.SAC.SAC.update_start" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        update_start
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.SAC.SAC.SAC.uniform_steps" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        uniform_steps
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.SAC.SAC.SAC.init" class="md-nav__link">
@@ -3526,6 +3504,52 @@ warm-up, <code>CloningPretrain</code> clones it into the actor, <code>ExpertGain
 actor output its PID's gains, and <code>ExpertActionInput</code> and <code>ExpertStateInput</code>
 append its action and state to the observation. <code>MCPretrain</code>, an expert
 critic fitted on its Monte-Carlo returns, runs on SAC alone.</p>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+<code>rail-berkeley/softlearning</code> at <code>a1253bc</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>256-256 ReLU networks, two critics, Adam at <code>3e-4</code>, <code>tau</code> 0.005, <code>gamma</code> 0.99, a target entropy of -1 per action dimension, a <code>1e6</code> replay, batch 256</td>
+<td><code>examples/development/variants.py:92-95</code></td>
+</tr>
+<tr>
+<td>10,000 warm-up steps</td>
+<td><code>examples/development/variants.py:92-95</code>, ten episodes of 1,000 steps on its benchmark domains; its base value (<code>:51</code>) is 1,000</td>
+</tr>
+<tr>
+<td>The actor and the temperature step from the first update</td>
+<td>one <code>session.run</code> of all the training ops, <code>softlearning/algorithms/sac.py:348-353</code></td>
+</tr>
+<tr>
+<td>The steps one after the other, the temperature on a fresh sample of the stepped actor</td>
+<td>softlearning's TensorFlow 2 port (<code>13cf187</code>, <code>sac.py:277-281</code>); CleanRL <code>fe8d8a0</code>, <code>sac_continuous_action.py:279-292</code></td>
+</tr>
+<tr>
+<td>Glorot-uniform kernels and zero biases</td>
+<td><code>haarnoja/sac</code> <code>8258e33</code>, <code>sac/misc/mlp.py:24-25, :41-49</code> (<code>xavier_initializer()</code>, uniform at TensorFlow 1.4); <code>softlearning/models/feedforward.py:34-41</code> (Keras <code>Dense</code> defaults at TensorFlow 1.12.0, <code>requirements.txt:87</code>)</td>
+</tr>
+<tr>
+<td>Adam's epsilon <code>1e-8</code></td>
+<td>TensorFlow's default, kept by <code>softlearning/algorithms/sac.py:236-244, :318-324</code>; torch's in Ni et al.'s <code>pomdp-baselines</code> <code>e7c19c3</code>, <code>policy_rnn.py:75, :93</code></td>
+</tr>
+<tr>
+<td>With <code>memory=</code>: the critics' squared errors summed, the temperature stepping <code>alpha</code> on the actor loss's own log-probabilities</td>
+<td><code>pomdp-baselines</code> <code>policy_rnn.py:171-178, :180-216</code>, <code>policies/rl/sac.py:38-47</code></td>
+</tr>
+<tr>
+<td><code>n_step</code> returns, uncorrected</td>
+<td>Ajax's option, as Rainbow's (Hessel et al. 2018)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Update order.</strong> softlearning runs the critic, actor and temperature
@@ -3678,68 +3702,15 @@ the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="EntropyTemperature
-
-
-  
-      dataclass
-   (ajax.agents.families.EntropyTemperature)" href="../../api/agents/#ajax.agents.families.EntropyTemperature">EntropyTemperature</a></code>, <code><a class="autorefs autorefs-internal" title="PolicyUpdateStart
-
-
-  
-      dataclass
-   (ajax.agents.families.PolicyUpdateStart)" href="../../api/agents/#ajax.agents.families.PolicyUpdateStart">PolicyUpdateStart</a></code>, <code><a class="autorefs autorefs-internal" title="GradientClipping
-
-
-  
-      dataclass
-   (ajax.agents.families.GradientClipping)" href="../../api/agents/#ajax.agents.families.GradientClipping">GradientClipping</a></code>, <code><a class="autorefs autorefs-internal" title="ObservationNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="RecurrentReplayAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.RecurrentReplayAgent)" href="../../api/agents/#ajax.agents.families.RecurrentReplayAgent">RecurrentReplayAgent</a></code></p>
+              Bases: <code><span title="ajax.agents.SAC.wiring.SACWiring">SACWiring</span></code></p>
 
 
 
-        <p>Soft Actor-Critic with a learned temperature (the module's update).</p>
-<p>Defaults are the learned-temperature version's (rail-berkeley/
-softlearning): 256-256 ReLU networks, two critics, Adam at 3e-4 with
-TensorFlow's eps 1e-8, tau 0.005, gamma 0.99, a target entropy of -1
-per action dimension, a 1e6 replay, batch 256 and 1e4 warm-up steps
-(softlearning@a1253bc examples/development/variants.py:92-95, ten
-episodes of 1,000 steps on its benchmark domains; its base value, :51,
-is 1e3).
-The actor and the temperature step with the critics from the first
-update, as softlearning's single session.run of all its training ops
-does (a1253bc sac.py:348-353); policy_update_start and
+        <p>Soft Actor-Critic with a learned temperature. The defaults are those
+of the learned-temperature version's reference code, softlearning
+(sources in docs/algorithms/sac.md). The actor and the temperature step
+from the first update, as in the reference; policy_update_start and
 alpha_update_start can delay them.</p>
-<p>n_step above 1 is Ajax's and not SAC's: the critics' target sums n_step
-rewards before it bootstraps, gamma^n in place of gamma, stopping at an
-episode's end. The return is uncorrected, as Rainbow's is (Hessel et al.
-2018): no importance weights for steps the current policy would not have
-taken, and no entropy bonus for the steps between. The first update waits
-for each env's replay to hold n_step rows, whatever learning_starts.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3829,12 +3800,34 @@ same replay batch (REDQ's steps each sample a fresh one).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The steps of the return each target sums (1: SAC's own). A
-run with memory refuses more than 1.</p>
+                <p>The rewards each target sums before it bootstraps, with
+gamma^n in place of gamma, stopping at an episode's end (1:
+SAC's own). Ajax's option, not SAC's: the return is uncorrected,
+as Rainbow's, with no importance weights and no entropy bonus
+for the steps between. The first update waits for each env's
+replay to hold n_step rows; a run with memory refuses more
+than 1.</p>
               </div>
             </td>
             <td>
                   <code>1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Rows per update; None is 256, or 64 windows with
+memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
       </tbody>
@@ -3860,46 +3853,6 @@ run with memory refuses more than 1.</p>
 
 
 
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.SAC.SAC.SAC.update_start" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">update_start</span>
-
-
-<a href="#ajax.agents.SAC.SAC.SAC.update_start" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">update_start</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>learning_starts, or later: a window needs n_step rows per env.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.SAC.SAC.SAC.uniform_steps" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">uniform_steps</span>
-
-
-<a href="#ajax.agents.SAC.SAC.SAC.uniform_steps" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">uniform_steps</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>As the family's, whatever update_start waits for.</p>
-
-
-    </div>
-
-</div>
 
 <div class="doc doc-object doc-function">
 
@@ -3985,10 +3938,8 @@ residual policy's executed actions from the expert's stored ones,
 which the actor-loss extensions (OnlineBC, ImitationLoss) read as
 their clone target. Also returns the log-probs of a fresh
 sample of the stepped actor, which the temperature's step reads
-(CleanRL's order: vwxyzjn/cleanrl@fe8d8a0,
-cleanrl/sac_continuous_action.py:279-292); with memory, the mean of
-the loss's own, before the step, as Ni et al.'s recurrent SAC
-(policy_rnn.py:180-216).</p>
+(CleanRL's order); with memory, the mean of the loss's own, before
+the step, as Ni et al.'s recurrent SAC.</p>
 
 
     </div>

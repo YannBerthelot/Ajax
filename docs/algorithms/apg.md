@@ -130,6 +130,24 @@ records no closed-loop run's arguments (its script defaults to a sequence
 of 500 and width 32), so the sizes are the paper's. Controllers saved by
 earlier versions: see `final_norm` in [Memory](../guide/memory.md).
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+`buswayne/in-context-controller` at `7eb094ce17`.
+
+| Choice | Source |
+| --- | --- |
+| `contextual_controller`'s sizes: 8 layers, 4 heads, width 128, context 100, one system per update, horizon 100 | The paper, Table 2. The reference records no closed-loop run's arguments: the closed-loop script defaults to a sequence of 500 and width 32 (`train_onestep_lin_CL.py:85, :99`), and the repository's one checkpoint (`out/ckpt_onestep_lin.pt`, from the open-loop script) ran sequences of 800, width 32, batch 32 |
+| AdamW betas (0.9, 0.95), 5,000 warmup updates then cosine decay to a tenth, no gradient clipping | The reference's training script |
+| Adam's epsilon `1e-8` (torch's default; Ajax's shared default is `1e-5`) | `transformer_onestep_CL.py:86` |
+| The schedule steps the matrices alone; biases, LayerNorm scales and PID gains keep the peak rate | `train_onestep_lin_CL.py:241` (the scheduled rate is set on the first parameter group only) |
+| Weight decay on tensors of two or more dimensions only (not reproduced) | `transformer_onestep_CL.py:72-77` |
+| Transformer layers: no bias, LayerNorm epsilon 1e-5, an MLP four times as wide | `transformer_onestep.py:33, :44-46, :93-95, :156`; `train_onestep_lin_CL.py:103` defaults `--bias` to False |
+| A transformer memory starts as the reference's GPT: normal(0.02) kernels, residual projections at 0.02/√(2 `n_layers`), zero biases (`APG_MEMORY_INITS`) | `transformer_onestep.py:162-166, :189-195` |
+| The PID layer starts as the identity, not the reference's all-ones gains | Ajax's runs on pendulum tracking: fresh-system M-RMSE 0.25 against 0.33 with all-ones gains (torque then capped at ±1 of ±2) |
+| `max_grad_norm=1.0` by default | Ajax's runs: backpropagating through 100 steps across a system class diverged without it (M-RMSE rose from 1.2 to 1.7 within a stage) |
+
 ## Differences from the reference
 
 Each of the first two is backed by runs on the pendulum tracking task (see

@@ -1,11 +1,12 @@
-"""TD-MPC2 multi-task (Hansen, Su, Wang, ICLR 2024), offline, paper-era code.
+"""TD-MPC2 multi-task (Hansen, Su and Wang, ICLR 2024), offline, as its
+paper-era code runs it.
 
 One TD-MPC2 agent trained offline on the pooled data of several tasks of
-different observation and action dims (``nicklashansen/tdmpc2@b67b21c``
-offline trainer, ``5f6fade`` agent; ``docs/world_models/DESIGN.md`` §7,
-tdmpc2_spec 1.21-1.23, 2.18, 2.20, 3.9, 3.25, 4.15-4.20, 4.28): the
-task-conditioned world model and policy of :mod:`.multitask`, trained by
-:mod:`.train_TDMPC2MultiTask` on a :class:`~.dataset.MultiTaskDataset`.
+different observation and action dims: the task-conditioned world model and
+policy of multitask.py, trained by train_TDMPC2MultiTask.py on a
+dataset.MultiTaskDataset. This module is the shell around them: the
+evaluation envs, the jitted programs, the chunked training loop and its
+logs. docs/algorithms/tdmpc2.md gives each default's source.
 """
 
 from __future__ import annotations
@@ -56,70 +57,49 @@ from ajax.types import EnvType, FloatOrCallable
 
 logger = logging.getLogger(__name__)
 
-# The DMC normalisation of the paper's score: returns in [0, 1000] to [0, 100]
-# (evaluate.py:91-94, spec 4.20).
+#: The paper's DMC score: returns in [0, 1000] mapped to [0, 100].
 DMC_SCORE_DIVISOR = 10.0
 
 
 class TDMPC2MultiTask:
-    """Multi-task TD-MPC2, trained offline on a pooled dataset (paper era).
+    """Multi-task TD-MPC2, trained offline on a pooled dataset.
 
-    The reference's multi-task path is offline only (``train.py:52``;
-    tdmpc2_spec 3.25, 4.1): the updates of the single-task agent, conditioned
-    on each slice's task (:func:`ajax.agents.TDMPC2.multitask.update`: a
+    The reference's multi-task path is offline only: the single-task
+    agent's updates, conditioned on each slice's task (multitask.update: a
     learnable task embedding with max-norm 1, zero-padded observations,
     prefix action masks, per-task discounts), on batches of slices drawn
-    uniformly over the dataset's pooled episodes, no planning during
-    training. ``n_timesteps`` counts updates (the reference's iterations;
-    paper: 10M at batch 1024, spec 4.B). The paper protocol is
-    ``batch_size=1024`` (the default here) and ``task_dim=96`` for every
-    model size (deviation T14).
+    uniformly over the dataset's pooled episodes, with no planning during
+    training. n_timesteps counts updates (the reference's iterations; the
+    paper runs 10M at batch 1024).
 
-    The dataset (:class:`~ajax.agents.TDMPC2.dataset.MultiTaskDataset`, e.g.
-    :func:`~ajax.agents.TDMPC2.dataset.pool_tasks` of single-task runs'
-    exports) fixes the tasks: task ``i`` has the dataset's ``obs_dims[i]``,
-    ``action_dims[i]`` and episode length ``T_i``, whose discount is the
-    reference's heuristic of ``T_i`` (``discount_denom``, ``discount_min``,
-    ``discount_max``; spec 2.20). The model sees the padded observation and
-    action spaces; the planner's iteration rule uses the padded action dim
-    (spec 3.1). The dataset is one array set on the device, shared by every
-    seed: the constructor places it there once (whatever built it: host
-    NumPy arrays are transferred then, not at every chunk) and :meth:`train`
-    passes it to its jitted, seed-vmapped program as an unbatched argument,
-    so the seeds read the same copy (``dataset.nbytes``) and the program
-    does not embed it.
+    The dataset fixes the tasks: task i has the dataset's obs_dims[i],
+    action_dims[i] and episode length T_i, whose discount is the
+    single-task heuristic of T_i. The model sees the padded observation and
+    action spaces; the planner's iteration rule uses the padded action dim.
+    The constructor places the dataset on the device once, and train passes
+    it to its jitted, seed-vmapped program as an unbatched argument, so the
+    seeds share one copy (dataset.nbytes) and the program does not embed
+    it.
 
-    Logging (with a ``logging_config``): every ``log_frequency`` updates,
-    the last update's quantities (``Train/...``, ``timestep`` = updates
-    done), the extensions' ``eval_metrics`` and, with ``eval_envs``, an
-    evaluation: a host loop over the tasks runs
-    ``num_episode_test`` episodes of each in its own env (``eval_envs[i]``,
-    built with ``episode_length`` simulator steps and ``action_repeat``; its
-    dims and agent-step episode length must be task ``i``'s), the planner in
-    ``eval_mode`` with ``t0`` on each episode's first step: the offline
-    trainer's protocol (``offline_trainer.py:22-39``; deviation T16:
-    ``evaluate.py``'s exploration noise is not reproduced). Logged per task
-    ``Eval/<name>/episodic mean reward`` and length, their mean over tasks
-    ``Eval/episodic mean reward`` and the normalised score ``Eval/normalized
-    score``, the mean over tasks of ``return / 10`` (the paper's DMC
-    normalisation, meaningful for DMC returns in [0, 1000]; spec 4.20). The
-    first evaluation follows the first ``log_frequency`` updates (the
-    reference's follows its first update). Each evaluation starts its
-    episodes from fresh initial states. The embedding renorm of a look-up at
-    evaluation is not persisted (deviation T15).
+    Logging (with a logging_config): every log_frequency updates, the last
+    update's quantities (Train/..., timestep = updates done), the
+    extensions' eval_metrics and, with eval_envs, an evaluation of every
+    task: num_episode_test episodes in its own env, the planner in eval_mode
+    with t0 on each episode's first step, as the reference's offline trainer
+    evaluates. Logged per task: Eval/<name>/episodic mean reward and length;
+    over tasks: their means and Eval/normalized score, the mean of return /
+    10 (the paper's DMC normalisation, meaningful for returns in [0, 1000]).
+    The first evaluation follows the first log_frequency updates; each
+    starts its episodes from fresh initial states.
 
-    Static hyperparameters, as :class:`~ajax.agents.TDMPC2.TDMPC2.TDMPC2`'s:
-    the architecture (``model_size`` preset and explicit widths),
-    ``task_dim``, ``simnorm_dim``, ``num_bins``, ``vmax``, ``horizon``,
-    ``batch_size`` and the planner sizes. ``learning_rate`` accepts a float
-    or a schedule (the task embedding is trained by the world-model
-    optimizer at ``learning_rate``, the encoder at ``learning_rate *
-    enc_lr_scale``).
+    The architecture, task_dim, simnorm_dim, num_bins, vmax, horizon,
+    batch_size and the planner sizes fix the compiled program, as TDMPC2's.
+    The task embedding trains with the world model at learning_rate, the
+    encoder at learning_rate * enc_lr_scale.
 
-    Extensions: ``pretrain``, ``post_update`` (folded after every update,
-    ``step`` = updates done) and ``eval_metrics`` (with ``init_state``), the
-    phases of the single-task agent but observe (its dataset holds no feature
-    columns); the others are rejected at construction.
+    Extensions: pretrain, post_update (after every update, step = updates
+    done) and eval_metrics (with init_state): the single-task agent's
+    phases but observe. The others are rejected at construction.
     """
 
     name: str = "TDMPC2MultiTask"
@@ -176,20 +156,20 @@ class TDMPC2MultiTask:
     ) -> None:
         """
         Args:
-            dataset: the pooled multi-task dataset (it fixes the tasks).
-            eval_envs: one env id or prebuilt gymnax env per task, in task-id
-                order, for evaluation; ``None`` trains without evaluating.
-            task_dim: task-embedding width (paper: 96; deviation T14).
-            episode_length: simulator steps per episode of the brax /
+            dataset: The pooled multi-task dataset; it fixes the tasks.
+            eval_envs: One env id or prebuilt gymnax env per task, in task
+                order, each with that task's dims and agent-step episode
+                length; None trains without evaluating.
+            task_dim: The task embedding's width, the paper's 96 at every
+                model size.
+            batch_size: The paper's multi-task 1024.
+            episode_length: Simulator steps per episode of the brax or
                 playground evaluation envs.
-            action_repeat: simulator steps per agent step of the evaluation
+            action_repeat: Simulator steps per agent step of the evaluation
                 envs (the paper's DMC protocol: 2).
-            extensions: composable research features (see
-                :mod:`ajax.extensions`).
+            extensions: Composable research features (ajax.extensions).
 
-        Every other argument is the hyperparameter of the same name of
-        :class:`~ajax.agents.TDMPC2.TDMPC2.TDMPC2` (``5f6fade``'s
-        ``config.yaml``), with the paper's multi-task batch size 1024.
+        Every other argument is TDMPC2's of the same name.
         """
         self.config = run_config(locals(), self.name, ("dataset", "eval_envs"))
         self.extension_stack = ExtensionStack(extensions)

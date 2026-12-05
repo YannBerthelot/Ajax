@@ -11,12 +11,15 @@ from ajax.agents.base import ActorCritic
 
 def library_agents(cls: type = ActorCritic) -> set[type]:
     """The library's agent classes: ``ajax.`` subclasses of ``cls`` at any
-    depth (test files subclass agents too), but the family bases, which are
-    no agents (ajax.agents.families)."""
+    depth (test files subclass agents too), but the bases, which are no
+    agents: the families (ajax.agents.families) and an agent's own base in
+    its wiring module (PPO/wiring.py's PPOWiring)."""
     found = set()
     for sub in cls.__subclasses__():
         found.update(library_agents(sub))
-        if sub.__module__.startswith("ajax.") and sub.__module__ != families.__name__:
+        module = sub.__module__
+        is_base = module == families.__name__ or module.endswith(".wiring")
+        if module.startswith("ajax.") and not is_base:
             found.add(sub)
     return found
 

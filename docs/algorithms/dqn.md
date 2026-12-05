@@ -112,6 +112,26 @@ steps. That million is a fraction of the reference's 50M-step run
 (`epsilon_decay_frac=0.02`), so a shorter run decays faster. Atari's frame
 skip and stack, no-op starts and reward clipping are the environment's.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. CleanRL paths are in vwxyzjn/cleanrl at
+`fe8d8a0`, under `cleanrl/`; Mnih et al.'s are in google-deepmind/dqn at
+`9d9b1d1`, under `dqn/`.
+
+| Choice | Source |
+| --- | --- |
+| On vector observations, CleanRL's configuration: learning rate `2.5e-4`, `gamma` 0.99, a 10,000-row replay, batches of 128, 10,000 warm-up steps, one update every 10 steps, `tau` 1 | `dqn.py:47-71` (`Args`) |
+| The 120-84 ReLU network | `dqn.py:95-99` (`QNetwork`) |
+| The target refreshed every 500 env steps, after that step's update: every 50 updates | `dqn.py:59, :215` |
+| Epsilon from 1 to 0.05 over half the run, from step 0 | `dqn.py:63-67, :165` |
+| CleanRL's torch Adam (epsilon `1e-8`) and squared loss | `dqn.py:148, :201` |
+| CleanRL's first update after `global_step > learning_starts` | `dqn.py:194` |
+| Torch7 layers never re-initialised; `nn.Linear` uniform in `±1/sqrt(fan_in)` | `convnet.lua:23-61`; torch/nn at `8726825`, `Linear.lua:21-41` |
+| On images, centred RMSProp, both averages at 0.95, epsilon 0.01 inside the square root of a gradient summed over the batch | `NeuralQLearner.lua:254, :265-277` |
+| On images, the TD error clipped to `[-1, 1]` (the Huber loss of delta 1) | `NeuralQLearner.lua:232-236` |
+| The `Atari` preset | `run_gpu:12-32`; `NeuralQLearner.lua:341-342, :356` (updates and refresh), `:369-371` (epsilon) |
+
 ## Differences from the reference
 
 - **Step counting.** CleanRL numbers its steps from 0, so an update or

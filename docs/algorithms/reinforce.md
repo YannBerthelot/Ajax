@@ -98,6 +98,27 @@ Each update:
 
 Both steps read the advantages and returns computed before either moves.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in openai/spinningup at
+`038665d`, under `spinup/`; `vpg.py` and `core.py` are in
+`algos/pytorch/vpg/`.
+
+| Choice | Source |
+| --- | --- |
+| 4,000 steps per update from one environment, `gamma` 0.99, `lambda` 0.97, `max_ep_len` 1,000 | `vpg.py:88-90` (`vpg()`'s defaults) |
+| Separate 64-64 tanh networks, torch's `nn.Linear` initialisation | `core.py:111-124` |
+| The Gaussian's log-std, one learned parameter per action dimension starting at -0.5 | `core.py:84` |
+| Advantages normalised over the rollout | `vpg.py:80-81` |
+| Returns bootstrapped where an episode is cut (`finish_path`) | `vpg.py:42-68` |
+| The policy loss `-mean log pi A` | `vpg.py:211-216` |
+| The value loss, the squared error with no 1/2 | `vpg.py:226-228` |
+| Adam at `3e-4` (policy) and `1e-3` (critic), torch's epsilon `1e-8`, no clipping | `vpg.py:88-90, :231-232` |
+| One full-batch policy step, then 80 of the critic (`train_v_iters`), both on the returns computed before either moves | `vpg.py:237-259` |
+| Without a baseline, the reward-to-go stopped at every episode end | `examples/pytorch/pg_math/2_rtg_pg.py:17-22` |
+| The `rtg_pg` preset: one 32-unit tanh layer, Adam at `1e-2`, batches of 5,000 steps | `examples/pytorch/pg_math/2_rtg_pg.py:24-25, :38, :55` |
+
 ## Differences from the reference
 
 - **Episodes cut by the rollout, without a baseline.** Spinning Up's

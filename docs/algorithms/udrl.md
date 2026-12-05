@@ -110,6 +110,26 @@ layer, which reads the image's features. Before scaling, the command's
 return is capped at `command_return_max` and its horizon kept at least 1,
 wherever the actor reads it.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. "The paper" is Srivastava et al., 2019;
+"the notebook" is the authors' LunarLander notebook (`UpsideDownAgent`).
+
+| Choice | Source |
+| --- | --- |
+| Learning rate `8.7096e-4`, batches of 768, 150 updates per phase, 50 warm-up episodes, 20 episodes per phase, a replay of 600, the top 100 episodes, command scales 0.015 and 0.03 | the paper's Table 4 (LunarLander-v2), as the notebook's `Config` sets them |
+| 64 units in the command's layer, then 128 and 128 | the notebook's `Config` |
+| `command_layer` `"bilinear"` | the paper's `fast_net_option` (Table 3), LunarLander's and TakeCover's |
+| The warm-up's command `(0, 100)` | the notebook's `warmup_desired_return` and `warmup_step_limit` (its `Config`) |
+| The return cap, 300 on LunarLander | the notebook's `ScaledIntent` and `Config.env_max_return`; Sec. 2.2.2 |
+| Hidden layers after the command's orthogonal with gain `sqrt(2)`, the command's layer gain 1, biases 0, the output layer at torch's default | the notebook's `ProductNetwork.init_params` |
+| torch's Adam at its defaults but the learning rate | the paper's App. E |
+| A continuous policy: a Normal per action, its mean through tanh, its log standard deviation through a sigmoid onto `[-6, 2]`, samples clipped to `[-1, 1]` | the paper's App. C.1 |
+| The warm-up's random actions | Algorithm 1, line 1; the notebook's `random_sample` |
+| Exploratory commands from the top episodes | Sec. 2.2.4; the notebook's `train_step` |
+| Evaluation samples discrete actions, takes a continuous action's mean | Algorithm 2, Sec. 2.2.6; the notebook's `_eval` |
+
 ## Differences from the reference
 
 From the paper and the authors' notebook:

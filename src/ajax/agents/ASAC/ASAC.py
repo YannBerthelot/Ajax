@@ -8,8 +8,8 @@ target is shifted by the target critics' value at the origin Q(0, 0), their
 reference point, and a termination drops the next value and is charged a
 penalty learned from the rewards (p_0 scales it), so that episodic tasks fit
 the continuing criterion. One update on a replay batch, in the order of the
-authors' code (BobMak/asac@4b68862, darer/ASAC.py), each line one method
-below or one of the equations under it::
+authors' code, each line one method below or one of the equations under
+it::
 
     P <- (1 - tau_theta) P + tau_theta p_0 max r[terminated]
                                             compute_episode_termination_penalty
@@ -24,49 +24,42 @@ below or one of the equations under it::
     theta <- (1 - tau_theta) theta + tau_theta mean(r - alpha (log pi - log(1 / nA)))
                                                                     update_theta
     Q_target <- tau Q + (1 - tau) Q_target
+
+What ASAC shares with other agents (its families, declarations, state and
+metrics) is in wiring.py, its presets in presets.py; docs/algorithms/asac.md
+gives each default's source.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Any, Callable, ClassVar, Optional, Union
+from typing import Any, Callable, Optional
 
 import jax
 import jax.numpy as jnp
-from flax import struct
 from flax.core import FrozenDict
 from flax.serialization import to_state_dict
 
 from ajax.agents import update_steps
-from ajax.agents.families import (
-    EncoderSharing,
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
-    RecurrentReplayAgent,
-    RewardNormalization,
-    TrainContext,
+from ajax.agents.ASAC.presets import PRESETS as PRESETS  # read by ASAC.preset
+from ajax.agents.ASAC.presets import TUNED_TASKS as TUNED_TASKS
+from ajax.agents.ASAC.wiring import (
+    ASACState,
+    ASACWiring,
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    ThetaAuxiliaries,
+    ValueAuxiliaries,
 )
-from ajax.agents.presets import Preset
-from ajax.agents.recurrent import (
-    RecurrentCarries,
-    ni_initialisation,
-    q_values,
-    sample_replay,
-)
+from ajax.agents.families import TrainContext
+from ajax.agents.recurrent import RecurrentCarries, q_values, sample_replay
 from ajax.agents.SAC.SAC import (
     compute_soft_policy_loss,
     compute_temperature_loss,
     sample_next_actions,
 )
 from ajax.agents.temperature import (
-    SoftActorCriticState,
-    TemperatureAuxiliaries,
     create_alpha_train_state,
     get_alpha,
     keep_actor_then_update_temperature,
@@ -80,80 +73,33 @@ from ajax.networks.networks import (
     predict_value,
     predict_value_sequence,
 )
-from ajax.networks.utils import TORCH_LINEAR
 from ajax.state import LoadedTrainState, Transition
 from ajax.types import Architecture
 
-#: The authors' twin critics (darer/Models.py), whose minimum the targets
-#: and the actor read.
+#: The authors' twin critics, whose minimum the targets and the actor read.
 NUM_CRITICS = 2
-
-#: The authors' tuned config of each Gymnasium v5 task (BobMak/asac
-#: @4b68862, hparams/<task>-v5/asac.yaml, which experiments/finetuned_runs.py
-#: :67-76 reads): the four settings they vary across tasks, the temperature
-#: 1 / beta (darer/ASAC.py:56-57). Swimmer-v3's config is not here: Ajax
-#: runs v5, and v3's averaged critics have no field.
-TUNED_TASKS = (
-    # task, beta, tau_theta, learning_starts, buffer_size
-    ("Ant", 5, 0.005, 10_000, 1_000_000),
-    ("HalfCheetah", 5, 0.005, 10_000, 1_000_000),
-    ("Hopper", 5, 0.001, 10_000, 1_000_000),
-    ("Humanoid", 20, 0.001, 10_000, 1_000_000),
-    ("InvertedDoublePendulum", 5, 0.001, 0, 1_000_000),
-    ("InvertedPendulum", 5, 0.005, 0, 1_000_000),
-    ("Pusher", 5, 0.005, 10_000, 1_000_000),
-    ("Reacher", 5, 0.005, 10_000, 100_000),
-    ("Swimmer", 20, 0.005, 10_000, 1_000_000),
-    ("Walker2d", 5, 0.0005, 10_000, 1_000_000),
-)
-PRESETS = {
-    task: Preset(
-        {
-            "alpha_init": 1 / beta,
-            "tau_theta": tau_theta,
-            "learning_starts": learning_starts,
-            "buffer_size": buffer_size,
-        },
-        f"BobMak/asac@4b68862 hparams/{task}-v5/asac.yaml:3,5,9,12",
-    )
-    for task, beta, tau_theta, learning_starts, buffer_size in TUNED_TASKS
-}
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class ASAC(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
-    """ASAC: SAC on the average reward, its targets differential (the
-    module's update). It takes no discount.
-
-    The learning rates, the gradient clip (each critic and the actor on its
-    own; the temperature unclipped) and tau_theta are the authors'
-    (BobMak/asac @4b68862: every hparams/*/asac.yaml sets learning_rate 5e-4
-    for the critics, actor_learning_rate 1e-4 and max_grad_norm 10;
-    darer/ASAC.py:87, :92, :104 for the temperature's 1e-4, :228-229 and
-    :249-250 for the clips), with torch's Adam eps 1e-8.
+class ASAC(ASACWiring):
+    """ASAC: SAC on the average reward, its targets differential. It takes
+    no discount. The learning rates, the gradient clip (each critic and the
+    actor on its own; the temperature unclipped) and tau_theta are the
+    authors' (sources in docs/algorithms/asac.md).
 
     Args:
-        tau_theta: Rate of the theta and penalty averages (darer/ASAC.py:188,
-            :213). The authors tune it per environment, 0.0005 to 0.1
-            (PRESETS); 0.005 is their default (darer/BaseAgent.py:80) and six
-            of their 11 configs'.
+        tau_theta: Rate of the theta and penalty averages. The authors tune
+            it per environment, 0.0005 to 0.1 (PRESETS); 0.005 is their
+            default and six of their 11 configs'.
         alpha_init: The temperature, or its initial value when fixed_alpha
             is False.
         fixed_alpha: Keep the temperature at alpha_init. The authors'
             published runs fix it at 1/beta: 0.2, and 0.05 for Humanoid and
-            Swimmer (PRESETS; hparams/*/asac.yaml, darer/ASAC.py:56-57,
-            experiments/finetuned_runs.py:67-76). False learns it towards
-            the target entropy, as SAC does.
-        p_0: The termination penalty's scale (darer/ASAC.py:187).
+            Swimmer (PRESETS). False learns it towards the target entropy,
+            as SAC does.
+        p_0: The termination penalty's scale.
+        batch_size: Rows per update; None is 256, or 64 windows with
+            memory.
     """
 
     actor_learning_rate: float = 1e-4
@@ -169,58 +115,8 @@ class ASAC(
     fixed_alpha: bool = True
     p_0: float = 20
     buffer_size: int = int(1e6)
-    # None: 256 rows, or 64 windows with memory (RecurrentReplayAgent).
     batch_size: Optional[int] = None  # type: ignore[assignment]
     learning_starts: int = int(1e4)
-
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "reward_scale",
-            "tau",
-            "tau_theta",
-        }
-    )
-    #: Declared by a base, refused here (ActorCritic.unsweepable).
-    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
-        {
-            "target_entropy_per_dim": (
-                "not shown to reach ASAC's training (a member and the base trained alike)."
-            ),
-        }
-    )
-
-    def actor_critic_args(self) -> dict[str, Any]:
-        # The initialisation of ASAC's reference code: BobMak/asac
-        # @4b68862 builds its actor from stable-baselines3 2.4.0's SAC
-        # Actor (darer/ASAC.py:15, :78-82; sac/policies.py:85, :102-103
-        # at v2.4.0) and its critics from Qsa (darer/Models.py:409-411),
-        # all torch nn.Linear layers at torch's default initialisation:
-        # "torch_linear", whose layers draw their biases too.
-        # Recurrent ASAC (memory set) starts as Ni et al.'s recurrent SAC.
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            args.update(ni_initialisation())
-            return args
-        init = ("encoder_kernel_init", "mean_kernel_init", "log_std_kernel_init")
-        args.update(dict.fromkeys((*init, "value_kernel_init"), TORCH_LINEAR))
-        args.update({"log_std_init": None})
-        return args
-
-    def optimizer_settings(self) -> dict[str, Any]:
-        # torch's Adam eps, which the reference's Adams keep (darer/ASAC.py:
-        # 87-92, torch 2.8.0); recurrent ASAC's reference (Ni et al.,
-        # pomdp-baselines e7c19c3 policy_rnn.py:75, :93) keeps it too.
-        return {"eps": 1e-8}
-
-    def network_settings(self) -> dict[str, Any]:
-        # The reference's actor is stable-baselines3's squashed Gaussian
-        # (2.4.0, distributions.py), whose log-prob subtracts log(1 - tanh^2
-        # + 1e-6).
-        return {"squash_log_det_eps": 1e-6}
 
     def init(self, key: jax.Array, context: TrainContext) -> ASACState:
         """A squashed Gaussian actor, two Q critics with their targets, the
@@ -278,7 +174,7 @@ class ASAC(
             agent_state, batch, rewards, carries, context
         )
         # The temperature and theta read the actor's own sample, drawn before
-        # its step, as the authors' code does (darer/ASAC.py:146-213).
+        # its step, as the authors' code does.
         stepped, policy_aux, log_probs, policy_metrics = self.update_actor(
             agent_state, batch, carries, context
         )
@@ -296,7 +192,7 @@ class ASAC(
         )
         # In the target's units: the reward rate theta is subtracted from the
         # scaled rewards there. It averages the rewards without the penalty,
-        # as the authors' code (darer/ASAC.py:191).
+        # as the authors' code does.
         agent_state = update_theta(
             agent_state,
             self.tau_theta,
@@ -392,30 +288,6 @@ class ASAC(
         )
         return agent_state, aux, log_probs, metrics
 
-    # -- What extensions may rely on (ajax.extensions.capabilities) ----------
-    name = "ASAC"
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-            "warmup",
-        }
-    )
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs"}
-    )
-
 
 # -- ASAC's equations, in the order update calls them ------------------------
 def compute_episode_termination_penalty(
@@ -426,10 +298,9 @@ def compute_episode_termination_penalty(
     tau: float,
 ) -> jax.Array:
     """Move the penalty by tau towards p_0 times the largest reward
-    gather(rewards, 0, terminated) reads, as the authors' code
-    (darer/ASAC.py:187, with 20 for p_0): a row reads the reward of the
-    flattened batch's row 0 when it did not terminate, of row 1 when it did.
-    Their comment means the mean non-terminal reward."""
+    gather(rewards, 0, terminated) reads, as the authors' code (with 20
+    for p_0): a row reads the reward of the flattened batch's row 0 when it
+    did not terminate, of row 1 when it did. Their comment means the mean non-terminal reward."""
     rows = terminated.reshape(-1).astype(jnp.int32)
     p_bar = p_0 * jnp.max(rewards.reshape(-1)[rows])
     episode_termination_penalty = episode_termination_penalty * (1 - tau) + tau * p_bar
@@ -444,8 +315,8 @@ def get_episode_termination_penalized_rewards(
 
 
 def uniform_log_prob(action_dim: int) -> float:
-    """log(1 / nA), the authors' reference point for the entropy term
-    (darer/ASAC.py:54, :182, :191): 0 for one action dimension."""
+    """log(1 / nA), the authors' reference point for the entropy term: 0
+    for one action dimension."""
     return -math.log(action_dim)
 
 
@@ -465,10 +336,9 @@ def compute_asac_td_target(
     """r - theta + (1 - done) (min_i Q_target_i(s', a') - alpha (log pi(a'|s')
     - log(1 / nA))) - Q_target(0, 0), r with a termination's penalty.
 
-    As the authors' code (darer/ASAC.py:179-205): a termination drops the
-    next value and is charged the penalty; the origin shift applies to every
-    row. a' is the one the critics score (map_next_actions: a residual
-    policy's executed one). Returns the target, no gradient flowing back
+    As the authors' code: a termination drops the next value and is charged
+    the penalty; the origin shift applies to every row. a' is the one the
+    critics score (map_next_actions: a residual policy's executed one). Returns the target, no gradient flowing back
     through it, the next actions' log-probs, the next actions and the value
     bootstrapped before the cut.
     """
@@ -559,44 +429,3 @@ def update_theta(
     new_theta = jnp.mean(rewards - alpha * log_probs_above_uniform)
     theta = agent_state.theta * (1 - tau) + tau * new_theta
     return agent_state.replace(theta=theta)
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class ASACState(SoftActorCriticState):
-    """ASAC's state: a soft actor-critic's plus the reward rate and the
-    termination penalty."""
-
-    episode_termination_penalty: jax.Array
-    theta: Union[float, jax.Array]
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
-
-
-@struct.dataclass
-class ValueAuxiliaries:
-    critic_loss: jax.Array
-    q1_pred: jax.Array
-    q2_pred: jax.Array
-    target_q: jax.Array
-    log_probs: jax.Array
-
-
-@struct.dataclass
-class ThetaAuxiliaries:
-    theta: Union[float, jax.Array]
-    episode_termination_penalty: jax.Array
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    theta: ThetaAuxiliaries
-    extensions: dict  # the extensions' training metrics

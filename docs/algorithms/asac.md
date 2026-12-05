@@ -93,6 +93,28 @@ Gymnasium MuJoCo task (`hparams/<task>-v5/asac.yaml`;
 Their Swimmer-v3 configuration (`tau_theta` 0.1, the critics averaged
 rather than minimised) has no preset: Ajax runs v5.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+`BobMak/asac` at `4b68862`.
+
+| Choice | Source |
+| --- | --- |
+| Critic learning rate `5e-4`, actor `1e-4`, gradient clip 10 | every `hparams/*/asac.yaml` |
+| Temperature learning rate `1e-4`, unclipped; each critic and the actor clipped on its own | `darer/ASAC.py:87, :92, :104`; clips `:228-229, :249-250` |
+| `tau_theta` 0.005 | `darer/BaseAgent.py:80`, and six of the 11 configs; the rate of both averages, `darer/ASAC.py:188, :213` |
+| A fixed temperature, `alpha_init` 0.2 = 1 / `beta` | `hparams/*/asac.yaml`, `darer/ASAC.py:56-57`, `experiments/finetuned_runs.py:67-76` |
+| `p_0` 20, and the termination penalty's two-row read | `darer/ASAC.py:187` |
+| The update's order: the temperature and theta read the actor's own sample, drawn before its step | `darer/ASAC.py:146-213` |
+| The target: termination drops the next value, the origin shift on every row | `darer/ASAC.py:179-205` |
+| theta averages the rewards without the penalty | `darer/ASAC.py:191` |
+| `log(1/nA)` in the entropy term | `darer/ASAC.py:54, :182, :191` |
+| Two critics | `darer/Models.py` |
+| torch's default initialisation, biases included | the actor is stable-baselines3 2.4.0's SAC `Actor` (`darer/ASAC.py:15, :78-82`; SB3 `sac/policies.py:85, :102-103`), the critics `Qsa` (`darer/Models.py:409-411`) |
+| Adam's epsilon `1e-8`; the squash's `1e-6` in the log-density | torch 2.8.0's default (`darer/ASAC.py:87-92`); SB3 2.4.0 `distributions.py`; with `memory=`, Ni et al.'s `pomdp-baselines` `e7c19c3`, `policy_rnn.py:75, :93` |
+| The presets | `hparams/<task>-v5/asac.yaml:3,5,9,12`, read by `experiments/finetuned_runs.py:67-76` |
+
 ## Differences from the reference
 
 None in the update: one update of Ajax's ASAC and of `BobMak/asac` from the

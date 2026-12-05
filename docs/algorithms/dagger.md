@@ -115,6 +115,28 @@ in practice" (Sec. 3): `ExponentialBetaSchedule(0.0)`. Any decay in (0, 1]
 gives its exponential schedule. The guarantee needs only that the mean of
 the `beta_i` goes to 0.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+`HumanCompatibleAI/imitation` at `e5ef188`, under `src/imitation/algorithms/`.
+
+| Choice | Source |
+| --- | --- |
+| The expert and the policy mixed per environment and per step | `dagger.py` (`InteractiveTrajectoryCollector`) |
+| `LinearBetaSchedule(15)` | `dagger.py:45-67, :355` |
+| `ExponentialBetaSchedule`, there with a decay in (0, 1] | `dagger.py:70-91`; decay 0 is the paper's `beta_i = I(i = 1)` (Sec. 3) |
+| 500-step iterations | `dagger.py` (`rollout_round_min_timesteps`) |
+| At each iteration's end, behaviour cloning over the whole replay | `dagger.py:455-497` (`DAggerTrainer.extend_and_update`) |
+| 4 epochs | `dagger.py:326` (`DEFAULT_N_EPOCHS`) |
+| Each epoch shuffled, a short last minibatch dropped | `dagger.py:445-451` (the `DataLoader`'s `shuffle` and `drop_last`) |
+| The policy: SB3's `ActorCriticPolicy` | `bc.py:347` |
+| Its hidden layers orthogonal with gain `sqrt(2)`, the action head 0.01, the log-std starting at 0 | Stable-Baselines3 2.5.0, `common/policies.py` (`ortho_init`) |
+| Negative log-likelihood minus `1e-3` times the entropy, no L2 term | `bc.py:130-146` (`BehaviorCloningLossCalculator`), `:286` (`ent_weight`), `:287` (`l2_weight` 0) |
+| The policy acts by sampling | `dagger.py:511` (`policy.predict`'s default) |
+| Batches of 32, 32-32 tanh layers, Adam at `1e-3` with epsilon `1e-8` (torch's) | the reference's behaviour cloning defaults |
+| A round also waits for 3 episodes and keeps finished episodes only (not in Ajax) | `dagger.py:619, :664-667` (`rollout_round_min_episodes`), `:277-285` |
+
 ## Differences from the reference
 
 - **Iterations.** An iteration is `iteration_steps` steps, and every step

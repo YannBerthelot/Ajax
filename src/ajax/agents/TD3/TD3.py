@@ -2,8 +2,8 @@
 DDPG with three changes against the critics' overestimation, for continuous
 actions.
 
-One update on a replay batch, in the order of the reference
-(sfujim/TD3@34770cc, TD3.py train), each line one function below::
+One update on a replay batch, in the order of the authors' code; each line
+is a function below::
 
     a' = clip(mu_target(s') + clip(N(0, sigma), -c, c), -1, 1)
     y = scale r + gamma (1 - d) min_i Q_target_i(s', a')     compute_td3_td_target
@@ -17,95 +17,71 @@ The actor is deterministic (ajax.networks.deterministic: tanh(mu));
 collection explores around it (make_gaussian_exploration), with uniform
 actions during the warm-up.
 
-With memory, TD3 is Ni et al. (2022)'s recurrent TD3 (twni2016/pomdp-
-baselines @e7c19c3, policies/rl/td3.py, policy_rnn.py:153-206): its actor
-maximises min_i Q_i(h, mu(h)) (td3.py:155-157), not Q_1, and steps, with
-both targets' Polyak update, at every update: no policy delay.
+With memory, TD3 is Ni et al. (2022)'s recurrent TD3: its actor maximises
+min_i Q_i(h, mu(h)), not Q_1, and steps, with both targets' Polyak update,
+at every update: no policy delay.
+
+What TD3 shares with other agents (its options, declarations, state and
+metrics) is in wiring.py; docs/algorithms/td3.md gives each default's
+source.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Callable, ClassVar, Optional
+from typing import Any, Callable, Optional
 
 import jax
 import jax.numpy as jnp
-from flax import struct
 from flax.core import FrozenDict
 
 from ajax.agents import update_steps
 from ajax.agents.critics import compute_mean_critic_loss, ensemble_members
-from ajax.agents.families import (
-    BELLMAN_CONTEXT,
-    EncoderSharing,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
-    RecurrentReplayAgent,
-    RewardNormalization,
-    TrainContext,
-)
-from ajax.agents.presets import Preset
+from ajax.agents.families import TrainContext
 from ajax.agents.recurrent import (
     RecurrentCarries,
     actor_dist,
-    ni_initialisation,
     q_values,
     sample_replay,
+)
+from ajax.agents.TD3.presets import PRESETS as PRESETS  # read by TD3.preset
+from ajax.agents.TD3.wiring import (
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    TD3State,
+    TD3Wiring,
+    ValueAuxiliaries,
 )
 from ajax.controller import critic_action_units, leave_unchanged
 from ajax.environments.interaction import Explore, explore_pipeline
 from ajax.extensions.base import merge_metrics
-from ajax.extensions.expert import ImitationLoss
 from ajax.networks.deterministic import get_initialized_td3_actor_critic
 from ajax.networks.sharing import use_critic_encoder
-from ajax.networks.utils import TORCH_LINEAR
 from ajax.schedule import Schedule, schedule_value_at
-from ajax.state import BaseAgentState, LoadedTrainState, Transition
+from ajax.state import LoadedTrainState, Transition
 from ajax.types import Architecture
-
-#: TD3+BC (Fujimoto and Gu, 2021) on the D4RL datasets, trained with
-#: train_offline: the actor's loss TD3+BC's at alpha 2.5, cloning the
-#: dataset's actions, on observations normalised by the dataset's statistics
-#: (sfujim/TD3_BC@8791ad7, TD3_BC.py:76, main.py:56-57, :106-107).
-#: ImitationLoss says how Ajax's term and normalisation match them.
-PRESETS = {
-    "D4RL": Preset(
-        {
-            "extensions": (ImitationLoss(None, target="replay", alpha=2.5),),
-            "normalize_observations": True,
-        },
-        "sfujim/TD3_BC@8791ad7 TD3_BC.py:76, main.py:56-57,106-107",
-    )
-}
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class TD3(
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
+class TD3(TD3Wiring):
     """Twin Delayed DDPG: twin critics, a smoothed target action and a
-    delayed actor (the module's equations).
+    delayed actor. The defaults are the authors' code as updated in 2019,
+    not the paper's (sources in docs/algorithms/td3.md).
 
-    Defaults are the authors' code as updated in 2019 (sfujim/TD3 a8d53f7,
-    ade6260), not the paper's 400-300, lr 1e-3, batch 100 and 1e4 warm-up:
-    256-256 ReLU plain MLPs; Adam at 3e-4 with torch's eps 1e-8; tau 0.005,
-    gamma 0.99; exploration N(0, 0.1); target noise N(0, 0.2) clipped to
-    0.5; policy delay 2 (1 with memory, Ni et al.'s); a 1e6 replay, batch
-    256, 25e3 warm-up steps. Its
-    layers keep torch's nn.Linear initialisation (bc98e62 TD3.py:24-26,
-    :43-50), kernel and bias uniform in +-1/sqrt(fan_in), the actor's last
-    layer included (DDPG's uniform(+-3e-3) is in neither), and its critics
-    read the env's units, max_action * tanh. With memory, TD3 is Ni et
-    al.'s recurrent TD3 (ajax.agents.recurrent).
+    Args:
+        reward_scale: Multiplies the rewards in the target.
+        num_critics: Critics; the target takes their minimum.
+        policy_delay: Critic steps per actor and target step. None: 2, or 1
+            with memory.
+        target_policy_noise: Standard deviation of the target action's
+            smoothing noise.
+        target_noise_clip: The clip of that noise.
+        exploration_noise: Standard deviation of the behaviour noise, a
+            float or a function of the timestep.
+        batch_size: None: 256 rows, or 64 windows with memory.
+        learning_starts: Steps of uniform random actions before the first
+            update.
     """
 
     actor_learning_rate: float = 3e-4
@@ -116,70 +92,24 @@ class TD3(
     tau: float = 0.005
     reward_scale: float = 1.0
     num_critics: int = 2
-    # None: 2, or 1 with memory (Ni et al.'s recurrent TD3 steps the actor at
-    # every update, policy_rnn.py:180-206).
     policy_delay: Optional[int] = None
     target_policy_noise: float = 0.2
     target_noise_clip: float = 0.5
-    exploration_noise: Schedule = 0.1  # or a function of the timestep
+    exploration_noise: Schedule = 0.1
     buffer_size: int = int(1e6)
-    # None: 256 rows, or 64 windows with memory (RecurrentReplayAgent).
     batch_size: Optional[int] = None  # type: ignore[assignment]
     learning_starts: int = int(25e3)
-    #: Collection's action selection, in place of make_gaussian_exploration
-    #: (AjaxExperiments' TD3 variants).
-    action_pipeline: Optional[Callable] = None
-
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "exploration_noise",
-            "gamma",
-            "reward_scale",
-            "target_noise_clip",
-            "target_policy_noise",
-            "tau",
-        }
-    )
 
     def __post_init__(self) -> None:
-        # Resolved before the run config records it.
+        # Resolved before the run config records it. Recurrent TD3 steps its
+        # actor at every update, as its reference does.
         if self.policy_delay is None:
             self.policy_delay = 1 if self.memory is not None else 2
         super().__post_init__()
 
-    def _policy_delay(self) -> int:
-        delay = self.policy_delay
-        assert delay is not None  # resolved before the agent is built
-        return delay
-
-    def actor_critic_args(self) -> dict[str, Any]:
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            # Recurrent TD3 starts as its reference, Ni et al.'s.
-            args.update(ni_initialisation(deterministic=True))
-            return args
-        init = ("encoder_kernel_init", "mean_kernel_init", "value_kernel_init")
-        args.update(dict.fromkeys(init, TORCH_LINEAR))
-        return args
-
-    def optimizer_settings(self) -> dict[str, Any]:
-        return {"eps": 1e-8}  # torch.optim.Adam's default eps (sfujim/TD3)
-
-    def setup(self) -> None:
-        # The user's pipeline replaces the default one, which alone runs the
-        # warm-up's chooser.
-        if self.action_pipeline is not None and self.env_args.warmups:
-            names = [warmup.name for warmup in self.env_args.warmups]
-            raise ValueError(
-                f"TD3's action_pipeline never sees the warm-up's chooser {names}:"
-                " pass one or the other."
-            )
-
     def choose_behaviour(self, context: TrainContext) -> Optional[Callable]:
+        """Collection's actions: make_gaussian_exploration, unless the run
+        passed its own action_pipeline."""
         if self.action_pipeline is not None:
             return self.action_pipeline
         transform = next(iter(context.env_args.transforms), None)
@@ -190,10 +120,6 @@ class TD3(
             context.env_args.warmups,
         )
 
-    def keeps_actor_metrics(self) -> bool:
-        """The policy delay skips the actor on some updates."""
-        return True
-
     def init(self, key: jax.Array, context: TrainContext) -> TD3State:
         """A deterministic actor and num_critics Q critics, with targets."""
         training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
@@ -202,11 +128,10 @@ class TD3(
             build=get_initialized_td3_actor_critic,
             num_critics=self.num_critics,
         )
-        # sfujim/TD3's critics read max_action * tanh, the env's units: so do
-        # TD3's (static, from the concrete env params). Ni et al.'s recurrent
-        # TD3 reads the [-1, 1] actions of its normalised action space
-        # (pomdp-baselines e7c19c3, policies/rl/td3.py:45-47, :60): with
-        # memory, so do TD3's.
+        # The reference's critics read max_action * tanh, the env's units,
+        # so TD3's do too (static, from the concrete env params). Recurrent
+        # TD3's reference reads the [-1, 1] actions of its normalised action
+        # space, so with memory TD3's critics read those.
         units = (
             None if self.memory is not None else critic_action_units(context.env_args)
         )
@@ -238,9 +163,9 @@ class TD3(
         agent_state, value_aux, value_metrics = self.update_critic(
             agent_state, batch, carries, context
         )
-        # sfujim/TD3 counts the update first (total_it += 1), then steps the
-        # actor when the count is a multiple of the delay: its first actor
-        # step is the policy_delay-th update, not the first.
+        # The reference counts the update first, then steps the actor when
+        # the count is a multiple of the delay: its first actor step is the
+        # policy_delay-th update, not the first.
         do_policy = update_steps.all_of(
             ((agent_state.n_updates + 1) % self._policy_delay()) == 0,
             self.policy_update_due(agent_state.collector_state.timestep),
@@ -348,30 +273,6 @@ class TD3(
         )
         return agent_state, (aux, metrics)
 
-    # -- What extensions may rely on (ajax.extensions.capabilities) ----------
-    name = "TD3"
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-            "warmup",
-        }
-    )
-    extension_context = RecurrentReplayAgent.extension_context.union(BELLMAN_CONTEXT)
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs", "return_to_go"}
-    )
-
 
 # -- TD3's equations, in the order update calls them -------------------------
 def compute_td3_td_target(
@@ -434,9 +335,9 @@ def compute_critic_loss(
     target_q: jax.Array,
 ) -> tuple[jax.Array, ValueAuxiliaries]:
     """Every critic regresses on the one target; their squared errors are
-    summed, as sfujim/TD3 sums its two critics' MSEs (TD3.py train):
-    compute_mean_critic_loss averages them, and averaging would halve the gradient,
-    which Adam's eps then weighs twice as much."""
+    summed, as the reference sums its two critics' MSEs:
+    compute_mean_critic_loss averages them, and averaging would halve the
+    gradient, which Adam's eps then weighs twice as much."""
     loss, aux = compute_mean_critic_loss(
         params, critic, batch.obs, batch.action, target_q, carries
     )
@@ -460,15 +361,14 @@ def compute_policy_loss(
     critics_minimum: bool = False,
 ) -> tuple[jax.Array, tuple[PolicyAuxiliaries, jax.Array]]:
     """TD3 actor loss -Q1(s, mu(s)), or -min_i Q_i(s, mu(s)) with
-    critics_minimum (Ni et al.'s recurrent TD3, td3.py:155-157), at the
-    action the critics score (map_actions: a residual policy's executed
-    one); also returns mu(s) for extensions.
+    critics_minimum (Ni et al.'s recurrent TD3), at the action the critics
+    score (map_actions: a residual policy's executed one); also returns
+    mu(s) for extensions.
 
-    -Q1 applies critic 0 alone, as the reference applies Critic.Q1 alone
-    (sfujim/TD3@34770cc TD3.py:59, :140): the whole ensemble's pass would
-    also run every other critic forward and backward to the action, for
-    values the loss never reads. A critic with memory keeps the whole pass,
-    its members' memories stacked with it."""
+    -Q1 applies critic 0 alone, as the reference applies Critic.Q1 alone:
+    the whole ensemble's pass would also run every other critic forward and
+    backward to the action, for values the loss never reads. A critic with
+    memory keeps the whole pass, its members' memories stacked with it."""
     actions = actor_dist(actor_state, actor_params, observations, carries).mean()
     scored = map_actions(actions)
     if critics_minimum or carries is not None:
@@ -521,35 +421,3 @@ def make_default_action_pipeline(
         transform=transform,
         warmups=warmups,
     )
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class TD3State(BaseAgentState):
-    """TD3 carries only actor + critic + collector (no temperature, no expert state)."""
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    q_mean: jax.Array
-    # Before clipping; the loss builds these metrics before the gradient
-    # exists, the step fills it in.
-    grad_norm: jax.Array | float = jnp.nan
-
-
-@struct.dataclass
-class ValueAuxiliaries:
-    critic_loss: jax.Array
-    target_q: jax.Array
-    q_pred_min: jax.Array
-    q_gap: jax.Array  # mean max - min over the critics: |Q1 - Q2| for two
-    target_noise_clip_frac: jax.Array  # share of the target noise clipped
-    grad_norm: jax.Array | float = jnp.nan  # as the policy's
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics

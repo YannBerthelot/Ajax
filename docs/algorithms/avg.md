@@ -74,6 +74,23 @@ AVG keeps `alpha` fixed, as the authors' code does, so it has no
 its observations and never its rewards, so it has no
 `normalize_observations` or `normalize_rewards` argument.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in `gauthamvasan/avg`, at
+`6b6822c` where a line is given.
+
+| Choice | Source |
+| --- | --- |
+| 256-256 leaky-ReLU networks with penultimate normalisation, Adam at `6.3e-3` (actor) and `8.7e-3` (critic), a fixed `alpha` of 0.07 | `avg.py` |
+| Adam with `beta_1` 0, `beta_2` 0.999 and epsilon `1e-8` (torch's, as of torch 2.7.0) | `avg.py:116-117` |
+| Every layer, the mean and log-std heads included, orthogonal with gain 1 and a zero bias | `avg.py:16-20, :59-62, :97-98` |
+| The log-std head read as a log-variance | `avg.py:70-72` (`MultivariateNormal` takes `exp(log_std)` as the covariance's diagonal) |
+| `alpha` never steps | `avg.py` |
+| Both losses built from the same parameters, then the actor and the critic stepped | `AVG.update` in `avg.py` and `incremental_rl/avg_ablation.py` |
+| Only a termination cuts the bootstrap | `avg.py` (the update's done is `terminated`) |
+| The TD-error scale | `incremental_rl/td_error_scaler.py` (`TDErrorScaler`), after Schaul et al. (2021) |
+
 ## Differences from the reference
 
 - **Actions.** The authors' code hands its `tanh` action to the

@@ -1,9 +1,8 @@
 """Implicit Q-Learning (Kostrikov, Nair and Levine, ICLR 2022): offline RL
 that never queries the critic at actions outside the data.
 
-One update on a replay batch, in the order of the reference
-(ikostrikov/implicit_q_learning@09d7002, learner.py's _update_jit), each
-line one function below::
+One update on a replay batch, in the order of the authors' code; each line
+is a function below::
 
     q = min_i Q_target_i(s, a)                              compute_min_target_q
     V <- argmin E[|expectile - 1(q - V(s) < 0)| (q - V(s))^2]  compute_value_loss
@@ -14,6 +13,10 @@ line one function below::
     Q_target <- tau Q + (1 - tau) Q_target
 
 The actor's weights w and the critics' target y read V after its step.
+
+What IQL shares with other agents (its declarations, the actor's
+learning-rate schedule, state and metrics) is in wiring.py;
+docs/algorithms/iql.md gives each default's source.
 """
 
 from __future__ import annotations
@@ -21,61 +24,35 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, ClassVar, Literal, Optional
+from typing import Any, Literal, Optional
 
 import jax
 import jax.numpy as jnp
-import optax
-from flax import struct
 
 from ajax.agents import update_steps
 from ajax.agents.critics import compute_mean_critic_loss
-from ajax.agents.families import (
-    EncoderSharing,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
-    ReplayAgent,
-    RewardNormalization,
-    TrainContext,
+from ajax.agents.families import TrainContext
+from ajax.agents.IQL.presets import PRESETS as PRESETS  # read by IQL.preset
+from ajax.agents.IQL.wiring import ORTHOGONAL_SQRT2 as ORTHOGONAL_SQRT2  # public
+from ajax.agents.IQL.wiring import (
+    Auxiliaries,
+    AuxiliaryLogs,
+    IQLState,
+    IQLWiring,
 )
-from ajax.agents.presets import Preset
 from ajax.agents.recurrent import q_values, sample_replay
-from ajax.controller import executed_fn
 from ajax.environments.interaction import get_pi
 from ajax.extensions.base import merge_metrics
 from ajax.networks.networks import predict_value
-from ajax.state import BaseAgentState, LoadedTrainState, Transition
+from ajax.state import LoadedTrainState, Transition
 from ajax.types import Architecture, FloatOrCallable
 
-#: The reference's initialisation (common.py default_init).
-ORTHOGONAL_SQRT2 = "orthogonal(np.sqrt(2))"
-#: The reference's twin critics, whose losses it sums (critic.py update_q).
+#: Twin critics, whose losses are summed.
 NUM_CRITICS = 2
-#: The reference's AntMaze config; its locomotion config is the defaults.
-#: Its preprocessing of the datasets is not here: AntMaze's rewards minus 1
-#: (train_offline.py:68-69) have no field, and the locomotion rewards' scale,
-#: 1000 over the dataset's range of returns (:35-52), is reward_scale
-#: computed from each dataset, not a constant of the task.
-PRESETS = {
-    "AntMaze": Preset(
-        {"expectile": 0.9, "temperature": 10.0},
-        "ikostrikov/implicit_q_learning@09d7002 configs/antmaze_config.py:15-16",
-    )
-}
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class IQL(
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    ReplayAgent,
-):
+class IQL(IQLWiring):
     """Implicit Q-Learning: a state value fitted as an expectile of the
     critic over the data's actions, and an actor fitted by
     advantage-weighted regression (the module's equations). Train it on a
@@ -83,21 +60,26 @@ class IQL(
     online with train: the same update, the offline rows kept in its
     replay (Sec. 5.3).
 
-    Defaults are the reference code's (configs/mujoco_config.py,
-    learner.py, policy.py): expectile 0.7 and temperature 3
-    (locomotion; antmaze takes 0.9 and 10, PRESETS); 256-256 ReLU networks,
-    orthogonal(sqrt 2) initialisation; Adam at 3e-4 with optax's eps 1e-8
-    for the actor, the critics and the value; the actor a Gaussian on a
-    tanh mean with one learned log-std per action dimension, clipped to
-    [-5, 2], whose samples act clipped to [-1, 1] and are stored clipped
-    (learner.py sample_actions, train_finetune.py); batch 256, gamma 0.99, tau
-    0.005. The actor's learning rate decays to 0 by a cosine over the run's
-    updates, as the reference Learner's does by default
-    (actor_learning_rate_decay). Its locomotion rewards are scaled by 1000
-    over the dataset's range of returns: reward_scale. normalize_rewards, off by default, is
-    Ajax's, not the reference's: it divides them by a running standard
-    deviation that counts a dataset's rows and each step collected, as on the
-    other agents.
+    The defaults are the authors' locomotion configuration (sources in
+    docs/algorithms/iql.md); AntMaze takes expectile 0.9 and temperature
+    10 (PRESETS). The actor's samples act clipped to [-1, 1] and are stored
+    clipped, as the reference's are. The reference scales its locomotion
+    rewards by 1000 over the dataset's range of returns: pass that as
+    reward_scale. normalize_rewards, off by default, is Ajax's, not the
+    reference's: it divides them by a running standard deviation that
+    counts a dataset's rows and each step collected, as on the other agents.
+
+    Args:
+        expectile: The expectile V fits: 0.5 the mean, towards 1 the best
+            action in the data.
+        temperature: The advantage weights' inverse temperature.
+        actor_learning_rate_decay: "cosine" decays the actor's learning
+            rate to 0 over the run's updates, spanning train's
+            total_timesteps (so a run split into calls passes its whole
+            horizon to each); None keeps it constant, as fine-tuning does.
+            An offline run's decayed rate carries into a
+            train(initial_state=...) that fine-tunes it: train both with
+            None. A schedule given as actor_learning_rate runs as given.
     """
 
     actor_learning_rate: FloatOrCallable = 3e-4
@@ -113,77 +95,7 @@ class IQL(
     buffer_size: int = int(1e6)
     batch_size: int = 256
     learning_starts: int = 0
-    #: "cosine" decays the actor's learning rate to 0 over the run's updates,
-    #: the reference Learner's default (opt_decay_schedule="cosine",
-    #: learner.py:63, :85-86); None keeps it constant, as the reference's
-    #: fine-tuning config does (antmaze_finetune_config.py:21). The cosine
-    #: spans train's total_timesteps, so a run split into calls passes its
-    #: whole horizon to each. An offline run's decayed rate carries into a
-    #: train(initial_state=...) that fine-tunes it: train both with None. A
-    #: schedule given as actor_learning_rate runs as given.
     actor_learning_rate_decay: Optional[Literal["cosine"]] = "cosine"
-
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "critic_learning_rate",
-            "expectile",
-            "gamma",
-            "reward_scale",
-            "tau",
-            "temperature",
-        }
-    )
-
-    def check(self) -> None:
-        if not 0.0 < self.expectile < 1.0:
-            raise ValueError(f"IQL's expectile is in (0, 1), got {self.expectile}.")
-        if self.actor_learning_rate_decay not in (None, "cosine"):
-            raise ValueError(
-                "IQL's actor_learning_rate_decay is 'cosine' or None, got"
-                f" {self.actor_learning_rate_decay!r}."
-            )
-
-    def actor_critic_args(self) -> dict[str, Any]:
-        return {
-            "encoder_kernel_init": ORTHOGONAL_SQRT2,
-            "mean_kernel_init": ORTHOGONAL_SQRT2,
-            "value_kernel_init": ORTHOGONAL_SQRT2,
-            "log_std_state_independent": True,
-            "log_std_init": 0.0,
-            "log_std_bounds": (-5.0, 2.0),
-            "tanh_mean": True,
-        }
-
-    def optimizer_settings(self) -> dict[str, Any]:
-        return {"eps": 1e-8}  # optax.adam's default eps, the reference's Adam
-
-    def setup(self) -> None:
-        # V's Adam: the critics', at its own learning rate.
-        self.value_optimizer_args = self.critic_optimizer_args.replace(
-            learning_rate=self.value_learning_rate
-        )
-        # Under a residual policy the replay keeps the residual the actor
-        # chose beside the executed action, and the actor fits it; where an
-        # action extension executes the agent's expert's action, the residual
-        # 0 (the stage's policy_action_for_expert). A residual reaches only
-        # clip(a_expert + scale r): another expert's action need not lie in
-        # reach, so no residual exists to keep.
-        foreign = [
-            type(extension).__name__
-            for extension in self.extension_stack
-            if "action" in extension.implemented_phases()
-            and any(expert is not self.expert for expert in extension.experts())
-        ]
-        if foreign and executed_fn(self.env_args) is not None:
-            raise ValueError(
-                f"IQL cannot run {foreign} with a residual policy: each executes"
-                " an expert other than the agent's, whose action a residual,"
-                " reaching only clip(a_expert + scale r), need not reach, so its"
-                " replay has no residual to keep. Give the extension the agent's"
-                " expert_policy."
-            )
 
     def init(self, key: jax.Array, context: TrainContext) -> IQLState:
         """A Gaussian actor, two Q critics with their targets, and V(s)."""
@@ -216,27 +128,6 @@ class IQL(
                 collector_key, include_policy_action=context.executed is not None
             ),
         )
-
-    def with_decayed_actor_rate(self, context: TrainContext) -> TrainContext:
-        """The context whose actor optimiser follows actor_learning_rate_decay:
-        a cosine from actor_learning_rate to 0 over the run's updates: those
-        its extensions' pretrain runs before any env step, then one per
-        timestep offline, one per tick of n_envs online from update_start.
-        The schedule counts the optimiser's steps, so a resumed call of the
-        same run continues it."""
-        peak = context.actor_optimizer_args.learning_rate
-        if self.actor_learning_rate_decay is None or callable(peak):
-            return context
-        if context.offline:
-            updates = context.total_timesteps
-        else:
-            online_steps = max(context.total_timesteps - self.update_start(), 0)
-            updates = online_steps // context.env_args.n_envs
-        for extension in context.extensions.extensions:
-            updates += extension.pretrain_updates()
-        schedule = optax.cosine_decay_schedule(float(peak), max(updates, 1))
-        actor_args = context.actor_optimizer_args.replace(learning_rate=schedule)
-        return dataclasses.replace(context, actor_optimizer_args=actor_args)
 
     def update(
         self, agent_state: IQLState, context: TrainContext
@@ -367,34 +258,6 @@ class IQL(
         )
         return stepped, critic_loss, metrics
 
-    # -- What extensions may rely on (ajax.extensions.capabilities) ----------
-    name = "IQL"
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "v_critic",
-            "reward_learning",
-            "warmup",
-        }
-    )
-    # Its collection stores the expert's actions from the expert's state, and
-    # its shared critic and actor steps hand them to the extensions
-    # (next_a_expert, a_expert): the replay family's batch keys, a_expert
-    # included.
-    stores_expert_actions = True
-    supported_buffer_fields = ReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs", "return_to_go"}
-    )
-
 
 # -- IQL's equations, in the order update calls them -------------------------
 def compute_min_target_q(critic: LoadedTrainState, batch: Transition) -> jax.Array:
@@ -406,7 +269,7 @@ def compute_min_target_q(critic: LoadedTrainState, batch: Transition) -> jax.Arr
 
 
 def compute_expectile_loss(diff: jax.Array, expectile: float) -> jax.Array:
-    """|expectile - 1(diff < 0)| diff^2 (critic.py loss)."""
+    """|expectile - 1(diff < 0)| diff^2."""
     weight = jnp.where(diff > 0, expectile, 1.0 - expectile)
     return weight * diff**2
 
@@ -418,7 +281,7 @@ def compute_value_loss(
     expectile: float,
     params: Any,
 ) -> tuple[jax.Array, None]:
-    """V's expectile regression on q_values (critic.py update_v)."""
+    """V's expectile regression on q_values."""
     state_values = predict_value(value_state, params, obs)[0]
     return jnp.mean(compute_expectile_loss(q_values - state_values, expectile)), None
 
@@ -426,7 +289,7 @@ def compute_value_loss(
 def compute_advantage_weights(
     q_values: jax.Array, state_values: jax.Array, temperature: float
 ) -> jax.Array:
-    """min(exp(temperature (q - V(s))), 100) (actor.py)."""
+    """min(exp(temperature (q - V(s))), 100)."""
     return jnp.minimum(jnp.exp(temperature * (q_values - state_values)), 100.0)
 
 
@@ -437,8 +300,7 @@ def compute_weighted_regression_loss(
     weight: jax.Array,
     params: Any,
 ) -> tuple[jax.Array, jax.Array, jax.Array]:
-    """-E[weight log pi(a | s)] (actor.py), and pi's mean for the
-    extensions."""
+    """-E[weight log pi(a | s)], and pi's mean for the extensions."""
     policy, _ = get_pi(actor_state, params, obs)
     log_probs = policy.log_prob(actions).sum(-1, keepdims=True)
     loss = -jnp.mean(weight * log_probs)
@@ -448,8 +310,8 @@ def compute_weighted_regression_loss(
 def compute_bellman_target(
     value_state: LoadedTrainState, batch: Transition, gamma: float, scale: float
 ) -> tuple[jax.Array, jax.Array]:
-    """scale r + gamma (1 - d) V(s') (learner.py), on the new V, and the
-    value it bootstrapped, V(s')."""
+    """scale r + gamma (1 - d) V(s') on the new V, and the value it
+    bootstrapped, V(s')."""
     next_state_values = predict_value(value_state, value_state.params, batch.next_obs)[
         0
     ]
@@ -466,26 +328,3 @@ def compute_summed_critic_loss(
     loss, _ = compute_mean_critic_loss(params, critic, batch.obs, batch.action, target)
     loss = loss * NUM_CRITICS
     return loss, loss
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class IQLState(BaseAgentState):
-    """IQL's actor, twin Q critic (with its target), and state-value network."""
-
-    value_state: LoadedTrainState
-
-
-@struct.dataclass
-class Auxiliaries:
-    value_loss: jax.Array
-    actor_loss: jax.Array
-    critic_loss: jax.Array
-    advantage: jax.Array  # mean q - V(s) on the batch
-    weight: jax.Array  # mean advantage weight
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    value: Auxiliaries
-    extensions: dict  # the extensions' training metrics

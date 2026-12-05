@@ -351,6 +351,13 @@ def _observations_in_float(minibatch: dict) -> dict:
     return read
 
 
+def rollout_steps_and_envs(rollout: Transition) -> tuple[int, int]:
+    """(n_steps, n_envs): a rollout's arrays are time-major,
+    (n_steps, n_envs, ...)."""
+    n_steps, n_envs = rollout.obs.shape[:2]
+    return n_steps, n_envs
+
+
 def get_actions_and_log_probs(rollout: Transition) -> tuple[jax.Array, jax.Array]:
     """The rollout's actions and their log-probabilities, each with a
     trailing axis: a discrete action gains one, a continuous action's

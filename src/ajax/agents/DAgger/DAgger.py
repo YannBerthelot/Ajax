@@ -9,51 +9,44 @@ an expert by dataset aggregation, with a supervised loss only::
 
 On the replay family's loop (ReplayAgent), at each step every env executes
 the expert's action with probability beta_i (beta_schedule), else the
-actor's (DAgger.choose_behaviour; the per-env, per-step mixing of
-HumanCompatibleAI/imitation@e5ef188 algorithms/dagger.py,
-InteractiveTrajectoryCollector). The replay, which keeps every visited
-state with the expert's action there, is D. Neither a reward nor a critic
-is used.
+actor's (DAgger.choose_behaviour), mixed per env and per step as the
+authors' code does. The replay, which keeps every visited state with the
+expert's action there, is D. Neither a reward nor a critic is used.
 
 How the actor fits D is the fit option. IterationFit, the default, is the
 reference code's: at the end of each iteration, behaviour cloning over the
-whole replay for 4 epochs (DAggerTrainer.extend_and_update), a Gaussian
-actor fitted by likelihood with an entropy bonus, which acts by sampling.
-OnlineFit is Ajax's earlier fit, an online learner: one gradient step on a
-replay batch per step, a deterministic actor regressed onto the expert's
-action. The paper's guarantee holds for any no-regret online learner
-(Sec. 4).
+whole replay for 4 epochs, a Gaussian actor fitted by likelihood with an
+entropy bonus, which acts by sampling. OnlineFit is Ajax's earlier fit, an
+online learner: one gradient step on a replay batch per step, a
+deterministic actor regressed onto the expert's action. The paper's
+guarantee holds for any no-regret online learner (Sec. 4).
 
-Deviations: an iteration is iteration_steps steps, every one kept, where
-the reference's round also waits for 3 episodes to end
-(rollout_round_min_episodes, dagger.py:619, :664-667) and keeps finished
-episodes only (its collector saves an episode when it ends,
-dagger.py:277-285). Actions are fitted in the agent's [-1, 1] units, as
-every Ajax actor acts, where the reference's Gaussian fits the env's own.
-The paper returns the best pi_hat_i on validation, Ajax the last one, with
-every evaluation logged; the replay drops its oldest rows past buffer_size,
-where D keeps them all.
+What DAgger shares with other agents (its declarations, state and metrics)
+is in wiring.py; docs/algorithms/dagger.md gives each default's source and
+how Ajax's iterations differ from the reference's.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass
-from typing import Any, Callable, ClassVar, Union
+from typing import Any, Callable, Union
 
 import jax
 import jax.numpy as jnp
-from flax import struct
 
-from ajax.agents.families import (
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    ReplayAgent,
-    TrainContext,
+from ajax.agents.DAgger.wiring import (
+    REFERENCE_HIDDEN_INIT as REFERENCE_HIDDEN_INIT,  # a public name
 )
-from ajax.agents.loop import LOOP_PHASES
-from ajax.agents.update_steps import ACTOR_STEP_KEYS, actor_step
+from ajax.agents.DAgger.wiring import (
+    AuxiliaryLogs,
+    DAggerAuxiliaries,
+    DAggerState,
+    DAggerWiring,
+    PolicyAuxiliaries,
+)
+from ajax.agents.families import TrainContext
+from ajax.agents.update_steps import actor_step
 from ajax.buffers.utils import (
     as_read,
     as_replay_batch,
@@ -66,22 +59,14 @@ from ajax.log import unevaluated
 from ajax.networks.deterministic import get_initialized_td3_actor_critic
 from ajax.networks.networks import get_initialized_actor_critic
 from ajax.random_keys import fold_index, split_carry_first
-from ajax.state import BaseAgentState
 from ajax.types import Architecture
-
-#: The hidden layers' initialiser of the reference's policy, SB3's
-#: ActorCriticPolicy with ortho_init (SB3 2.5.0 common/policies.py):
-#: orthogonal with gain sqrt(2). Its action head's gain, 0.01, is Actor's
-#: default, and its log-std parameter starts at 0.
-REFERENCE_HIDDEN_INIT = "orthogonal(np.sqrt(2))"
 
 
 @dataclass(frozen=True)
 class LinearBetaSchedule:
     """beta falls linearly from 1 in the first iteration to 0 after
     rampdown_rounds iterations: the reference code's default,
-    LinearBetaSchedule(15) (HumanCompatibleAI/imitation@e5ef188
-    algorithms/dagger.py:45-67, :355)."""
+    LinearBetaSchedule(15)."""
 
     rampdown_rounds: int = 15
 
@@ -98,9 +83,9 @@ class LinearBetaSchedule:
 
 @dataclass(frozen=True)
 class ExponentialBetaSchedule:
-    """beta_i = decay ** (i - 1), as the reference's ExponentialBetaSchedule
-    (dagger.py:70-91); decay 0 is the paper's parameter-free beta_i = I(i = 1)
-    (its Sec. 3), which the reference's range (0, 1] leaves out."""
+    """beta_i = decay ** (i - 1), as the reference's ExponentialBetaSchedule;
+    decay 0 is the paper's parameter-free beta_i = I(i = 1) (its Sec. 3),
+    which the reference's range (0, 1] leaves out."""
 
     decay: float
 
@@ -115,23 +100,19 @@ class ExponentialBetaSchedule:
 @dataclass(frozen=True)
 class IterationFit:
     """The reference code's fit: behaviour cloning on the whole replay at
-    the end of each iteration (DAggerTrainer.extend_and_update,
-    HumanCompatibleAI/imitation@e5ef188 algorithms/dagger.py:455-497).
-    Each fit makes epochs passes over every row the replay holds
-    (DEFAULT_N_EPOCHS, :326), each in a fresh random order, one step per
-    minibatch of the agent's batch_size, a short last one dropped (its
-    DataLoader's shuffle and drop_last, :445-451). The optimiser's state
-    carries over from one fit to the next, as the reference's BC keeps one
-    optimiser.
+    the end of each iteration. Each fit makes epochs passes over every row
+    the replay holds, each in a fresh random order, one step per minibatch
+    of the agent's batch_size, a short last one dropped. The optimiser's
+    state carries over from one fit to the next, as the reference's
+    behaviour cloning keeps one optimiser.
 
-    The actor is the reference's policy, SB3's ActorCriticPolicy (bc.py:347):
-    a Gaussian with one learned log-std per action dimension, or a
+    The actor is the reference's policy, SB3's ActorCriticPolicy: a
+    Gaussian with one learned log-std per action dimension, or a
     categorical for discrete actions. It is fitted by its negative
     log-likelihood of the expert's action minus entropy_weight times its
-    entropy (BehaviorCloningLossCalculator, bc.py:130-146; ent_weight 1e-3,
-    :286; l2_weight 0, :287, so no L2 term). It acts by sampling, as
-    policy.predict does by default (dagger.py:511), and is evaluated at its
-    mean or most likely action, as every Ajax actor."""
+    entropy, with no L2 term. It acts by sampling, as the reference's does,
+    and is evaluated at its mean or most likely action, as every Ajax
+    actor."""
 
     epochs: int = 4
     entropy_weight: float = 1e-3
@@ -151,92 +132,48 @@ class OnlineFit:
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class DAgger(GradientClipping, ObservationNormalization, ExpertGuided, ReplayAgent):
+class DAgger(DAggerWiring):
     """DAgger (Ross, Gordon and Bagnell, AISTATS 2011): imitation of an
     expert by dataset aggregation (the module's program).
 
     At iteration i the expert acts with probability beta_i (beta_schedule)
-    at each step, the actor otherwise; every visited state joins
-    the replay with the expert's action there, and the actor fits those
-    actions (fit). It needs no reward and has no critic. The expert follows
-    the conventions of the expert guide: it may be stateful; a discrete
-    expert returns its action index as an integer (n, 1) column.
+    at each step, the actor otherwise; every visited state joins the replay
+    with the expert's action there, and the actor fits those actions (fit).
+    It needs no reward and has no critic. The expert follows the
+    conventions of the expert guide: it may be stateful; a discrete expert
+    returns its action index as an integer (n, 1) column.
 
-    Defaults are the reference code's, HumanCompatibleAI/imitation@e5ef188:
-    beta falling linearly to 0 over 15 iterations (LinearBetaSchedule; the
-    paper prefers beta_i = I(i = 1), ExponentialBetaSchedule(0.0), as
-    "often performs best in practice", Sec. 3; the code that made the
-    reference's numbers ramps); 500-step iterations
-    (rollout_round_min_timesteps), each ending with 4 epochs of behaviour
-    cloning over the whole replay (IterationFit); its behaviour cloning's
-    batch of 32, 32-32 tanh network and torch Adam (learning rate 1e-3, eps
-    1e-8).
+    The defaults are the reference code's (sources in
+    docs/algorithms/dagger.md). Its beta ramps down over 15 iterations,
+    where the paper prefers beta_i = I(i = 1), ExponentialBetaSchedule(0.0),
+    as "often performs best in practice" (Sec. 3); the code that made the
+    reference's numbers ramps.
+
+    Args:
+        expert_policy: The expert DAgger imitates (required).
+        beta_schedule: beta_i, the expert's share of iteration i's actions.
+        fit: How the actor fits the replay: the reference's IterationFit,
+            or OnlineFit.
+        iteration_steps: The timesteps of one iteration, over all envs.
     """
 
-    #: The expert DAgger imitates (ExpertGuided's, required here).
     expert_policy: Callable
-    #: beta_i, the expert's share of iteration i's actions.
     beta_schedule: Union[LinearBetaSchedule, ExponentialBetaSchedule] = (
         dataclasses.field(default_factory=LinearBetaSchedule)
     )
-    #: How the actor fits the replay: the reference's IterationFit, or
-    #: OnlineFit.
     fit: Union[IterationFit, OnlineFit] = dataclasses.field(
         default_factory=IterationFit
     )
-    #: The timesteps of one iteration i, over all envs.
     iteration_steps: int = 500
     actor_learning_rate: float = 1e-3
     actor_architecture: Architecture = ("32", "tanh", "32", "tanh")
     buffer_size: int = int(1e6)
     batch_size: int = 32
-    #: Not a keyword: the first update waits for a batch (setup).
-    learning_starts: int = dataclasses.field(init=False)
-    #: Not a keyword: an IterationFit fits once per iteration (setup).
-    train_frequency: int = dataclasses.field(init=False)
 
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-        }
-    )
-
-    def check(self) -> None:
-        if self.expert_policy is None:
-            raise ValueError("DAgger imitates an expert: give it an expert_policy.")
-
-    def actor_critic_args(self) -> dict[str, Any]:
-        # The critic built beside the actor is never stepped.
-        arguments: dict[str, Any] = {
-            "critic_learning_rate": self.actor_learning_rate,
-            "critic_architecture": self.actor_architecture,
-        }
-        if isinstance(self.fit, IterationFit):
-            # SB3's ActorCriticPolicy, the reference's: its log-std is one
-            # parameter per action dimension, starting at 0, never clipped.
-            arguments.update(
-                {
-                    "encoder_kernel_init": REFERENCE_HIDDEN_INIT,
-                    "log_std_state_independent": True,
-                    "log_std_init": 0.0,
-                    "log_std_bounds": None,
-                }
-            )
-        return arguments
-
-    def optimizer_settings(self) -> dict[str, Any]:
-        return {"eps": 1e-8}  # torch's Adam eps, the reference's
-
-    def setup(self) -> None:
-        # The replay's first batch, as the reference fits once it holds one.
-        self.learning_starts = self.batch_size
-        # An IterationFit's update runs on the step that ends an iteration.
-        if isinstance(self.fit, IterationFit):
-            self.train_frequency = self.iteration_steps
-        else:
-            self.train_frequency = 1
+    def fits_whole_replay(self) -> bool:
+        """Whether the actor fits the whole replay once per iteration (an
+        IterationFit), which sets its networks and its update's frequency."""
+        return isinstance(self.fit, IterationFit)
 
     def compute_beta(self, timestep: Union[int, jax.Array]) -> jax.Array:
         """beta_i at iteration i = timestep // iteration_steps + 1, the
@@ -457,22 +394,6 @@ class DAgger(GradientClipping, ObservationNormalization, ExpertGuided, ReplayAge
         policy_aux = PolicyAuxiliaries(imitation_loss=mean_loss, grad_norm=grad_norm)
         return agent_state.replace(actor_state=actor_state), policy_aux, metrics
 
-    # -- What extensions may rely on (ajax.extensions.capabilities) ----------
-    name = "DAgger"
-    action_space = "any"
-    capabilities = frozenset({"actor", "obs_networks", "off_policy", "replay"})
-    supported_extension_phases = LOOP_PHASES.union({"actor_loss"})
-    # Unannotated, as the whole contract, so the dataclass makes it no field.
-    phase_batch_keys = {  # noqa: RUF012
-        "actor_loss": ACTOR_STEP_KEYS.union(
-            {"observations", "raw_observations", "a_expert"}
-        ),
-    }
-    # Its replay is not handed to pretraining: it stores the expert's next
-    # action, which a transition dataset does not hold (PriorData).
-    pretrain_context = frozenset({"env_args", "seed_index"})
-    stores_expert_actions = True
-
 
 def choose_learner_action(policy: Any, continuous: bool) -> jax.Array:
     """The actor's deterministic action: the squashed mean, or the most
@@ -490,28 +411,3 @@ def sample_learner_action(policy: Any, continuous: bool, key: jax.Array) -> jax.
     if continuous:
         return action
     return action[..., None].astype(jnp.int32)
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class DAggerState(BaseAgentState):
-    """DAgger carries its actor and collector; its critic is unused."""
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    imitation_loss: jax.Array  # an IterationFit's: the mean over its steps
-    grad_norm: jax.Array | float = jnp.nan  # before clipping
-
-
-@struct.dataclass
-class DAggerAuxiliaries:
-    beta: jax.Array  # the iteration's beta_i
-    expert_frac: float | jax.Array  # the share of envs the expert drove last step
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    policy: PolicyAuxiliaries
-    dagger: DAggerAuxiliaries
-    extensions: dict  # the extensions' training metrics

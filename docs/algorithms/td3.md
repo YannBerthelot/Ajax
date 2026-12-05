@@ -88,6 +88,26 @@ datasets (`sfujim/TD3_BC` at `8791ad7`, `main.py:56-57`;
 dataset's actions at `alpha=2.5`, and `normalize_observations=True`. Train
 it with `train_offline` ([TD3+BC](#td3bc-offline)).
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in `sfujim/TD3`.
+
+| Choice | Source |
+| --- | --- |
+| The update's order: critic step, then every `policy_delay`-th update the actor and both targets | `34770cc`, `TD3.py` (`train`) |
+| The update counted before the delay is checked, so the first actor step is the `policy_delay`-th update | `34770cc`, `TD3.py` (`total_it += 1`) |
+| 256-256 ReLU networks, Adam at `3e-4`, `tau` 0.005, `gamma` 0.99, exploration `N(0, 0.1)`, target noise `N(0, 0.2)` clipped at 0.5, policy delay 2, a `1e6` replay, batches of 256, 25,000 warm-up steps | the 2019 update, `a8d53f7` and `ade6260`; the paper used 400-300 layers, `1e-3`, batches of 100 and 10,000 warm-up steps |
+| Adam's epsilon `1e-8` | torch's default, which the reference keeps |
+| Every layer, the actor's last included, as torch's `nn.Linear`: kernel and bias uniform in `±1/sqrt(fan_in)` | `bc98e62`, `TD3.py:24-26, :43-50` |
+| Critics read the action in the environment's units, `max_action * tanh` | `34770cc`, `TD3.py` (`Actor`) |
+| The critics' squared errors summed, not averaged | `34770cc`, `TD3.py` (`train`) |
+| The actor loss reads the first critic only | `34770cc`, `TD3.py:59, :140` (`Critic.Q1`) |
+| With memory: Ni et al.'s recurrent TD3, its actor maximising `min(Q_1, Q_2)` | `twni2016/pomdp-baselines` at `e7c19c3`, `policies/rl/td3.py:155-157` |
+| With memory: the actor and both targets step at every update (`policy_delay` 1) | same, `policy_rnn.py:180-206` |
+| With memory: critics read the `[-1, 1]` actions | same, `policies/rl/td3.py:45-47, :60` |
+| The D4RL preset: `ImitationLoss` at `alpha=2.5`, observations normalised by the dataset's statistics | `sfujim/TD3_BC` at `8791ad7`, `TD3_BC.py:76`, `main.py:56-57, :106-107` |
+
 ## Differences from the reference
 
 None in the update: one update of Ajax's TD3 and of `sfujim/TD3` from the

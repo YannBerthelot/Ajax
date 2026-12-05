@@ -57,9 +57,9 @@ from ajax.agents.SAC.wiring import (
 )
 from ajax.agents.temperature import (
     TemperatureAuxiliaries,
+    apply_actor_step_when_due_then_update_temperature,
     create_alpha_train_state,
     get_alpha,
-    keep_actor_then_update_temperature,
 )
 from ajax.controller import leave_unchanged
 from ajax.extensions.base import merge_metrics
@@ -165,16 +165,19 @@ class SAC(SACWiring):
             )
             return agent_state, (value_aux, metrics)
 
-        # A carry-only scan that keeps the last step's metrics alone, each
-        # step on a key of its index (update_steps.scan_on_indexed_keys).
+        # The critics step num_critic_updates times on this batch, each step
+        # with a key of its own; the logs keep the last step's metrics.
         agent_state, (value_aux, value_metrics) = update_steps.scan_on_indexed_keys(
             update_critic_once, agent_state, self.num_critic_updates
         )
+        # The actor's step is computed on every update, because the
+        # temperature's step reads its sample, but it replaces the actor only
+        # from policy_update_start on.
         stepped, policy_aux, log_probs, policy_metrics = self.update_actor(
             agent_state, batch, carries, context
         )
         agent_state, (policy_aux, policy_metrics), temperature_aux = (
-            keep_actor_then_update_temperature(
+            apply_actor_step_when_due_then_update_temperature(
                 self,
                 agent_state,
                 stepped,
@@ -212,8 +215,16 @@ class SAC(SACWiring):
         critic_key, agent_state = agent_state.get_keys_and_new_state()
         # A truncated row bootstraps on its final observation (bootstrap_obs).
         dones = update_steps.bootstrap_cuts(batch.terminated, context.extensions)
-        scored = context.make_scored_actions(batch)
-        # An n-step row bootstraps as many steps ahead as it sums.
+        # Under a residual policy the env executes the expert's action plus
+        # the policy's, and the critics score that executed action: these
+        # map the policy's actions to it, at s and at s'. Without one they
+        # leave the actions unchanged.
+        to_executed = context.executed_action_maps(batch)
+        # With n_step > 1, each row holds the discounted sum of its next n
+        # rewards (fewer if the episode ends first), so its target
+        # bootstraps from the state that many steps later and discounts by
+        # gamma to that power, which the row stores. One-step rows store
+        # nothing and take gamma.
         discount = batch.bootstrap_discount
         gamma = self.gamma if discount is None else discount
         target_q, next_actions, next_values = compute_td_target(
@@ -226,7 +237,7 @@ class SAC(SACWiring):
             alpha=get_alpha(agent_state),
             key=critic_key,
             reward_scale=self.reward_scale,
-            map_next_actions=scored.map_next_actions,
+            map_next_actions=to_executed.at_next_obs,
             carries=carries,
         )
 
@@ -241,8 +252,10 @@ class SAC(SACWiring):
             )
             if self.memory is None:
                 return loss, aux
-            # Ni et al.'s recurrent SAC sums its critics' squared errors,
-            # which train their one memory.
+            # The loss above averages over the critics; Ni et al.'s
+            # recurrent SAC sums them instead, so the critics' shared memory
+            # gets each critic's full gradient. The sum is the mean times
+            # the number of critics.
             return loss * self.num_critics, aux
 
         agent_state, aux, grad_norm, metrics = update_steps.critic_step(
@@ -286,7 +299,7 @@ class SAC(SACWiring):
             update_steps.derive_actor_key(agent_state), 2
         )
         alpha = get_alpha(agent_state)
-        scored = context.make_scored_actions(batch)
+        to_executed = context.executed_action_maps(batch)
 
         def policy_loss(params: FrozenDict) -> tuple[jax.Array, Any, jax.Array]:
             loss, (log_probs, q_values, policy) = compute_soft_policy_loss(
@@ -297,7 +310,7 @@ class SAC(SACWiring):
                 alpha,
                 actor_key,
                 carries,
-                map_actions=scored.map_actions,
+                map_actions=to_executed.at_obs,
             )
             aux = PolicyAuxiliaries(
                 policy_loss=loss,
@@ -372,7 +385,7 @@ def compute_td_target(
 
     With a residual policy, map_next_actions maps the sampled next actions
     to the executed ones, from the expert's stored next actions
-    (ajax.controller.make_scored_actions): the bootstrap is queried where
+    (ajax.controller.executed_action_maps): the bootstrap is queried where
     the critic was trained, clip(a_expert(s') + scale * pi(s'), -1, 1).
     Without it the target Q is out of distribution and training diverges.
     The carries are set for sequence replay alone.

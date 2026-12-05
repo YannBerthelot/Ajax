@@ -78,10 +78,10 @@ from ajax.buffers.utils import (
     min_replay_rows,
 )
 from ajax.controller import (
-    ScoredActions,
+    ExecutedActionMaps,
+    executed_action_maps,
     executed_fn,
     make_run_controller,
-    make_scored_actions,
     policy_action_dim,
 )
 from ajax.environments.create import declared_networks
@@ -183,10 +183,21 @@ class TrainContext:
     #: A train_offline run: every tick updates once and counts one timestep.
     offline: bool = False
 
-    def make_scored_actions(self, batch: Transition) -> ScoredActions:
-        """The maps to the actions the critics score at batch's rows, at s
-        and at s' (controller.make_scored_actions)."""
-        return make_scored_actions(self.executed, batch)
+    def executed_action_maps(self, batch: Transition) -> ExecutedActionMaps:
+        """The maps from the policy's actions to the actions the env
+        executed at batch's rows, at s and at s', which the critics score
+        (controller.executed_action_maps)."""
+        return executed_action_maps(self.executed, batch)
+
+    def make_scored_actions(self, batch: Transition) -> ExecutedActionMaps:
+        """executed_action_maps's name before 0.9.0, with a warning until a
+        later release."""
+        warn_user(
+            "TrainContext.make_scored_actions is now executed_action_maps; the"
+            " old name still works and goes in a later release.",
+            FutureWarning,
+        )
+        return self.executed_action_maps(batch)
 
     def make_actor_critic(
         self,

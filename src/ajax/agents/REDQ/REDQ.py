@@ -60,9 +60,9 @@ from ajax.agents.SAC.SAC import (
     sample_next_actions,
 )
 from ajax.agents.temperature import (
+    apply_actor_step_when_due_then_update_temperature,
     create_alpha_train_state,
     get_alpha,
-    keep_actor_then_update_temperature,
     update_soft_actor,
 )
 from ajax.controller import critic_action_units, leave_unchanged
@@ -211,7 +211,7 @@ class REDQ(REDQWiring):
         )
         stepped = stepped.replace(critic_state=critic_state, alpha=learned)
         agent_state, (policy_aux, policy_metrics), temperature_aux = (
-            keep_actor_then_update_temperature(
+            apply_actor_step_when_due_then_update_temperature(
                 self,
                 agent_state.replace(alpha=learned),
                 stepped,
@@ -258,7 +258,7 @@ class REDQ(REDQWiring):
             self.subset_size,
             self.reward_scale,
             carries,
-            context.make_scored_actions(batch).map_next_actions,
+            context.executed_action_maps(batch).at_next_obs,
         )
 
         def critic_loss(

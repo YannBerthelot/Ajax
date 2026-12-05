@@ -73,9 +73,9 @@ from ajax.agents.SAC.SAC import (
     sample_next_actions,
 )
 from ajax.agents.temperature import (
+    apply_actor_step_when_due_then_update_temperature,
     create_alpha_train_state,
     get_alpha,
-    keep_actor_then_update_temperature,
     update_soft_actor,
 )
 from ajax.controller import feature_width, policy_action_dim
@@ -185,7 +185,7 @@ class RVISAC(RVISACWiring):
             agent_state, batch, carries, context
         )
         agent_state, (policy_aux, policy_metrics), temperature_aux = (
-            keep_actor_then_update_temperature(
+            apply_actor_step_when_due_then_update_temperature(
                 self,
                 agent_state,
                 stepped,
@@ -220,13 +220,13 @@ class RVISAC(RVISACWiring):
         the offsets'."""
         critic_key, agent_state = agent_state.get_keys_and_new_state()
         critic_state = agent_state.critic_state
-        scored = context.make_scored_actions(batch)
+        to_executed = context.executed_action_maps(batch)
         next_actions, next_log_probs = sample_next_actions(
             agent_state.actor_state,
             batch.next_obs,
             derive_key(critic_key, "next_actions"),
             carries,
-            scored.map_next_actions,
+            to_executed.at_next_obs,
         )
         next_q = q_values(
             critic_state,

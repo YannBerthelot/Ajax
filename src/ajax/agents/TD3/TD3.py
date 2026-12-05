@@ -281,7 +281,7 @@ class TD3(
             self.target_noise_clip,
             self.reward_scale,
             carries,
-            context.make_scored_actions(batch).map_next_actions,
+            context.executed_action_maps(batch).at_next_obs,
         )
         compute_critic_loss_on_batch = partial(
             compute_critic_loss,
@@ -319,7 +319,7 @@ class TD3(
         """The deterministic policy-gradient step on -Q1(s, mu(s)), then
         both targets' Polyak update."""
         actor_key = update_steps.derive_actor_key(agent_state)
-        scored = context.make_scored_actions(batch)
+        to_executed = context.executed_action_maps(batch)
 
         def policy_loss(params: FrozenDict) -> tuple[jax.Array, Any, jax.Array]:
             loss, (aux, pi_mean) = compute_policy_loss(
@@ -328,7 +328,7 @@ class TD3(
                 agent_state.critic_state,
                 batch.obs,
                 carries,
-                scored.map_actions,
+                to_executed.at_obs,
                 critics_minimum=self.memory is not None,
             )
             return loss, aux, pi_mean

@@ -27,6 +27,7 @@ from ajax.environments.utils import critic_action_units as env_critic_action_uni
 from ajax.extensions.base import extension_key_names
 from ajax.networks.memory import flatten_carry, tree_where_reset
 from ajax.types import NormalizationInfo
+from ajax.user_warnings import renamed_names
 
 
 class ActingState(NamedTuple):
@@ -320,32 +321,32 @@ def leave_unchanged(actions: jax.Array) -> jax.Array:
     return actions
 
 
-class ScoredActions(NamedTuple):
-    """The maps from the policy's actions at a batch's rows to those the
-    critics score there: at each row's s (map_actions) and at its s'
-    (map_next_actions). Under a residual policy they are the executed
-    actions, from the expert's actions the rows stored at s and s'; without
-    one, the policy's own (leave_unchanged)."""
+class ExecutedActionMaps(NamedTuple):
+    """Maps from the policy's actions at a batch's rows to the actions the
+    env executed there, which the critics score: at each row's s (at_obs)
+    and at its s' (at_next_obs). Under a residual policy the env executes
+    the expert's action plus the policy's, from the expert's actions the rows
+    stored at s and s'; without one, the policy's own (leave_unchanged)."""
 
-    map_actions: Callable[[jax.Array], jax.Array]
-    map_next_actions: Callable[[jax.Array], jax.Array]
+    at_obs: Callable[[jax.Array], jax.Array]
+    at_next_obs: Callable[[jax.Array], jax.Array]
 
 
-def make_scored_actions(
+def executed_action_maps(
     executed: Optional[Callable[[jax.Array, Any], jax.Array]], batch: Any
-) -> ScoredActions:
-    """The ScoredActions of batch's rows (a Transition), from executed,
+) -> ExecutedActionMaps:
+    """The ExecutedActionMaps of batch's rows (a Transition), from executed,
     executed_fn's map (None without a residual policy)."""
     if executed is None:
-        return ScoredActions(leave_unchanged, leave_unchanged)
+        return ExecutedActionMaps(leave_unchanged, leave_unchanged)
 
-    def map_actions(actions: jax.Array) -> jax.Array:
+    def at_obs(actions: jax.Array) -> jax.Array:
         return executed(actions, batch.a_expert)
 
-    def map_next_actions(actions: jax.Array) -> jax.Array:
+    def at_next_obs(actions: jax.Array) -> jax.Array:
         return executed(actions, batch.next_a_expert)
 
-    return ScoredActions(map_actions, map_next_actions)
+    return ExecutedActionMaps(at_obs, at_next_obs)
 
 
 def policy_action_dim(env_args: Any) -> int:
@@ -596,3 +597,13 @@ def make_run_controller(
     if env_args.action_units != controller.action_units:
         controller = replace(controller, action_units=env_args.action_units)
     return controller
+
+
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(
+    __name__,
+    {
+        "ScoredActions": ExecutedActionMaps,
+        "make_scored_actions": executed_action_maps,
+    },
+)

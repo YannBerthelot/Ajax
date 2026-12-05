@@ -60,9 +60,9 @@ from ajax.agents.SAC.SAC import (
     sample_next_actions,
 )
 from ajax.agents.temperature import (
+    apply_actor_step_when_due_then_update_temperature,
     create_alpha_train_state,
     get_alpha,
-    keep_actor_then_update_temperature,
     update_soft_actor,
 )
 from ajax.controller import leave_unchanged
@@ -179,7 +179,7 @@ class ASAC(ASACWiring):
             agent_state, batch, carries, context
         )
         agent_state, (policy_aux, policy_metrics), temperature_aux = (
-            keep_actor_then_update_temperature(
+            apply_actor_step_when_due_then_update_temperature(
                 self,
                 agent_state,
                 stepped,
@@ -236,7 +236,7 @@ class ASAC(ASACWiring):
             alpha,
             self.reward_scale,
             carries,
-            context.make_scored_actions(batch).map_next_actions,
+            context.executed_action_maps(batch).at_next_obs,
         )
 
         def critic_loss(

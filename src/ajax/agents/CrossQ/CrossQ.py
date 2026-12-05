@@ -165,7 +165,7 @@ class CrossQ(CrossQWiring):
             agent_state.actor_state,
             batch.next_obs,
             next_key,
-            map_next_actions=context.make_scored_actions(batch).map_next_actions,
+            map_next_actions=context.executed_action_maps(batch).at_next_obs,
         )
         critic_state = agent_state.critic_state
         rows = jnp.concatenate(
@@ -248,7 +248,7 @@ class CrossQ(CrossQWiring):
         actor_key = update_steps.derive_actor_key(agent_state)
         alpha = get_alpha(agent_state)
         actor_state, critic_state = agent_state.actor_state, agent_state.critic_state
-        scored = context.make_scored_actions(batch)
+        to_executed = context.executed_action_maps(batch)
 
         def policy_loss(params: Any) -> tuple[jax.Array, Any, jax.Array]:
             policy, batch_stats = get_policy_updating_batch_statistics(
@@ -260,7 +260,7 @@ class CrossQ(CrossQWiring):
                 batch.obs,
                 alpha,
                 actor_key,
-                map_actions=scored.map_actions,
+                map_actions=to_executed.at_obs,
             )
             aux = PolicyAuxiliaries(
                 policy_loss=loss, log_pi=log_probs.mean(), q_min=q_values.mean()

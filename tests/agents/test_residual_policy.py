@@ -15,7 +15,7 @@ from ajax import APG, SAC, UDRL
 from ajax.agents.recurrent import q_values
 from ajax.agents.SAC.SAC import compute_soft_policy_loss, sample_next_actions
 from ajax.agents.TD3.TD3 import compute_td3_td_target
-from ajax.controller import make_scored_actions
+from ajax.controller import executed_action_maps
 from ajax.extensions.capabilities import MissingCapability
 from ajax.extensions.expert import ImitationLoss, JSRLCurriculum, ResidualPolicy
 from ajax.extensions.pretrain import ExpertPrefill
@@ -309,21 +309,21 @@ def _put(a: jax.Array, a_expert: Any) -> jax.Array:
 def test_the_soft_core_scores_executed_actions():
     """SAC's equations (REDQ, TQC, ASAC, CrossQ, AVG read them): the
     bootstrap's next actions and the actor's objective, at the scored
-    actions make_scored_actions gives, are the executed ones."""
+    actions executed_action_maps gives, are the executed ones."""
     state = _initial("REDQ")
     obs, key = jnp.ones((4, 3)), jax.random.PRNGKey(0)
     a_expert = jnp.full((4, 1), 0.25)
-    scored = make_scored_actions(
+    to_executed = executed_action_maps(
         _put, SimpleNamespace(a_expert=a_expert, next_a_expert=-a_expert)
     )
     next_actions, _ = sample_next_actions(
-        state.actor_state, obs, key, map_next_actions=scored.map_next_actions
+        state.actor_state, obs, key, map_next_actions=to_executed.at_next_obs
     )
     np.testing.assert_array_equal(next_actions, -0.25)
     actor, critic = state.actor_state, state.critic_state
     alpha = jnp.asarray(1.0)
     _, (_, q, _) = compute_soft_policy_loss(
-        actor.params, actor, critic, obs, alpha, key, None, jnp.min, scored.map_actions
+        actor.params, actor, critic, obs, alpha, key, None, jnp.min, to_executed.at_obs
     )
     at_expert = jnp.min(q_values(critic, critic.params, obs, a_expert), axis=0)
     np.testing.assert_allclose(q, at_expert, rtol=1e-6)
@@ -344,6 +344,6 @@ def test_td3s_target_scores_the_executed_next_action():
         0.2,
         0.5,
         1.0,
-        map_next_actions=make_scored_actions(_put, rows).map_next_actions,
+        map_next_actions=executed_action_maps(_put, rows).at_next_obs,
     )
     np.testing.assert_array_equal(next_actions, 0.25)

@@ -76,6 +76,24 @@ Every default is the authors' (their Table 1 and `rvi_sac.yaml`). The
 | `expert_policy` | `None` | an expert the run tracks; each evaluation logs its return next to the agent's (`Eval/expert bias`) |
 | `extensions` | `()` | research features ([Extensions](../guide/extensions.md)) |
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+`yhisaki/average-reward-drl` at `b5b0d31`, under `average_reward_drl/`.
+
+| Choice | Source |
+| --- | --- |
+| One learning rate, `3e-4`, for every Adam, torch's epsilon `1e-8`; no gradient clip; the temperature learned from 1 towards `-dim A` | the paper's Table 1, `experiments/conf/algo/rvi_sac.yaml` and `common.yaml` |
+| The offset's rate `kappa` 0.005 | `rvi_sac.yaml`; the constructor's 0.01 is not the runs' |
+| Two critics | `algorithms/rvi_sac.py:52-61` |
+| The update's order | `algorithms/rvi_sac.py:139-254` |
+| The critics', the reset critic's and the offsets' steps | `algorithms/rvi_sac.py:151-202` |
+| Each critic's mean squared error, summed | `algorithms/rvi_sac.py:176-178` |
+| The temperature on the actor's own sample, drawn before its step | `algorithms/rvi_sac.py:216-241` |
+| Every layer orthogonal with gain `sqrt(1/3)`, zero biases | `algorithms/rvi_sac.py:54-89`, `modules.py:40-43, :79-83` |
+| Evaluation at the mean of `tanh` at `mu +- sigma`; torch's exact `TanhTransform` | `modules.py:115-116` |
+
 ## Differences from the reference
 
 One update of each from the same state agrees to within float32 rounding

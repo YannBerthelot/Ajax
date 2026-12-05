@@ -1,0 +1,153 @@
+"""What TD3 needs beside its algorithm: the options it shares with other
+agents, what it declares to the framework and the extensions, how its
+settings reach the networks and optimisers, and its state and metrics.
+
+TD3.py holds the algorithm and its hyperparameters; docs/algorithms/td3.md
+gives each default's source.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, ClassVar, Optional
+
+import jax
+import jax.numpy as jnp
+from flax import struct
+
+from ajax.agents.families import (
+    BELLMAN_CONTEXT,
+    EncoderSharing,
+    ExpertGuided,
+    GradientClipping,
+    ObservationNormalization,
+    PolicyUpdateStart,
+    RecurrentReplayAgent,
+    RewardNormalization,
+)
+from ajax.agents.recurrent import ni_initialisation
+from ajax.networks.utils import TORCH_LINEAR
+from ajax.state import BaseAgentState
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class TD3Wiring(
+    PolicyUpdateStart,
+    GradientClipping,
+    ObservationNormalization,
+    RewardNormalization,
+    ExpertGuided,
+    EncoderSharing,
+    RecurrentReplayAgent,
+):
+    """TD3's base: the families it belongs to, the generic options it
+    exposes at their usual defaults, and its declarations."""
+
+    #: Collection's action selection, in place of TD3's Gaussian exploration
+    #: (AjaxExperiments' TD3 variants).
+    action_pipeline: Optional[Callable] = None
+
+    # -- Declarations: what the framework and the extensions read ------------
+    name = "TD3"
+    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
+    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
+    sweepable: ClassVar[frozenset[str]] = frozenset(
+        {
+            "actor_learning_rate",
+            "critic_learning_rate",
+            "exploration_noise",
+            "gamma",
+            "reward_scale",
+            "target_noise_clip",
+            "target_policy_noise",
+            "tau",
+        }
+    )
+    capabilities = frozenset(
+        {
+            "actor",
+            "critic_ensemble",
+            "discounted",
+            "next_action_target",
+            "obs_networks",
+            "off_policy",
+            "one_step_target",
+            "q_critic",
+            "replay",
+            "target_critic",
+            "reward_learning",
+            "warmup",
+        }
+    )
+    extension_context = RecurrentReplayAgent.extension_context.union(BELLMAN_CONTEXT)
+    stores_expert_actions = True
+    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
+        {"raw_next_obs", "return_to_go"}
+    )
+
+    def _policy_delay(self: Any) -> int:
+        delay = self.policy_delay
+        assert delay is not None  # resolved before the agent is built
+        return delay
+
+    def keeps_actor_metrics(self) -> bool:
+        """The policy delay skips the actor on some updates."""
+        return True
+
+    # -- How the options reach the networks and optimisers -------------------
+    def actor_critic_args(self: Any) -> dict[str, Any]:
+        """Every layer starts as torch's nn.Linear, as the reference's do;
+        recurrent TD3 starts as its own reference's networks."""
+        args: dict[str, Any] = {"squash": True}
+        if self.memory is not None:
+            args.update(ni_initialisation(deterministic=True))
+            return args
+        init = ("encoder_kernel_init", "mean_kernel_init", "value_kernel_init")
+        args.update(dict.fromkeys(init, TORCH_LINEAR))
+        return args
+
+    def optimizer_settings(self) -> dict[str, Any]:
+        return {"eps": 1e-8}  # torch's Adam, as the reference
+
+    # -- Refusing what cannot run --------------------------------------------
+    def setup(self) -> None:
+        # The user's pipeline replaces the default one, which alone runs the
+        # warm-up's chooser.
+        if self.action_pipeline is not None and self.env_args.warmups:
+            names = [warmup.name for warmup in self.env_args.warmups]
+            raise ValueError(
+                f"TD3's action_pipeline never sees the warm-up's chooser {names}:"
+                " pass one or the other."
+            )
+
+
+# -- State and logged metrics -------------------------------------------------
+@struct.dataclass(kw_only=True)
+class TD3State(BaseAgentState):
+    """TD3's state: the base state's fields."""
+
+
+@struct.dataclass
+class PolicyAuxiliaries:
+    policy_loss: jax.Array
+    q_mean: jax.Array
+    # Before clipping; the loss builds these metrics before the gradient
+    # exists, the step fills it in.
+    grad_norm: jax.Array | float = jnp.nan
+
+
+@struct.dataclass
+class ValueAuxiliaries:
+    critic_loss: jax.Array
+    target_q: jax.Array
+    q_pred_min: jax.Array
+    q_gap: jax.Array  # mean max - min over the critics: |Q1 - Q2| for two
+    target_noise_clip_frac: jax.Array  # share of the target noise clipped
+    grad_norm: jax.Array | float = jnp.nan  # as the policy's
+
+
+@struct.dataclass
+class AuxiliaryLogs:
+    policy: PolicyAuxiliaries
+    value: ValueAuxiliaries
+    extensions: dict  # the extensions' training metrics

@@ -118,6 +118,30 @@ Each update samples one replay batch and runs, in the reference's order:
    terminated) V(s')`, their squared errors summed.
 4. **Targets.** The target critics move by Polyak averaging at rate `tau`.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in
+`ikostrikov/implicit_q_learning` at `09d7002`.
+
+| Choice | Source |
+| --- | --- |
+| The update's order: value, actor, critics, target critics | `learner.py` (`_update_jit`) |
+| Expectile 0.7 and temperature 3 (locomotion) | `configs/mujoco_config.py` |
+| 256-256 ReLU networks | `configs/mujoco_config.py` |
+| Orthogonal kernels with gain `sqrt(2)` | `common.py` (`default_init`) |
+| Adam at `3e-4` for the actor, the critics and the value, epsilon `1e-8` (optax's) | `configs/mujoco_config.py`, `learner.py` |
+| A Gaussian on a `tanh` mean, one learned log-std per action dimension, clipped to `[-5, 2]` | `policy.py` |
+| Samples acting clipped to `[-1, 1]`, and stored clipped | `learner.py` (`sample_actions`), `train_finetune.py` |
+| Batches of 256, `gamma` 0.99, `tau` 0.005 | `configs/mujoco_config.py` |
+| The actor's cosine decay to 0 | `learner.py:63, :85-86` (`opt_decay_schedule="cosine"`) |
+| A constant actor rate when fine-tuning | `configs/antmaze_finetune_config.py:21` |
+| The expectile loss, V's regression | `critic.py` (`loss`, `update_v`) |
+| The advantage weights and the weighted regression | `actor.py` |
+| The critics' target and their summed losses | `learner.py`, `critic.py` (`update_q`) |
+| Fine-tuning online with the offline rows kept in the replay | the paper, Section 5.3; `train_finetune.py` |
+| The AntMaze preset | `configs/antmaze_config.py:15-16`; its reward shift `train_offline.py:68-69`, the locomotion scale `:35-52` |
+
 ## Differences from the reference
 
 The update follows the reference's equations and order

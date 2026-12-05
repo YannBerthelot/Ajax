@@ -101,6 +101,29 @@ above, the reference's `dmc_proprio` (`configs.yaml:44`, `:84`,
 The reference's other domains (Atari, Crafter, DMLab, Procgen) observe
 images, which Ajax's DreamerV3 does not encode yet.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default and step comes from is listed here. Unless noted, paths are in
+`danijar/dreamerv3` at `29eb964` (the paper-era `2411f7d` with its
+replay-context fix).
+
+| Choice | Source |
+| --- | --- |
+| `model_size="12m"`, `train_ratio` 512 (the vector-observation configuration, `dmc_proprio`) | `dreamerv3/configs.yaml:232-236`; the defaults block has the 200m widths (`:113`) and a ratio of 32 (`:52`) |
+| 16 environments | `configs.yaml:44` (`run.num_envs`) |
+| The model sizes and their widths | `configs.yaml` `size1m` ... `size400m` |
+| World model: depths, 255 bins, free nats 1, unimix 1%, loss scales | `configs.yaml` `dyn`, `enc`, `dec`, `rewhead`, `conhead`, `rssm_loss`, `loss_scales`; the paper's Table 4 |
+| Actor-critic: depths, `imag_horizon` 15, `return_horizon` 333, lambdas 0.95, `actent` 3e-4, the slow critic, the return normaliser, the std range | `configs.yaml:127-146` |
+| LaProp, learning rate `4e-5`, adaptive clipping 0.3, epsilon `1e-20`, 1,000-update warmup | `configs.yaml` `opt` |
+| Batches of 16 sequences of 64 rows, one more row of replay context | `configs.yaml` `batch_size`, `batch_length`, `replay_context` |
+| `replay_capacity` 5,000,000 | the paper's Table 4 |
+| Acting and storing one row per environment, its action zeroed at `is_last` | `embodied/core/driver.py:55-81`, `embodied/replay/replay.py:97-144` |
+| The training-start gate and the train ratio (`TrainRatio`) | `embodied/run/train.py:26-28`, `:69-91`; `embodied/core/when.py:26-42` |
+| `env_frames`, rows times the action repeat | `2411f7d` `dreamerv3/main.py:124-132`, `embodied/core/logger.py:32` |
+| The training metrics' means restart after each log | `embodied/run/train.py:113-121` |
+| The DMC preset | `configs.yaml:44`, `:84` (action repeat 2), `:232-236` |
+
 ## Differences from the reference
 
 Each is in [deviations.md](../world_models/deviations.md), under its

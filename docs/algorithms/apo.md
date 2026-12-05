@@ -94,6 +94,34 @@ Without that penalty the values are defined only up to a constant and can
 drift. Each minibatch then takes one step of both networks down the sum of
 PPO's clipped surrogate, the value loss and the entropy bonus.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in xtma/apo at
+`bfcd997`, under `apo/`; rlpyt paths are in the authors' fork, xtma/rlpyt
+at `e28bb20`.
+
+| Choice | Source |
+| --- | --- |
+| 10 environments of 200 steps, 2,000 samples per update | `experiments/configs/mujoco/apg/mujoco_appo.py:27-28` (`batch_B`, `batch_T`) |
+| One Adam over the whole model at `3e-4`, unscheduled, torch's epsilon `1e-8` | `algos/apg/base.py:28`; `mujoco_appo.py:5, :16` |
+| 64-64 tanh layers for the mean and the value, torch's Linear initialisation | the model config sets only `normalize_observation` (`mujoco_appo.py:20`, `exp.py:38`), so rlpyt's `MujocoFfModel` builds them (`rlpyt/models/pg/mujoco_ff_model.py:21-22, :33-49`; `rlpyt/models/mlp.py:27-31`) |
+| One gradient clip of 10 over both networks | `algos/apg/appo.py:106-112`; `mujoco_appo.py:8` |
+| `TORCH_CLIP_EPS`, the `1e-6` added to the norm before dividing | torch 1.5.1 (rlpyt's pin), `torch/nn/utils/clip_grad.py:33-37` |
+| Entropy bonus 0.01, the Gaussian's entropy summed over the action dimensions | `mujoco_appo.py:9`; `appo.py:155-158`; `rlpyt/distributions/gaussian.py:81-103` |
+| `vf_coef` 1 | `appo.py:27, :152-153` (`value_loss_coeff`, which `mujoco_appo.py` leaves) |
+| Ratio clip 0.2 | `mujoco_appo.py:14` |
+| 10 epochs of 20 minibatches of shuffled single steps | `mujoco_appo.py:12-13`; `appo.py:100-103` |
+| `gae_lambda` 0.95, `alpha` 0.1 (`lr_eta`), `nu` 1 (`rm_vbias_coeff`) | `mujoco_appo.py:6-7, :11`; the run grid sweeps all three per task (`run_exp.py:53-55`) |
+| GAE with discount 1 on `r - rho` | `algos/utils.py` (`generalized_advantage_estimation`), `algos/apg/base.py` (`process_returns`); discount 1 is the run grid's (`run_exp.py:52`), replacing the 0.99 of `mujoco_appo.py:10` |
+| Time-limited rows leave the loss | `base.py:73-77` (`bootstrap_timelimit`); `rlpyt/utils/tensor.py` (`valid_mean`) |
+| `rho` and `b` set to the first rollout's means | `base.py:43-50` (`eta` and `value_bias` start as `None`) |
+| The value bias subtracted from the critic's target | `algos/apg/` (the paper's value bias penalty) |
+| Advantages not normalised; when normalised, over the trained rows with torch's unbiased std, floored at `1e-6` | `mujoco_appo.py:15`; `base.py:79-88` |
+| The Gaussian's mean is tanh of the mean layer, one learned log-std per action dimension starting at 0, no clip, no squash | `exp.py:17, :38` (rlpyt's `MujocoFfAgent`); `rlpyt/models/pg/mujoco_ff_model.py:23-24, :40-41, :50, :78`; `rlpyt/agents/pg/gaussian.py:34-38`; `rlpyt/distributions/gaussian.py:81-97, :108-134, :208` |
+| The raw sample sent to the environment | `rlpyt/envs/gym.py:66-67` |
+| No output LayerNorm in the encoder | `rlpyt/models/mlp.py:27-35` |
+
 ## Differences from the reference
 
 Each is a default the constructor can set.

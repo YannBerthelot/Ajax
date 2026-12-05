@@ -1,9 +1,8 @@
 """CrossQ (Bhatt et al., ICLR 2024): SAC without target networks, for
 continuous actions.
 
-One update on a replay batch, in the order of the reference
-(adityab/CrossQ@a318a26, sbx/sac/sac.py:195-400), each line one method
-below or one of SAC's equations (ajax.agents.SAC.SAC)::
+One update on a replay batch, in the order of the reference, each line one
+method below or one of SAC's equations (ajax.agents.SAC.SAC)::
 
     a' ~ pi(. | s'), log pi(a' | s')                          sample_next_actions
     Q(s, a), Q(s', a') in one training pass over both               update_critic
@@ -22,34 +21,34 @@ together, so that both share the batch statistics: the bootstrap reads that
 pass's second half, the next states', and no gradient flows back through
 it. a' comes from the actor reading its running statistics, and so does
 every critic read outside the critic loss.
+
+What CrossQ shares with other agents (its families, declarations, state
+and metrics) is in wiring.py, its presets in presets.py;
+docs/algorithms/crossq.md gives each default's source.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
-from types import MappingProxyType
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
-from flax import struct
 from flax.serialization import to_state_dict
 
 from ajax.agents import update_steps
 from ajax.agents.critics import CoreCriticAux, compute_q_regression_loss
-from ajax.agents.families import (
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
-    ReplayAgent,
-    RewardNormalization,
-    TrainContext,
+from ajax.agents.CrossQ.presets import PRESETS as PRESETS  # read by CrossQ.preset
+from ajax.agents.CrossQ.wiring import LECUN as LECUN
+from ajax.agents.CrossQ.wiring import (
+    AuxiliaryLogs,
+    CrossQState,
+    CrossQWiring,
+    PolicyAuxiliaries,
 )
-from ajax.agents.presets import Preset
+from ajax.agents.CrossQ.wiring import make_batch_renorm_mlp as make_batch_renorm_mlp
+from ajax.agents.families import TrainContext
 from ajax.agents.recurrent import sample_replay
 from ajax.agents.SAC.SAC import (
     compute_alpha_temperature_loss,
@@ -58,8 +57,6 @@ from ajax.agents.SAC.SAC import (
     sample_next_actions,
 )
 from ajax.agents.temperature import (
-    SoftActorCriticState,
-    TemperatureAuxiliaries,
     create_alpha_train_state,
     get_alpha,
     update_temperature_when_due,
@@ -72,37 +69,16 @@ from ajax.networks.networks import (
 )
 from ajax.state import Transition
 
-#: The authors' layers are flax's defaults: lecun-normal kernels, zero biases.
-LECUN = "lecun_normal"
-#: The one task the authors' runs set apart (adityab/CrossQ@a318a26,
-#: train.py:200): Swimmer discounts at 0.9999, every other task at 0.99.
-PRESETS = {
-    "Swimmer": Preset(
-        {"gamma": 0.9999}, "adityab/CrossQ@a318a26 train.py:200 (Swimmer-v4)"
-    )
-}
-
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class CrossQ(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    ReplayAgent,
-):
+class CrossQ(CrossQWiring):
     """CrossQ: SAC without target networks, its actor and critics
     batch-renormalised, its critics trained on one pass over the rows and
-    their next states (the module's equations).
-
-    Defaults are the authors' train.py -algo crossq
-    (adityab/CrossQ@a318a26, train.py:126-136, :171-200): Batch
-    Renorm MLPs, the actor 256 wide and the critics 2048; a squashed
-    Gaussian actor whose log-std head starts at 0; Adam at 1e-3 with beta1
-    0.5 and optax's eps 1e-8; the actor and the temperature stepping every
-    3rd update; a target entropy of -1 per action dimension.
+    their next states. The defaults are the authors' (sources in
+    docs/algorithms/crossq.md): Batch Renorm MLPs, a squashed Gaussian actor
+    whose log-std head starts at 0, Adam with beta1 0.5, the actor and the
+    temperature stepping every 3rd update, a target entropy of -1 per action
+    dimension.
 
     Args:
         learning_rate: The actor's and the critics' (and the temperature's,
@@ -110,6 +86,8 @@ class CrossQ(
         actor_width: The units of the actor's two hidden layers.
         critic_width: The units of the critics' two hidden layers; the
             paper's are 2048 wide (SBX's 1024).
+        policy_delay: The actor and the temperature step every
+            policy_delay-th update.
         adam_beta_1: The actor's and the critics' Adam beta1; the
             temperature's Adam keeps 0.9, as the authors'.
     """
@@ -126,44 +104,6 @@ class CrossQ(
     buffer_size: int = int(1e6)
     batch_size: int = 256
     learning_starts: int = 5000
-
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: with the temperature's from EntropyTemperature. A CrossQ sweep rounds
-    #: apart from separate runs sooner than the other agents' (its moments
-    #: are of order 10, and no target network damps a difference), so
-    #: tests/agents/test_sweep_every_agent.py checks each against a sweep of
-    #: the agent built with the value.
-    sweepable: ClassVar[frozenset[str]] = frozenset({"gamma", "reward_scale"})
-    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
-        {
-            "alpha_learning_rate": (
-                "CrossQ steps its temperature at the actor's rate unless given"
-                " one (None), and a sweep varies numbers."
-            ),
-        }
-    )
-
-    def actor_critic_args(self) -> dict[str, Any]:
-        return {
-            "actor_learning_rate": self.learning_rate,
-            "critic_learning_rate": self.learning_rate,
-            "actor_architecture": make_batch_renorm_mlp(self.actor_width),
-            "critic_architecture": make_batch_renorm_mlp(self.critic_width),
-            "squash": True,
-            "encoder_kernel_init": LECUN,
-            "value_kernel_init": LECUN,
-            "mean_kernel_init": LECUN,
-            "log_std_kernel_init": LECUN,
-            "log_std_init": 0.0,
-        }
-
-    def optimizer_settings(self) -> dict[str, Any]:
-        # The authors' optax.adam: its default eps, their beta1 (train.py).
-        return {"eps": 1e-8, "beta_1": self.adam_beta_1}
-
-    def keeps_actor_metrics(self) -> bool:
-        """The policy delay skips the actor on some updates."""
-        return True
 
     def init(self, key: jax.Array, context: TrainContext) -> CrossQState:
         """A squashed Gaussian actor, num_critics Q critics without
@@ -192,8 +132,7 @@ class CrossQ(
     ) -> tuple[CrossQState, AuxiliaryLogs]:
         """A critic step on a fresh replay batch, then, on the
         policy_delay-th, an actor and a temperature step on the same
-        batch (the authors' (n_updates + i + 1) % policy_delay,
-        sbx/sac/sac.py:201)."""
+        batch (the authors' (n_updates + i + 1) % policy_delay)."""
         sample_key, agent_state = agent_state.get_keys_and_new_state()
         batch, _ = sample_replay(agent_state, context.buffer, sample_key)
         agent_state, value_aux, value_metrics = self.update_critic(
@@ -218,16 +157,15 @@ class CrossQ(
     def update_critic(
         self, agent_state: CrossQState, batch: Transition, context: TrainContext
     ) -> tuple[CrossQState, CoreCriticAux, dict]:
-        """One critic step on one training pass over (s, a) and (s',
-        a'), its running statistics kept (sbx/sac/sac.py:251-342);
-        a' is executed (a residual policy's)."""
+        """One critic step on one training pass over (s, a) and (s', a'),
+        its running statistics kept; a' is executed (a residual policy's)."""
         critic_key, next_key, agent_state = agent_state.get_keys_and_new_state(2)
         alpha = get_alpha(agent_state)
         next_actions, next_log_probs = sample_next_actions(
             agent_state.actor_state,
             batch.next_obs,
             next_key,
-            map_next_actions=context.make_scored_actions(batch).map_next_actions,
+            map_next_actions=context.executed_action_maps(batch).at_next_obs,
         )
         critic_state = agent_state.critic_state
         rows = jnp.concatenate(
@@ -306,11 +244,11 @@ class CrossQ(
     ) -> tuple[CrossQState, tuple]:
         """The actor step in training, the critics read with their running
         statistics (at the executed actions, a residual policy's), then the
-        temperature's on the same samples (sbx/sac/sac.py:355-400)."""
+        temperature's on the same samples."""
         actor_key = update_steps.derive_actor_key(agent_state)
         alpha = get_alpha(agent_state)
         actor_state, critic_state = agent_state.actor_state, agent_state.critic_state
-        scored = context.make_scored_actions(batch)
+        to_executed = context.executed_action_maps(batch)
 
         def policy_loss(params: Any) -> tuple[jax.Array, Any, jax.Array]:
             policy, batch_stats = get_policy_updating_batch_statistics(
@@ -322,7 +260,7 @@ class CrossQ(
                 batch.obs,
                 alpha,
                 actor_key,
-                map_actions=scored.map_actions,
+                map_actions=to_executed.at_obs,
             )
             aux = PolicyAuxiliaries(
                 policy_loss=loss, log_pi=log_probs.mean(), q_min=q_values.mean()
@@ -351,57 +289,3 @@ class CrossQ(
             compute_alpha_temperature_loss,
         )
         return agent_state, (aux, temperature, metrics)
-
-    # -- What extensions may rely on (ajax.extensions.capabilities) ----------
-    name = "CrossQ"
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "reward_learning",
-            "warmup",
-        }
-    )
-    trains_batch_norm = True
-    stores_expert_actions = True
-    supported_buffer_fields = ReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs", "return_to_go"}
-    )
-
-
-# -- CrossQ's own helpers; its equations are SAC's ---------------------------
-def make_batch_renorm_mlp(width: int) -> tuple[str, ...]:
-    """The authors' MLP: Batch Renorm on the input and after each of two
-    ReLU layers of width units (sbx/sac/policies.py:199-231)."""
-    layer = (str(width), "relu", "batchrenorm")
-    return ("batchrenorm", *layer, *layer)
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class CrossQState(SoftActorCriticState):
-    """CrossQ's state: a soft actor-critic's, its critics without targets."""
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: CoreCriticAux
-    extensions: dict  # the extensions' training metrics

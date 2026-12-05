@@ -30,16 +30,26 @@ PyPI as `ajax-rl`.
   `MinibatchScheme`, `choose_minibatch_scheme`, `check_minibatch_scheme` and
   `train_on_minibatches_for_epochs`; `ajax.networks.sharing.with_critic_encoder`
   is now `use_critic_encoder`, and `ajax.agents.recurrent.predict_value_in_pieces`
-  is now `predict_value_in_chunks`. The old names still work, with a
+  is now `predict_value_in_chunks`. For the soft actor-critics,
+  `ajax.controller.make_scored_actions` and `ScoredActions` are now
+  `executed_action_maps` and `ExecutedActionMaps`, whose maps are `at_obs`
+  and `at_next_obs` (`TrainContext.make_scored_actions` is now
+  `executed_action_maps` too), and
+  `ajax.agents.temperature.keep_actor_then_update_temperature` is now
+  `apply_actor_step_when_due_then_update_temperature`. The old names still work, with a
   warning, and go in a later release. Upgrade note: `compute_rollout_values` takes
   `num_minibatches` instead of `pieces` and chooses itself whether to value
   the rollout in chunks (only a critic with a convolution does), and
   `predict_value_in_chunks` takes `num_chunks` instead of `pieces`.
-- **PPO's source reads as the algorithm.** `ajax/agents/PPO/PPO.py` keeps
-  the hyperparameters, the update and the losses; the options PPO shares
-  with other agents, its declarations, state and metrics are in `wiring.py`
-  beside it, and its presets in `presets.py`. Every name still imports from
-  `ajax.agents.PPO.PPO`. The defaults' sources are listed in the PPO page.
+- **Every agent's source reads as the algorithm.** Each agent's main file,
+  `ajax/agents/<Agent>/<Agent>.py`, keeps the hyperparameters and the
+  algorithm: its initial state, its update and the steps and losses in it.
+  What the agent shares with others (the families it belongs to, its
+  declarations, how its settings reach the networks and optimisers, its
+  checks, state and metrics) is in `wiring.py` beside it, and its presets in
+  `presets.py`. Every name still imports from `ajax.agents.<Agent>.<Agent>`.
+  Each agent's page lists where its defaults come from. No agent's
+  behaviour changes.
 - **octax:brix is back in the speed comparison**, timed again with these
   changes on octax 0.1.1, as Ajax's `octax` extra installs it.
 

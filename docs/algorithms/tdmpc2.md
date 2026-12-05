@@ -102,6 +102,32 @@ Gymnasium's MuJoCo tasks in general, Hopper included, which the reference
 does not list. A task that terminates also needs `episodic=True`, as in
 `TDMPC2.preset("MuJoCo", "mujoco:Hopper-v5", episodic=True)`.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+nicklashansen/tdmpc2 at `5f6fade` (the agent) or `b67b21c` (the trainers),
+under `tdmpc2/`; "spec" is the [TD-MPC2 specification](../world_models/tdmpc2_spec.md)
+and "DESIGN" the [design notes](../world_models/DESIGN.md).
+
+| Choice | Source |
+| --- | --- |
+| Every hyperparameter and its default (`lr` is `learning_rate`) | `config.yaml`; spec sections 1-4, DESIGN section 4 |
+| The `model_size` presets and their widths | spec 1.20 |
+| The encoder at `learning_rate * enc_lr_scale`; `weight_decay` is Ajax's, 0 keeping plain Adam | `tdmpc2.py:21-28` |
+| `gamma=None`: `clip((T/5 - 1) / (T/5), 0.95, 0.995)` | spec 2.20, `tdmpc2.py:36-49` |
+| `seed_steps=None`: `max(1000, 5 T)` | spec 4.3, `envs/__init__.py:81` |
+| The online loop: random actions up to step `S`, a burst of `S` updates, then one update per step | `trainer/online_trainer.py:67-117` (`:97-100`, `:105-112`), unchanged at `5f6fade`; spec 4.C; DESIGN sections 2, 4.4 |
+| `updates_per_step` 1, which `config.yaml` does not expose | `online_trainer.py:105-112`; deviation T28 |
+| The evaluation in `eval_mode` | `online_trainer.py:27-48`, spec 4.21 |
+| The agent's state | DESIGN section 4.5 |
+| `episodic=True` | the latest code's episodic mode, `eece801`; deviation T29 |
+| The MuJoCo preset | `eece801`, `envs/mujoco.py:57-58` |
+| Multi-task: offline only, 10M updates at batch 1024 | `train.py:52`; spec 3.25, 4.1, 4.B; DESIGN section 7 |
+| Multi-task: the task embedding, padding, masks and per-task discounts | spec 1.21-1.23, 2.18, 2.20, 3.9 |
+| Multi-task: `task_dim` 96 at every size | spec 4.28; deviation T14 |
+| Multi-task: the evaluation and its normalised score `return / 10` | `trainer/offline_trainer.py:22-39`, `evaluate.py:91-94`, spec 4.15-4.20; deviation T16 |
+
 ## Differences from the reference
 
 Each is in [deviations.md](../world_models/deviations.md), under its
@@ -123,6 +149,9 @@ number.
   the episodic mode as well (T29).
 - **Several environments** (T7). `n_envs > 1` plans for each environment
   separately and takes `n_envs` updates per step; the reference uses one.
+- **Multi-task evaluation** (T15). The task embedding's max-norm renorm
+  applies at evaluation but is not written back, since an evaluation
+  cannot write parameters; the reference persists it.
 - **The DMC tasks** run on MuJoCo Playground's MJX ports, whose physics
   differ from dm_control's (E18), so comparisons with the published curves
   are approximate.

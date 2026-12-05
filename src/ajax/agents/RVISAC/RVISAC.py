@@ -8,8 +8,7 @@ ajax.agents.centering). A termination is a step into the reset state, which
 the replay stores as its next observation (interaction.bootstrap_obs), and
 costs c: a Lagrange multiplier that holds the termination rate, which a reset
 critic learns, at most at eps (ajax.agents.reset_cost). One update on a replay
-batch, in the order of the authors' code (yhisaki/average-reward-drl@b5b0d31,
-average_reward_drl/algorithms/rvi_sac.py:139-254)::
+batch, in the order of the authors' code::
 
     a' ~ pi(. | s'), V'(s') = min_i Q_target_i(s', a') - alpha log pi(a' | s')
                                                   sample_next_actions (SAC's)
@@ -25,17 +24,20 @@ average_reward_drl/algorithms/rvi_sac.py:139-254)::
                                      compute_alpha_temperature_loss (CrossQ's)
     c <- max(0, c after an Adam step down -c (xi_reset - eps))  step_reset_cost
     Q_target, Q_reset_target <- tau Q + (1 - tau) Q_target
+
+What RVI-SAC shares with other agents (its families, declarations, state
+and metrics) is in wiring.py; docs/algorithms/rvisac.md gives each
+default's source.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Optional, Union
+from typing import Any, Optional, Union
 
 import jax
 import jax.numpy as jnp
-from flax import struct
 from flax.core import FrozenDict
 from flax.serialization import to_state_dict
 
@@ -47,28 +49,10 @@ from ajax.agents.centering import (
     TDErrorCentering,
 )
 from ajax.agents.critics import compute_mean_critic_loss
-from ajax.agents.families import (
-    EncoderSharing,
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
-    RecurrentReplayAgent,
-    RewardNormalization,
-    TrainContext,
-)
-from ajax.agents.recurrent import (
-    RecurrentCarries,
-    ni_initialisation,
-    q_values,
-    sample_replay,
-)
+from ajax.agents.families import TrainContext
+from ajax.agents.recurrent import RecurrentCarries, q_values, sample_replay
 from ajax.agents.reset_cost import (
-    ORTHOGONAL_THIRD,
-    TORCH_ADAM_EPS,
     ResetCostSettings,
-    ResetCostState,
     create_reset_cost_state,
     reset_charge,
     reset_critic_input,
@@ -76,17 +60,22 @@ from ajax.agents.reset_cost import (
     step_reset_critic,
     update_reset_target,
 )
+from ajax.agents.RVISAC.wiring import (
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    RVISACState,
+    RVISACWiring,
+    ValueAuxiliaries,
+)
 from ajax.agents.SAC.SAC import (
     compute_alpha_temperature_loss,
     compute_soft_policy_loss,
     sample_next_actions,
 )
 from ajax.agents.temperature import (
-    SoftActorCriticState,
-    TemperatureAuxiliaries,
+    apply_actor_step_when_due_then_update_temperature,
     create_alpha_train_state,
     get_alpha,
-    keep_actor_then_update_temperature,
     update_soft_actor,
 )
 from ajax.controller import feature_width, policy_action_dim
@@ -96,40 +85,29 @@ from ajax.random_keys import derive_key
 from ajax.state import Transition
 from ajax.types import Architecture
 
-#: The authors' twin critics (rvi_sac.py:52-61), whose minimum the target and
-#: the actor read.
+#: The authors' twin critics, whose minimum the target and the actor read.
 NUM_CRITICS = 2
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class RVISAC(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
-    """RVI-SAC: SAC on the average reward by RVI Q-learning (the module's
-    update). It takes no discount.
-
-    Every default is the authors' (their Table 1, experiments/conf/algo/
-    rvi_sac.yaml and common.yaml): one learning rate, 3e-4, for every Adam
-    (torch's eps 1e-8), no gradient clip, the temperature learned from 1
-    towards -dim A.
+class RVISAC(RVISACWiring):
+    """RVI-SAC: SAC on the average reward by RVI Q-learning. It takes no
+    discount. Every default is the authors' (sources in
+    docs/algorithms/rvisac.md): one learning rate, 3e-4, for every Adam, no
+    gradient clip, the temperature learned from 1 towards -dim A.
 
     Args:
         centering: The reference function f(Q) the offset xi follows
             (ajax.agents.centering): the batch mean of the next values at
-            rate 0.005, their kappa (rvi_sac.yaml; the constructor's 0.01 is
-            not their runs'), or another rule (ReferencePoint is their
+            rate 0.005, their kappa (their runs', not their constructor's
+            0.01), or another rule (ReferencePoint is their
             rvi_sac_with_reference).
         reset_cost: The reset cost's settings (ajax.agents.reset_cost):
             their termination-rate target eps 1e-3, a 64-64 reset critic, its
             rate following at kappa; None charges no cost.
         fixed_alpha: Keep the temperature at alpha_init, as SAC's option.
+        batch_size: Rows per update; None is 256, or 64 windows with
+            memory.
     """
 
     actor_learning_rate: float = 3e-4
@@ -142,45 +120,8 @@ class RVISAC(
     centering: CenteringRule = field(default_factory=RVIBatchMean)
     reset_cost: Optional[ResetCostSettings] = field(default_factory=ResetCostSettings)
     buffer_size: int = int(1e6)
-    # None: 256 rows, or 64 windows with memory (RecurrentReplayAgent).
     batch_size: Optional[int] = None  # type: ignore[assignment]
     learning_starts: int = int(1e4)
-
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "reward_scale",
-            "tau",
-        }
-    )
-
-    def actor_critic_args(self) -> dict[str, Any]:
-        # The authors' initialisation (rvi_sac.py:54-89, modules.py:40-43,
-        # :79-83): every layer orthogonal with gain sqrt(1/3) and a zero
-        # bias. Their actor draws the mean and the log-std from one output
-        # layer, one orthogonal matrix; here each head draws its own.
-        # Recurrent RVI-SAC (memory set) starts as Ni et al.'s recurrent SAC,
-        # as the other recurrent off-policy agents do.
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            args.update(ni_initialisation())
-            return args
-        init = ("encoder_kernel_init", "mean_kernel_init", "log_std_kernel_init")
-        args.update(dict.fromkeys((*init, "value_kernel_init"), ORTHOGONAL_THIRD))
-        args.update({"log_std_init": 0.0})  # the log-std head's zero bias
-        return args
-
-    def optimizer_settings(self) -> dict[str, Any]:
-        return {"eps": TORCH_ADAM_EPS}
-
-    def network_settings(self) -> dict[str, Any]:
-        # The authors evaluate at the mean of tanh at mu +- sigma
-        # (modules.py:115-116), not at tanh(mu); their log-prob is torch's
-        # exact TanhTransform, Ajax's default.
-        return {"squash_sigma_point_mean": True}
 
     def init(self, key: jax.Array, context: TrainContext) -> RVISACState:
         """A squashed Gaussian actor, two Q critics with their targets, the
@@ -238,13 +179,13 @@ class RVISAC(
         agent_state, value_aux, value_metrics = self.update_critic(
             agent_state, batch, carries, context
         )
-        # The temperature reads the actor's own sample, drawn before its step
-        # (rvi_sac.py:216-241).
+        # The temperature reads the actor's own sample, drawn before its
+        # step, as the authors' code does.
         stepped, policy_aux, log_probs, policy_metrics = self.update_actor(
             agent_state, batch, carries, context
         )
         agent_state, (policy_aux, policy_metrics), temperature_aux = (
-            keep_actor_then_update_temperature(
+            apply_actor_step_when_due_then_update_temperature(
                 self,
                 agent_state,
                 stepped,
@@ -276,16 +217,16 @@ class RVISAC(
         context: TrainContext,
     ) -> tuple[RVISACState, ValueAuxiliaries, dict]:
         """The critics' step on the RVI target, then the reset critic's and
-        the offsets' (rvi_sac.py:151-202)."""
+        the offsets'."""
         critic_key, agent_state = agent_state.get_keys_and_new_state()
         critic_state = agent_state.critic_state
-        scored = context.make_scored_actions(batch)
+        to_executed = context.executed_action_maps(batch)
         next_actions, next_log_probs = sample_next_actions(
             agent_state.actor_state,
             batch.next_obs,
             derive_key(critic_key, "next_actions"),
             carries,
-            scored.map_next_actions,
+            to_executed.at_next_obs,
         )
         next_q = q_values(
             critic_state,
@@ -310,7 +251,7 @@ class RVISAC(
             loss, aux = compute_mean_critic_loss(
                 params, critic_state, batch.obs, batch.action, target_q, carries
             )
-            # Each critic's own mean squared error, summed (rvi_sac.py:176-178).
+            # Each critic's own mean squared error, summed, as the authors'.
             summed = NUM_CRITICS * loss
             return summed, dataclasses.replace(aux, critic_loss=summed)
 
@@ -378,31 +319,6 @@ class RVISAC(
         )
         return agent_state, aux, log_probs, metrics
 
-    # -- What extensions may rely on (ajax.extensions.capabilities) ----------
-    name = "RVISAC"
-    capabilities = frozenset(
-        {
-            "actor",
-            "continuing_target",
-            "critic_ensemble",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-            "warmup",
-        }
-    )
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs"}
-    )
-
 
 # -- RVI-SAC's equation -------------------------------------------------------
 def compute_rvi_td_target(
@@ -414,41 +330,3 @@ def compute_rvi_td_target(
     """r - xi + V'(s') (Eq. 17), r already charged its reset cost, no cut at
     a termination and no gradient flowing back through it."""
     return jax.lax.stop_gradient(rewards * reward_scale - offset + next_values)
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class RVISACState(SoftActorCriticState):
-    """RVI-SAC's state: a soft actor-critic's plus the offset xi and the reset
-    cost's (None without one)."""
-
-    offset: jax.Array
-    reset_cost: Optional[ResetCostState]
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
-
-
-@struct.dataclass
-class ValueAuxiliaries:
-    critic_loss: jax.Array  # summed over the critics, as the authors'
-    q_pred_min: jax.Array
-    var_preds: jax.Array  # inter-critic variance
-    grad_norm: jax.Array
-    target_q: jax.Array
-    offset: jax.Array  # xi, the reward rate the critics are centred on
-    reset_rate: jax.Array  # xi_reset, the termination rate the reset critic reads
-    reset_cost: jax.Array  # c
-    reset_critic_loss: jax.Array
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics

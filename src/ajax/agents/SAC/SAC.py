@@ -17,103 +17,65 @@ equations under it::
     Q_target <- tau Q + (1 - tau) Q_target                update_target_networks
 
 The actor's and the temperature's steps are kept from their starts
-(policy_update_start, alpha_update_start); the temperature reads the
-log-probabilities of a fresh sample of the stepped actor. A residual policy
-makes the critics score the executed actions, from the expert's stored ones.
+(policy_update_start, alpha_update_start). The steps follow one another:
+the actor reads the stepped critics, the temperature a fresh sample of the
+stepped actor, where the reference code computes every gradient from the
+parameters before the update. A residual policy makes the critics score the
+executed actions, from the expert's stored ones.
 
-Deviation from the reference code (rail-berkeley/softlearning@a1253bc): it
-runs the critics', the actor's and the temperature's training ops in one
-session.run (softlearning/algorithms/sac.py:348-353), so every gradient
-reads the parameters from before the update, and the temperature's loss the
-actor loss's own sample (:267-268, :279-280). Here the steps follow one
-another: the actor reads the stepped critics, the temperature a fresh sample
-of the stepped actor. That is the order of softlearning's later TensorFlow 2
-code (@13cf187, sac.py:277-281) and of CleanRL.
+What SAC shares with other agents (its families, declarations, state and
+metrics) is in wiring.py; docs/algorithms/sac.md gives each default's
+source and how SAC differs from its reference.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, ClassVar, Optional, Union
+from typing import Any, Callable, Optional, Union
 
 import jax
 import jax.numpy as jnp
-from flax import struct
 from flax.core import FrozenDict
 from flax.serialization import to_state_dict
 
 from ajax.agents import update_steps
 from ajax.agents.critics import compute_mean_critic_loss
-from ajax.agents.families import (
-    BELLMAN_CONTEXT,
-    EncoderSharing,
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
-    RecurrentReplayAgent,
-    RewardNormalization,
-    TrainContext,
-)
+from ajax.agents.families import TrainContext
 from ajax.agents.recurrent import (
     RecurrentCarries,
     actor_dist,
-    ni_initialisation,
     q_values,
     sample_replay,
 )
+from ajax.agents.SAC.wiring import GLOROT as GLOROT
+from ajax.agents.SAC.wiring import (
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    SACState,
+    SACWiring,
+    ValueAuxiliaries,
+)
 from ajax.agents.temperature import (
-    SoftActorCriticState,
     TemperatureAuxiliaries,
+    apply_actor_step_when_due_then_update_temperature,
     create_alpha_train_state,
     get_alpha,
-    keep_actor_then_update_temperature,
 )
-from ajax.buffers.utils import get_buffer
 from ajax.controller import leave_unchanged
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import latent
 from ajax.random_keys import split_by_index
 from ajax.state import LoadedTrainState, Transition
-from ajax.types import Architecture, BufferType
-
-#: SAC's reference initialisation, Glorot-uniform kernels and zero biases in
-#: both networks (see SAC.actor_critic_args).
-GLOROT = "xavier_uniform"
+from ajax.types import Architecture
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class SAC(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
-    """Soft Actor-Critic with a learned temperature (the module's update).
-
-    Defaults are the learned-temperature version's (rail-berkeley/
-    softlearning): 256-256 ReLU networks, two critics, Adam at 3e-4 with
-    TensorFlow's eps 1e-8, tau 0.005, gamma 0.99, a target entropy of -1
-    per action dimension, a 1e6 replay, batch 256 and 1e4 warm-up steps
-    (softlearning@a1253bc examples/development/variants.py:92-95, ten
-    episodes of 1,000 steps on its benchmark domains; its base value, :51,
-    is 1e3).
-    The actor and the temperature step with the critics from the first
-    update, as softlearning's single session.run of all its training ops
-    does (a1253bc sac.py:348-353); policy_update_start and
+class SAC(SACWiring):
+    """Soft Actor-Critic with a learned temperature. The defaults are those
+    of the learned-temperature version's reference code, softlearning
+    (sources in docs/algorithms/sac.md). The actor and the temperature step
+    from the first update, as in the reference; policy_update_start and
     alpha_update_start can delay them.
-
-    n_step above 1 is Ajax's and not SAC's: the critics' target sums n_step
-    rewards before it bootstraps, gamma^n in place of gamma, stopping at an
-    episode's end. The return is uncorrected, as Rainbow's is (Hessel et al.
-    2018): no importance weights for steps the current policy would not have
-    taken, and no entropy bonus for the steps between. The first update waits
-    for each env's replay to hold n_step rows, whatever learning_starts.
 
     Args:
         tau: The target critics' Polyak rate.
@@ -123,8 +85,15 @@ class SAC(
             read.
         num_critic_updates: The critic steps of each update, all on the
             same replay batch (REDQ's steps each sample a fresh one).
-        n_step: The steps of the return each target sums (1: SAC's own). A
-            run with memory refuses more than 1.
+        n_step: The rewards each target sums before it bootstraps, with
+            gamma^n in place of gamma, stopping at an episode's end (1:
+            SAC's own). Ajax's option, not SAC's: the return is uncorrected,
+            as Rainbow's, with no importance weights and no entropy bonus
+            for the steps between. The first update waits for each env's
+            replay to hold n_step rows; a run with memory refuses more
+            than 1.
+        batch_size: Rows per update; None is 256, or 64 windows with
+            memory.
     """
 
     actor_learning_rate: float = 3e-4
@@ -139,100 +108,8 @@ class SAC(
     num_critic_updates: int = 1
     n_step: int = 1
     buffer_size: int = int(1e6)
-    # None: 256 rows, or 64 windows with memory (RecurrentReplayAgent).
     batch_size: Optional[int] = None  # type: ignore[assignment]
     learning_starts: int = int(1e4)
-
-    #: The numbers a sweep may vary in one program (ActorCritic.train's sweep).
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "gamma",
-            "tau",
-            "reward_scale",
-        }
-    )
-
-    def check(self) -> None:
-        if self.n_step < 1:
-            raise ValueError(f"SAC's n_step is at least 1, got {self.n_step}.")
-        if self.n_step > 1 and self.memory is not None:
-            raise ValueError(
-                "SAC's n_step folds windows of feedforward rows: a run with"
-                " memory replays windows of its own, so it takes n_step=1."
-            )
-
-    def sweepable_fields(self) -> frozenset[str]:
-        # An n-step replay sums its rewards with the gamma it was built with.
-        fields = super().sweepable_fields()
-        if self.n_step > 1:
-            return fields.difference({"gamma"})
-        return fields
-
-    def run_capabilities(self) -> frozenset[str]:
-        capabilities = super().run_capabilities()
-        if self.n_step == 1:
-            return capabilities
-        return capabilities.difference({"one_step_target"})
-
-    def make_replay_buffer(self) -> BufferType:
-        if self.n_step == 1:
-            return super().make_replay_buffer()
-        batch_size = self.batch_size
-        assert batch_size is not None  # resolved before the agent is built
-        return get_buffer(
-            self.buffer_size,
-            batch_size,
-            self.n_envs,
-            n_step=self.n_step,
-            gamma=self.gamma,
-        )
-
-    def replay_window(self) -> Optional[int]:
-        return self.n_step if self.n_step > 1 else super().replay_window()
-
-    def update_start(self) -> int:
-        """learning_starts, or later: a window needs n_step rows per env."""
-        return max(self.learning_starts, self.n_step * self.n_envs)
-
-    def uniform_steps(self) -> Optional[int]:
-        """As the family's, whatever update_start waits for."""
-        return self.learning_starts
-
-    def actor_critic_args(self) -> dict[str, Any]:
-        # The initialisation of SAC's reference code, Glorot-uniform
-        # kernels and zero biases in both: haarnoja/sac @8258e33
-        # (sac/misc/mlp.py:24-25, :41-49: tf.contrib's
-        # xavier_initializer(), uniform by default at tensorflow 1.4, its
-        # environment.yml's) and rail-berkeley/softlearning @a1253bc,
-        # the learned-temperature code (softlearning/models/
-        # feedforward.py:34-41: Keras Dense, glorot_uniform and zeros by
-        # default at tensorflow 1.12.0, its requirements.txt:87). Both draw
-        # the mean and the log-std from one output layer; here each head
-        # takes Glorot's bound for its own width.
-        # Recurrent SAC (memory set) starts as its reference, Ni et al.'s.
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            args.update(ni_initialisation())
-            return args
-        args.update(
-            {
-                "encoder_kernel_init": GLOROT,
-                "value_kernel_init": GLOROT,
-                "mean_kernel_init": GLOROT,
-                "log_std_kernel_init": GLOROT,
-                "log_std_init": 0.0,
-            }
-        )
-        return args
-
-    def optimizer_settings(self) -> dict[str, Any]:
-        # Adam's eps is TensorFlow's default, 1e-8, which softlearning's
-        # tf.train.AdamOptimizer keeps (a1253bc sac.py:236-244, :318-324);
-        # recurrent SAC's reference (Ni et al., pomdp-baselines e7c19c3
-        # policy_rnn.py:75, :93) keeps torch's, also 1e-8.
-        return {"eps": 1e-8}
 
     def init(self, key: jax.Array, context: TrainContext) -> SACState:
         """A squashed Gaussian actor, num_critics Q critics with their
@@ -288,24 +165,26 @@ class SAC(
             )
             return agent_state, (value_aux, metrics)
 
-        # A carry-only scan that keeps the last step's metrics alone, each
-        # step on a key of its index (update_steps.scan_on_indexed_keys).
+        # The critics step num_critic_updates times on this batch, each step
+        # with a key of its own; the logs keep the last step's metrics.
         agent_state, (value_aux, value_metrics) = update_steps.scan_on_indexed_keys(
             update_critic_once, agent_state, self.num_critic_updates
         )
+        # The actor's step is computed on every update, because the
+        # temperature's step reads its sample, but it replaces the actor only
+        # from policy_update_start on.
         stepped, policy_aux, log_probs, policy_metrics = self.update_actor(
             agent_state, batch, carries, context
         )
         agent_state, (policy_aux, policy_metrics), temperature_aux = (
-            keep_actor_then_update_temperature(
+            apply_actor_step_when_due_then_update_temperature(
                 self,
                 agent_state,
                 stepped,
                 (policy_aux, policy_metrics),
                 log_probs,
                 context.extensions,
-                # Ni et al.'s recurrent SAC steps alpha, not log alpha
-                # (policies/rl/sac.py:38-47).
+                # Ni et al.'s recurrent SAC steps alpha, not log alpha.
                 (
                     compute_alpha_temperature_loss
                     if self.memory is not None
@@ -336,8 +215,16 @@ class SAC(
         critic_key, agent_state = agent_state.get_keys_and_new_state()
         # A truncated row bootstraps on its final observation (bootstrap_obs).
         dones = update_steps.bootstrap_cuts(batch.terminated, context.extensions)
-        scored = context.make_scored_actions(batch)
-        # An n-step row bootstraps as many steps ahead as it sums.
+        # Under a residual policy the env executes the expert's action plus
+        # the policy's, and the critics score that executed action: these
+        # map the policy's actions to it, at s and at s'. Without one they
+        # leave the actions unchanged.
+        to_executed = context.executed_action_maps(batch)
+        # With n_step > 1, each row holds the discounted sum of its next n
+        # rewards (fewer if the episode ends first), so its target
+        # bootstraps from the state that many steps later and discounts by
+        # gamma to that power, which the row stores. One-step rows store
+        # nothing and take gamma.
         discount = batch.bootstrap_discount
         gamma = self.gamma if discount is None else discount
         target_q, next_actions, next_values = compute_td_target(
@@ -350,7 +237,7 @@ class SAC(
             alpha=get_alpha(agent_state),
             key=critic_key,
             reward_scale=self.reward_scale,
-            map_next_actions=scored.map_next_actions,
+            map_next_actions=to_executed.at_next_obs,
             carries=carries,
         )
 
@@ -365,8 +252,10 @@ class SAC(
             )
             if self.memory is None:
                 return loss, aux
-            # Ni et al.'s recurrent SAC sums its critics' squared errors,
-            # which train their one memory (policy_rnn.py:171-178).
+            # The loss above averages over the critics; Ni et al.'s
+            # recurrent SAC sums them instead, so the critics' shared memory
+            # gets each critic's full gradient. The sum is the mean times
+            # the number of critics.
             return loss * self.num_critics, aux
 
         agent_state, aux, grad_norm, metrics = update_steps.critic_step(
@@ -404,15 +293,13 @@ class SAC(
         which the actor-loss extensions (OnlineBC, ImitationLoss) read as
         their clone target. Also returns the log-probs of a fresh
         sample of the stepped actor, which the temperature's step reads
-        (CleanRL's order: vwxyzjn/cleanrl@fe8d8a0,
-        cleanrl/sac_continuous_action.py:279-292); with memory, the mean of
-        the loss's own, before the step, as Ni et al.'s recurrent SAC
-        (policy_rnn.py:180-216)."""
+        (CleanRL's order); with memory, the mean of the loss's own, before
+        the step, as Ni et al.'s recurrent SAC."""
         actor_key, sample_key = split_by_index(
             update_steps.derive_actor_key(agent_state), 2
         )
         alpha = get_alpha(agent_state)
-        scored = context.make_scored_actions(batch)
+        to_executed = context.executed_action_maps(batch)
 
         def policy_loss(params: FrozenDict) -> tuple[jax.Array, Any, jax.Array]:
             loss, (log_probs, q_values, policy) = compute_soft_policy_loss(
@@ -423,7 +310,7 @@ class SAC(
                 alpha,
                 actor_key,
                 carries,
-                map_actions=scored.map_actions,
+                map_actions=to_executed.at_obs,
             )
             aux = PolicyAuxiliaries(
                 policy_loss=loss,
@@ -455,36 +342,6 @@ class SAC(
             jax.lax.stop_gradient(log_probs),
             metrics,
         )
-
-    # -- What extensions may rely on (ajax.extensions.capabilities) ----------
-    name = "SAC"
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-            "warmup",
-        }
-    )
-    # MCPretrain's and PhiRefresh's (the expert critic phi*, SACState's
-    # fields), and BellmanPretrain's.
-    extension_context = RecurrentReplayAgent.extension_context.union(
-        BELLMAN_CONTEXT
-    ).union({"critic_optimizer_args", "extensions", "network_args", "num_critics"})
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs", "return_to_go"}
-    )
 
 
 # -- SAC's equations, in the order update calls them --------------------------
@@ -528,7 +385,7 @@ def compute_td_target(
 
     With a residual policy, map_next_actions maps the sampled next actions
     to the executed ones, from the expert's stored next actions
-    (ajax.controller.make_scored_actions): the bootstrap is queried where
+    (ajax.controller.executed_action_maps): the bootstrap is queried where
     the critic was trained, clip(a_expert(s') + scale * pi(s'), -1, 1).
     Without it the target Q is out of distribution and training diverges.
     The carries are set for sequence replay alone.
@@ -654,9 +511,8 @@ def compute_alpha_temperature_loss(
     target_entropy: jax.Array,
 ) -> tuple[jax.Array, TemperatureAuxiliaries]:
     """alpha (H - H_target), H = -mean log pi: the temperature's loss in
-    CrossQ's authors' SBX fork (adityab/CrossQ@a318a26,
-    sbx/sac/sac.py:414-416), alpha in place of log alpha, so its gradient is
-    alpha times compute_temperature_loss's (SBX later took the log)."""
+    CrossQ's authors' SBX fork, alpha in place of log alpha, so its gradient
+    is alpha times compute_temperature_loss's (SBX later took the log)."""
     log_alpha = log_alpha_params["log_alpha"]
     alpha = jnp.exp(log_alpha)
     loss = alpha * jax.lax.stop_gradient(-log_probs.mean() - target_entropy)
@@ -665,43 +521,3 @@ def compute_alpha_temperature_loss(
         log_alpha=log_alpha,
         effective_target_entropy=target_entropy,
     )
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class SACState(SoftActorCriticState):
-    """SAC's state, with the frozen expert critic phi* its extensions fill."""
-
-    expert_critic_params: Optional[Any] = None
-    expert_v_min: Optional[Any] = None
-    expert_v_max: Optional[Any] = None
-    # Mutable phi* state for periodic self-consistent refresh (None when
-    # refresh disabled).
-    expert_critic_state: Optional[LoadedTrainState] = None
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array  # alpha log pi - Q, before the extensions' terms
-    log_pi: jax.Array  # entropy proxy; tracks target_entropy
-    policy_std: jax.Array  # mean unsquashed std; lower = more deterministic
-    q_min: jax.Array  # Q(s, pi(s)): what the policy optimises
-    # Before clipping; the loss builds these metrics before the gradient
-    # exists, update_actor fills it in.
-    grad_norm: jax.Array | float = jnp.nan
-
-
-@struct.dataclass
-class ValueAuxiliaries:
-    critic_loss: jax.Array
-    q_pred_min: jax.Array  # min over ensemble
-    var_preds: jax.Array  # inter-critic variance
-    grad_norm: jax.Array  # before clipping
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics

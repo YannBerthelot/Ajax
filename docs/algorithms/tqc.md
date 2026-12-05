@@ -88,14 +88,37 @@ task (`README.md:42-48`, the paper's Table 6;
 | `HalfCheetah` | 0 |
 | `Walker2d`, `Ant`, `Humanoid` | 2 |
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in `bayesgroup/tqc_pytorch`
+(Software Heritage `swh:1:rev:65114eba5d868e9f0355e33b96acab7530191f16`).
+
+| Choice | Source |
+| --- | --- |
+| One Adam at `3e-4` each for the actor, the critics and the temperature, torch's epsilon `1e-8` | `tqc/trainer.py:25-27`, torch 1.3.0 |
+| Critics of three 512-unit layers, an actor of two of 256 | `tqc/structures.py:94, :108` |
+| Five critics of 25 quantiles, two dropped per critic | `main.py:92-94` |
+| Target entropy -1 per action dimension | `main.py:45` |
+| Training from the 257th step, the policy acting from the first | `main.py:65` |
+| torch's default initialisation, biases included; the exact tanh log-determinant | `tqc/structures.py:36-58` ("TODO: initialization"), `:142` |
+| The target: the pooled quantiles sorted, the largest dropped | `tqc/trainer.py:45-53` |
+| The quantile Huber loss | `tqc/functions.py:22-32` |
+| The actor's loss on the mean of every quantile, built before the critics' step | `tqc/trainer.py:59-61`, the critics' step `:64-66`; differentiated after it, `:71-73` |
+| The presets | `README.md:42-48`, the paper's Table 6; `main.py:93` defaults to 2 |
+
 ## Differences from the reference
 
 - **The actor's step.** As in the authors' code, the critics step and the
   targets update first, then the actor and the temperature, the actor's
   loss built on the critics from before their step. The authors' torch
   (1.3.0) backpropagated that loss through the critics' stepped weights;
-  Ajax differentiates it at the critics from before their step. Nothing
-  else differs ([Results](#results)).
+  Ajax differentiates it at the critics from before their step. Their
+  `Trainer`, run unchanged on torch 1.4, which steps the same way, shows
+  the difference (`benchmarks/reference/conformance_tqc.py` records it,
+  `tests/conformance/test_tqc_original.py` compares). It is logged as an
+  upstream bug, and matching it is planned. Nothing else differs
+  ([Results](#results)).
 
 ## Notes
 

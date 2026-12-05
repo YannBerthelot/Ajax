@@ -342,7 +342,7 @@ class DQN(
         target_batch.update(
             {"predictions": predictions, "target_value_at": target_value_at}
         )
-        target_q, target_metrics, ext_state = context.extensions.apply_on_target(
+        target_q, target_metrics, ext_state = context.extensions.adjust_value_targets(
             agent_state,
             target_batch,
             target_q,

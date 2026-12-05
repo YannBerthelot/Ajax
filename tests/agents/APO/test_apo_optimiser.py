@@ -21,7 +21,7 @@ from ajax.agents.APO.APO import APO, TORCH_CLIP_EPS, compute_policy_loss
 from ajax.environments.interaction import get_pi
 from ajax.networks.distributions import recompute_log_prob
 from ajax.networks.networks import predict_value
-from ajax.schedule import at
+from ajax.schedule import schedule_value_at
 from tests.environments import paid_action
 
 B, VALUE_BIAS = 16, 0.3
@@ -66,7 +66,7 @@ def test_APO_entropy_bonus_is_its_reference_codes(env_id: str) -> None:
             actions,
             old,
             gae=jnp.zeros((B, 1)),
-            clip_coef=at(agent.clip_range, 0),
+            clip_coef=schedule_value_at(agent.clip_range, 0),
             ent_coef=agent.ent_coef,
             raw_actions=actions,
         )[0]
@@ -147,7 +147,7 @@ def test_APO_steps_its_whole_model_with_one_clipped_adam(options: dict) -> None:
             minibatch["actions"],
             minibatch["log_probs"],
             minibatch["gae"],
-            clip_coef=at(agent.clip_range, 0),
+            clip_coef=schedule_value_at(agent.clip_range, 0),
             ent_coef=agent.ent_coef,
             entropy_key=minibatch["entropy_key"],
         )

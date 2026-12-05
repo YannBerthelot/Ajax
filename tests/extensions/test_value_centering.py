@@ -35,7 +35,9 @@ NET = ("16", "relu", "16", "relu")
 def fold(rule, batch: dict, target, offset: float):
     stack = ExtensionStack((ValueCentering(rule),))
     state = SimpleNamespace(ext_state=(jnp.asarray(offset),))
-    return stack.apply_on_target(state, batch, target, 0, jax.random.PRNGKey(0), 10)
+    return stack.adjust_value_targets(
+        state, batch, target, 0, jax.random.PRNGKey(0), 10
+    )
 
 
 def test_the_batch_mean_rule_centres_on_the_offset_then_follows_the_next_values():

@@ -1,7 +1,7 @@
 """How an on-policy update cuts its rollout into minibatches and runs its
 epochs over them: shared by PPO, APO and PQN.
 
-A rollout's RolloutSplit says how it is cut into minibatches, and
+A rollout's MinibatchScheme says how it is cut into minibatches, and
 so where its agent computes the advantages (GAE):
 
 * flat (feedforward default): GAE once on the whole rollout, then its
@@ -24,11 +24,13 @@ import jax.numpy as jnp
 from jax.tree_util import Partial as partial
 
 from ajax.buffers.utils import as_read
+from ajax.random_keys import derive_key, split_by_index
 from ajax.state import Transition
+from ajax.user_warnings import renamed_names
 
 
 @dataclasses.dataclass(frozen=True)
-class RolloutSplit:
+class MinibatchScheme:
     """How one rollout is cut into minibatches, chosen once per update from
     the hyperparameters: how many minibatches each epoch has
     (num_minibatches), how many steps each piece holds (length) and
@@ -48,7 +50,7 @@ class RolloutSplit:
         self, batch: dict, key: jax.Array, memories: Optional[dict] = None
     ) -> dict:
         """One epoch's partition of the rollout batch on key; a
-        recurrent split's sequences take along what they replay their
+        recurrent scheme's sequences take along what they replay their
         networks from (memories, from recurrent.compute_rollout_values)."""
         num_minibatches, length = self.num_minibatches, self.length
         if self.kind == "time":
@@ -89,10 +91,10 @@ def default_bptt_length(n_steps: int, n_envs: int, num_minibatches: int) -> int:
     return n_steps // pieces
 
 
-def choose_rollout_split(
+def choose_minibatch_scheme(
     agent_config: Any, n_steps: int, n_envs: int, recurrent: bool
-) -> RolloutSplit:
-    """The rollout's RolloutSplit.
+) -> MinibatchScheme:
+    """The rollout's MinibatchScheme.
 
     time only when unroll_length asks for it (n_steps gives
     whole rollouts per env): with as many minibatches as envs, each
@@ -119,7 +121,7 @@ def choose_rollout_split(
                 f" {longest}, the longest length that does; None picks it"
                 " (docs/guide/memory.md)."
             )
-        return RolloutSplit("recurrent", num_minibatches, length)
+        return MinibatchScheme("recurrent", num_minibatches, length)
     unroll_length = agent_config.unroll_length
     if (
         unroll_length is not None
@@ -127,15 +129,15 @@ def choose_rollout_split(
         and n_steps % unroll_length == 0
         and n_steps // unroll_length * n_envs % num_minibatches == 0
     ):
-        return RolloutSplit("time", num_minibatches, unroll_length)
-    return RolloutSplit("flat", num_minibatches, n_steps)
+        return MinibatchScheme("time", num_minibatches, unroll_length)
+    return MinibatchScheme("flat", num_minibatches, n_steps)
 
 
-def check_rollout_split(agent_config: Any, n_envs: int, recurrent: bool) -> None:
+def check_minibatch_scheme(agent_config: Any, n_envs: int, recurrent: bool) -> None:
     """Refuse a bptt_length without memory or not dividing n_steps,
     an unroll_length the update could not use (it would fall back to
     the flat shuffle), and a recurrent rollout whose sequences do not split
-    into the minibatches (choose_rollout_split raises)."""
+    into the minibatches (choose_minibatch_scheme raises)."""
     bptt_length, n_steps = agent_config.bptt_length, agent_config.n_steps
     if bptt_length is not None:
         if not recurrent:
@@ -153,8 +155,8 @@ def check_rollout_split(agent_config: Any, n_envs: int, recurrent: bool) -> None
             "unroll_length is the feedforward fragment length; a recurrent"
             " PPO splits its rollout with bptt_length."
         )
-    split = choose_rollout_split(agent_config, n_steps, n_envs, recurrent)
-    if unroll_length is not None and (split.kind, split.length) != (
+    scheme = choose_minibatch_scheme(agent_config, n_steps, n_envs, recurrent)
+    if unroll_length is not None and (scheme.kind, scheme.length) != (
         "time",
         unroll_length,
     ):
@@ -296,17 +298,23 @@ def get_sequence_minibatches(
     return minibatches
 
 
-def run_epochs(
+def train_on_minibatches_for_epochs(
     agent_state: Any,
     key: jax.Array,
-    minibatches: Callable[[jax.Array], Any],
-    step: Callable[[Any, Any], tuple[Any, Any]],
+    cut_into_minibatches: Callable[[jax.Array], dict],
+    gradient_step: Callable[[Any, dict], tuple[Any, Any]],
     n_epochs: int,
 ) -> tuple[Any, Any]:
-    """n_epochs passes of step(agent_state, minibatch) -> (agent_state,
-    aux), each over its own partition minibatches(epoch_key) of the
-    rollout (minibatch axis leading); the metrics averaged over every epoch
-    and minibatch.
+    """For each of n_epochs, reshuffle the rollout into minibatches
+    (cut_into_minibatches(epoch_key), minibatch axis leading) and take one
+    gradient_step(agent_state, minibatch) -> (agent_state, metrics) on each
+    in turn. Returns the final agent state and the metrics averaged over
+    every step.
+
+    Each minibatch also carries its own entropy_key, for a policy whose
+    entropy is sampled (a squashed Gaussian's) and for the extensions' keys.
+    It is derived from the epoch's key, so changing the number of
+    minibatches moves no other random draw.
 
     Each epoch reshuffles, as the PPO references do: OpenAI baselines' ppo2
     and CleanRL's ppo.py shuffle the sample indices inside their epoch
@@ -315,24 +323,40 @@ def run_epochs(
     iterate_mb_idxs(..., shuffle=True) once per epoch.
     """
 
+    def step_on(agent_state: Any, minibatch: dict) -> tuple[Any, Any]:
+        # A rollout may keep 0/1 images as bool (compact_observations), so
+        # they are turned into float32 here, one minibatch at a time, never
+        # the whole rollout at once.
+        return gradient_step(agent_state, _observations_in_float(minibatch))
+
     def run_epoch(agent_state: Any, epoch_key: jax.Array) -> tuple[Any, Any]:
-        return jax.lax.scan(step, agent_state, minibatches(epoch_key))
+        minibatches = dict(cut_into_minibatches(epoch_key))
+        num_minibatches = jax.tree.leaves(minibatches)[0].shape[0]
+        minibatches["entropy_key"] = split_by_index(
+            derive_key(epoch_key, "minibatch_entropy"), num_minibatches
+        )
+        return jax.lax.scan(step_on, agent_state, minibatches)
 
     epoch_keys = jax.random.split(key, n_epochs)
     agent_state, aux = jax.lax.scan(run_epoch, agent_state, epoch_keys)
     return agent_state, jax.tree.map(jnp.mean, aux)
 
 
-def observations_as_read(batch: dict) -> dict:
-    """batch with its observations (obs, and next_obs where it has them) as
-    the networks read them: a rollout collected with compact_observations
-    keeps 0/1 images as bool, and its minibatches are read back in float32
-    (as_read) one at a time, never the whole rollout at once."""
-    read = dict(batch)
+def _observations_in_float(minibatch: dict) -> dict:
+    """minibatch with obs and next_obs (where present) as the networks read
+    them (as_read: bool images become float32 0.0 and 1.0)."""
+    read = dict(minibatch)
     for name in ("obs", "next_obs"):
         if name in read:
             read[name] = as_read(read[name])
     return read
+
+
+def rollout_steps_and_envs(rollout: Transition) -> tuple[int, int]:
+    """(n_steps, n_envs): a rollout's arrays are time-major,
+    (n_steps, n_envs, ...)."""
+    n_steps, n_envs = rollout.obs.shape[:2]
+    return n_steps, n_envs
 
 
 def get_actions_and_log_probs(rollout: Transition) -> tuple[jax.Array, jax.Array]:
@@ -348,3 +372,15 @@ def get_actions_and_log_probs(rollout: Transition) -> tuple[jax.Array, jax.Array
         else log_prob.sum(-1, keepdims=True)
     )
     return actions, log_probs
+
+
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(
+    __name__,
+    {
+        "RolloutSplit": MinibatchScheme,
+        "choose_rollout_split": choose_minibatch_scheme,
+        "check_rollout_split": check_minibatch_scheme,
+        "run_epochs": train_on_minibatches_for_epochs,
+    },
+)

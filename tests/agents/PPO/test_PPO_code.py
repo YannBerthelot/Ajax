@@ -27,8 +27,8 @@ import pytest
 
 from ajax import PPO
 from ajax.agents.minibatch import (
-    RolloutSplit,
-    choose_rollout_split,
+    MinibatchScheme,
+    choose_minibatch_scheme,
 )
 from ajax.networks.memory import MemoryConfig
 
@@ -45,7 +45,7 @@ _CFG = {
     "actor_architecture": ("16", "tanh", "16", "tanh"),
     "critic_architecture": ("16", "tanh", "16", "tanh"),
 }
-#: PPO's fields choose_rollout_split reads.
+#: PPO's fields choose_minibatch_scheme reads.
 SPLIT_FIELDS = (
     "n_steps",
     "batch_size",
@@ -138,10 +138,10 @@ def test_apply_gradients_runs_once_per_epoch_and_minibatch(extra, num_minibatche
     ],
 )
 def test_the_rollout_split(config, n_envs, recurrent, split):
-    got = choose_rollout_split(
+    got = choose_minibatch_scheme(
         _split_fields(n_steps=32, **config), 32, n_envs, recurrent
     )
-    assert got == RolloutSplit(*split)
+    assert got == MinibatchScheme(*split)
 
 
 @pytest.mark.parametrize(
@@ -195,10 +195,14 @@ def test_bptt_length_is_the_longest_that_splits_and_explicit_ones_divide_it():
             want = max(splits, default=None) if length is None else length
             if want is None or want not in splits:
                 with pytest.raises(ValueError):
-                    choose_rollout_split(config, n_steps, n_envs, True)
+                    choose_minibatch_scheme(config, n_steps, n_envs, True)
             else:
-                got = choose_rollout_split(config, n_steps, n_envs, True)
-                assert got == RolloutSplit("recurrent", k, want), (n_steps, n_envs, k)
+                got = choose_minibatch_scheme(config, n_steps, n_envs, True)
+                assert got == MinibatchScheme("recurrent", k, want), (
+                    n_steps,
+                    n_envs,
+                    k,
+                )
 
 
 def test_vf_coef_zero_leaves_the_critic_untrained():

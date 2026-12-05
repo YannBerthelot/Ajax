@@ -413,7 +413,7 @@ def _ppo_update(stack: ExtensionStack) -> Any:
     }
 
     def loss(params: Any) -> Any:
-        extra = ppo_module._make_extensions_actor_loss(
+        extra = ppo_module.make_extensions_actor_loss(
             stack, state, KEY, 1, params, actor, raw_observations=obs
         )
         return ppo_module.compute_policy_loss(

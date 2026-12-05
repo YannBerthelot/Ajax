@@ -6,6 +6,8 @@ from typing import Any, Union
 import jax.numpy as jnp
 import optax
 
+from ajax.user_warnings import renamed_names
+
 #: A hyperparameter over training: a constant, or a function of the
 #: timestep. The timestep is traced, so a function is written with ``jnp``
 #: (``jnp.clip``, ``jnp.where``), never a Python ``if`` or ``min``.
@@ -18,7 +20,7 @@ def progress(timestep: Any, horizon: Any) -> Any:
     return timestep / jnp.maximum(horizon, 1)
 
 
-def at(schedule: Schedule, timestep: Any) -> Any:
+def schedule_value_at(schedule: Schedule, timestep: Any) -> Any:
     """``schedule``'s value at ``timestep``."""
     return schedule(timestep) if callable(schedule) else schedule
 
@@ -65,3 +67,7 @@ def warmup_cosine_schedule(
         decay_steps=total_steps,
         end_value=peak_value * end_value_fraction,
     )
+
+
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(__name__, {"at": schedule_value_at})

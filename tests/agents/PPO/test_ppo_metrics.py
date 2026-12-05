@@ -16,7 +16,7 @@ import pytest
 import ajax.agents.APO.APO as apo_module
 from ajax.agents.APO.APO import APO
 from ajax.agents.diagnostics import approximate_kl, explained_variance, mean_policy_std
-from ajax.agents.minibatch import choose_rollout_split, get_actions_and_log_probs
+from ajax.agents.minibatch import choose_minibatch_scheme, get_actions_and_log_probs
 from ajax.agents.PPO.PPO import (
     PPO,
     PPOState,
@@ -30,7 +30,7 @@ from ajax.extensions.base import Extension
 from ajax.logging.wandb_logging import LoggingConfig
 from ajax.networks.distributions import Squash, recompute_log_prob
 from ajax.networks.networks import predict_value
-from ajax.schedule import at
+from ajax.schedule import schedule_value_at
 from tests.environments import paid_action
 
 KEY = jax.random.PRNGKey(0)
@@ -205,7 +205,7 @@ def test_apo_steps_report_the_value_bias_rate_and_gradient_norms() -> None:
     )
 
     actor = state.actor_state
-    clip = at(agent.clip_range, state.collector_state.timestep)
+    clip = schedule_value_at(agent.clip_range, state.collector_state.timestep)
     p_grads = jax.grad(
         lambda p: apo_module.compute_policy_loss(
             get_pi(actor, p, obs)[0],
@@ -305,7 +305,7 @@ def test_the_entropy_bonus_lowers_the_policy_loss() -> None:
     )
     minibatch.update({"entropy_key": KEY})  # the epoch hands each minibatch its key
     # The values the rollout was collected with, which the clipped value loss reads.
-    minibatch["values"] = targets - gae
+    minibatch["collected_values"] = targets - gae
 
     def loss(ent_coef: float) -> tuple:
         args = (minibatch, gae, 0.2, ent_coef, True)
@@ -316,6 +316,6 @@ def test_the_entropy_bonus_lowers_the_policy_loss() -> None:
     (with_bonus, entropy), (without, _) = loss(0.1), loss(0.0)
     np.testing.assert_allclose(with_bonus - without, -0.1 * entropy, rtol=1e-5)
     # The update's minibatch step logs the loss with the agent's bonus.
-    split = choose_rollout_split(agent, agent.n_steps, agent.n_envs, False)
-    _, aux = agent.minibatch_step(state, minibatch, split, context)
+    scheme = choose_minibatch_scheme(agent, agent.n_steps, agent.n_envs, False)
+    _, aux = agent.minibatch_step(state, minibatch, scheme, context)
     np.testing.assert_allclose(aux.policy.policy_loss, with_bonus, rtol=1e-5)

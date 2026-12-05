@@ -22,6 +22,24 @@ PyPI as `ajax-rl`.
   `action_units="env"`, which sends the Gaussian's sample to the
   environment clipped to its box instead of mapping `[-1, 1]` onto it, as
   Stable-Baselines3 does. The default, `"unit"`, is unchanged.
+- **Clearer names for shared training helpers.** `ajax.schedule.at` is now
+  `schedule_value_at`; the extensions' `apply_on_target` (on
+  `ExtensionStack` and in `ajax.agents.update_steps`) is now
+  `adjust_value_targets`; in `ajax.agents.minibatch`, `RolloutSplit`,
+  `choose_rollout_split`, `check_rollout_split` and `run_epochs` are now
+  `MinibatchScheme`, `choose_minibatch_scheme`, `check_minibatch_scheme` and
+  `train_on_minibatches_for_epochs`; `ajax.networks.sharing.with_critic_encoder`
+  is now `use_critic_encoder`, and `ajax.agents.recurrent.predict_value_in_pieces`
+  is now `predict_value_in_chunks`. The old names still work, with a
+  warning, and go in a later release. Upgrade note: `compute_rollout_values` takes
+  `num_minibatches` instead of `pieces` and chooses itself whether to value
+  the rollout in chunks (only a critic with a convolution does), and
+  `predict_value_in_chunks` takes `num_chunks` instead of `pieces`.
+- **PPO's source reads as the algorithm.** `ajax/agents/PPO/PPO.py` keeps
+  the hyperparameters, the update and the losses; the options PPO shares
+  with other agents, its declarations, state and metrics are in `wiring.py`
+  beside it, and its presets in `presets.py`. Every name still imports from
+  `ajax.agents.PPO.PPO`. The defaults' sources are listed in the PPO page.
 - **octax:brix is back in the speed comparison**, timed again with these
   changes on octax 0.1.1, as Ajax's `octax` extra installs it.
 

@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from ajax.schedule import at, linear, progress, warmup_cosine_schedule
+from ajax.schedule import linear, progress, schedule_value_at, warmup_cosine_schedule
 from ajax.state import CollectorState
 
 
@@ -30,9 +30,19 @@ def test_progress_is_the_share_of_the_run_done():
     assert CollectorState.train_time_fraction.fget(collector) == 0.25
 
 
-def test_at_reads_a_constant_or_a_function_of_the_timestep():
-    assert at(0.3, jnp.asarray(7)) == 0.3
-    assert at(lambda t: 2 * t, jnp.asarray(7)) == 14
+def test_schedule_value_at_reads_a_constant_or_a_function_of_the_timestep():
+    assert schedule_value_at(0.3, jnp.asarray(7)) == 0.3
+    assert schedule_value_at(lambda t: 2 * t, jnp.asarray(7)) == 14
+
+
+def test_the_old_name_at_still_works_with_a_warning():
+    """Catches the 0.9.0 rename breaking a caller of ajax.schedule.at
+    before the release that announces its removal."""
+    import ajax.schedule
+
+    with pytest.warns(FutureWarning, match="schedule_value_at"):
+        old = ajax.schedule.at
+    assert old is schedule_value_at
 
 
 def test_warmup_cosine_profile():

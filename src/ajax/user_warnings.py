@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 import warnings
+from collections.abc import Callable
+from typing import Any
 
 import jax
 
@@ -31,3 +33,23 @@ def warn_user(message: str, category: type[Warning] = UserWarning) -> None:
     # stacklevel=2 is what skip_file_prefixes sets anyway: counting starts at
     # warn_user's caller, past the skipped frames.
     warnings.warn(message, category, stacklevel=2, skip_file_prefixes=SKIPPED_PREFIXES)
+
+
+def renamed_names(module: str, renames: dict[str, Any]) -> Callable[[str], Any]:
+    """A module's ``__getattr__`` keeping its renamed names importable, each
+    with a FutureWarning naming its replacement, until a later release
+    removes them (CLAUDE.md, refactoring rule 10: expand, then contract).
+    renames maps each old name to the object now under its new name."""
+
+    def __getattr__(name: str) -> Any:
+        if name in renames:
+            new = renames[name]
+            warn_user(
+                f"{module}.{name} is now {new.__name__}; the old name still"
+                " works and goes in a later release.",
+                FutureWarning,
+            )
+            return new
+        raise AttributeError(f"module {module!r} has no attribute {name!r}")
+
+    return __getattr__

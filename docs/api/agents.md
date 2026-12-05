@@ -81,6 +81,6 @@ GAE once on the rollout; `"time"`, brax's shuffled fragments of
 `unroll_length` steps, GAE in each minibatch from the current critic;
 `"recurrent"`, sequences of `bptt_length` steps, GAE once.
 
-::: ajax.agents.minibatch.RolloutSplit
+::: ajax.agents.minibatch.MinibatchScheme
 
-::: ajax.agents.minibatch.choose_rollout_split
+::: ajax.agents.minibatch.choose_minibatch_scheme

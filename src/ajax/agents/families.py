@@ -111,7 +111,7 @@ from ajax.networks.networks import (
 from ajax.policy import Policy, PolicyParts, evaluation_policy
 from ajax.random_keys import split_by_index
 from ajax.render import animation_suffix, render_episode
-from ajax.schedule import Schedule, at
+from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import (
     AlphaConfig,
     EnvironmentConfig,
@@ -411,7 +411,7 @@ class EntropyTemperature:
 
     def target_entropy_at(self, timestep: Any) -> jax.Array:
         """The target entropy at timestep."""
-        return jnp.asarray(at(self.target_entropy, timestep))
+        return jnp.asarray(schedule_value_at(self.target_entropy, timestep))
 
     def temperature_update_due(
         self, timestep: Any, extensions: Any

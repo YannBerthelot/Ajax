@@ -16,7 +16,7 @@ on_target phase):
   (the action phase).
 
 The batch on_target reads is the dict the shared critic step builds
-(update_steps.apply_on_target): observations, actions, next_observations,
+(update_steps.adjust_value_targets): observations, actions, next_observations,
 rewards (unscaled), reward_scale, dones, gamma, raw_next_observations (the
 environment's own next observations, which an extension's expert reads:
 an agent keeps them when an extension carries an expert), next_a_expert,

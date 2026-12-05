@@ -87,7 +87,7 @@ def test_on_target_charges_terminated_rows_then_steps_the_cost_down_below_eps():
         "reward_scale": 2.0,
     }
     holder = SimpleNamespace(ext_state=(state,))
-    target, metrics, (after,) = ExtensionStack((extension,)).apply_on_target(
+    target, metrics, (after,) = ExtensionStack((extension,)).adjust_value_targets(
         holder, batch, jnp.ones((2, 1)), 0, jax.random.PRNGKey(1), 10
     )
     np.testing.assert_allclose(target, [[0.0], [1.0]])

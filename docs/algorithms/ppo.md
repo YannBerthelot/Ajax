@@ -131,14 +131,41 @@ Three things stay yours to set, or cannot be matched:
 - **Adam.** Ajax's PPO steps TensorFlow 1's form of Adam, as ppo2; SB3 and
   SBX step the usual one. The two differ over the first few thousand steps.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in OpenAI
+Baselines at `ea25b9e`, under `baselines/`.
+
+| Choice | Source |
+| --- | --- |
+| The MuJoCo configuration: 2048 steps, 32 minibatches, 10 epochs, learning rate `3e-4`, clip 0.2, no entropy bonus, `gamma` 0.99, `lambda` 0.95 | `ppo2/defaults.py:1-12` (`mujoco()`), `ppo2/ppo2.py:22` |
+| One environment | `run.py:113` (`num_env or 1`) |
+| 64-64 tanh layers | `common/models.py:75` (`mlp`'s defaults) |
+| Hidden layers orthogonal with gain `sqrt(2)`; output layers 0.01 (policy) and 1 (value) | `common/models.py:96`; also CleanRL `fe8d8a0` `ppo.py:94` and PureJaxRL `31756b1` `ppo.py:25-42`. ppo1, the paper's earlier code, used normc. |
+| Layers before a memory started the same way, the GRU with flax's defaults | PureJaxRL `ppo_rnn.py:35, :53-55`; popjaxrl `12e5d42` `ppo_gru.py:30, :45-47` |
+| With memory, a 128-unit ReLU head per network, orthogonal(2) | PureJaxRL `ppo_rnn.py:59-75` (popjaxrl's `ppo_gru.py:53-66` has two, of leaky ReLU) |
+| `vf_coef` 0.5 on half the squared error | `ppo2/ppo2.py:22`, `ppo2/model.py:75, :91` |
+| The clipped value loss | `ppo2/model.py:66-75`; Brax 0.14.2 does not clip (`ppo/train.py:207`, `clipping_epsilon_value=None`), hence no clip with `unroll_length` |
+| One gradient clip of 0.5 over both networks | `ppo2/model.py:105-107` |
+| TensorFlow 1's Adam, epsilon `1e-5`; optax's Adam with memory or `unroll_length` | `ppo2/model.py:100-107`; PureJaxRL `ppo_rnn.py:124-132` and Brax's PPO |
+| One learned log standard deviation per action dimension, starting at 0 | `common/distributions.py:96-106`; CleanRL and PureJaxRL do the same |
+| Observations and discounted returns normalised and clipped at 10 | `run.py:115-116`, `common/vec_env/vec_normalize.py` (`clipob=10`, `cliprew=10`, epsilon `1e-8`) |
+| `share_encoder=None`: shared with images, separate otherwise | ppo2's value head reads the policy's network unless `value_network` says otherwise (`common/policies.py:155-167`); its Atari defaults share it (`ppo2/defaults.py:15-21`; CleanRL `ppo_atari.py:120-133`), its MuJoCo defaults copy it (`defaults.py:12`, `value_network='copy'`), as CleanRL's `ppo.py:103-116` and PureJaxRL's `ppo.py:24-45` keep them apart |
+| The Atari preset | `ppo2/defaults.py:15-22`; 8 environments as the PPO paper's actors (Table 5), where ppo2 runs one per CPU (`run.py:87-89`) |
+| The SB3 preset | Stable-Baselines3 2.9.0, `ppo/ppo.py:84-95`, `:234-244`; its orthogonal layers `common/policies.py:616-621` |
+
 ## Differences from the reference
 
 - **The learning rate is constant.** ppo2's MuJoCo configuration decays it
   linearly to 0; pass a schedule as `actor_learning_rate` and
   `critic_learning_rate` to do the same.
-- **With memory, the actor and the critic keep separate networks.** ppo2
-  and PureJaxRL share one network between them; a shared memory failed
-  Ajax's memory probe on masked CartPole.
+- **With memory, the actor and the critic keep separate networks.** ppo2,
+  PureJaxRL and popjaxrl share one network between them
+  (`common/policies.py:165`; `ppo_rnn.py:51-57`; `ppo_gru.py:45-50`). A
+  shared GRU failed Ajax's memory probe on masked CartPole, even with the
+  references' per-network heads: returns of 37, 33 and 12 over 3 seeds,
+  against 211, 194 and 500 with separate networks.
 
 ## Notes
 

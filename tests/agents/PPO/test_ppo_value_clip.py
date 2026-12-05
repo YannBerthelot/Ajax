@@ -52,7 +52,7 @@ def _loss_and_slope(value: float, collected: float, target: float, clip: Any) ->
     critic = _constant_critic(value)
     minibatch = {
         "obs": jnp.zeros((4, 3)),
-        "values": jnp.full((4, 1), collected),
+        "collected_values": jnp.full((4, 1), collected),
     }
     targets = jnp.full((4, 1), target)
 

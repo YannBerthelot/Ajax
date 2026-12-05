@@ -46,7 +46,7 @@ from ajax.agents.minibatch import (
     get_actions_and_log_probs,
     get_minibatches_from_batch,
     resolve_num_minibatches,
-    run_epochs,
+    train_on_minibatches_for_epochs,
 )
 from ajax.agents.PPO.PPO import clipped_surrogate
 from ajax.agents.recurrent import policy_and_values_on_minibatch
@@ -60,10 +60,9 @@ from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.networks import predict_value
-from ajax.networks.sharing import with_critic_encoder
+from ajax.networks.sharing import use_critic_encoder
 from ajax.networks.utils import TORCH_LINEAR
-from ajax.random_keys import derive_key, split_by_index
-from ajax.schedule import Schedule, at
+from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import BaseAgentState, Transition
 from ajax.types import Architecture, FloatOrCallable, InitializationFunction
 
@@ -316,7 +315,7 @@ class APO(
                 "average_reward": average_reward,
                 "gamma": None,  # APO is average-reward (differential V)
             }
-            value_targets, target_metrics, ext_state = extensions.apply_on_target(
+            value_targets, target_metrics, ext_state = extensions.adjust_value_targets(
                 agent_state,
                 target_batch,
                 value_targets,
@@ -349,26 +348,16 @@ class APO(
         }
         # APO always cuts the rollout one way: shuffled single steps, as xtma/apo does.
         num_minibatches = resolve_num_minibatches(self)
-
-        def cut_rollout_into_minibatches(epoch_key: jax.Array) -> dict:
-            """One epoch's partition of the rollout, each minibatch with a key
-            for its entropy sample, derived from the epoch's key so the agent's
-            own key stream is drawn as before."""
-            minibatches = get_minibatches_from_batch(batch, epoch_key, num_minibatches)
-            minibatch_keys = derive_key(epoch_key, "minibatch_entropy")
-            entropy_keys = split_by_index(minibatch_keys, num_minibatches)
-            minibatches.update({"entropy_key": entropy_keys})
-            return minibatches
-
-        step_on_minibatch = partial(
-            self.minibatch_step, value_bias=value_bias, context=context
-        )
-        agent_state, aux = run_epochs(
+        agent_state, aux = train_on_minibatches_for_epochs(
             agent_state,
             shuffle_key,
-            cut_rollout_into_minibatches,
-            step_on_minibatch,
-            self.n_epochs,
+            cut_into_minibatches=partial(
+                get_minibatches_from_batch, batch, num_minibatches=num_minibatches
+            ),
+            gradient_step=partial(
+                self.minibatch_step, value_bias=value_bias, context=context
+            ),
+            n_epochs=self.n_epochs,
         )
         aux = aux.replace(extensions=merge_metrics(target_metrics, aux.extensions))
         return agent_state.replace(n_updates=agent_state.n_updates + 1), aux
@@ -407,13 +396,13 @@ class APO(
             )
             # An actor sharing the critic's encoder reads it from
             # critic_params, so the extensions' policy terms train it too.
-            actor = with_critic_encoder(actor_state, critic_params)
+            actor = use_critic_encoder(actor_state, critic_params)
             policy_loss, (policy_aux, pi_mean) = compute_policy_loss(
                 policy,
                 actions=minibatch["actions"],
                 log_probs=minibatch["log_probs"],
                 gae=minibatch["gae"],
-                clip_coef=at(self.clip_range, timestep),
+                clip_coef=schedule_value_at(self.clip_range, timestep),
                 ent_coef=self.ent_coef,
                 raw_actions=minibatch["raw_actions"],
                 entropy_key=minibatch["entropy_key"],

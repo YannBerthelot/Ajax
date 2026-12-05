@@ -3177,10 +3177,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.recurrent.predict_value_in_pieces" class="md-nav__link">
+  <a href="#ajax.agents.recurrent.predict_value_in_chunks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        predict_value_in_pieces
+        predict_value_in_chunks
       
     </span>
   </a>
@@ -4014,10 +4014,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ajax.agents.recurrent.predict_value_in_pieces" class="md-nav__link">
+  <a href="#ajax.agents.recurrent.predict_value_in_chunks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        predict_value_in_pieces
+        predict_value_in_chunks
       
     </span>
   </a>
@@ -5555,7 +5555,7 @@ plus the number of final observations inserted before it.</p>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">rollout</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">agent_state_at_rollout_start</span><span class="p">,</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">sequence_length</span><span class="p">,</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">pieces</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">num_minibatches</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
 </code></pre></div>
 
@@ -5565,8 +5565,11 @@ plus the number of final observations inserted before it.</p>
 and its next values V(s_{t+1}), which GAE reads. The rollout's
 observations may be kept compact (collect_experience's
 compact_observations): they are read back with as_read.</p>
-<p>A critic without memory values each observation on its own, in pieces
-equal parts of the rollout one after another (predict_value_in_pieces).
+<p>A critic without memory values each observation on its own. One with a
+convolution, whose activations take many times its images' memory, does
+it one minibatch's worth of steps at a time (num_minibatches parts, the
+rows each gradient step holds anyway); any other in one pass, which is
+faster (predict_value_in_chunks).
 A critic with memory reads the rollout in order
 (compute_values_from_rollout_sequence), which also moves its memory to
 the rollout's end and gives what the minibatches replay both networks
@@ -5584,26 +5587,26 @@ memory at the start of every sequence of sequence_length steps
 <div class="doc doc-object doc-function">
 
 
-<h3 id="ajax.agents.recurrent.predict_value_in_pieces" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">predict_value_in_pieces</span>
+<h3 id="ajax.agents.recurrent.predict_value_in_chunks" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">predict_value_in_chunks</span>
 
 
-<a href="#ajax.agents.recurrent.predict_value_in_pieces" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">predict_value_in_pieces</span><span class="p">(</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">critic_state</span><span class="p">,</span> <span class="n">observations</span><span class="p">,</span> <span class="n">pieces</span><span class="o">=</span><span class="mi">1</span>
+<a href="#ajax.agents.recurrent.predict_value_in_chunks" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">predict_value_in_chunks</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">critic_state</span><span class="p">,</span> <span class="n">observations</span><span class="p">,</span> <span class="n">num_chunks</span><span class="o">=</span><span class="mi">1</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>A feedforward critic's values at the (n_steps, n_envs, ...) observations,
-(n_steps, n_envs, 1), computed on pieces equal parts of them one after
-another. Each value reads its own observation alone, so the pieces give
-the values of one pass, up to float rounding; only one piece's
+(n_steps, n_envs, 1), computed on num_chunks equal parts of them one after
+another. Each value reads its own observation alone, so the chunks give
+the values of one pass, up to float rounding; only one chunk's
 activations are held at a time. A convolution's activations take many
 times its images' memory: on octax's 512 envs x 32 steps, 0.5 GB per
 layer per seed in one pass. Observations kept compact are read back
-with as_read, a piece at a time. Nothing differentiates these values,
+with as_read, a chunk at a time. Nothing differentiates these values,
 so seeds batched together run a critic with a large convolution one at
 a time (ajax.networks.convolution.one_seed_at_a_time).</p>
 
@@ -5738,7 +5741,7 @@ as get_policy_on_minibatch replays the actor's.</p>
         <p>The actor's policy (get_policy_on_minibatch) and the critic's values
 (predict_values_on_minibatch) at the minibatch's observations, for a loss
 of both networks. An actor sharing the critic's encoder reads it from
-critic_params (with_critic_encoder), so the gradient of such a loss with
+critic_params (use_critic_encoder), so the gradient of such a loss with
 respect to critic_params trains the encoder through both.</p>
 <p>A shared encoder without memory runs once, both heads reading its
 features. Run once per network, it would take one weight gradient per

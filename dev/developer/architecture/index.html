@@ -3265,7 +3265,7 @@ follow <a href="../contributing/">Contributing</a> and
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── loop.py          TrainLoop, the shared loop (brax&#39;s forced resets included)
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── minibatch.py     the on-policy rollout split (RolloutSplit), minibatches and epochs
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── minibatch.py     the on-policy rollout split (MinibatchScheme), minibatches and epochs
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── returns.py       discounted returns and advantages over an on-policy rollout
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   ├── critics.py       the Q-critics&#39; regression (continuous and discrete actions)
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── centering.py, reset_cost.py   reward centering and the reset cost, for continuing tasks
@@ -3494,7 +3494,7 @@ agent at once. The probes check it end to end: a planted fault that runs
 from the start, as TQC's does) and logs the update's metrics as NaN, which the
 logger drops. The on-policy shape passes <code>start</code> to the update so that a
 recurrent agent can replay its rollout from the memory carries it began
-with. PPO's update cuts its rollout by a <code>RolloutSplit</code>
+with. PPO's update cuts its rollout by a <code>MinibatchScheme</code>
 (<code>agents/minibatch.py</code>), which also says where the advantages are computed.</p>
 <p>Three agents use the loop's parts without one of these shapes. UDRL and APG
 run their own iteration on <code>TrainLoop.train</code>, which evaluates, logs and
@@ -3515,7 +3515,7 @@ extensions' <code>actor_loss</code> phase; and <code>critic_step(...)</code>, a 
 that folds the extensions' <code>on_target</code> and <code>critic_loss</code> phases. All three
 return the gradients' global norm, before the optimiser clips it. SAC, TD3,
 TQC, REDQ, ASAC, RVISAC, AVG and IQL use <code>critic_step</code>. Its two halves are
-public too: <code>apply_on_target</code> and <code>compute_extensions_critic_loss</code>. An agent
+public too: <code>adjust_value_targets</code> and <code>compute_extensions_critic_loss</code>. An agent
 whose target comes out of its own critic pass calls them inside its loss.
 SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger and IQL use
 <code>actor_step</code>, SAC's descendants on SAC's soft policy objective.</p>
@@ -3638,7 +3638,7 @@ instead.</p>
 <td>PPO's update, after each rollout and before its targets</td>
 </tr>
 <tr>
-<td><code>apply_on_target</code>, <code>compute_extensions_critic_loss</code></td>
+<td><code>adjust_value_targets</code>, <code>compute_extensions_critic_loss</code></td>
 <td>in the agent's critic step; <code>critic_step</code> for SAC, TD3, TQC, REDQ, ASAC, RVISAC, AVG and IQL</td>
 </tr>
 <tr>
@@ -3667,7 +3667,7 @@ instead.</p>
 </tr>
 </tbody>
 </table>
-<p><code>apply_on_target</code>, <code>compute_extensions_critic_loss</code> and
+<p><code>adjust_value_targets</code>, <code>compute_extensions_critic_loss</code> and
 <code>compute_extensions_actor_loss</code> return their value and the metrics the phases
 returned beside theirs; the agent carries them out of its loss as an aux and
 logs them, in its <code>AuxiliaryLogs</code>' <code>extensions</code> field, under their own names.</p>

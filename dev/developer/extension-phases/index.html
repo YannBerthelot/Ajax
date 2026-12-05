@@ -3107,7 +3107,7 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 </table>
 <p>The agent hands its stack (an <code>ExtensionStack</code>) to its training step, which
 makes one call per phase: <code>apply_init</code> (every initial state, then every
-<code>pretrain</code>), <code>apply_on_target</code>, <code>compute_extensions_critic_loss</code>,
+<code>pretrain</code>), <code>adjust_value_targets</code>, <code>compute_extensions_critic_loss</code>,
 <code>compute_extensions_actor_loss</code>, <code>apply_post_update</code> and <code>apply_eval_metrics</code>.
 Each call gets a random key of its own, on which the agent draws nothing else
 (<code>init_state</code> and <code>eval_metrics</code> split it, one sub-key per extension). On an

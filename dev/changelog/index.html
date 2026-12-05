@@ -3401,6 +3401,24 @@ PyPI as <code>ajax-rl</code>.</p>
   <code>action_units="env"</code>, which sends the Gaussian's sample to the
   environment clipped to its box instead of mapping <code>[-1, 1]</code> onto it, as
   Stable-Baselines3 does. The default, <code>"unit"</code>, is unchanged.</li>
+<li><strong>Clearer names for shared training helpers.</strong> <code>ajax.schedule.at</code> is now
+  <code>schedule_value_at</code>; the extensions' <code>apply_on_target</code> (on
+  <code>ExtensionStack</code> and in <code>ajax.agents.update_steps</code>) is now
+  <code>adjust_value_targets</code>; in <code>ajax.agents.minibatch</code>, <code>RolloutSplit</code>,
+  <code>choose_rollout_split</code>, <code>check_rollout_split</code> and <code>run_epochs</code> are now
+  <code>MinibatchScheme</code>, <code>choose_minibatch_scheme</code>, <code>check_minibatch_scheme</code> and
+  <code>train_on_minibatches_for_epochs</code>; <code>ajax.networks.sharing.with_critic_encoder</code>
+  is now <code>use_critic_encoder</code>, and <code>ajax.agents.recurrent.predict_value_in_pieces</code>
+  is now <code>predict_value_in_chunks</code>. The old names still work, with a
+  warning, and go in a later release. Upgrade note: <code>compute_rollout_values</code> takes
+  <code>num_minibatches</code> instead of <code>pieces</code> and chooses itself whether to value
+  the rollout in chunks (only a critic with a convolution does), and
+  <code>predict_value_in_chunks</code> takes <code>num_chunks</code> instead of <code>pieces</code>.</li>
+<li><strong>PPO's source reads as the algorithm.</strong> <code>ajax/agents/PPO/PPO.py</code> keeps
+  the hyperparameters, the update and the losses; the options PPO shares
+  with other agents, its declarations, state and metrics are in <code>wiring.py</code>
+  beside it, and its presets in <code>presets.py</code>. Every name still imports from
+  <code>ajax.agents.PPO.PPO</code>. The defaults' sources are listed in the PPO page.</li>
 <li><strong>octax:brix is back in the speed comparison</strong>, timed again with these
   changes on octax 0.1.1, as Ajax's <code>octax</code> extra installs it.</li>
 </ul>

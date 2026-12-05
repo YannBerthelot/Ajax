@@ -1564,6 +1564,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1629,39 +1640,6 @@
   
     <nav class="md-nav" aria-label="PPO">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PPO.PPO.PPO.reference_share_encoder" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        reference_share_encoder
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PPO.PPO.PPO.clips_value_loss" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        clips_value_loss
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PPO.PPO.PPO.network_settings" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        network_settings
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.PPO.PPO.PPO.init" class="md-nav__link">
@@ -3136,6 +3114,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#defaults-and-their-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults and their sources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3201,39 +3190,6 @@
   
     <nav class="md-nav" aria-label="PPO">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PPO.PPO.PPO.reference_share_encoder" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        reference_share_encoder
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PPO.PPO.PPO.clips_value_loss" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        clips_value_loss
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.agents.PPO.PPO.PPO.network_settings" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        network_settings
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#ajax.agents.PPO.PPO.PPO.init" class="md-nav__link">
@@ -3619,14 +3575,91 @@ change results; the preset sets each to SB3's:</p>
 <li><strong>Adam.</strong> Ajax's PPO steps TensorFlow 1's form of Adam, as ppo2; SB3 and
   SBX step the usual one. The two differ over the first few thousand steps.</li>
 </ul>
+<h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
+<p>The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in OpenAI
+Baselines at <code>ea25b9e</code>, under <code>baselines/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The MuJoCo configuration: 2048 steps, 32 minibatches, 10 epochs, learning rate <code>3e-4</code>, clip 0.2, no entropy bonus, <code>gamma</code> 0.99, <code>lambda</code> 0.95</td>
+<td><code>ppo2/defaults.py:1-12</code> (<code>mujoco()</code>), <code>ppo2/ppo2.py:22</code></td>
+</tr>
+<tr>
+<td>One environment</td>
+<td><code>run.py:113</code> (<code>num_env or 1</code>)</td>
+</tr>
+<tr>
+<td>64-64 tanh layers</td>
+<td><code>common/models.py:75</code> (<code>mlp</code>'s defaults)</td>
+</tr>
+<tr>
+<td>Hidden layers orthogonal with gain <code>sqrt(2)</code>; output layers 0.01 (policy) and 1 (value)</td>
+<td><code>common/models.py:96</code>; also CleanRL <code>fe8d8a0</code> <code>ppo.py:94</code> and PureJaxRL <code>31756b1</code> <code>ppo.py:25-42</code>. ppo1, the paper's earlier code, used normc.</td>
+</tr>
+<tr>
+<td>Layers before a memory started the same way, the GRU with flax's defaults</td>
+<td>PureJaxRL <code>ppo_rnn.py:35, :53-55</code>; popjaxrl <code>12e5d42</code> <code>ppo_gru.py:30, :45-47</code></td>
+</tr>
+<tr>
+<td>With memory, a 128-unit ReLU head per network, orthogonal(2)</td>
+<td>PureJaxRL <code>ppo_rnn.py:59-75</code> (popjaxrl's <code>ppo_gru.py:53-66</code> has two, of leaky ReLU)</td>
+</tr>
+<tr>
+<td><code>vf_coef</code> 0.5 on half the squared error</td>
+<td><code>ppo2/ppo2.py:22</code>, <code>ppo2/model.py:75, :91</code></td>
+</tr>
+<tr>
+<td>The clipped value loss</td>
+<td><code>ppo2/model.py:66-75</code>; Brax 0.14.2 does not clip (<code>ppo/train.py:207</code>, <code>clipping_epsilon_value=None</code>), hence no clip with <code>unroll_length</code></td>
+</tr>
+<tr>
+<td>One gradient clip of 0.5 over both networks</td>
+<td><code>ppo2/model.py:105-107</code></td>
+</tr>
+<tr>
+<td>TensorFlow 1's Adam, epsilon <code>1e-5</code>; optax's Adam with memory or <code>unroll_length</code></td>
+<td><code>ppo2/model.py:100-107</code>; PureJaxRL <code>ppo_rnn.py:124-132</code> and Brax's PPO</td>
+</tr>
+<tr>
+<td>One learned log standard deviation per action dimension, starting at 0</td>
+<td><code>common/distributions.py:96-106</code>; CleanRL and PureJaxRL do the same</td>
+</tr>
+<tr>
+<td>Observations and discounted returns normalised and clipped at 10</td>
+<td><code>run.py:115-116</code>, <code>common/vec_env/vec_normalize.py</code> (<code>clipob=10</code>, <code>cliprew=10</code>, epsilon <code>1e-8</code>)</td>
+</tr>
+<tr>
+<td><code>share_encoder=None</code>: shared with images, separate otherwise</td>
+<td>ppo2's value head reads the policy's network unless <code>value_network</code> says otherwise (<code>common/policies.py:155-167</code>); its Atari defaults share it (<code>ppo2/defaults.py:15-21</code>; CleanRL <code>ppo_atari.py:120-133</code>), its MuJoCo defaults copy it (<code>defaults.py:12</code>, <code>value_network='copy'</code>), as CleanRL's <code>ppo.py:103-116</code> and PureJaxRL's <code>ppo.py:24-45</code> keep them apart</td>
+</tr>
+<tr>
+<td>The Atari preset</td>
+<td><code>ppo2/defaults.py:15-22</code>; 8 environments as the PPO paper's actors (Table 5), where ppo2 runs one per CPU (<code>run.py:87-89</code>)</td>
+</tr>
+<tr>
+<td>The SB3 preset</td>
+<td>Stable-Baselines3 2.9.0, <code>ppo/ppo.py:84-95</code>, <code>:234-244</code>; its orthogonal layers <code>common/policies.py:616-621</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The learning rate is constant.</strong> ppo2's MuJoCo configuration decays it
   linearly to 0; pass a schedule as <code>actor_learning_rate</code> and
   <code>critic_learning_rate</code> to do the same.</li>
-<li><strong>With memory, the actor and the critic keep separate networks.</strong> ppo2
-  and PureJaxRL share one network between them; a shared memory failed
-  Ajax's memory probe on masked CartPole.</li>
+<li><strong>With memory, the actor and the critic keep separate networks.</strong> ppo2,
+  PureJaxRL and popjaxrl share one network between them
+  (<code>common/policies.py:165</code>; <code>ppo_rnn.py:51-57</code>; <code>ppo_gru.py:45-50</code>). A
+  shared GRU failed Ajax's memory probe on masked CartPole, even with the
+  references' per-network heads: returns of 37, 33 and 12 over 3 seeds,
+  against 211, 194 and 500 with separate networks.</li>
 </ul>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3776,33 +3809,33 @@ speed with the other agents'.</p>
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">reward_normalization_gamma</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">normalize_observations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">observation_clip</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.99</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">max_grad_norm</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">ent_coef</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">clip_range</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">adam_eps</span><span class="o">=</span><span class="mf">1e-05</span><span class="p">,</span>
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">vf_coef</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">clip_value_loss</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">unroll_length</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">num_resets_per_eval</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">num_evals</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">gae_lambda</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">normalize_advantage</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">memory</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">bptt_length</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">actor_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">critic_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">encoder_kernel_init</span><span class="o">=</span><span class="n">PPO_HIDDEN_INIT</span><span class="p">,</span>
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">log_std_state_independent</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">log_std_init</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
-<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">log_std_bounds</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    <span class="n">mean_kernel_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">encoder_layer_norm</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">actor_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">critic_bias_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">mean_kernel_init</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">encoder_layer_norm</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">num_resets_per_eval</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">num_evals</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">,</span> <span class="s2">&quot;64&quot;</span><span class="p">,</span> <span class="s2">&quot;tanh&quot;</span><span class="p">),</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.99</span><span class="p">,</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">gae_lambda</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">max_grad_norm</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">ent_coef</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">clip_range</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">adam_eps</span><span class="o">=</span><span class="mf">1e-05</span><span class="p">,</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">vf_coef</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">clip_value_loss</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">normalize_advantage</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">unroll_length</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">memory</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">bptt_length</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">encoder_kernel_init</span><span class="o">=</span><span class="n">PPO_HIDDEN_INIT</span><span class="p">,</span>
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">log_std_state_independent</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    <span class="n">log_std_init</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">log_std_bounds</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    <span class="n">squash</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>    <span class="n">action_units</span><span class="o">=</span><span class="s2">&quot;unit&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a><span class="p">)</span>
@@ -3810,56 +3843,268 @@ speed with the other agents'.</p>
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="ObservationNormalization
+              Bases: <code><span title="ajax.agents.PPO.wiring.PPOWiring">PPOWiring</span></code></p>
+
+
+
+        <p>Proximal Policy Optimization, for discrete and continuous actions.
+The defaults are ppo2's MuJoCo configuration (sources in
+docs/algorithms/ppo.md).</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>max_grad_norm</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="float">float</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One gradient-norm clip over both networks together;
+None turns it off.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.5</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>clip_range</code>
+            </td>
+            <td>
+                  <code><span title="ajax.schedule.Schedule">Schedule</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The ratio clip, a float or a function of the timestep.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>With num_minibatches at 0, sets the number of
+minibatches (max(batch_size, n_steps) // min(batch_size,
+n_steps)), not their size.</p>
+              </div>
+            </td>
+            <td>
+                  <code>64</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>num_minibatches</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Minibatches per epoch, when positive.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>vf_coef</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The critic loss is vf_coef * 0.5 * MSE, so SB3's
+vf_coef=0.5 is 1.0 here.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.5</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>clip_value_loss</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="bool">bool</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Limit how far each value moves from its value at
+collection in one update. None: on, except with unroll_length.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>unroll_length</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Minibatch fragments of this many consecutive steps,
+advantages recomputed in each (brax). None: single steps.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>memory</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="typing.Union">Union</span>[<a class="autorefs autorefs-internal" title="MemoryConfig
 
 
   
       dataclass
-   (ajax.agents.families.ObservationNormalization)" href="../../api/agents/#ajax.agents.families.ObservationNormalization">ObservationNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="RewardNormalization
-
-
-  
-      dataclass
-   (ajax.agents.families.RewardNormalization)" href="../../api/agents/#ajax.agents.families.RewardNormalization">RewardNormalization</a></code>, <code><a class="autorefs autorefs-internal" title="ExpertGuided
-
-
-  
-      dataclass
-   (ajax.agents.families.ExpertGuided)" href="../../api/agents/#ajax.agents.families.ExpertGuided">ExpertGuided</a></code>, <code><a class="autorefs autorefs-internal" title="ImageObservations
-
-
-  
-      dataclass
-   (ajax.agents.families.ImageObservations)" href="../../api/agents/#ajax.agents.families.ImageObservations">ImageObservations</a></code>, <code><a class="autorefs autorefs-internal" title="EncoderSharing
-
-
-  
-      dataclass
-   (ajax.agents.families.EncoderSharing)" href="../../api/agents/#ajax.agents.families.EncoderSharing">EncoderSharing</a></code>, <code><a class="autorefs autorefs-internal" title="OnPolicyAgent
-
-
-  
-      dataclass
-   (ajax.agents.families.OnPolicyAgent)" href="../../api/agents/#ajax.agents.families.OnPolicyAgent">OnPolicyAgent</a></code></p>
-
-
-
-        <p>Proximal Policy Optimization, for discrete and continuous actions.</p>
-<p>Defaults are ppo2's MuJoCo run (ppo2/defaults.py:1-12 mujoco(),
-ppo2/ppo2.py:22, model.py:75, :91, :100-107): one env (run.py:113,
-num_env or 1) of 2048 steps cut into 32 minibatches of 64 for 10
-epochs, 64-64 tanh layers (common/models.py:75, mlp's defaults),
-TensorFlow 1's Adam at 3e-4 with eps 1e-5 (optax's with memory or
-unroll_length, as their references), its gradient clipped to 0.5 over
-both networks at once, vf_coef 0.5 on half the squared value error,
-each value kept within the clip of the one that collected the rollout
-(model.py:66-75), clip 0.2, no entropy bonus, gamma 0.99, lambda 0.95,
-the advantages normalised per
-minibatch; the Gaussian's log-std one learned parameter per action
-dimension starting at 0 (std 1), never clipped (the Actor in
-networks.py cites it); observations and discounted returns normalised
-and clipped at 10, as run.py:115-116's VecNormalize. Not taken:
-mujoco()'s linear decay of the rate (owner, 2026-10-18).</p>
+   (ajax.networks.memory.MemoryConfig)" href="../../api/networks/#ajax.networks.memory.MemoryConfig">MemoryConfig</a>, <span title="dict">dict</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A memory block (MemoryConfig or dict); trains with BPTT.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>bptt_length</code>
+            </td>
+            <td>
+                  <code><span title="typing.Optional">Optional</span>[<span title="int">int</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A recurrent policy's sequence length; None derives it
+from the minibatches.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>log_std_state_independent</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One learned log-std per action dimension
+(True) or one computed from the observation (False).</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>squash</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Bound the Gaussian with tanh.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>action_units</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>"env" sends the Gaussian's sample to the env in its
+own units, clipped to its box (SB3); "unit" maps [-1, 1] onto it.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;unit&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>normalize_observations</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Running normalisation of the observations,
+clipped at observation_clip (ppo2's VecNormalize).</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>normalize_rewards</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Rewards divided by the discounted return's
+running spread, clipped at 10 (ppo2's VecNormalize).</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 
@@ -3881,84 +4126,6 @@ mujoco()'s linear decay of the rate (owner, 2026-10-18).</p>
 
 
 
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.PPO.PPO.PPO.reference_share_encoder" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">reference_share_encoder</span>
-
-
-<a href="#ajax.agents.PPO.PPO.PPO.reference_share_encoder" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">reference_share_encoder</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>ppo2's choice (@ea25b9e), whose value head reads the policy's
-network unless value_network says otherwise
-(common/policies.py:155-167): shared with images, where its Atari
-defaults leave it so (ppo2/defaults.py:15-21; CleanRL @fe8d8a0
-ppo_atari.py:120-133). MLP networks stay apart, as ppo2's MuJoCo
-defaults copy them (defaults.py:12, value_network='copy'), and as
-CleanRL's ppo.py:103-116 and PureJaxRL @31756b1 ppo.py:24-45 build
-them; ppo2 shares them on other tasks (run.py:170-176), which the
-owner left aside (2026-11-13).</p>
-<p>With memory the references share too (common/policies.py:165;
-PureJaxRL ppo_rnn.py:51-57; popjaxrl @12e5d42 ppo_gru.py:45-50), but
-Ajax's shared memory fails the masked-CartPole memory probe, even
-with the references' per-head layers (network_settings): GRU returns
-37, 33 and 12 over 3 seeds, against 211, 194 and 500 apart. Recurrent
-PPO keeps its networks apart until that is understood (owner,
-2026-11-13).</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.PPO.PPO.PPO.clips_value_loss" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">clips_value_loss</span>
-
-
-<a href="#ajax.agents.PPO.PPO.PPO.clips_value_loss" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">clips_value_loss</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>clip_value_loss, or the reference's choice where it is None.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.agents.PPO.PPO.PPO.network_settings" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">network_settings</span>
-
-
-<a href="#ajax.agents.PPO.PPO.PPO.network_settings" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">network_settings</span><span class="p">()</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>With memory, each head reads the memory through a 128-unit ReLU
-layer of its own, started orthogonal(2), as PureJaxRL's do
-(ppo_rnn.py:59-75; popjaxrl's ppo_gru.py:53-66 has two, of leaky
-ReLU).</p>
-
-
-    </div>
-
-</div>
 
 <div class="doc doc-object doc-function">
 
@@ -3999,7 +4166,7 @@ expert's initial state).</p>
 
     <div class="doc doc-contents ">
 
-        <p>One PPO update on the (n_steps, n_envs) rollout collected from
+        <p>One PPO update on the rollout collected from
 agent_state_at_rollout_start: n_epochs passes over its minibatches.</p>
 
 
@@ -4022,14 +4189,13 @@ agent_state_at_rollout_start: n_epochs passes over its minibatches.</p>
 
     <div class="doc doc-contents ">
 
-        <p>GAE and the value targets A + V on steps (the rollout's, or a
-minibatch's: obs, next_obs, rewards, terminated and truncated); the
-extensions' on_target reshapes the targets, drawing on key. Returns
-the advantages, the targets, the extensions' metrics and their
-states as on_target left them.</p>
-<p>They enter the losses as inputs, computed before the losses are
-differentiated, so no gradient flows back through them (brax computes
-GAE inside its loss and stops the gradient there instead).</p>
+        <p>The advantages (GAE) and value targets (advantage + value) of steps:
+the whole rollout or one minibatch, with obs, next_obs, rewards,
+terminated and truncated. Extensions with an on_target phase may then
+modify the targets, drawing on key. Returns the advantages, the
+targets, the extensions' metrics and their updated states.</p>
+<p>The advantages and targets enter the losses as fixed inputs: no
+gradient flows back through them.</p>
 
 
     </div>
@@ -4044,16 +4210,19 @@ GAE inside its loss and stops the gradient there instead).</p>
 
 
 <a href="#ajax.agents.PPO.PPO.PPO.minibatch_step" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">minibatch_step</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">minibatch</span><span class="p">,</span> <span class="n">split</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">minibatch_step</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">agent_state</span><span class="p">,</span> <span class="n">minibatch</span><span class="p">,</span> <span class="n">minibatch_scheme</span><span class="p">,</span> <span class="n">context</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>One gradient step of the critic and one of the actor on the
-minibatch: the gradient of the sum of the two losses, ppo2's single
-loss, taken at the parameters this step starts from, then clipped
-together and applied. Without a shared encoder each network's
-gradient is that of its own loss; a shared encoder's is both's.</p>
+        <p>One gradient step of the actor and the critic on the minibatch.</p>
+<p>Both gradients come from one loss, the policy loss plus the value
+loss. With separate networks this is the same as each network
+minimising its own loss; a shared encoder gets the gradient of both.
+The two gradients are then clipped by one global norm, computed
+over both, before each network's optimiser applies its own.</p>
 
 
     </div>

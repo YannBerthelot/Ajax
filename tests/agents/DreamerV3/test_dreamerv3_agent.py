@@ -56,6 +56,8 @@ TINY: dict[str, Any] = {
 #: The agent's module, whose names the spies replace (the package exports
 #: the class under the same name).
 AGENT_MODULE = importlib.import_module("ajax.agents.DreamerV3.DreamerV3")
+#: The module of its evaluation and env measurement.
+WIRING_MODULE = importlib.import_module("ajax.agents.DreamerV3.wiring")
 SEEDS = [0, 1]
 N_ENVS = 4
 ROWS = 480  # 120 ticks
@@ -251,7 +253,7 @@ def test_the_evaluation_draws_from_the_key_it_is_handed(cartpole, monkeypatch):
         states.append(agent_state)
         return jnp.zeros(()), jnp.zeros(())
 
-    monkeypatch.setattr(AGENT_MODULE, "evaluate_policy", spy)
+    monkeypatch.setattr(WIRING_MODULE, "evaluate_policy", spy)
     agent, key = cartpole.agent, jax.random.PRNGKey(3)
     _, context = agent.make_context(ROWS)
     state = jax.tree.map(lambda x: x[0], cartpole.state)
@@ -724,9 +726,9 @@ def test_the_config_is_built_from_the_constructor_arguments():
 def test_a_rank_2_observation_with_features_is_refused(monkeypatch):
     """The features join a rank-2 observation's last axis, which the flat
     width the encoder reads does not count yet: refused at construction."""
-    shapes = AGENT_MODULE.get_state_action_shapes
+    shapes = WIRING_MODULE.get_state_action_shapes
     monkeypatch.setattr(
-        AGENT_MODULE,
+        WIRING_MODULE,
         "get_state_action_shapes",
         lambda env: ((2, 2), shapes(env)[1]),
     )

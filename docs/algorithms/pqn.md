@@ -90,6 +90,25 @@ its MinAtar configuration is the defaults.
 
 Atari's frame skip, life loss and reward clipping are the environment's.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in mttga/purejaxql at
+`47af6d7`, under `purejaxql/`.
+
+| Choice | Source |
+| --- | --- |
+| The MinAtar configuration: 128 environments of 32 steps, 2 epochs of 32 minibatches, learning rate `5e-4`, `lambda` 0.65, `gamma` 0.99, epsilon from 1 to 0.05 over the first 10% of the run | `config/alg/pqn_minatar.yaml` |
+| The rate decayed linearly to `1e-20` over the run's gradient steps (`LR_LINEAR_DECAY`) | `pqn_minatar.py:140-147`; every PQN configuration sets it |
+| RAdam (epsilon `1e-8`) after a global gradient clip of 10 (`MAX_GRAD_NORM`) | `pqn_minatar.py:159-162`, `pqn_atari.py:194-197`; every PQN configuration |
+| Half the mean squared TD error | `pqn_minatar.py:285` |
+| The image network: Mnih et al.'s, or MinAtar's for small images, `he_normal` layers each followed by a LayerNorm, the image divided by 255 | `pqn_minatar.py:66`, `pqn_atari.py:86` |
+| Epsilon read once per update, at the update count | `pqn_gymnax.py:189` |
+| The carried key split first | `pqn_gymnax.py:318` |
+| The acting pass's Q-values reused for the bootstrap; only the last step's next observations take a pass | `pqn_gymnax.py:202, :221-243` |
+| The Q(lambda) targets, the last step's bootstrap seeding the backward pass | `pqn_gymnax.py:216-254`; the off-by-one is purejaxql issue #12 |
+| The `CartPole` and `Atari` presets | `config/alg/pqn_cartpole.yaml:4-20`, `config/alg/pqn_atari.yaml:4-16`; Atari's environment settings at `:20-25` |
+
 ## Differences from the reference
 
 - **Evaluation.** Ajax scores one episode per environment; purejaxql

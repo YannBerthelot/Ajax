@@ -116,6 +116,29 @@ Each evaluation infers its task vector by least squares from
 `inference_samples` replay rows and their rewards
 (`ajax.zero_shot.ReplayRewardTask`), then acts with the policy's mean.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in `facebookresearch/td_jepa`
+at `840a745`.
+
+| Choice | Source |
+| --- | --- |
+| The DeepMind Control configuration from proprioception: Adam at `1e-4`, `gamma` 0.98, batch 1024, both orthonormality weights 0.1, EMA 0.001, half the task vectors goals, no gradient clipping | `scripts/train/proprio/launch_td_jepa_dmc.py:14-59`, `agents/td_jepa/agent.py:22-40` |
+| φ a linear map to 256 units on the `sqrt(256)` sphere; ψ two 256-unit layers to 50 on the `sqrt(50)` sphere | `nn_models.py`, with the launch script above |
+| Each predictor two embeddings of 1024 then 512 units, a 1024-unit layer and a linear output, two of them averaged; layers orthogonal at gain `sqrt(2)` | `nn_models.py:60-76` |
+| The policy alike on φ(s), its mean `tanh`, other layers orthogonal at gain 1, biases 0 | `nn_models.py:253-277` |
+| torch's LayerNorm (epsilon `1e-5`, two-pass variance) | the reference's `torch.nn.LayerNorm` |
+| Adam epsilon `1e-8`, one optimiser per encoder and per predictor | torch's default; `agents/td_jepa/agent.py:22-40` |
+| The update's order | `agents/td_jepa/agent.py:191-256`; paper Alg. 1 |
+| Task vectors: uniform on the sphere or another row's ψ-latent, optionally whitened (`scale_train_goals`) | `agents/td_jepa/agent.py:156-171` |
+| The bootstrap: the policy's noisy action at φ⁻(s'), the target predictors' ensemble mean | `agents/td_jepa/agent.py:300-316` |
+| The latent TD and orthonormality losses | `agents/td_jepa/agent.py:318-334` |
+| The actor's loss | `agents/td_jepa/agent.py:426-454` |
+| The ensemble's mean, with an optional pessimism penalty | `agents/td_jepa/agent.py:456-471` |
+| The EMA targets, encoders and predictors at their own rates | `agents/td_jepa/agent.py:245-254` |
+| A 1024-unit actor and 3 million updates, where the paper's Table 4 has 256 units and 2 million | the launch script above |
+
 ## Differences from the reference
 
 The update follows the authors' equations and order

@@ -8,8 +8,7 @@ policy pi(phi(s), z) for every task vector z on the sphere are learned from
 under pi_z, so T_phi(phi(s), a, z)^T z is pi_z's value for the reward
 psi(s)^T z; at test time a reward's z is inferred by least squares on psi
 (ajax.zero_shot). One update on a replay batch, in the order of the authors'
-code (facebookresearch/td_jepa@840a745, agents/td_jepa/agent.py:191-256;
-paper Alg. 1), each line one function below::
+code (the paper's Alg. 1), each line one function below::
 
     z = sphere(N(0, I)), or with prob. p_goal sphere(psi(s'_perm))   sample_tasks
     a' = clip_noise(pi(phi-(s'), z))                                  bootstrap
@@ -25,62 +24,87 @@ its step and trains nothing else. Without a task encoder (``psi_architecture
 =None``) phi is both, with one predictor: the paper's symmetric variant
 (Sec. 3.1, Alg. 2). TD-JEPA trains offline only (train_offline): acting
 needs a task vector, which the replay's rewards give an evaluation.
+
+The networks are in networks.py; what TD-JEPA shares with other agents (its
+declarations, checks, state and metrics) is in wiring.py;
+docs/algorithms/tdjepa.md gives each default's source.
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
-import flax.linen as nn
 import jax
 import jax.numpy as jnp
 import optax
-from flax import struct
 from flax.core import FrozenDict
-from flax.linen.initializers import orthogonal
 from flax.traverse_util import path_aware_map
 
 from ajax.agents import update_steps
-from ajax.agents.families import GradientClipping, ReplayAgent, TrainContext
-from ajax.agents.loop import LOOP_PHASES
+from ajax.agents.families import TrainContext
 from ajax.agents.recurrent import sample_replay
+from ajax.agents.TDJEPA.networks import (  # noqa: F401 (the networks import from here too)
+    TORCH_LAYER_NORM,
+    EncoderAndPredictor,
+    SuccessorFeatures,
+    TaskConditionedActor,
+    output_width,
+)
+from ajax.agents.TDJEPA.wiring import (
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    RepresentationAuxiliaries,
+    TDJEPAState,
+    TDJEPAWiring,
+    task_encoder_state,
+)
 from ajax.environments.utils import get_state_action_shapes
-from ajax.latent import BranchedPredictor, latent_td_loss, orthonormality_loss
-from ajax.networks.distributions import Deterministic, clipped_noise_action
-from ajax.networks.ensembles import pessimistic_mean, stacked
-from ajax.networks.networks import Encoder
+from ajax.latent import latent_td_loss, orthonormality_loss
+from ajax.networks.distributions import clipped_noise_action
+from ajax.networks.ensembles import pessimistic_mean
 from ajax.networks.sharing import _borrow_encoder
 from ajax.networks.utils import get_adam_tx
 from ajax.random_keys import derive_key
-from ajax.state import BaseAgentState, LoadedTrainState, Transition
-from ajax.zero_shot import ReplayRewardTask, sample_task_vectors
-
-#: torch's LayerNorm (epsilon 1e-5, two-pass variance), the reference's.
-TORCH_LAYER_NORM = "layernorm(1e-5, two_pass=True)"
+from ajax.state import LoadedTrainState, Transition
+from ajax.zero_shot import sample_task_vectors
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class TDJEPA(GradientClipping, ReplayAgent):
+class TDJEPA(TDJEPAWiring):
     """TD-JEPA: latent predictors of each task policy's successor features,
     and the policies, trained from reward-free transitions (the module's
-    equations).
+    equations). The defaults are the authors' DeepMind Control
+    configuration from proprioception (sources in docs/algorithms/tdjepa.md).
 
-    Defaults are the authors' DeepMind Control configuration from
-    proprioception (td_jepa@840a745, scripts/train/proprio/
-    launch_td_jepa_dmc.py:14-59, agents/td_jepa/agent.py:22-40,
-    nn_models.py): phi a linear map to 256 units on the sqrt(256) sphere;
-    psi two 256-unit layers to 50 on the sqrt(50) sphere; each predictor
-    two embeddings of 1024 then 512 units, a 1024-unit layer and a linear
-    output, two of them averaged; the policy alike on phi(s), its mean tanh,
-    acting with clipped noise of 0.2 (clip 0.3); Adam at 1e-4 (torch's eps
-    1e-8); gamma 0.98, batch 1024, both orthonormality weights 0.1, EMA
-    0.001, half the task vectors goals, no gradient clipping. Where the
-    paper's Table 4 differs
-    (2M steps, a 256-unit actor) the code is followed. Layers start
-    orthogonal (gain 1, sqrt 2 in the predictors' ensemble), biases 0.
+    Args:
+        phi_architecture: The state encoder phi; it ends on the sphere.
+        psi_architecture: The task encoder psi, whose width is the task
+            vectors'; it ends on the sphere. None: phi is both (the
+            symmetric variant).
+        embedding_architecture: Each predictor's and the policy's two input
+            embeddings, of the latent with the action and with the task.
+        predictor_architecture: The predictors' layers after the embeddings.
+        actor_architecture: The policy's layers after the embeddings.
+        n_predictors: Predictors per encoder, their predictions averaged.
+        phi_orthonormality: Weight of phi's orthonormality term.
+        psi_orthonormality: Weight of psi's orthonormality term.
+        encoder_tau: EMA rate of the target encoders.
+        predictor_tau: EMA rate of the target predictors.
+        goal_ratio: Share of the training task vectors taken from the
+            batch's next states through psi; the rest are uniform on the
+            sphere.
+        whiten_goals: Whiten those goals by the inverse of psi's running
+            covariance.
+        action_noise: Scale of the Gaussian noise on the policy's actions in
+            training.
+        action_noise_clip: Clip of that noise.
+        predictor_pessimism: How far the bootstrap's ensemble mean falls
+            below the members' mean, per unit of their spread.
+        actor_pessimism: The same for the actor's value.
+        inference_samples: Replay rows an evaluation infers its task vector
+            from.
     """
 
     phi_architecture: tuple[str, ...] = ("256", "sphere")
@@ -117,39 +141,6 @@ class TDJEPA(GradientClipping, ReplayAgent):
     buffer_size: int = int(1e7)
     batch_size: int = 1024
     learning_starts: int = 0
-
-    def check(self) -> None:
-        if not 0.0 <= self.goal_ratio <= 1.0:
-            raise ValueError(
-                f"TD-JEPA's goal_ratio is in [0, 1], got {self.goal_ratio}."
-            )
-        if self.n_predictors < 1:
-            raise ValueError(
-                f"TD-JEPA needs a predictor, got n_predictors={self.n_predictors}."
-            )
-        architectures = (self.phi_architecture, self.task_architecture())
-        if any(a[-1] != "sphere" for a in architectures):
-            raise ValueError(
-                "TD-JEPA's encoders end on the sphere (the forward-backward"
-                " networks'): end phi_architecture and psi_architecture with"
-                f" 'sphere', got {architectures}."
-            )
-
-    def evaluation_options(self) -> dict[str, Any]:
-        # The evaluation's task is the one whose rewards the replay holds.
-        return {
-            "command": ReplayRewardTask(
-                self.buffer, self.task_features, self.inference_samples
-            )
-        }
-
-    def task_architecture(self) -> tuple[str, ...]:
-        """psi's layers: phi's in the symmetric variant."""
-        return (
-            self.phi_architecture
-            if self.psi_architecture is None
-            else self.psi_architecture
-        )
 
     def init(self, key: jax.Array, context: TrainContext) -> TDJEPAState:
         """phi with T_phi, psi with T_psi (none in the symmetric variant),
@@ -212,46 +203,6 @@ class TDJEPA(GradientClipping, ReplayAgent):
             task_covariance=jnp.eye(task_dim),
             collector_state=context.make_collector(collector_key),
         )
-
-    def make_encoder_and_predictor(
-        self,
-        key: jax.Array,
-        inputs: tuple[jax.Array, ...],
-        encoder_architecture: tuple[str, ...],
-        prediction_dim: int,
-        encoder_learning_rate: float,
-    ) -> LoadedTrainState:
-        """An encoder and its ensemble of predictors, each part on its own
-        Adam (the reference's optimisers), with an EMA target."""
-        network = EncoderAndPredictor(
-            encoder_architecture,
-            self.embedding_architecture,
-            self.predictor_architecture,
-            prediction_dim,
-            self.n_predictors,
-        )
-        params: FrozenDict[str, Any] = FrozenDict(network.init(key, *inputs))
-        rates = {
-            "encoder": encoder_learning_rate,
-            "predictor": self.predictor_learning_rate,
-        }
-        tx = optax.multi_transform(
-            {
-                part: get_adam_tx(rate, self.max_grad_norm, eps=1e-8)
-                for part, rate in rates.items()
-            },
-            FrozenDict(path_aware_map(lambda path, _: path[1], params)),
-        )
-        return LoadedTrainState.create(
-            params=params, tx=tx, apply_fn=network.apply, target_params=params
-        )
-
-    def task_features(
-        self, agent_state: TDJEPAState, observations: jax.Array
-    ) -> jax.Array:
-        """psi(s), the task encoder a reward is regressed on."""
-        state = task_encoder_state(agent_state)
-        return state.apply_fn(state.params, observations, method="encode")
 
     def update(
         self, agent_state: TDJEPAState, context: TrainContext
@@ -368,25 +319,8 @@ class TDJEPA(GradientClipping, ReplayAgent):
             task_norm=jnp.mean(jnp.linalg.norm(tasks, axis=-1)),
         )
 
-    # The contract, unannotated (an annotation would make it a field).
-    name = "TDJEPA"
-    capabilities = frozenset({"actor", "discounted", "off_policy", "replay"})
-    trains_online = False
-    # psi-(s') is the predictor's target on every row, a termination's too.
-    keeps_terminal_obs = True
-    # Its losses are no critic's Bellman regression: the extensions' actor
-    # terms reach it, the critic's do not.
-    supported_extension_phases = LOOP_PHASES.union({"actor_loss"})
-    sweepable: ClassVar[frozenset[str]] = frozenset()
-
 
 # -- TD-JEPA's equations, in the order update calls them ---------------------
-def task_encoder_state(agent_state: TDJEPAState) -> LoadedTrainState:
-    """psi's train state: phi's in the symmetric variant."""
-    task_state = agent_state.task_state
-    return agent_state.critic_state if task_state is None else task_state
-
-
 def sample_tasks(
     agent_state: TDJEPAState,
     batch: Transition,
@@ -395,9 +329,8 @@ def sample_tasks(
     whiten_goals: bool,
 ) -> jax.Array:
     """The batch's task vectors: uniform on the sphere or, with probability
-    goal_ratio, another row's next state through the online task encoder
-    (agent.py:156-171), whitened by the inverse of its running covariance
-    when whiten_goals (the reference's scale_train_goals)."""
+    goal_ratio, another row's next state through the online task encoder,
+    whitened by the inverse of its running covariance when whiten_goals."""
     state = task_encoder_state(agent_state)
     goals = jax.lax.stop_gradient(
         state.apply_fn(state.params, batch.next_obs, method="encode")
@@ -418,7 +351,7 @@ def bootstrap_actions(
     noise_clip: float,
 ) -> jax.Array:
     """a' = clip_noise(pi(phi-(s'), z)): the policy, as it is now, at the
-    target state encoder's next latent (agent.py:300-304)."""
+    target state encoder's next latent."""
     phi_state = agent_state.critic_state
     next_latent = phi_state.apply_fn(
         phi_state.target_params, batch.next_obs, method="encode"
@@ -441,7 +374,7 @@ def compute_bootstrap(
 ) -> tuple[jax.Array, jax.Array]:
     """(other-(s'), T-(enc-(s'), a', z)): the other encoder's next latent the
     predictor regresses on, and its own target's prediction at the next
-    state, the ensemble's pessimistic mean (agent.py:300-316)."""
+    state, the ensemble's pessimistic mean."""
     target_latent = other.apply_fn(other.target_params, batch.next_obs, method="encode")
     next_latent = state.apply_fn(state.target_params, batch.next_obs, method="encode")
     predictions = state.apply_fn(
@@ -460,8 +393,8 @@ def compute_representation_losses(
     params: FrozenDict,
 ) -> tuple[jax.Array, tuple[jax.Array, jax.Array, jax.Array]]:
     """The latent TD loss of the predictor at (enc(s), a, z) and the
-    encoder's orthonormality term (agent.py:318-334); returns the loss and
-    (TD loss, orthonormality, the latents enc(s))."""
+    encoder's orthonormality term; returns the loss and (TD loss,
+    orthonormality, the latents enc(s))."""
     latents = state.apply_fn(params, batch.obs, method="encode")
     predictions = state.apply_fn(params, latents, batch.action, tasks, method="predict")
     target_latent, bootstrap = target
@@ -482,8 +415,8 @@ def compute_actor_loss(
     params: FrozenDict,
 ) -> tuple[jax.Array, PolicyAuxiliaries, jax.Array]:
     """-mean T_phi(phi(s), a, z)^T z at a = clip_noise(pi(phi(s), z)), phi and
-    T_phi after their step and held constant (agent.py:426-454); returns the
-    loss, its metrics and the policy's mean action."""
+    T_phi after their step and held constant; returns the loss, its metrics
+    and the policy's mean action."""
     phi_state, actor = agent_state.critic_state, agent_state.actor_state
     latents = jax.lax.stop_gradient(
         phi_state.apply_fn(phi_state.params, batch.obs, method="encode")
@@ -507,8 +440,7 @@ def compute_actor_loss(
 def update_targets(
     agent_state: TDJEPAState, encoder_tau: float, predictor_tau: float
 ) -> TDJEPAState:
-    """Each encoder's and predictor's EMA target, at their own rates
-    (agent.py:245-254)."""
+    """Each encoder's and predictor's EMA target, at their own rates."""
     rates = {"encoder": encoder_tau, "predictor": predictor_tau}
 
     def soft_update(state: Optional[LoadedTrainState]) -> Optional[LoadedTrainState]:
@@ -529,131 +461,3 @@ def update_targets(
         critic_state=soft_update(agent_state.critic_state),
         task_state=soft_update(agent_state.task_state),
     )
-
-
-def output_width(architecture: tuple[str, ...]) -> int:
-    """The width of an architecture's last Dense layer."""
-    return int(
-        next(str(layer) for layer in reversed(architecture) if str(layer).isnumeric())
-    )
-
-
-# -- Networks ----------------------------------------------------------------
-class SuccessorFeatures(nn.Module):
-    """One member of a predictor: the latent read with the action and with
-    the task vector (ajax.latent.BranchedPredictor), a hidden layer and a
-    linear output, orthogonal at gain sqrt 2 as the reference's parallel
-    layers (nn_models.py:60-76)."""
-
-    embedding: tuple[str, ...]
-    hidden: tuple[str, ...]
-    features: int
-
-    def setup(self) -> None:
-        init = orthogonal(math.sqrt(2.0))
-        self.net = BranchedPredictor(
-            condition_embedding=Encoder(self.embedding, kernel_init=init),
-            action_embedding=Encoder(self.embedding, kernel_init=init),
-            trunk=Encoder(self.hidden, kernel_init=init),
-            head=nn.Dense(self.features, kernel_init=init),
-        )
-
-    def __call__(
-        self, latent: jax.Array, action: jax.Array, task: jax.Array
-    ) -> jax.Array:
-        return self.net(latent, action, task)
-
-
-class EncoderAndPredictor(nn.Module):
-    """An encoder (phi or psi) and its ensemble of predictors, which read
-    its latent; parameters under ``encoder`` and ``predictor``."""
-
-    encoder_architecture: tuple[str, ...]
-    embedding: tuple[str, ...]
-    hidden: tuple[str, ...]
-    features: int
-    members: int
-
-    def setup(self) -> None:
-        self.encoder = Encoder(self.encoder_architecture, kernel_init=orthogonal(1.0))
-        self.predictor = stacked(SuccessorFeatures, self.members)(
-            self.embedding, self.hidden, self.features
-        )
-
-    def encode(self, obs: jax.Array) -> jax.Array:
-        return self.encoder(obs)
-
-    def predict(
-        self, latent: jax.Array, action: jax.Array, task: jax.Array
-    ) -> jax.Array:
-        return self.predictor(latent, action, task)
-
-    def __call__(self, obs: jax.Array, action: jax.Array, task: jax.Array) -> jax.Array:
-        return self.predict(self.encode(obs), action, task)
-
-
-class TaskConditionedActor(nn.Module):
-    """pi(phi(s), z): the policy on the state encoder's latent with the task
-    vector, a tanh mean (nn_models.py:253-277). It reads an observation with
-    the task vector appended, phi held constant: phi's parameters are the
-    state encoder's, which the training loop copies here
-    (LoadedTrainState.shared_params)."""
-
-    encoder_architecture: tuple[str, ...]
-    embedding: tuple[str, ...]
-    hidden: tuple[str, ...]
-    action_dim: int
-    task_dim: int
-
-    def setup(self) -> None:
-        init = orthogonal(1.0)
-        self.encoder = Encoder(self.encoder_architecture, kernel_init=init)
-        self.policy = BranchedPredictor(
-            condition_embedding=Encoder(self.embedding, kernel_init=init),
-            action_embedding=Encoder(self.embedding, kernel_init=init),
-            trunk=Encoder(self.hidden, kernel_init=init),
-            head=nn.Dense(self.action_dim, kernel_init=init),
-        )
-
-    def from_latent(self, latent: jax.Array, task: jax.Array) -> Deterministic:
-        return Deterministic(jnp.tanh(self.policy(latent, condition=task)))
-
-    def __call__(self, obs_and_task: jax.Array) -> Deterministic:
-        obs, task = (
-            obs_and_task[..., : -self.task_dim],
-            obs_and_task[..., -self.task_dim :],
-        )
-        return self.from_latent(jax.lax.stop_gradient(self.encoder(obs)), task)
-
-
-# -- State and logged metrics -------------------------------------------------
-@struct.dataclass(kw_only=True)
-class TDJEPAState(BaseAgentState):
-    """critic_state is phi with T_phi, task_state psi with T_psi (None in
-    the symmetric variant), task_covariance psi's running second moment."""
-
-    task_state: Optional[LoadedTrainState] = None
-    task_covariance: jax.Array = struct.field(default_factory=lambda: jnp.eye(1))
-
-
-@struct.dataclass
-class RepresentationAuxiliaries:
-    phi_loss: jax.Array
-    psi_loss: jax.Array
-    phi_orthonormality: jax.Array
-    psi_orthonormality: jax.Array
-    phi_norm: jax.Array
-    task_norm: jax.Array
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    actor_loss: jax.Array
-    value: jax.Array
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    representation: RepresentationAuxiliaries
-    policy: PolicyAuxiliaries
-    extensions: dict

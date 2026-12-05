@@ -103,8 +103,10 @@ class PPO(PPOWiring):
         squash: Bound the Gaussian with tanh.
         action_units: "env" sends the Gaussian's sample to the env in its
             own units, clipped to its box (SB3); "unit" maps [-1, 1] onto it.
-        normalize_observations, normalize_rewards: Running normalisation,
+        normalize_observations: Running normalisation of the observations,
             clipped at observation_clip (ppo2's VecNormalize).
+        normalize_rewards: Rewards divided by the discounted return's
+            running spread, clipped at 10 (ppo2's VecNormalize).
     """
 
     n_envs: int = 1

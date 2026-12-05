@@ -24,6 +24,7 @@ import jax.numpy as jnp
 from jax.tree_util import Partial as partial
 
 from ajax.buffers.utils import as_read
+from ajax.random_keys import derive_key, split_by_index
 from ajax.state import Transition
 
 
@@ -299,14 +300,20 @@ def get_sequence_minibatches(
 def train_on_minibatches_for_epochs(
     agent_state: Any,
     key: jax.Array,
-    minibatches: Callable[[jax.Array], Any],
-    step: Callable[[Any, Any], tuple[Any, Any]],
+    cut_into_minibatches: Callable[[jax.Array], dict],
+    gradient_step: Callable[[Any, dict], tuple[Any, Any]],
     n_epochs: int,
 ) -> tuple[Any, Any]:
-    """n_epochs passes of step(agent_state, minibatch) -> (agent_state,
-    aux), each over its own partition minibatches(epoch_key) of the
-    rollout (minibatch axis leading); the metrics averaged over every epoch
-    and minibatch.
+    """For each of n_epochs, reshuffle the rollout into minibatches
+    (cut_into_minibatches(epoch_key), minibatch axis leading) and take one
+    gradient_step(agent_state, minibatch) -> (agent_state, metrics) on each
+    in turn. Returns the final agent state and the metrics averaged over
+    every step.
+
+    Each minibatch also carries its own entropy_key, for a policy whose
+    entropy is sampled (a squashed Gaussian's) and for the extensions' keys.
+    It is derived from the epoch's key, so changing the number of
+    minibatches moves no other random draw.
 
     Each epoch reshuffles, as the PPO references do: OpenAI baselines' ppo2
     and CleanRL's ppo.py shuffle the sample indices inside their epoch
@@ -315,20 +322,29 @@ def train_on_minibatches_for_epochs(
     iterate_mb_idxs(..., shuffle=True) once per epoch.
     """
 
+    def step_on(agent_state: Any, minibatch: dict) -> tuple[Any, Any]:
+        # A rollout may keep 0/1 images as bool (compact_observations), so
+        # they are turned into float32 here, one minibatch at a time, never
+        # the whole rollout at once.
+        return gradient_step(agent_state, _observations_in_float(minibatch))
+
     def run_epoch(agent_state: Any, epoch_key: jax.Array) -> tuple[Any, Any]:
-        return jax.lax.scan(step, agent_state, minibatches(epoch_key))
+        minibatches = dict(cut_into_minibatches(epoch_key))
+        num_minibatches = jax.tree.leaves(minibatches)[0].shape[0]
+        minibatches["entropy_key"] = split_by_index(
+            derive_key(epoch_key, "minibatch_entropy"), num_minibatches
+        )
+        return jax.lax.scan(step_on, agent_state, minibatches)
 
     epoch_keys = jax.random.split(key, n_epochs)
     agent_state, aux = jax.lax.scan(run_epoch, agent_state, epoch_keys)
     return agent_state, jax.tree.map(jnp.mean, aux)
 
 
-def observations_as_read(batch: dict) -> dict:
-    """batch with its observations (obs, and next_obs where it has them) as
-    the networks read them: a rollout collected with compact_observations
-    keeps 0/1 images as bool, and its minibatches are read back in float32
-    (as_read) one at a time, never the whole rollout at once."""
-    read = dict(batch)
+def _observations_in_float(minibatch: dict) -> dict:
+    """minibatch with obs and next_obs (where present) as the networks read
+    them (as_read: bool images become float32 0.0 and 1.0)."""
+    read = dict(minibatch)
     for name in ("obs", "next_obs"):
         if name in read:
             read[name] = as_read(read[name])

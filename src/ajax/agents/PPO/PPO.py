@@ -57,7 +57,6 @@ from ajax.agents.minibatch import (
     check_minibatch_scheme,
     choose_minibatch_scheme,
     get_actions_and_log_probs,
-    observations_as_read,
     train_on_minibatches_for_epochs,
 )
 from ajax.agents.presets import Preset
@@ -78,7 +77,6 @@ from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.memory import MemoryConfig
 from ajax.networks.networks import predict_value
 from ajax.networks.sharing import use_critic_encoder
-from ajax.random_keys import derive_key, split_by_index
 from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.types import Architecture, FloatOrCallable, InitializationFunction
@@ -459,23 +457,14 @@ class PPO(
                 # keeps each new value near (ppo2's OLDVPRED).
                 batch["values"] = values
 
-        def cut_rollout_into_minibatches(epoch_key: jax.Array) -> dict:
-            """One epoch's partition of the rollout, each minibatch with a key
-            for its entropy sample and its extensions, derived from the
-            epoch's: the number of minibatches moves no other draw."""
-            minibatches = split.cut_into_minibatches(batch, epoch_key, memories)
-            minibatch_keys = derive_key(epoch_key, "minibatch_entropy")
-            entropy_keys = split_by_index(minibatch_keys, split.num_minibatches)
-            minibatches.update({"entropy_key": entropy_keys})
-            return minibatches
-
-        step_on_minibatch = partial(self.minibatch_step, split=split, context=context)
         agent_state, aux = train_on_minibatches_for_epochs(
             agent_state,
             shuffle_key,
-            cut_rollout_into_minibatches,
-            step_on_minibatch,
-            self.n_epochs,
+            cut_into_minibatches=partial(
+                split.cut_into_minibatches, batch, memories=memories
+            ),
+            gradient_step=partial(self.minibatch_step, split=split, context=context),
+            n_epochs=self.n_epochs,
         )
         # on_target ran once, over the rollout, unless the advantages are per minibatch.
         aux = aux.replace(
@@ -545,7 +534,6 @@ class PPO(
         loss, taken at the parameters this step starts from, then clipped
         together and applied. Without a shared encoder each network's
         gradient is that of its own loss; a shared encoder's is both's."""
-        minibatch = observations_as_read(minibatch)
         # The minibatch's key: a squashed policy's entropy is sampled with it,
         # and the extensions' keys below are derived from it.
         entropy_key = minibatch["entropy_key"]

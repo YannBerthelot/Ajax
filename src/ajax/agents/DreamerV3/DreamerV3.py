@@ -86,8 +86,6 @@ class DreamerV3(DreamerV3Wiring):
         batch_length: Rows per sequence; each window holds one more, the
             replay context.
         replay_capacity: Rows kept, over all envs.
-        gamma: Not a keyword: 1 - 1 / return_horizon, the discount of the
-            continue target and of the replay critic.
     """
 
     n_envs: int = 16
@@ -142,6 +140,8 @@ class DreamerV3(DreamerV3Wiring):
     batch_size: int = 16
     batch_length: int = 64
     replay_capacity: int = 5_000_000
+    #: Not a keyword: 1 - 1 / return_horizon, the discount of the continue
+    #: target and of the replay critic.
     gamma: float = dataclasses.field(init=False)
 
     def init(self, key: jax.Array, context: TrainContext) -> DreamerV3State:

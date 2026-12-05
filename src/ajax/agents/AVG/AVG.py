@@ -200,7 +200,7 @@ class AVG(AVGWiring):
         critic_key, agent_state = agent_state.get_keys_and_new_state()
         alpha = get_alpha(agent_state)
         critic_state = agent_state.critic_state
-        scored = context.make_scored_actions(transition)
+        to_executed = context.executed_action_maps(transition)
         # The critic and its extensions read the executed action, as a replay
         # agent's read the action its rows stored.
         executed = transition.replace(action=transition.executed_action)
@@ -220,7 +220,7 @@ class AVG(AVGWiring):
             self.gamma,
             alpha,
             self.reward_scale,
-            scored.map_next_actions,
+            to_executed.at_next_obs,
         )
 
         def critic_loss(
@@ -268,7 +268,7 @@ class AVG(AVGWiring):
         actor_state = agent_state.actor_state
         raw_actions = transition.raw_action  # the pre-squash sample, as collected
         assert raw_actions is not None
-        scored = context.make_scored_actions(transition)
+        to_executed = context.executed_action_maps(transition)
 
         def policy_loss(params: FrozenDict) -> tuple[jax.Array, Any, jax.Array]:
             loss, aux = compute_policy_loss(
@@ -278,7 +278,7 @@ class AVG(AVGWiring):
                 transition.obs,
                 raw_actions,
                 alpha,
-                scored.map_actions,
+                to_executed.at_obs,
             )
             # The mean action is the extensions' (unused without them,
             # compiled out).

@@ -542,6 +542,7 @@
 "ajax.agents.temperature:SoftPolicyLoss",
 "ajax.agents.temperature:TemperatureAuxiliaries",
 "ajax.agents.temperature:TemperatureLoss",
+"ajax.agents.temperature:apply_actor_step_when_due_then_update_temperature",
 "ajax.agents.temperature:create_alpha_train_state",
 "ajax.agents.temperature:get_alpha",
 "ajax.agents.temperature:keep_actor_then_update_temperature",

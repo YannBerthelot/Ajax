@@ -104,6 +104,26 @@ whole action's value over the task's action dimensions.
 | `Ant` | -4 | 8 | -0.5 |
 | `Humanoid` | -2 | 17 | -2/17 |
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+`watchernyu/REDQ` at `7b5d1bf`, under `redq/algos/`.
+
+| Choice | Source |
+| --- | --- |
+| Ten critics, a subset of two, 20 critic steps per environment step (`utd_ratio`) | `redq_sac.py` defaults |
+| Adam at `3e-4`, torch's epsilon `1e-8` | `redq_sac.py:48, :51` (torch 1.3.1); with `memory=`, Ni et al.'s `pomdp-baselines` `e7c19c3`, `policy_rnn.py:75, :93` |
+| Glorot-uniform kernels (gain 1) and zero biases in every layer, the mean and log-std layers included | `core.py:18-22` (`weights_init_`), applied at `:96-98, :194-198` |
+| The log-density subtracts `log(1 - tanh^2 + 1e-6)` | `core.py:232` |
+| The critics read the actions in the environment's units | `core.py:238` (`act_limit * tanh`); with `memory=`, `[-1, 1]` as `pomdp-baselines` `policies/models/actor.py:94` |
+| Target entropy -1 per action dimension (`"auto"`); `"mbpo"`, its default, and the presets | `redq_sac.py:33, :55-58`; MBPO's table `core.py:10-13` |
+| `alpha_init` 1.0, then 0.2 until the first temperature step (`FIRST_ALPHA`) | `redq_sac.py:59-61` (`log_alpha` from 0), `:80` (`self.alpha = alpha`), the first temperature step `:214-236` |
+| 5,000 uniform steps, the updates waiting as long | `redq_sac.py:34, :85` (`start_steps`, `delay_update_steps='auto'`) |
+| The actor reads the critics from before the last critic step | the actor loss at `redq_sac.py:220`, the critics' step at `:242` |
+| Only the subset's target critics evaluated | `redq_sac.py:158-160` |
+| The critic loss: each critic's mean squared error, summed | `redq_sac.py:207` (`mse_criterion(...) * self.num_Q`), with one Adam per critic (`:49-51`) |
+
 ## Differences from the reference
 
 - **Target entropy.** The default is `-1` per action dimension, the

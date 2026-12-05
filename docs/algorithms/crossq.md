@@ -80,6 +80,22 @@ task the authors set apart (`train.py:200`, on Swimmer-v4;
 [Presets](../guide/training.md#presets)). Every other task takes the
 defaults.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Paths are in `adityab/CrossQ` at
+`a318a26`.
+
+| Choice | Source |
+| --- | --- |
+| `train.py -algo crossq`: Batch Renorm MLPs, the actor 256 wide and the critics 2048, Adam at `1e-3` with beta1 0.5, the actor and the temperature every 3rd update, a target entropy of -1 per action dimension | `train.py:126-136, :171-200` |
+| Adam's epsilon `1e-8` | optax's default, which `optax.adam` in `train.py` keeps |
+| Lecun-normal kernels and zero biases | flax's `Dense` defaults, which the authors' layers keep |
+| Batch Renorm on the input and after each of two ReLU layers | `sbx/sac/policies.py:199-231` |
+| The update's order | `sbx/sac/sac.py:195-400`: the delay `(n_updates + i + 1) % policy_delay` at `:201`, the critic step `:251-342`, the actor and temperature steps `:355-400` |
+| The temperature loss with `alpha`, not `log alpha` | `sbx/sac/sac.py:414-416` |
+| The Swimmer preset | `train.py:200` |
+
 ## Differences from the reference
 
 None in the update: one update of each from the same state agrees in every

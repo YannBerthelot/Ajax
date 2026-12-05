@@ -1,8 +1,8 @@
 """The entropy temperature alpha of a soft actor-critic (Haarnoja et al.,
 2018b), shared by every soft actor-critic: its state, its learning step
 towards a target entropy, the actor's step whose log-probabilities it reads
-(update_soft_actor), the two steps kept from their starts
-(keep_actor_then_update_temperature), and its logs. The temperature's and
+(update_soft_actor), the two steps applied from their starts
+(apply_actor_step_when_due_then_update_temperature), and its logs. The temperature's and
 the actor's losses are each agent's equations (SAC's, CrossQ's), which the
 steps take as arguments."""
 
@@ -19,6 +19,7 @@ from ajax.agents import update_steps
 from ajax.agents.update_steps import compute_gradients
 from ajax.networks.utils import learning_rate_scale
 from ajax.state import BaseAgentState
+from ajax.user_warnings import renamed_names
 
 
 @struct.dataclass(kw_only=True)
@@ -118,7 +119,7 @@ def update_soft_actor(
     actor_key = update_steps.derive_actor_key(agent_state)
     alpha = get_alpha(agent_state)
     critic_state = agent_state.critic_state
-    scored = context.make_scored_actions(batch)
+    to_executed = context.executed_action_maps(batch)
 
     def actor_loss(params: FrozenDict) -> tuple[jax.Array, Any, jax.Array]:
         value, (log_probs, critic_values, policy) = loss(
@@ -130,7 +131,7 @@ def update_soft_actor(
             actor_key,
             carries,
             reduce_critics,
-            scored.map_actions,
+            to_executed.at_obs,
         )
         return value, (value, log_probs, critic_values), policy.mean()
 
@@ -172,7 +173,7 @@ def update_temperature_when_due(
     return update_steps.run_if(due, lambda _: tempered, agent_state), logs
 
 
-def keep_actor_then_update_temperature(
+def apply_actor_step_when_due_then_update_temperature(
     agent: Any,
     agent_state: AgentState,
     stepped: AgentState,
@@ -184,12 +185,13 @@ def keep_actor_then_update_temperature(
 ) -> tuple[AgentState, Any, TemperatureAuxiliaries]:
     """A soft actor-critic's actor step, then its temperature's.
 
-    stepped and actor_logs are the actor's step from agent_state. It is
-    computed from the first update, since its sample's log_probs feed the
-    temperature's step, and kept from the agent's policy_update_start
-    (update_steps.run_actor_if); the temperature's step follows
-    (update_temperature_when_due). Returns the state, the actor's logs and
-    the temperature's."""
+    stepped and actor_logs are the actor's step from agent_state. The agent
+    computes that step on every update, because the temperature's step reads
+    its sample's log_probs, but the stepped actor replaces the current one
+    only once the agent's policy_update_start is reached
+    (update_steps.run_actor_if). The temperature's step follows, from its
+    own start (update_temperature_when_due). Returns the state, the actor's
+    logs and the temperature's."""
     timestep = agent_state.collector_state.timestep
     agent_state, kept_actor_logs = update_steps.run_actor_if(
         agent.policy_update_due(timestep),
@@ -201,3 +203,12 @@ def keep_actor_then_update_temperature(
         agent, agent_state, log_probs, extensions, loss, fixed_alpha
     )
     return agent_state, kept_actor_logs, temperature_logs
+
+
+# The name this had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(
+    __name__,
+    {
+        "keep_actor_then_update_temperature": apply_actor_step_when_due_then_update_temperature
+    },
+)

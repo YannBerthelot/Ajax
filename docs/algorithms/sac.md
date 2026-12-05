@@ -97,6 +97,23 @@ actor output its PID's gains, and `ExpertActionInput` and `ExpertStateInput`
 append its action and state to the observation. `MCPretrain`, an expert
 critic fitted on its Monte-Carlo returns, runs on SAC alone.
 
+## Defaults and their sources
+
+The code keeps only the reasons that must sit next to it; where each
+default comes from is listed here. Unless noted, paths are in
+`rail-berkeley/softlearning` at `a1253bc`.
+
+| Choice | Source |
+| --- | --- |
+| 256-256 ReLU networks, two critics, Adam at `3e-4`, `tau` 0.005, `gamma` 0.99, a target entropy of -1 per action dimension, a `1e6` replay, batch 256 | `examples/development/variants.py:92-95` |
+| 10,000 warm-up steps | `examples/development/variants.py:92-95`, ten episodes of 1,000 steps on its benchmark domains; its base value (`:51`) is 1,000 |
+| The actor and the temperature step from the first update | one `session.run` of all the training ops, `softlearning/algorithms/sac.py:348-353` |
+| The steps one after the other, the temperature on a fresh sample of the stepped actor | softlearning's TensorFlow 2 port (`13cf187`, `sac.py:277-281`); CleanRL `fe8d8a0`, `sac_continuous_action.py:279-292` |
+| Glorot-uniform kernels and zero biases | `haarnoja/sac` `8258e33`, `sac/misc/mlp.py:24-25, :41-49` (`xavier_initializer()`, uniform at TensorFlow 1.4); `softlearning/models/feedforward.py:34-41` (Keras `Dense` defaults at TensorFlow 1.12.0, `requirements.txt:87`) |
+| Adam's epsilon `1e-8` | TensorFlow's default, kept by `softlearning/algorithms/sac.py:236-244, :318-324`; torch's in Ni et al.'s `pomdp-baselines` `e7c19c3`, `policy_rnn.py:75, :93` |
+| With `memory=`: the critics' squared errors summed, the temperature stepping `alpha` on the actor loss's own log-probabilities | `pomdp-baselines` `policy_rnn.py:171-178, :180-216`, `policies/rl/sac.py:38-47` |
+| `n_step` returns, uncorrected | Ajax's option, as Rainbow's (Hessel et al. 2018) |
+
 ## Differences from the reference
 
 - **Update order.** softlearning runs the critic, actor and temperature

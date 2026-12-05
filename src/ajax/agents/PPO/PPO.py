@@ -78,9 +78,33 @@ from ajax.types import Architecture, FloatOrCallable, InitializationFunction
 @dataclass(kw_only=True, eq=False, repr=False)
 class PPO(PPOWiring):
     """Proximal Policy Optimization, for discrete and continuous actions.
+    The defaults are ppo2's MuJoCo configuration (sources in
+    docs/algorithms/ppo.md).
 
-    The defaults are ppo2's MuJoCo configuration; docs/algorithms/ppo.md
-    lists them with their sources and the few places Ajax differs.
+    Args:
+        max_grad_norm: One gradient-norm clip over both networks together;
+            None turns it off.
+        clip_range: The ratio clip, a float or a function of the timestep.
+        batch_size: With num_minibatches at 0, sets the number of
+            minibatches (max(batch_size, n_steps) // min(batch_size,
+            n_steps)), not their size.
+        num_minibatches: Minibatches per epoch, when positive.
+        vf_coef: The critic loss is vf_coef * 0.5 * MSE, so SB3's
+            vf_coef=0.5 is 1.0 here.
+        clip_value_loss: Limit how far each value moves from its value at
+            collection in one update. None: on, except with unroll_length.
+        unroll_length: Minibatch fragments of this many consecutive steps,
+            advantages recomputed in each (brax). None: single steps.
+        memory: A memory block (MemoryConfig or dict); trains with BPTT.
+        bptt_length: A recurrent policy's sequence length; None derives it
+            from the minibatches.
+        log_std_state_independent: One learned log-std per action dimension
+            (True) or one computed from the observation (False).
+        squash: Bound the Gaussian with tanh.
+        action_units: "env" sends the Gaussian's sample to the env in its
+            own units, clipped to its box (SB3); "unit" maps [-1, 1] onto it.
+        normalize_observations, normalize_rewards: Running normalisation,
+            clipped at observation_clip (ppo2's VecNormalize).
     """
 
     n_envs: int = 1
@@ -90,51 +114,26 @@ class PPO(PPOWiring):
     critic_architecture: Architecture = ("64", "tanh", "64", "tanh")
     gamma: float = 0.99
     gae_lambda: float = 0.95
-    #: One global norm over both networks' gradients; None leaves them unclipped.
     max_grad_norm: Optional[float] = 0.5
     ent_coef: float = 0
-    clip_range: Schedule = 0.2  # or a function of the timestep
+    clip_range: Schedule = 0.2
     n_steps: int = 2048
     n_epochs: int = 10
-    #: With num_minibatches at 0, sets the number of minibatches, not their
-    #: size: max(batch_size, n_steps) // min(batch_size, n_steps).
     batch_size: int = 64
-    #: When > 0, the minibatches of each epoch (brax's convention).
     num_minibatches: int = 0
     adam_eps: float = 1e-5
-    #: The critic's loss is vf_coef * 0.5 * MSE, as ppo2's; SB3's vf_coef
-    #: weighs the whole MSE, so its 0.5 is 1.0 here.
     vf_coef: float = 0.5
-    #: Keep each new value within clip_range of the one the rollout was
-    #: collected with. None clips, except with unroll_length.
     clip_value_loss: Optional[bool] = None
     normalize_advantage: bool = True
-    #: brax's minibatches: fragments of unroll_length steps, each in time
-    #: order, GAE recomputed in each minibatch. None: GAE once on the
-    #: rollout, its single steps shuffled.
     unroll_length: Optional[int] = None
-    #: A memory block, MemoryConfig("gru", 64) or {"kind": "lstm",
-    #: "hidden_size": 64}: PPO then trains with BPTT (docs/guide/memory.md).
     memory: Optional[Union[MemoryConfig, dict]] = None
-    #: A recurrent policy's sequence length; None derives it from the
-    #: minibatches. Each sequence starts from the memory recomputed with the
-    #: current parameters, never a zero one mid-episode.
     bptt_length: Optional[int] = None
-    #: The hidden layers' initialiser, with or without memory; None is the same.
     encoder_kernel_init: Optional[Union[str, InitializationFunction]] = PPO_HIDDEN_INIT
-    #: One learned log-std per action dimension, starting at std 1, never
-    #: clipped. False and log_std_init -1.0 give a state-dependent head.
     log_std_state_independent: bool = True
     log_std_init: float = 0.0
     log_std_bounds: Optional[Tuple[float, float]] = None
-    #: Squashed or not, the action is read in [-1, 1] and mapped onto the
-    #: env's bounds, clipped there first.
     squash: bool = False
-    #: "env" reads the Gaussian's sample in the env's own units, only
-    #: clipped to its box, as stable-baselines3's PPO does.
     action_units: str = "unit"
-    #: Observations and discounted returns normalised by running statistics
-    #: and clipped at 10, as ppo2's VecNormalize wrapper.
     normalize_observations: bool = True
     observation_clip: Optional[float] = 10.0
     normalize_rewards: bool = True
@@ -177,9 +176,10 @@ class PPO(PPOWiring):
             self, n_steps, n_envs, context.recurrent
         )
         actions, log_probs = get_actions_and_log_probs(rollout)
-        # The update's key shuffles the rollout. The extensions' reward and
-        # on_target phases draw on keys derived from it apart, so they never
-        # reuse the shuffle's randomness.
+        # The extensions get keys of their own, split off apart from PPO's,
+        # so that adding or removing an extension leaves PPO's own random
+        # draws (the shuffle, the entropy samples) unchanged: runs with and
+        # without it differ only by what the extension does.
         shuffle_key, agent_state = agent_state.get_keys_and_new_state()
         reward_key, target_key = jax.random.split(derive_extensions_key(shuffle_key))
         # The rewards learned from: the env's, unless an extension replaces
@@ -225,20 +225,12 @@ class PPO(PPOWiring):
             batch.update(outcomes)
         else:
             # GAE once, on the whole rollout, with the critic that collected it.
-            # A CNN critic's activations are large, so it values the rollout
-            # one minibatch's worth of steps at a time; an MLP's are small
-            # and one pass is faster.
-            num_value_chunks = (
-                minibatch_scheme.num_minibatches
-                if self.cnn_image_shape is not None
-                else 1
-            )
             agent_state, values, next_values, memories = compute_rollout_values(
                 agent_state,
                 rollout,
                 agent_state_at_rollout_start,
                 minibatch_scheme.length,
-                num_chunks=num_value_chunks,
+                num_minibatches=minibatch_scheme.num_minibatches,
             )
             gae, value_targets, rollout_metrics, extension_states = (
                 self.compute_advantages(
@@ -253,8 +245,9 @@ class PPO(PPOWiring):
             agent_state = agent_state.replace(ext_state=extension_states)
             batch.update({"targets": value_targets, "gae": gae})
             if self.clips_value_loss():
-                # compute_value_loss keeps each new value near the one the
-                # rollout was collected with (ppo2's OLDVPRED).
+                # The clipped value loss limits how far each value may move,
+                # within one update, from its value at collection (ppo2's
+                # OLDVPRED), so it needs those values.
                 batch["collected_values"] = values
 
         agent_state, aux = train_on_minibatches_for_epochs(
@@ -284,10 +277,11 @@ class PPO(PPOWiring):
         key: jax.Array,
         context: TrainContext,
     ) -> tuple[jax.Array, jax.Array, dict, tuple]:
-        """GAE and the value targets A + V on steps (the whole rollout's or a
-        minibatch's: obs, next_obs, rewards, terminated and truncated), the
-        targets as the extensions' on_target adjusts them on key. Returns the
-        advantages, the targets, the extensions' metrics and their states.
+        """The advantages (GAE) and value targets (advantage + value) of steps:
+        the whole rollout or one minibatch, with obs, next_obs, rewards,
+        terminated and truncated. Extensions with an on_target phase may then
+        modify the targets, drawing on key. Returns the advantages, the
+        targets, the extensions' metrics and their updated states.
 
         The advantages and targets enter the losses as fixed inputs: no
         gradient flows back through them."""
@@ -302,8 +296,8 @@ class PPO(PPOWiring):
         )
         if not context.extensions:
             return gae, value_targets, {}, agent_state.ext_state
-        # An extension may reshape the targets (value centering, a reset's
-        # cost), from more of the steps than GAE reads.
+        # Else, an extension may modify the targets (value centering, a
+        # reset's cost), using more of the steps than GAE does.
         value_targets, metrics, extension_states = adjust_value_targets_by_extensions(
             agent_state,
             steps,
@@ -324,24 +318,28 @@ class PPO(PPOWiring):
         minibatch_scheme: MinibatchScheme,
         context: TrainContext,
     ) -> tuple[PPOState, AuxiliaryLogs]:
-        """One gradient step of both networks on the minibatch, down the sum
-        of the policy and value losses, the two gradients clipped together.
-        With separate encoders the sum changes nothing, as each network's
-        gradient is that of its own loss; a shared encoder takes both."""
+        """One gradient step of the actor and the critic on the minibatch.
+
+        Both gradients come from one loss, the policy loss plus the value
+        loss. With separate networks this is the same as each network
+        minimising its own loss; a shared encoder gets the gradient of both.
+        The two gradients are then clipped by one global norm, computed
+        over both, before each network's optimiser applies its own."""
         # The minibatch's key: a squashed policy's entropy is sampled with it,
         # and the extensions' keys below are derived from it.
         entropy_key = minibatch["entropy_key"]
         target_metrics: dict = {}
         critic, actor = agent_state.critic_state, agent_state.actor_state
-        # The extensions' target and loss terms, each on a key of its own.
+        # Kept apart from PPO's own draws, as in update.
         target_key, critic_key, actor_key = jax.random.split(
             derive_extensions_key(entropy_key), 3
         )
 
         if minibatch_scheme.advantages_per_minibatch:
             # brax's PPO: GAE again, on this minibatch, with the current
-            # critic. unroll_length refuses a memory, so this critic is
-            # feedforward and each value reads its own observation alone.
+            # critic. This path never has memory (check_minibatch_scheme
+            # refuses unroll_length with one), so the critic values each
+            # observation alone, without replaying a sequence.
             values = predict_value(
                 critic_state=critic, critic_params=critic.params, x=minibatch["obs"]
             ).squeeze(0)
@@ -426,8 +424,6 @@ class PPO(PPOWiring):
 
 
 # -- PPO's equations, in the order the update calls them ---------------------
-# Not jitted on their own: gamma and gae_lambda may be a sweep member's traced
-# values (ActorCritic.train's sweep); the training program compiles them.
 def compute_value_loss(
     value_preds: jax.Array,
     minibatch: dict,

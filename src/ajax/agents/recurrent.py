@@ -59,7 +59,7 @@ from ajax.buffers.utils import (
 from ajax.environments.interaction import get_pi, get_pi_sequence, reward_statistics
 from ajax.extensions.base import Extension
 from ajax.extensions.observe import PreviousAction, PreviousReward
-from ajax.networks.convolution import one_seed_at_a_time
+from ajax.networks.convolution import holds_convolution, one_seed_at_a_time
 from ajax.networks.memory import (
     MemoryConfig,
     flat_carry_dim,
@@ -707,15 +707,18 @@ def compute_rollout_values(
     rollout: Transition,
     agent_state_at_rollout_start: Any,
     sequence_length: int,
-    num_chunks: int = 1,
+    num_minibatches: int = 1,
 ) -> tuple[Any, jax.Array, jax.Array, Optional[dict]]:
     """Before an on-policy update: the critic's values V(s_t) on the rollout
     and its next values V(s_{t+1}), which GAE reads. The rollout's
     observations may be kept compact (collect_experience's
     compact_observations): they are read back with as_read.
 
-    A critic without memory values each observation on its own, in num_chunks
-    equal parts of the rollout one after another (predict_value_in_chunks).
+    A critic without memory values each observation on its own. One with a
+    convolution, whose activations take many times its images' memory, does
+    it one minibatch's worth of steps at a time (num_minibatches parts, the
+    rows each gradient step holds anyway); any other in one pass, which is
+    faster (predict_value_in_chunks).
     A critic with memory reads the rollout in order
     (compute_values_from_rollout_sequence), which also moves its memory to
     the rollout's end and gives what the minibatches replay both networks
@@ -728,6 +731,7 @@ def compute_rollout_values(
     """
     critic = agent_state.critic_state
     if critic.hidden_state is None:
+        num_chunks = num_minibatches if _holds_convolution(critic, rollout.obs) else 1
         values = predict_value_in_chunks(critic, rollout.obs, num_chunks)
         next_values = predict_value_in_chunks(critic, rollout.next_obs, num_chunks)
         return agent_state, values, next_values, None
@@ -742,6 +746,14 @@ def compute_rollout_values(
         "critic_hidden": critic_starts,
     }
     return agent_state, values, next_values, memories
+
+
+def _holds_convolution(critic_state: LoadedTrainState, observations: jax.Array) -> bool:
+    """Whether the critic's network on these observations runs a convolution."""
+    traced = jax.make_jaxpr(partial(predict_value, critic_state))(
+        critic_state.params, as_read(observations)
+    )
+    return holds_convolution(traced.jaxpr)
 
 
 def predict_value_in_chunks(

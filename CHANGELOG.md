@@ -31,9 +31,10 @@ PyPI as `ajax-rl`.
   `train_on_minibatches_for_epochs`; `ajax.networks.sharing.with_critic_encoder`
   is now `use_critic_encoder`, and `ajax.agents.recurrent.predict_value_in_pieces`
   is now `predict_value_in_chunks`. The old names still work, with a
-  warning, and go in a later release. Upgrade note: the `pieces` keyword of
-  `compute_rollout_values` and `predict_value_in_chunks` is now
-  `num_chunks`.
+  warning, and go in a later release. Upgrade note: `compute_rollout_values` takes
+  `num_minibatches` instead of `pieces` and chooses itself whether to value
+  the rollout in chunks (only a critic with a convolution does), and
+  `predict_value_in_chunks` takes `num_chunks` instead of `pieces`.
 - **PPO's source reads as the algorithm.** `ajax/agents/PPO/PPO.py` keeps
   the hyperparameters, the update and the losses; the options PPO shares
   with other agents, its declarations, state and metrics are in `wiring.py`

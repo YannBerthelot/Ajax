@@ -132,6 +132,11 @@ def splits_by_seed(
     return False
 
 
+def holds_convolution(jaxpr: jax.extend.core.Jaxpr) -> bool:
+    """Whether a traced computation runs a convolution of any size."""
+    return splits_by_seed(jaxpr, min_multiply_adds=0)
+
+
 def _multiply_adds(lhs, rhs, plain, dimension_numbers) -> int:
     out = jax.eval_shape(plain, lhs, rhs)
     numbers = jax.lax.conv_dimension_numbers(lhs.shape, rhs.shape, dimension_numbers)

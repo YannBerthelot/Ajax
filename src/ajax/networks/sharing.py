@@ -9,6 +9,7 @@ from flax.core import FrozenDict
 
 from ajax.networks.utils import SHARED_ENCODER_MODULES
 from ajax.state import LoadedTrainState
+from ajax.user_warnings import renamed_names
 
 
 def shared_encoder_params(critic_params: Any) -> FrozenDict:
@@ -87,3 +88,10 @@ def _borrow_encoder(
         target_params=params,
         batch_stats=actor_state.batch_stats,
     ).replace(shared_params=encoder)
+
+
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(
+    __name__,
+    {"with_critic_encoder": use_critic_encoder},
+)

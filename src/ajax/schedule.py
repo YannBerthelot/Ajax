@@ -6,7 +6,7 @@ from typing import Any, Union
 import jax.numpy as jnp
 import optax
 
-from ajax.user_warnings import warn_user
+from ajax.user_warnings import renamed_names
 
 #: A hyperparameter over training: a constant, or a function of the
 #: timestep. The timestep is traced, so a function is written with ``jnp``
@@ -69,16 +69,5 @@ def warmup_cosine_schedule(
     )
 
 
-# at, the name schedule_value_at had before 0.9.0, still works, with a warning, until
-# a later release removes it (CLAUDE.md, refactoring rule 10: expand, then
-# contract). A comment, not a docstring: the API reference renders this
-# module's documented functions, and this hook is none of them.
-def __getattr__(name: str) -> Any:
-    if name == "at":
-        warn_user(
-            "ajax.schedule.at is now schedule_value_at; the old name still works"
-            " and goes in a later release.",
-            FutureWarning,
-        )
-        return schedule_value_at
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(__name__, {"at": schedule_value_at})

@@ -26,6 +26,7 @@ from jax.tree_util import Partial as partial
 from ajax.buffers.utils import as_read
 from ajax.random_keys import derive_key, split_by_index
 from ajax.state import Transition
+from ajax.user_warnings import renamed_names
 
 
 @dataclasses.dataclass(frozen=True)
@@ -371,3 +372,15 @@ def get_actions_and_log_probs(rollout: Transition) -> tuple[jax.Array, jax.Array
         else log_prob.sum(-1, keepdims=True)
     )
     return actions, log_probs
+
+
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(
+    __name__,
+    {
+        "RolloutSplit": MinibatchScheme,
+        "choose_rollout_split": choose_minibatch_scheme,
+        "check_rollout_split": check_minibatch_scheme,
+        "run_epochs": train_on_minibatches_for_epochs,
+    },
+)

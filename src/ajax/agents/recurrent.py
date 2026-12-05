@@ -77,6 +77,7 @@ from ajax.networks.utils import RLKIT_FANIN, TORCH_LINEAR
 from ajax.networks.values import critic_input
 from ajax.state import BaseAgentState, LoadedTrainState, Transition, network_variables
 from ajax.types import BufferType
+from ajax.user_warnings import renamed_names
 
 # ----------------------------------------------------------------------------
 # Ni et al. (2022)'s recurrent networks, which the off-policy agents with
@@ -974,3 +975,10 @@ def unsupported_recurrent_options(agent_name: str, **options: Optional[Any]) -> 
             f"Recurrent {agent_name} does not support these options yet:"
             f" {', '.join(offending)}."
         )
+
+
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(
+    __name__,
+    {"predict_value_in_pieces": predict_value_in_chunks},
+)

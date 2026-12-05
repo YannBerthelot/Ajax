@@ -22,7 +22,7 @@ from ajax.log import unevaluated
 from ajax.networks.convolution import MIN_MULTIPLY_ADDS, one_seed_at_a_time
 from ajax.networks.sharing import mirror_shared_encoder
 from ajax.random_keys import EXTENSIONS_KEY_TAG, derive_key, fold_index
-from ajax.user_warnings import warn_user
+from ajax.user_warnings import renamed_names
 
 #: The keys of the extensions' batches the shared steps below build, which
 #: an agent on them declares (ActorCritic.phase_batch_keys), with any it
@@ -578,16 +578,5 @@ def update_target_networks(agent_state: Any, tau: float) -> Any:
     )
 
 
-# apply_on_target, the name adjust_value_targets had before 0.9.0, still works, with a warning, until
-# a later release removes it (CLAUDE.md, refactoring rule 10: expand, then
-# contract). A comment, not a docstring: the API reference renders this
-# module's documented functions, and this hook is none of them.
-def __getattr__(name: str) -> Any:
-    if name == "apply_on_target":
-        warn_user(
-            "ajax.agents.update_steps.apply_on_target is now adjust_value_targets; the old name still works"
-            " and goes in a later release.",
-            FutureWarning,
-        )
-        return adjust_value_targets
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# The names these had before 0.9.0, with a warning until a later release.
+__getattr__ = renamed_names(__name__, {"apply_on_target": adjust_value_targets})

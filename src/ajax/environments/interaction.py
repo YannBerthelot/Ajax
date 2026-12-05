@@ -52,7 +52,7 @@ from ajax.networks.convolution import one_seed_at_a_time
 from ajax.networks.distributions import sample_with_raw
 from ajax.networks.memory import flatten_carry, tree_where_reset
 from ajax.random_keys import derive_key, split_carry_first
-from ajax.schedule import Schedule, at
+from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import (
     BaseAgentState,
     CollectorState,
@@ -808,7 +808,9 @@ def epsilon_greedy(epsilon: Schedule, n_actions: int) -> Explore:
             random_key, shape=greedy_action.shape, minval=0, maxval=n_actions
         ).astype(jnp.int32)
         explore = jax.random.uniform(explore_key, shape=greedy_action.shape)
-        return jnp.where(explore < at(epsilon, step), random_action, greedy_action)
+        return jnp.where(
+            explore < schedule_value_at(epsilon, step), random_action, greedy_action
+        )
 
     return explore
 

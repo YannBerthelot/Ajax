@@ -60,9 +60,9 @@ from ajax.environments.interaction import Explore, explore_pipeline
 from ajax.extensions.base import merge_metrics
 from ajax.extensions.expert import ImitationLoss
 from ajax.networks.deterministic import get_initialized_td3_actor_critic
-from ajax.networks.sharing import with_critic_encoder
+from ajax.networks.sharing import use_critic_encoder
 from ajax.networks.utils import TORCH_LINEAR
-from ajax.schedule import Schedule, at
+from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.types import Architecture
 
@@ -397,7 +397,7 @@ def compute_td3_td_target(
     rewards = rewards * reward_scale
     # A target actor sharing the critic's encoder reads the target critic's,
     # its lagged copy, as targets read only target networks.
-    target_actor = with_critic_encoder(actor_state, critic_state.target_params)
+    target_actor = use_critic_encoder(actor_state, critic_state.target_params)
     next_action = actor_dist(
         target_actor,
         target_actor.target_params,
@@ -499,7 +499,7 @@ def make_gaussian_exploration(exploration_noise: Schedule) -> Explore:
 
     def explore(policy: Any, key: jax.Array, step: jax.Array) -> jax.Array:
         mean_action = policy.mean()
-        sigma = at(exploration_noise, step)
+        sigma = schedule_value_at(exploration_noise, step)
         noise = jax.random.normal(key, mean_action.shape) * sigma
         return jnp.clip(mean_action + noise, -1.0, 1.0)
 

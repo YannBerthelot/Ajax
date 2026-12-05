@@ -22,10 +22,11 @@ from ajax.log import unevaluated
 from ajax.networks.convolution import MIN_MULTIPLY_ADDS, one_seed_at_a_time
 from ajax.networks.sharing import mirror_shared_encoder
 from ajax.random_keys import EXTENSIONS_KEY_TAG, derive_key, fold_index
+from ajax.user_warnings import warn_user
 
 #: The keys of the extensions' batches the shared steps below build, which
 #: an agent on them declares (ActorCritic.phase_batch_keys), with any it
-#: adds: apply_on_target's, compute_extensions_critic_loss's, and
+#: adds: adjust_value_targets's, compute_extensions_critic_loss's, and
 #: actor_step's (ACTOR_STEP_KEYS, and with them the rows' entries,
 #: REPLAY_ACTOR_KEYS, of which an agent declares those its rows hold).
 TARGET_KEYS = frozenset(
@@ -278,7 +279,7 @@ def gradient_step(train_state: Any, loss_fn: Callable) -> tuple[Any, Any, jax.Ar
     return train_state.apply_gradients(grads=grads), aux, optax.global_norm(grads)
 
 
-def apply_on_target(
+def adjust_value_targets(
     extensions: ExtensionStack,
     agent_state: Any,
     batch: Any,
@@ -296,7 +297,7 @@ def apply_on_target(
     predictions: Optional[Callable] = None,
     target_value_at: Optional[Callable] = None,
 ) -> tuple[jax.Array, dict, Any]:
-    """target_q with the extensions' on_target applied, no gradient
+    """target_q as the extensions' on_target adjusts it, no gradient
     flowing back through it (stop_gradient), their metrics and agent_state
     with the extensions' states as on_target left them: critic_step's first
     half, which an agent whose target comes out of its own critic pass
@@ -340,7 +341,7 @@ def apply_on_target(
     }
     target_key, _ = jax.random.split(derive_extensions_key(key))
     timestep = agent_state.collector_state.timestep
-    target_q, metrics, ext_state = extensions.apply_on_target(
+    target_q, metrics, ext_state = extensions.adjust_value_targets(
         agent_state, target_batch, target_q, timestep, target_key, total_timesteps
     )
     agent_state = agent_state.replace(ext_state=ext_state)
@@ -381,7 +382,7 @@ def compute_extensions_critic_loss(
 def critic_value_readers(
     critic_state: Any, observations: jax.Array, actions: jax.Array
 ) -> tuple[Callable, Callable]:
-    """apply_on_target's predictions and target_value_at for an ensemble of Q
+    """adjust_value_targets's predictions and target_value_at for an ensemble of Q
     critics: their mean prediction at the batch's rows (observations,
     actions) at the step's parameters, which the loss regresses, and their
     mean value at given observations and actions at the target's (the
@@ -417,7 +418,7 @@ def critic_step(
     """A replay agent's critic step on batch (a Transition).
 
     Applies the extensions' on_target to target_q, no gradient flowing
-    back through it (apply_on_target, which target_args reach: what the target
+    back through it (adjust_value_targets, which target_args reach: what the target
     used), then steps the critic down value_loss(params, target_q) ->
     (loss, aux) plus their critic_loss terms
     (compute_extensions_critic_loss). The value readers on_target may call,
@@ -433,7 +434,7 @@ def critic_step(
             agent_state.critic_state, batch.obs, batch.action
         )
         target_args.update(predictions=predictions, target_value_at=target_value_at)
-    target_q, target_metrics, agent_state = apply_on_target(
+    target_q, target_metrics, agent_state = adjust_value_targets(
         extensions,
         agent_state,
         batch,
@@ -575,3 +576,18 @@ def update_target_networks(agent_state: Any, tau: float) -> Any:
     return agent_state.replace(
         critic_state=agent_state.critic_state.soft_update(tau=tau)
     )
+
+
+# apply_on_target, the name adjust_value_targets had before 0.9.0, still works, with a warning, until
+# a later release removes it (CLAUDE.md, refactoring rule 10: expand, then
+# contract). A comment, not a docstring: the API reference renders this
+# module's documented functions, and this hook is none of them.
+def __getattr__(name: str) -> Any:
+    if name == "apply_on_target":
+        warn_user(
+            "ajax.agents.update_steps.apply_on_target is now adjust_value_targets; the old name still works"
+            " and goes in a later release.",
+            FutureWarning,
+        )
+        return adjust_value_targets
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

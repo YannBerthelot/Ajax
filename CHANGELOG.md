@@ -22,6 +22,15 @@ PyPI as `ajax-rl`.
   `action_units="env"`, which sends the Gaussian's sample to the
   environment clipped to its box instead of mapping `[-1, 1]` onto it, as
   Stable-Baselines3 does. The default, `"unit"`, is unchanged.
+- **Clearer names for shared training helpers.** `ajax.schedule.at` is now
+  `schedule_value_at`, and the extensions' `apply_on_target` (on
+  `ExtensionStack` and in `ajax.agents.update_steps`) is now
+  `adjust_value_targets`; the old names still work, with a warning, and go
+  in a later release. Inside `ajax.agents.minibatch`, `RolloutSplit`,
+  `choose_rollout_split`, `check_rollout_split` and `run_epochs` are now
+  `MinibatchScheme`, `choose_minibatch_scheme`, `check_minibatch_scheme` and
+  `train_on_minibatches_for_epochs`; `ajax.networks.sharing.with_critic_encoder`
+  is now `use_critic_encoder`.
 - **octax:brix is back in the speed comparison**, timed again with these
   changes on octax 0.1.1, as Ajax's `octax` extra installs it.
 

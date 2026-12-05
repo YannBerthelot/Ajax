@@ -6,6 +6,8 @@ from typing import Any, Union
 import jax.numpy as jnp
 import optax
 
+from ajax.user_warnings import warn_user
+
 #: A hyperparameter over training: a constant, or a function of the
 #: timestep. The timestep is traced, so a function is written with ``jnp``
 #: (``jnp.clip``, ``jnp.where``), never a Python ``if`` or ``min``.
@@ -18,7 +20,7 @@ def progress(timestep: Any, horizon: Any) -> Any:
     return timestep / jnp.maximum(horizon, 1)
 
 
-def at(schedule: Schedule, timestep: Any) -> Any:
+def schedule_value_at(schedule: Schedule, timestep: Any) -> Any:
     """``schedule``'s value at ``timestep``."""
     return schedule(timestep) if callable(schedule) else schedule
 
@@ -65,3 +67,18 @@ def warmup_cosine_schedule(
         decay_steps=total_steps,
         end_value=peak_value * end_value_fraction,
     )
+
+
+# at, the name schedule_value_at had before 0.9.0, still works, with a warning, until
+# a later release removes it (CLAUDE.md, refactoring rule 10: expand, then
+# contract). A comment, not a docstring: the API reference renders this
+# module's documented functions, and this hook is none of them.
+def __getattr__(name: str) -> Any:
+    if name == "at":
+        warn_user(
+            "ajax.schedule.at is now schedule_value_at; the old name still works"
+            " and goes in a later release.",
+            FutureWarning,
+        )
+        return schedule_value_at
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

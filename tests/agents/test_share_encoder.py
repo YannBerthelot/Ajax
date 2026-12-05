@@ -43,7 +43,7 @@ from ajax.networks.networks import predict_value
 from ajax.networks.sharing import (
     mirror_shared_encoder,
     take_actor_encoder,
-    with_critic_encoder,
+    use_critic_encoder,
 )
 from ajax.networks.utils import clip_by_member_norm
 from ajax.state import Transition
@@ -176,7 +176,7 @@ def test_the_forward_of_both_networks_gives_the_summed_losses_gradient(network):
     observations = jax.random.uniform(jax.random.PRNGKey(1), (4, *obs_shape))
 
     def own_policy(actor_params, critic_params):
-        reading = with_critic_encoder(actor, critic_params)
+        reading = use_critic_encoder(actor, critic_params)
         return get_pi(reading, actor_params, observations)[0]
 
     actions = own_policy(actor.params, critic.params).sample(seed=jax.random.PRNGKey(2))

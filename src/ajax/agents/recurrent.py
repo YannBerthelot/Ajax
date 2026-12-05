@@ -72,7 +72,7 @@ from ajax.networks.networks import (
     predict_value,
     predict_value_sequence,
 )
-from ajax.networks.sharing import with_critic_encoder
+from ajax.networks.sharing import use_critic_encoder
 from ajax.networks.utils import RLKIT_FANIN, TORCH_LINEAR
 from ajax.networks.values import critic_input
 from ajax.state import BaseAgentState, LoadedTrainState, Transition, network_variables
@@ -329,7 +329,7 @@ def sample_and_burnin_sequences(
         # actor produced them: the usual staleness of stored memories (R2D2
         # stores one memory per step). A target actor sharing the critic's
         # encoder and memory reads the target critic's, as its target does.
-        target_actor = with_critic_encoder(
+        target_actor = use_critic_encoder(
             agent_state.actor_state, agent_state.critic_state.target_params
         )
         target_actor_carry = (
@@ -706,15 +706,15 @@ def compute_rollout_values(
     rollout: Transition,
     agent_state_at_rollout_start: Any,
     sequence_length: int,
-    pieces: int = 1,
+    num_chunks: int = 1,
 ) -> tuple[Any, jax.Array, jax.Array, Optional[dict]]:
     """Before an on-policy update: the critic's values V(s_t) on the rollout
     and its next values V(s_{t+1}), which GAE reads. The rollout's
     observations may be kept compact (collect_experience's
     compact_observations): they are read back with as_read.
 
-    A critic without memory values each observation on its own, in pieces
-    equal parts of the rollout one after another (predict_value_in_pieces).
+    A critic without memory values each observation on its own, in num_chunks
+    equal parts of the rollout one after another (predict_value_in_chunks).
     A critic with memory reads the rollout in order
     (compute_values_from_rollout_sequence), which also moves its memory to
     the rollout's end and gives what the minibatches replay both networks
@@ -727,8 +727,8 @@ def compute_rollout_values(
     """
     critic = agent_state.critic_state
     if critic.hidden_state is None:
-        values = predict_value_in_pieces(critic, rollout.obs, pieces)
-        next_values = predict_value_in_pieces(critic, rollout.next_obs, pieces)
+        values = predict_value_in_chunks(critic, rollout.obs, num_chunks)
+        next_values = predict_value_in_chunks(critic, rollout.next_obs, num_chunks)
         return agent_state, values, next_values, None
     agent_state, values, next_values, resets, (actor_starts, critic_starts) = (
         compute_values_from_rollout_sequence(
@@ -743,34 +743,36 @@ def compute_rollout_values(
     return agent_state, values, next_values, memories
 
 
-def predict_value_in_pieces(
-    critic_state: LoadedTrainState, observations: jax.Array, pieces: int = 1
+def predict_value_in_chunks(
+    critic_state: LoadedTrainState, observations: jax.Array, num_chunks: int = 1
 ) -> jax.Array:
     """A feedforward critic's values at the (n_steps, n_envs, ...) observations,
-    (n_steps, n_envs, 1), computed on pieces equal parts of them one after
-    another. Each value reads its own observation alone, so the pieces give
-    the values of one pass, up to float rounding; only one piece's
+    (n_steps, n_envs, 1), computed on num_chunks equal parts of them one after
+    another. Each value reads its own observation alone, so the chunks give
+    the values of one pass, up to float rounding; only one chunk's
     activations are held at a time. A convolution's activations take many
     times its images' memory: on octax's 512 envs x 32 steps, 0.5 GB per
     layer per seed in one pass. Observations kept compact are read back
-    with as_read, a piece at a time. Nothing differentiates these values,
+    with as_read, a chunk at a time. Nothing differentiates these values,
     so seeds batched together run a critic with a large convolution one at
     a time (ajax.networks.convolution.one_seed_at_a_time)."""
 
-    def values_of(piece: jax.Array) -> jax.Array:
+    def values_of(chunk: jax.Array) -> jax.Array:
         values = one_seed_at_a_time(
             partial(predict_value, critic_state),
             critic_state.params,
-            as_read(piece),
+            as_read(chunk),
         )
         return values.squeeze(0)
 
-    if pieces == 1:
+    if num_chunks == 1:
         return values_of(observations)
     n_steps, n_envs = observations.shape[:2]
     rows = n_steps * n_envs
-    split = observations.reshape(pieces, rows // pieces, *observations.shape[2:])
-    values = jax.lax.map(values_of, split)
+    chunks = observations.reshape(
+        num_chunks, rows // num_chunks, *observations.shape[2:]
+    )
+    values = jax.lax.map(values_of, chunks)
     return values.reshape(n_steps, n_envs, *values.shape[2:])
 
 
@@ -933,7 +935,7 @@ def policy_and_values_on_minibatch(
     """The actor's policy (get_policy_on_minibatch) and the critic's values
     (predict_values_on_minibatch) at the minibatch's observations, for a loss
     of both networks. An actor sharing the critic's encoder reads it from
-    critic_params (with_critic_encoder), so the gradient of such a loss with
+    critic_params (use_critic_encoder), so the gradient of such a loss with
     respect to critic_params trains the encoder through both.
 
     A shared encoder without memory runs once, both heads reading its
@@ -942,7 +944,7 @@ def policy_and_values_on_minibatch(
     CNN's costliest kernel). The values are the two runs': both networks read
     the observations normalised alike (mirror_obs_norm) through one encoder.
     With memory each network replays its own carries, so each runs it."""
-    actor_state = with_critic_encoder(actor_state, critic_params)
+    actor_state = use_critic_encoder(actor_state, critic_params)
     if actor_state.shared_params is None or actor_state.hidden_state is not None:
         policy = get_policy_on_minibatch(actor_state, actor_params, minibatch)
         values = predict_values_on_minibatch(critic_state, critic_params, minibatch)

@@ -1,7 +1,7 @@
 """How an on-policy update cuts its rollout into minibatches and runs its
 epochs over them: shared by PPO, APO and PQN.
 
-A rollout's RolloutSplit says how it is cut into minibatches, and
+A rollout's MinibatchScheme says how it is cut into minibatches, and
 so where its agent computes the advantages (GAE):
 
 * flat (feedforward default): GAE once on the whole rollout, then its
@@ -28,7 +28,7 @@ from ajax.state import Transition
 
 
 @dataclasses.dataclass(frozen=True)
-class RolloutSplit:
+class MinibatchScheme:
     """How one rollout is cut into minibatches, chosen once per update from
     the hyperparameters: how many minibatches each epoch has
     (num_minibatches), how many steps each piece holds (length) and
@@ -48,7 +48,7 @@ class RolloutSplit:
         self, batch: dict, key: jax.Array, memories: Optional[dict] = None
     ) -> dict:
         """One epoch's partition of the rollout batch on key; a
-        recurrent split's sequences take along what they replay their
+        recurrent scheme's sequences take along what they replay their
         networks from (memories, from recurrent.compute_rollout_values)."""
         num_minibatches, length = self.num_minibatches, self.length
         if self.kind == "time":
@@ -89,10 +89,10 @@ def default_bptt_length(n_steps: int, n_envs: int, num_minibatches: int) -> int:
     return n_steps // pieces
 
 
-def choose_rollout_split(
+def choose_minibatch_scheme(
     agent_config: Any, n_steps: int, n_envs: int, recurrent: bool
-) -> RolloutSplit:
-    """The rollout's RolloutSplit.
+) -> MinibatchScheme:
+    """The rollout's MinibatchScheme.
 
     time only when unroll_length asks for it (n_steps gives
     whole rollouts per env): with as many minibatches as envs, each
@@ -119,7 +119,7 @@ def choose_rollout_split(
                 f" {longest}, the longest length that does; None picks it"
                 " (docs/guide/memory.md)."
             )
-        return RolloutSplit("recurrent", num_minibatches, length)
+        return MinibatchScheme("recurrent", num_minibatches, length)
     unroll_length = agent_config.unroll_length
     if (
         unroll_length is not None
@@ -127,15 +127,15 @@ def choose_rollout_split(
         and n_steps % unroll_length == 0
         and n_steps // unroll_length * n_envs % num_minibatches == 0
     ):
-        return RolloutSplit("time", num_minibatches, unroll_length)
-    return RolloutSplit("flat", num_minibatches, n_steps)
+        return MinibatchScheme("time", num_minibatches, unroll_length)
+    return MinibatchScheme("flat", num_minibatches, n_steps)
 
 
-def check_rollout_split(agent_config: Any, n_envs: int, recurrent: bool) -> None:
+def check_minibatch_scheme(agent_config: Any, n_envs: int, recurrent: bool) -> None:
     """Refuse a bptt_length without memory or not dividing n_steps,
     an unroll_length the update could not use (it would fall back to
     the flat shuffle), and a recurrent rollout whose sequences do not split
-    into the minibatches (choose_rollout_split raises)."""
+    into the minibatches (choose_minibatch_scheme raises)."""
     bptt_length, n_steps = agent_config.bptt_length, agent_config.n_steps
     if bptt_length is not None:
         if not recurrent:
@@ -153,8 +153,8 @@ def check_rollout_split(agent_config: Any, n_envs: int, recurrent: bool) -> None
             "unroll_length is the feedforward fragment length; a recurrent"
             " PPO splits its rollout with bptt_length."
         )
-    split = choose_rollout_split(agent_config, n_steps, n_envs, recurrent)
-    if unroll_length is not None and (split.kind, split.length) != (
+    scheme = choose_minibatch_scheme(agent_config, n_steps, n_envs, recurrent)
+    if unroll_length is not None and (scheme.kind, scheme.length) != (
         "time",
         unroll_length,
     ):
@@ -296,7 +296,7 @@ def get_sequence_minibatches(
     return minibatches
 
 
-def run_epochs(
+def train_on_minibatches_for_epochs(
     agent_state: Any,
     key: jax.Array,
     minibatches: Callable[[jax.Array], Any],

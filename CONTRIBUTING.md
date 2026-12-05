@@ -165,7 +165,7 @@ settings and overrides only the *phases* it touches
 ([Extension phases](docs/developer/extension-phases.md) lists them, with
 what each receives); the other phases keep their defaults, which change
 nothing. An agent applies a phase of its `ExtensionStack` in list order with
-one helper per phase (`apply_reward`, `apply_on_target`,
+one helper per phase (`apply_reward`, `adjust_value_targets`,
 `compute_extensions_critic_loss`, `compute_extensions_actor_loss`,
 `apply_post_update`; the loop calls `apply_init` and `apply_eval_metrics`),
 which builds the `ExtensionContext` (`step`, `rng`, `total_steps`) and
@@ -371,8 +371,8 @@ rollout and the agent state it was collected from (a recurrent agent
 replays the rollout from its memories). The family requires `n_steps`, `n_epochs` and
 `num_minibatches`, reads brax's `num_resets_per_eval` and `num_evals` where
 an agent declares them, and adds the `evaluation_options()` hook (APO's
-`avg_reward_mode`). `agents/minibatch.py` runs the passes (`run_epochs`);
-PPO's `choose_rollout_split` returns the `RolloutSplit` that says how its
+`avg_reward_mode`). `agents/minibatch.py` runs the passes (`train_on_minibatches_for_epochs`);
+PPO's `choose_minibatch_scheme` returns the `MinibatchScheme` that says how its
 rollout is cut and where the advantages are computed, while APO and PQN
 shuffle single steps. PPO never asks whether its networks have memory:
 `agents/recurrent.py`'s `compute_rollout_values` (the values GAE reads),

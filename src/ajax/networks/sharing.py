@@ -20,7 +20,7 @@ def shared_encoder_params(critic_params: Any) -> FrozenDict:
     )
 
 
-def with_critic_encoder(
+def use_critic_encoder(
     actor_state: LoadedTrainState, critic_params: Any
 ) -> LoadedTrainState:
     """``actor_state`` reading the encoder in ``critic_params``, for an actor
@@ -42,7 +42,7 @@ def mirror_shared_encoder(agent_state: Any) -> Any:
         return agent_state
     critic_params = agent_state.critic_state.params
     return agent_state.replace(
-        actor_state=with_critic_encoder(actor_state, critic_params)
+        actor_state=use_critic_encoder(actor_state, critic_params)
     )
 
 

@@ -34,7 +34,7 @@ src/ajax/
 │   ├── loop.py          TrainLoop, the shared loop (brax's forced resets included)
 │   ├── update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 │   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
-│   ├── minibatch.py     the on-policy rollout split (RolloutSplit), minibatches and epochs
+│   ├── minibatch.py     the on-policy rollout split (MinibatchScheme), minibatches and epochs
 │   ├── returns.py       discounted returns and advantages over an on-policy rollout
 │   ├── critics.py       the Q-critics' regression (continuous and discrete actions)
 │   ├── centering.py, reset_cost.py   reward centering and the reset cost, for continuing tasks
@@ -239,7 +239,7 @@ Before `learning_starts`, the off-policy shape acts uniformly at random
 from the start, as TQC's does) and logs the update's metrics as NaN, which the
 logger drops. The on-policy shape passes `start` to the update so that a
 recurrent agent can replay its rollout from the memory carries it began
-with. PPO's update cuts its rollout by a `RolloutSplit`
+with. PPO's update cuts its rollout by a `MinibatchScheme`
 (`agents/minibatch.py`), which also says where the advantages are computed.
 
 Three agents use the loop's parts without one of these shapes. UDRL and APG
@@ -264,7 +264,7 @@ extensions' `actor_loss` phase; and `critic_step(...)`, a replay critic step
 that folds the extensions' `on_target` and `critic_loss` phases. All three
 return the gradients' global norm, before the optimiser clips it. SAC, TD3,
 TQC, REDQ, ASAC, RVISAC, AVG and IQL use `critic_step`. Its two halves are
-public too: `apply_on_target` and `compute_extensions_critic_loss`. An agent
+public too: `adjust_value_targets` and `compute_extensions_critic_loss`. An agent
 whose target comes out of its own critic pass calls them inside its loss.
 SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger and IQL use
 `actor_step`, SAC's descendants on SAC's soft policy objective.
@@ -344,7 +344,7 @@ instead.
 | `apply_post_update` | after every update: the loop's `maybe_update`, `repeat_update` and `on_policy`; APG, UDRL and `TDMPC2MultiTask` in their own iterations |
 | `apply_eval_metrics` | at every evaluation, merged into the logged metrics (`compose_eval_metrics` in `log.py`) |
 | `apply_reward` | PPO's update, after each rollout and before its targets |
-| `apply_on_target`, `compute_extensions_critic_loss` | in the agent's critic step; `critic_step` for SAC, TD3, TQC, REDQ, ASAC, RVISAC, AVG and IQL |
+| `adjust_value_targets`, `compute_extensions_critic_loss` | in the agent's critic step; `critic_step` for SAC, TD3, TQC, REDQ, ASAC, RVISAC, AVG and IQL |
 | `compute_extensions_actor_loss` | in the agent's actor step; `actor_step` for the agents listed above |
 | the `action` phase | the shared collector's action stage (`ajax.environments.action_stage`), around the agent's pipeline, in the slot each extension names |
 | `transform_action`, `actuate` | the controller (`env_args.transforms`): the default pipeline before the choice, the shared collector after it (`expert_collect_kwargs`), evaluation, and `executed_actions` where the critics score executed actions |
@@ -352,7 +352,7 @@ instead.
 | `track_memory` | the shared collector, after the environment steps |
 | the `observe` phase | the observers the agent lifts out of its stack (`env_args.observers`): the shared collector, at reset and after each step, PPO's forced reset, the expert prefill and evaluation |
 
-`apply_on_target`, `compute_extensions_critic_loss` and
+`adjust_value_targets`, `compute_extensions_critic_loss` and
 `compute_extensions_actor_loss` return their value and the metrics the phases
 returned beside theirs; the agent carries them out of its loss as an aux and
 logs them, in its `AuxiliaryLogs`' `extensions` field, under their own names.

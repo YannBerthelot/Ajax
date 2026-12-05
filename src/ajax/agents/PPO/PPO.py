@@ -18,7 +18,7 @@ function below::
         one Adam step of each network down its own loss, the two
         gradients clipped together to max_grad_norm         PPO.minibatch_step
 
-How the rollout is cut into minibatches (choose_rollout_split): ppo2 shuffles
+How the rollout is cut into minibatches (choose_minibatch_scheme): ppo2 shuffles
 single steps and computes GAE once, on the rollout; with unroll_length
 (brax's PPO) the minibatches are shuffled fragments of that many steps, each
 in time order, and GAE is computed again in each minibatch from the current
@@ -53,12 +53,12 @@ from ajax.agents.families import (
 )
 from ajax.agents.loop import LOOP_PHASES, POLICY_NOISE_PHASES
 from ajax.agents.minibatch import (
-    RolloutSplit,
-    check_rollout_split,
-    choose_rollout_split,
+    MinibatchScheme,
+    check_minibatch_scheme,
+    choose_minibatch_scheme,
     get_actions_and_log_probs,
     observations_as_read,
-    run_epochs,
+    train_on_minibatches_for_epochs,
 )
 from ajax.agents.presets import Preset
 from ajax.agents.recurrent import (
@@ -77,9 +77,9 @@ from ajax.extensions.base import ExtensionStack, merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.memory import MemoryConfig
 from ajax.networks.networks import predict_value
-from ajax.networks.sharing import with_critic_encoder
+from ajax.networks.sharing import use_critic_encoder
 from ajax.random_keys import derive_key, split_by_index
-from ajax.schedule import Schedule, at
+from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.types import Architecture, FloatOrCallable, InitializationFunction
 
@@ -334,7 +334,7 @@ class PPO(
 
     def setup(self) -> None:
         # Checked here, not in check(): n_envs and the memory are known once built.
-        check_rollout_split(
+        check_minibatch_scheme(
             self, self.env_args.n_envs, self.network_args.memory is not None
         )
 
@@ -378,7 +378,7 @@ class PPO(
         #   recomputed in each minibatch, with the current critic;
         # - pieces of bptt_length consecutive steps (a recurrent policy), each replayed
         #   from the memory it started with: advantages computed once.
-        split = choose_rollout_split(self, n_steps, n_envs, context.recurrent)
+        split = choose_minibatch_scheme(self, n_steps, n_envs, context.recurrent)
         actions, log_probs = get_actions_and_log_probs(rollout)
         extensions, total_timesteps = context.extensions, context.total_timesteps
         # The update's key: it shuffles the rollout, and the extensions' reward
@@ -440,7 +440,7 @@ class PPO(
                 rollout,
                 agent_state_at_rollout_start,
                 split.length,
-                pieces=pieces,
+                num_chunks=pieces,
             )
             batch_with_outcomes = dict(batch)
             batch_with_outcomes.update(outcomes)
@@ -470,7 +470,7 @@ class PPO(
             return minibatches
 
         step_on_minibatch = partial(self.minibatch_step, split=split, context=context)
-        agent_state, aux = run_epochs(
+        agent_state, aux = train_on_minibatches_for_epochs(
             agent_state,
             shuffle_key,
             cut_rollout_into_minibatches,
@@ -528,7 +528,7 @@ class PPO(
             agent_state.collector_state.timestep,
             context.total_timesteps,
         )
-        value_targets, metrics, ext_state = context.extensions.apply_on_target(
+        value_targets, metrics, ext_state = context.extensions.adjust_value_targets(
             agent_state, target_batch, value_targets, timestep, key, horizon
         )
         return gae, value_targets, metrics, ext_state
@@ -537,7 +537,7 @@ class PPO(
         self,
         agent_state: PPOState,
         minibatch: dict,
-        split: RolloutSplit,
+        split: MinibatchScheme,
         context: TrainContext,
     ) -> tuple[PPOState, AuxiliaryLogs]:
         """One gradient step of the critic and one of the actor on the
@@ -559,7 +559,7 @@ class PPO(
 
         if split.advantages_per_minibatch:
             # brax's PPO: GAE again, on this minibatch, with the current critic.
-            # Only a feedforward critic gets here (check_rollout_split refuses
+            # Only a feedforward critic gets here (check_minibatch_scheme refuses
             # unroll_length with a memory), so it needs no stored memory.
             values = predict_value(
                 critic_state=critic, critic_params=critic.params, x=minibatch["obs"]
@@ -578,7 +578,9 @@ class PPO(
 
         value_clip_range = None
         if self.clips_value_loss():
-            value_clip_range = at(self.clip_range, agent_state.collector_state.timestep)
+            value_clip_range = schedule_value_at(
+                self.clip_range, agent_state.collector_state.timestep
+            )
 
         def summed_loss(params: tuple) -> tuple:
             actor_params, critic_params = params
@@ -604,7 +606,9 @@ class PPO(
                 policy,
                 minibatch,
                 gae,
-                clip_coef=at(self.clip_range, agent_state.collector_state.timestep),
+                clip_coef=schedule_value_at(
+                    self.clip_range, agent_state.collector_state.timestep
+                ),
                 ent_coef=self.ent_coef,
                 normalize_advantage=self.normalize_advantage,
                 compute_extensions_loss=_make_extensions_actor_loss(
@@ -613,7 +617,7 @@ class PPO(
                     actor_key,
                     total_timesteps,
                     actor_params,
-                    with_critic_encoder(actor, critic_params),
+                    use_critic_encoder(actor, critic_params),
                     minibatch["raw_obs"],
                 ),
                 entropy_key=entropy_key,

@@ -260,7 +260,7 @@ class CrossQ(
             )
             next_values = min_next_q_values - alpha * next_log_probs
             # The extensions' states leave through the loss's aux.
-            target, target_metrics, targeted = update_steps.apply_on_target(
+            target, target_metrics, targeted = update_steps.adjust_value_targets(
                 context.extensions,
                 agent_state,
                 batch,

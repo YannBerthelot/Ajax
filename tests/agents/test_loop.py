@@ -31,7 +31,7 @@ from ajax.agents.UDRL.UDRL import UDRL
 from ajax.agents.update_steps import (
     REPLAY_ACTOR_KEYS,
     actor_step,
-    apply_on_target,
+    adjust_value_targets,
     compute_extensions_critic_loss,
     compute_gradients,
     critic_step,
@@ -527,7 +527,7 @@ def test_the_critic_steps_halves_compose_to_the_step() -> None:
     )
 
     def loss_fn(params):
-        target_q, target_metrics, _ = apply_on_target(
+        target_q, target_metrics, _ = adjust_value_targets(
             stack, state, _ENDS, jnp.ones((4, 1)), key, 100, **target_args
         )
         loss, _ = value_loss(params, target_q)

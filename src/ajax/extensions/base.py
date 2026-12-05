@@ -100,6 +100,7 @@ from flax import struct
 
 from ajax.extensions.capabilities import PHASE_NEEDS, check_capabilities
 from ajax.random_keys import derive_extension_key
+from ajax.user_warnings import warn_user
 
 
 @struct.dataclass
@@ -823,7 +824,7 @@ class ExtensionStack:
             metrics = merge_metrics(metrics, ext_metrics)
         return agent_state.replace(ext_state=tuple(ext_states)), rewards, metrics
 
-    def apply_on_target(
+    def adjust_value_targets(
         self,
         agent_state: Any,
         batch: Any,
@@ -848,6 +849,18 @@ class ExtensionStack:
                 target, ext_metrics = phase_output(out)
             metrics = merge_metrics(metrics, ext_metrics)
         return target, metrics, tuple(ext_states)
+
+    def apply_on_target(
+        self, *args: Any, **kwargs: Any
+    ) -> tuple[jax.Array, dict, tuple]:
+        # The name adjust_value_targets had before 0.9.0, kept with a warning
+        # until a later release (CLAUDE.md, refactoring rule 10).
+        warn_user(
+            "ExtensionStack.apply_on_target is now adjust_value_targets; the"
+            " old name still works and goes in a later release.",
+            FutureWarning,
+        )
+        return self.adjust_value_targets(*args, **kwargs)
 
     def compute_extensions_critic_loss(
         self,

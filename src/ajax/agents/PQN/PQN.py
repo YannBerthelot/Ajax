@@ -333,7 +333,7 @@ class PQN(
                 "gamma": self.gamma,
                 "reward_scale": self.reward_scale,
             }
-            targets, target_metrics, ext_state = extensions.apply_on_target(
+            targets, target_metrics, ext_state = extensions.adjust_value_targets(
                 agent_state,
                 target_batch,
                 targets,

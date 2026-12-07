@@ -153,10 +153,10 @@ def get_adam_tx(
     if weight_decay < 0:
         raise ValueError(f"weight_decay must be non-negative, got {weight_decay}")
     rules = {
-        "adam": lambda: optax.scale_by_adam(b1=beta_1, b2=beta_2, eps=eps),
-        "tf1_adam": lambda: scale_by_tf1_adam(beta_1, beta_2, eps),
-        "radam": lambda: optax.scale_by_radam(b1=beta_1, b2=beta_2, eps=eps),
-        "centered_rmsprop": lambda: optax.scale_by_stddev(decay=beta_2, eps=eps),
+        "adam": lambda: kept(optax.scale_by_adam, b1=beta_1, b2=beta_2, eps=eps),
+        "tf1_adam": lambda: kept(scale_by_tf1_adam, b1=beta_1, b2=beta_2, eps=eps),
+        "radam": lambda: kept(optax.scale_by_radam, b1=beta_1, b2=beta_2, eps=eps),
+        "centered_rmsprop": lambda: kept(optax.scale_by_stddev, decay=beta_2, eps=eps),
     }
     if optimizer not in rules:
         raise ValueError(f"optimizer must be one of {sorted(rules)}, got {optimizer!r}")
@@ -175,8 +175,24 @@ def get_adam_tx(
         # On the arrays: the member clip needs them, and the global norm
         # keeps its order of summation.
         clip = clip_by_member_norm if per_member else optax.clip_by_global_norm
-        return optax.chain(clip(max_grad_norm), tx)
+        return optax.chain(kept(clip, max_norm=max_grad_norm), tx)
     return tx
+
+
+def kept(transform: Callable, **hyperparameters: Any) -> optax.GradientTransformation:
+    """transform(**hyperparameters), a sweep member's numbers among them
+    (arrays) kept in its state, as data (optax.inject_hyperparams): optax
+    closes over a number, and a state closing over the trace that built it
+    could not step again (learning_rate_scale's reason). The others stay
+    constants of the program, as a separate run's are."""
+    constants = tuple(
+        name
+        for name, value in hyperparameters.items()
+        if not isinstance(value, jax.Array)
+    )
+    if len(constants) == len(hyperparameters):
+        return transform(**hyperparameters)
+    return optax.inject_hyperparams(transform, static_args=constants)(**hyperparameters)
 
 
 def map_optimizer_moments(

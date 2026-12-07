@@ -68,7 +68,7 @@ from ajax.agents.recurrent import (
 
 # Imported under another name: ReplayAgent's own hook is make_replay_buffer.
 from ajax.agents.recurrent import make_replay_buffer as make_recurrent_replay_buffer
-from ajax.agents.sweep import swept
+from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
 from ajax.buffers.utils import (
@@ -108,6 +108,7 @@ from ajax.networks.networks import (
     action_value,
     get_initialized_actor_critic,
     state_value,
+    with_torch_linear_layers,
 )
 from ajax.policy import Policy, PolicyParts, evaluation_policy
 from ajax.random_keys import split_by_index
@@ -120,7 +121,7 @@ from ajax.state import (
     OptimizerConfig,
     Transition,
 )
-from ajax.types import BufferType, EnvType, SweptObservationNormalization
+from ajax.types import BufferType, EnvType, SweptNormalization
 from ajax.user_warnings import warn_user
 
 #: The arguments of ActorCritic's initialiser: a field so named reaches it.
@@ -183,6 +184,9 @@ class TrainContext:
     executed: Optional[Callable] = None
     #: A train_offline run: every tick updates once and counts one timestep.
     offline: bool = False
+    #: The agent's torch_linear_init (TorchLinearInit): a separate run's
+    #: Python bool, a sweep member's 0 or 1.
+    torch_linear_init: Any = False
 
     def executed_action_maps(self, batch: Transition) -> ExecutedActionMaps:
         """The maps from the policy's actions to the actions the env
@@ -208,16 +212,48 @@ class TrainContext:
         **options: Any,
     ) -> tuple[Any, Any]:
         """build's actor and critic train states on this run's configs
-        (another critic optimiser's with critic_optimizer_args)."""
+        (another critic optimiser's with critic_optimizer_args), initialised
+        as torch_linear_init says (initialise)."""
         critic_args = critic_optimizer_args or self.critic_optimizer_args
-        return build(
-            key,
-            self.env_args,
-            self.actor_optimizer_args,
-            critic_args,
-            self.network_args,
-            **options,
+        return self.initialise(
+            lambda network_args: build(
+                key,
+                self.env_args,
+                self.actor_optimizer_args,
+                critic_args,
+                network_args,
+                **options,
+            )
         )
+
+    def initialise(self, build: Callable[[NetworkConfig], Any]) -> Any:
+        """build(network_args): train states initialised as the configs set
+        them, or every layer torch's (with_torch_linear_layers). A sweep
+        member's 0 or 1 picks between both, drawn with the same keys; they
+        differ only in their arrays' values (their modules' init settings,
+        which the apply functions do not read), so every array of the
+        configured structure is the one its member picked."""
+        torch_args = with_torch_linear_layers(self.network_args)
+        flag = self.torch_linear_init
+        if not swept(flag):
+            return build(torch_args if flag else self.network_args)
+        configured, torch = build(self.network_args), build(torch_args)
+        paths, other = array_paths(configured), array_paths(torch)
+        if paths != other:
+            raise ValueError(
+                "torch_linear_init cannot vary in one program here: its two"
+                " initialisations name their arrays apart"
+                f" ({sorted(set(paths) ^ set(other))[:2]})."
+            )
+        picked = switch(flag, jax.tree.leaves(torch), jax.tree.leaves(configured))
+        return jax.tree.unflatten(jax.tree.structure(configured), picked)
+
+
+def array_paths(tree: Any) -> list[str]:
+    """Each array's path in tree, in its order."""
+    return [
+        jax.tree_util.keystr(p) for p, _ in jax.tree_util.tree_leaves_with_path(tree)
+    ]
 
 
 # -- Shared knobs an algorithm may take beyond the ones every agent takes ---
@@ -227,10 +263,88 @@ class GradientClipping:
 
     Args:
         max_grad_norm: Clip each network's gradients to this global norm
-            (OptimizerConfig); None leaves them unclipped.
+            (OptimizerConfig); None leaves them unclipped, as does +inf, a
+            sweep's "none".
     """
 
     max_grad_norm: Optional[float] = None
+
+    sweepable: ClassVar[frozenset[str]] = frozenset({"max_grad_norm"})
+    derived_at_construction: ClassVar[Mapping[str, tuple]] = MappingProxyType(
+        {
+            "max_grad_norm": (
+                ("actor_optimizer_args", "max_grad_norm"),
+                ("critic_optimizer_args", "max_grad_norm"),
+            )
+        }
+    )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class AdamEpsilon:
+    """The epsilon of both networks' optimisers (OptimizerConfig.eps), for
+    the agents on the shared training loop.
+
+    Args:
+        adam_eps: Added to the root of the second moment in each step's
+            denominator; each agent defaults to its reference's (torch's
+            1e-8 unless its page says otherwise).
+    """
+
+    adam_eps: float = 1e-8
+
+    sweepable: ClassVar[frozenset[str]] = frozenset({"adam_eps"})
+    derived_at_construction: ClassVar[Mapping[str, tuple]] = MappingProxyType(
+        {
+            "adam_eps": (
+                ("actor_optimizer_args", "eps"),
+                ("critic_optimizer_args", "eps"),
+            )
+        }
+    )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class TimeLimits:
+    """How the agents on the shared collector learn across a time limit.
+
+    Args:
+        bootstrap_truncations: A truncated episode's last step bootstraps on
+            the value of its final state; False stores it as a termination,
+            which ends the return there, as ppo2 and CleanRL read gym's time
+            limits (the env still resets as before).
+    """
+
+    bootstrap_truncations: bool = True
+
+    sweepable: ClassVar[frozenset[str]] = frozenset({"bootstrap_truncations"})
+
+    def make_collector(self, key: jax.Array, *args: Any, **options: Any) -> Any:
+        """The collector state; a sweep member's (bootstrap_truncations
+        traced) stores its time limits as its own."""
+        if swept(self.bootstrap_truncations):
+            options["swept_bootstrap_truncations"] = jnp.asarray(
+                self.bootstrap_truncations, jnp.float32
+            )
+        return super().make_collector(key, *args, **options)  # type: ignore[misc]
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class TorchLinearInit:
+    """The networks' initialisation, for the agents whose networks Ajax
+    builds (TrainContext.initialise).
+
+    Args:
+        torch_linear_init: Every dense layer, a CNN's too, at torch
+            nn.Linear's default (kernel and bias uniform in
+            +-1/sqrt(fan_in)), as Stable-Baselines3 with ortho_init=False,
+            in place of the agent's initialisers; a memory block and a
+            learned log-std keep theirs.
+    """
+
+    torch_linear_init: bool = False
+
+    sweepable: ClassVar[frozenset[str]] = frozenset({"torch_linear_init"})
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -250,21 +364,31 @@ class ObservationNormalization:
     normalize_observations: bool = False
     observation_clip: Optional[float] = None
 
+    #: A sweep switches normalisation per member (0 or 1), every member
+    #: keeping the statistics; on-policy agents also vary the clip (+inf for
+    #: none).
+    sweepable: ClassVar[frozenset[str]] = frozenset(
+        {"normalize_observations", "observation_clip"}
+    )
+
     def sweepable_fields(self) -> frozenset[str]:
-        # Built without, the agent keeps no statistics a member could read.
         fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
-        if self.normalize_observations:
-            return fields
-        return fields.difference({"normalize_observations", "observation_clip"})
+        if not self.normalize_observations:
+            # Built without, the agent keeps no statistics a member could read.
+            return fields.difference({"normalize_observations", "observation_clip"})
+        if self.replays_transitions:  # type: ignore[attr-defined]
+            # Its networks normalise what they read, unclipped (check).
+            return fields.difference({"observation_clip"})
+        return fields
 
     def make_collector(self, key: jax.Array, *args: Any, **options: Any) -> Any:
         """The collector state; a sweep member's (normalize_observations or
         observation_clip traced) reads the observations as its own, by the
-        statistics every member keeps. Only stored observations read so:
-        an agent declaring these sweepable stores them normalised."""
+        statistics every member keeps, which whatever normalises with them
+        reads (ajax.environments.obs_norm)."""
         applied, clip = self.normalize_observations, self.observation_clip
         if swept(applied) or swept(clip):
-            options["swept_obs_normalization"] = SweptObservationNormalization(
+            options["swept_obs_normalization"] = SweptNormalization(
                 applied=jnp.asarray(applied, jnp.float32),
                 clip=jnp.asarray(jnp.inf if clip is None else clip, jnp.float32),
             )
@@ -288,6 +412,10 @@ class RewardNormalization:
     normalize_rewards: bool = False
     reward_normalization_gamma: Optional[float] = None
 
+    #: A sweep switches it per member (0 or 1), every member keeping the
+    #: statistics.
+    sweepable: ClassVar[frozenset[str]] = frozenset({"normalize_rewards"})
+
     def sweepable_fields(self) -> frozenset[str]:
         # The env wrapper discounts the return it divides by with the gamma
         # the agent was built with (reward_normalization_gamma None): a
@@ -303,7 +431,9 @@ class RewardNormalization:
 
     def make_collector(self, key: jax.Array, *args: Any, **options: Any) -> Any:
         """The collector state; a sweep member's (normalize_rewards traced)
-        keeps the env's normalised reward or its own."""
+        learns from the env's normalised reward or its own: the rollout
+        keeps one, a replay divides by the statistics or not
+        (interaction.reward_statistics)."""
         if swept(self.normalize_rewards):
             options["swept_reward_normalization"] = jnp.asarray(
                 self.normalize_rewards, jnp.float32
@@ -696,6 +826,9 @@ class DeclaredAgent(ActorCritic):
         network_settings.update(self.extension_stack.network_settings())
         if network_settings:
             self.network_args = self.network_args.replace(**network_settings)
+        if isinstance(self, TimeLimits):
+            bootstraps = self.bootstrap_truncations
+            self.env_args = self.env_args.replace(bootstrap_truncations=bootstraps)
         if isinstance(self, EncoderSharing):
             share_encoder = self.share_encoder
             if share_encoder is None:
@@ -1141,6 +1274,7 @@ class DeclaredAgent(ActorCritic):
             recurrent=recurrent,
             executed=executed_fn(env_args),
             offline=offline_data is not None,
+            torch_linear_init=getattr(self, "torch_linear_init", False),
         )
         return loop, context
 
@@ -1186,7 +1320,9 @@ def reads_last_rollout(extensions: Iterable[Extension]) -> bool:
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class ReplayAgent(NetworkHeads, DeclaredAgent):
+class ReplayAgent(
+    AdamEpsilon, TimeLimits, TorchLinearInit, NetworkHeads, DeclaredAgent
+):
     """An off-policy agent on a replay of transitions
     (TrainLoop.off_policy): one step per env per iteration and, from
     learning_starts, one update every train_frequency steps; offline
@@ -1330,15 +1466,16 @@ class ReplayAgent(NetworkHeads, DeclaredAgent):
     ) -> Any:
         """The collector state, its replay storing what the run reads: the
         expert's data where it is held, the fields the extensions ask for,
-        and options (init_collector_state's), an agent's own."""
+        and options (init_collector_state's), an agent's own. On to the
+        bases' (TimeLimits'), which add theirs."""
         fields = loop.extensions.buffer_fields()
         stored = self.stores_expert_actions and holds_expert(
             self.expert, loop.extensions
         )
-        return init_collector_state(
+        return super().make_collector(
             key,
-            env_args=loop.env_args,
-            mode=loop.env_args.mode,
+            loop,
+            network_args,
             buffer=self.buffer,
             replay_rows=self.replay_length(loop.replay_rows_per_env()),
             actor_carry_dim=stored_actor_carry_dim(
@@ -1349,8 +1486,6 @@ class ReplayAgent(NetworkHeads, DeclaredAgent):
             include_return_to_go="return_to_go" in fields,
             include_next_action="next_action" in fields,
             include_is_expert=stored,
-            expert_policy=self.expert,
-            count_episode_steps=reads_step_in_episode(loop.extensions),
             **options,
         )
 
@@ -1537,7 +1672,9 @@ class RecurrentReplayAgent(ReplayAgent):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class IncrementalAgent(NetworkHeads, DeclaredAgent):
+class IncrementalAgent(
+    AdamEpsilon, TimeLimits, TorchLinearInit, NetworkHeads, DeclaredAgent
+):
     """An agent learning from each step as it comes, without a replay
     (TrainLoop.off_policy): one step per env per iteration, then one update
     on that step alone, for each step collected from learning_starts on, so
@@ -1643,7 +1780,9 @@ class IncrementalAgent(NetworkHeads, DeclaredAgent):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class OnPolicyAgent(NetworkHeads, DeclaredAgent):
+class OnPolicyAgent(
+    AdamEpsilon, TimeLimits, TorchLinearInit, NetworkHeads, DeclaredAgent
+):
     """An on-policy agent (TrainLoop.on_policy): each iteration
     collects n_steps per env with the current policy, then one
     update on that rollout, n_epochs passes over its

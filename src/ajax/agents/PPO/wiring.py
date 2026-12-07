@@ -9,7 +9,6 @@ gives each default's source.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Union
 
 import jax
@@ -80,24 +79,9 @@ class PPOWiring(
             "ent_coef",
             "vf_coef",
             "clip_range",
-            "adam_eps",
             "max_grad_norm",
             "clip_value_loss",
             "normalize_advantage",
-            "normalize_observations",
-            "observation_clip",
-            "normalize_rewards",
-            "bootstrap_truncations",
-            "torch_linear_init",
-        }
-    )
-    derived_at_construction = MappingProxyType(
-        {
-            **OnPolicyAgent.derived_at_construction,
-            "adam_eps": (
-                ("actor_optimizer_args", "eps"),
-                ("critic_optimizer_args", "eps"),
-            ),
         }
     )
     capabilities = frozenset(

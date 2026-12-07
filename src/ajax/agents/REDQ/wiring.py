@@ -114,7 +114,7 @@ class REDQWiring(
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # torch's Adam eps, which the reference keeps, as does recurrent
         # SAC's reference.
-        return {"eps": 1e-8}
+        return {"eps": self.adam_eps}
 
     def network_settings(self: Any) -> dict[str, Any]:
         # REDQ's log-probability subtracts log(1 - tanh^2 + 1e-6).

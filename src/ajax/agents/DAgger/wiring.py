@@ -9,7 +9,9 @@ docs/algorithms/dagger.md gives each default's source.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 import jax
@@ -55,6 +57,12 @@ class DAggerWiring(
             "actor_learning_rate",
         }
     )
+    #: Declared by its family, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "bootstrap_truncations": "DAgger fits the expert's actions: it never bootstraps."
+        }
+    )
     capabilities = frozenset({"actor", "obs_networks", "off_policy", "replay"})
     supported_extension_phases = LOOP_PHASES.union({"actor_loss"})
     # Unannotated, as the whole contract, so the dataclass makes it no field.
@@ -89,7 +97,7 @@ class DAggerWiring(
         return arguments
 
     def optimizer_settings(self) -> dict[str, Any]:
-        return {"eps": 1e-8}  # torch's Adam, as the reference
+        return {"eps": self.adam_eps}  # torch's Adam, as the reference
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self) -> None:

@@ -96,14 +96,13 @@ The defaults are ppo2's MuJoCo configuration.
 | `extensions` | `()` | research features (see [Extensions](../guide/extensions.md)) |
 
 A sweep ([Hyperparameter sweeps](../guide/training.md#hyperparameter-sweeps))
-can vary the implementation details among these in one program: `adam_eps`,
-`max_grad_norm`, `clip_value_loss`, `normalize_advantage`,
-`normalize_observations`, `observation_clip`, `normalize_rewards`,
-`bootstrap_truncations` and `torch_linear_init`. An on/off setting takes 0
-and 1, and a bound's "none" is `inf`. A normaliser can be switched off per
-configuration only on an agent built with it on, which keeps its statistics
-for every configuration. `share_encoder` and `log_std_state_independent`
-change the networks, so each value takes its own `train` call.
+can vary the implementation details among these in one program: those
+every agent on the shared loop takes (`adam_eps`, `max_grad_norm`, the
+normalisers, `bootstrap_truncations`, `torch_linear_init`), and PPO's own
+`observation_clip`, `clip_value_loss` and `normalize_advantage`. An on/off
+setting takes 0 and 1, and a bound's "none" is `inf`. `share_encoder` and
+`log_std_state_independent` change the networks, so each value takes its
+own `train` call.
 
 `squash`, `mean_kernel_init`, `num_resets_per_eval` and `num_evals`
 reproduce choices of Brax's PPO. They are off by default, as is

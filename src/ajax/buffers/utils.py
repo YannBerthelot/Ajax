@@ -454,7 +454,13 @@ def normalized_rewards(reward: jax.Array, stats: NormalizationInfo) -> jax.Array
         reward, stats.count, stats.mean, stats.mean_2, train=False, shift=False
     )[0]
     normed = jnp.clip(normed, -REWARD_CLIP, REWARD_CLIP)
-    return jnp.where(jnp.sum(stats.count) > 0, normed, reward)
+    normed = jnp.where(jnp.sum(stats.count) > 0, normed, reward)
+    # A sweep member normalising no reward learns from the env's own.
+    return (
+        normed
+        if stats.swept is None
+        else jnp.where(stats.swept.applied, normed, reward)
+    )
 
 
 @partial(jax.jit, static_argnames=["buffer"])

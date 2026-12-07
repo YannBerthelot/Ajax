@@ -8,7 +8,9 @@ gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 import jax
@@ -54,6 +56,10 @@ class TQCWiring(
             "reward_scale",
             "tau",
         }
+    )
+    #: Declared by its family, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {"torch_linear_init": "its layers start as torch's nn.Linear already."}
     )
     # No warmup: TQC acts with its policy from its first step, as its
     # authors' code does (DeclaredAgent.uniform_steps), so no warm-up chooser.
@@ -101,7 +107,7 @@ class TQCWiring(
         return args
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
-        return {"eps": 1e-8}  # torch's Adam, as the authors'
+        return {"eps": self.adam_eps}  # torch's Adam, as the authors'
 
     def network_settings(self: Any) -> dict[str, Any]:
         # The critics' quantile heads; the tanh log-det is exact, as the

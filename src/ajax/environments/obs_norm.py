@@ -18,7 +18,7 @@ from typing import Any, Optional, Tuple
 
 import jax.numpy as jnp
 
-from ajax.types import SweptObservationNormalization
+from ajax.types import SweptNormalization
 from ajax.utils import online_normalize
 from ajax.wrappers import NormalizationInfo, init_norm_info
 
@@ -51,7 +51,7 @@ def seeded_obs_norm(
 def init_agent_obs_norm(
     obs_dim: int,
     clip: Optional[float] = None,
-    swept: Optional[SweptObservationNormalization] = None,
+    swept: Optional[SweptNormalization] = None,
 ) -> NormalizationInfo:
     """Initialise running stats for an obs vector of size ``obs_dim``.
 
@@ -193,4 +193,7 @@ def apply_obs_norm(obs: jnp.ndarray, info: Optional[NormalizationInfo]) -> jnp.n
     std = normaliser_std(info.var)
     own, appended = obs[..., : info.mean.shape[-1]], obs[..., info.mean.shape[-1] :]
     normalized = jnp.where(count_total > 0, (own - info.mean) / std, own)
-    return jnp.concatenate([normalized, appended], axis=-1)
+    read = jnp.concatenate([normalized, appended], axis=-1)
+    if info.swept is None:
+        return read
+    return jnp.where(info.swept.applied, read, obs.astype(read.dtype))

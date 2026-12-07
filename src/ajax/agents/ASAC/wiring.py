@@ -63,6 +63,7 @@ class ASACWiring(
             "target_entropy_per_dim": (
                 "not shown to reach ASAC's training (a member and the base trained alike)."
             ),
+            "torch_linear_init": "its layers start as torch's nn.Linear already.",
         }
     )
     capabilities = frozenset(
@@ -105,7 +106,7 @@ class ASACWiring(
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # torch's Adam eps, which the reference keeps, as does recurrent
         # SAC's reference.
-        return {"eps": 1e-8}
+        return {"eps": self.adam_eps}
 
     def network_settings(self: Any) -> dict[str, Any]:
         # The reference's actor is stable-baselines3's squashed Gaussian,

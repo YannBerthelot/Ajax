@@ -10,6 +10,7 @@ from flax.core import FrozenDict
 from gymnax.environments.environment import Environment, EnvParams, EnvState
 from jax.tree_util import Partial as partial
 
+from ajax.agents.sweep import switch
 from ajax.buffers.utils import init_buffer, stored_observation_dtype
 from ajax.controller import (
     ActingState,
@@ -62,7 +63,7 @@ from ajax.state import (
     Transition,
     zeros_like_abstract_pytree,
 )
-from ajax.types import BufferType, NormalizationInfo, SweptObservationNormalization
+from ajax.types import BufferType, NormalizationInfo, SweptNormalization
 from ajax.wrappers import (
     _FINAL_OBS_KEYS,
     NON_FINITE_STEPS_KEY,
@@ -101,16 +102,22 @@ def get_final_obs(info: Any, fallback: jax.Array) -> jax.Array:
     return fallback
 
 
-def reward_statistics(env_state: Any) -> Optional[NormalizationInfo]:
+def reward_statistics(
+    env_state: Any, swept: Optional[jax.Array] = None
+) -> Optional[NormalizationInfo]:
     """The env reward normaliser's current statistics (None without one): a
-    brax state keeps them in its info, a gymnax one as a field."""
+    brax state keeps them in its info, a gymnax one as a field. swept, a
+    sweep member's normalize_rewards (CollectorState's), joins them, so
+    whatever divides by them reads it."""
     info = getattr(env_state, "info", None)
     stats = (
         info.get("normalization_info")
         if isinstance(info, dict)
         else getattr(env_state, "normalization_info", None)
     )
-    return None if stats is None else stats.reward
+    if stats is None or stats.reward is None or swept is None:
+        return None if stats is None else stats.reward
+    return stats.reward.replace(swept=SweptNormalization(applied=swept))
 
 
 def with_reward_statistics(env_state: Any, stats: NormalizationInfo) -> Any:
@@ -1332,6 +1339,15 @@ def collect_experience(
         terminated = jnp.logical_or(
             terminated.astype(bool), result.box_entry[..., 0] > 0
         ).astype(terminated.dtype)
+    # What the agent learns from: a time limit it does not bootstrap through
+    # stored as a termination. The collection's own bookkeeping (resets,
+    # episode returns) keeps the env's flags.
+    bootstraps = agent_state.collector_state.swept_bootstrap_truncations
+    stored_terminated, stored_truncated = switch(
+        env_args.bootstrap_truncations if bootstraps is None else bootstraps,
+        (terminated, truncated),
+        (jnp.maximum(terminated, truncated), jnp.zeros_like(truncated)),
+    )
 
     # Computed once for the buffer write and the on-policy Transition
     # below; zeros without an expert. The buffer keeps them only when its
@@ -1362,13 +1378,13 @@ def collect_experience(
             obs=agent_state.collector_state.last_obs,
             action=buffer_action,
             reward=(own_reward + entry_bonus[..., 0])[:, None],
-            terminated=terminated[:, None],
-            truncated=truncated[:, None],
+            terminated=stored_terminated[:, None],
+            truncated=stored_truncated[:, None],
             next_obs=bootstrap_obs(
                 new_last_obs,
                 final_obs,
-                terminated,
-                truncated,
+                stored_terminated,
+                stored_truncated,
                 env_args.keep_terminal_obs,
             ),
             raw_obs=raw_obs,
@@ -1392,8 +1408,8 @@ def collect_experience(
         action=action,
         raw_action=raw_action,
         reward=reward[:, None],
-        terminated=terminated[:, None],
-        truncated=truncated[:, None],
+        terminated=stored_terminated[:, None],
+        truncated=stored_truncated[:, None],
         raw_obs=raw_obs,
         next_obs=next_observations,
         log_prob=log_probs,
@@ -1518,8 +1534,9 @@ def init_collector_state(
     include_seam: bool = False,
     count_episode_steps: bool = False,
     replay_rows: Optional[int] = None,
-    swept_obs_normalization: Optional[SweptObservationNormalization] = None,
+    swept_obs_normalization: Optional[SweptNormalization] = None,
     swept_reward_normalization: Optional[jax.Array] = None,
+    swept_bootstrap_truncations: Optional[jax.Array] = None,
 ):
     """Initialise the rollout collector: its first observations carry their
     features (``env_args.observers``) at progress 0; the training loop gives
@@ -1532,7 +1549,8 @@ def init_collector_state(
     without, collection skips the count. replay_rows is the replay's ring
     length (init_buffer's rows_per_env). A sweep member reads its own
     normalisations: swept_obs_normalization (NormalizationInfo.swept) and
-    swept_reward_normalization (CollectorState's)."""
+    swept_reward_normalization and swept_bootstrap_truncations
+    (CollectorState's)."""
     include_expert_fields = include_expert_fields or expert_policy is not None
     last_done = jnp.zeros(env_args.n_envs)
 
@@ -1621,6 +1639,7 @@ def init_collector_state(
             else None
         ),
         swept_reward_normalization=swept_reward_normalization,
+        swept_bootstrap_truncations=swept_bootstrap_truncations,
     )
     return with_expert_state(collector_state, expert_policy, env_args.n_envs)
 

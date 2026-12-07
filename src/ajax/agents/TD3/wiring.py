@@ -8,7 +8,9 @@ gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional
 
 import jax
@@ -63,6 +65,10 @@ class TD3Wiring(
             "tau",
         }
     )
+    #: Declared by its family, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {"torch_linear_init": "its layers start as torch's nn.Linear already."}
+    )
     capabilities = frozenset(
         {
             "actor",
@@ -107,7 +113,7 @@ class TD3Wiring(
         return args
 
     def optimizer_settings(self) -> dict[str, Any]:
-        return {"eps": 1e-8}  # torch's Adam, as the reference
+        return {"eps": self.adam_eps}  # torch's Adam, as the reference
 
     # -- Refusing what cannot run --------------------------------------------
     def setup(self) -> None:

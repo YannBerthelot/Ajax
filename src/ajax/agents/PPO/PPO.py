@@ -24,7 +24,7 @@ gives each default's source.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from typing import Any, Callable, Optional, Tuple, Union
 
@@ -69,7 +69,7 @@ from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.memory import MemoryConfig
-from ajax.networks.networks import predict_value, with_torch_linear_layers
+from ajax.networks.networks import predict_value
 from ajax.networks.sharing import use_critic_encoder
 from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import Transition
@@ -109,13 +109,6 @@ class PPO(PPOWiring):
             unclipped).
         normalize_rewards: Rewards divided by the discounted return's
             running spread, clipped at 10 (ppo2's VecNormalize).
-        bootstrap_truncations: A truncated episode's last step bootstraps on
-            the value of its final state; False ends the return there as a
-            termination does, as ppo2 and CleanRL read gym's time limits.
-        torch_linear_init: Every dense layer, a CNN's too, at torch
-            nn.Linear's default init (kernel and bias uniform in
-            +-1/sqrt(fan_in)), as Stable-Baselines3 with ortho_init=False,
-            in place of the kernel and bias inits set.
 
     Each implementation detail above can vary in one program (train's
     sweep, PPOWiring.sweepable); a normaliser only when the agent is built
@@ -152,8 +145,6 @@ class PPO(PPOWiring):
     normalize_observations: bool = True
     observation_clip: Optional[float] = 10.0
     normalize_rewards: bool = True
-    bootstrap_truncations: bool = True
-    torch_linear_init: bool = False
 
     def init(self, key: jax.Array, context: TrainContext) -> PPOState:
         """The initial actor, critic and collector (holding a stateful
@@ -163,8 +154,12 @@ class PPO(PPOWiring):
         continuous = check_if_environment_has_continuous_actions(
             env_args.env, env_params=env_args.env_params
         )
-        actor_state, critic_state = self.initial_networks(
-            init_key, context, continuous=continuous
+        actor_state, critic_state = context.make_actor_critic(
+            init_key,
+            continuous=continuous,
+            action_value=False,
+            squash=context.network_args.squash,
+            num_critics=1,
         )
         return PPOState(
             rng=training_key,
@@ -173,45 +168,6 @@ class PPO(PPOWiring):
             critic_state=critic_state,
             collector_state=context.make_collector(collector_key),
             n_updates=0,
-        )
-
-    def initial_networks(
-        self, key: jax.Array, context: TrainContext, continuous: bool
-    ) -> tuple[Any, Any]:
-        """The actor and critic as initialised: with the inits set, or every
-        layer torch's (torch_linear_init). A sweep member's 0 or 1 picks
-        between both initialisations, drawn with the same key; their
-        networks differ only in their parameters' values."""
-
-        def initialise(network_args: Any) -> tuple[Any, Any]:
-            return replace(context, network_args=network_args).make_actor_critic(
-                key,
-                continuous=continuous,
-                action_value=False,
-                squash=network_args.squash,
-                num_critics=1,
-            )
-
-        torch_args = with_torch_linear_layers(context.network_args)
-        if not swept(self.torch_linear_init):
-            chosen = torch_args if self.torch_linear_init else context.network_args
-            return initialise(chosen)
-        # Every array each train state holds (the parameters, their copies,
-        # the optimiser's state), in the configured networks' structure: the
-        # two differ only in their modules' init settings, which their apply
-        # functions do not read.
-        return tuple(
-            jax.tree.unflatten(
-                jax.tree.structure(network),
-                switch(
-                    self.torch_linear_init,
-                    jax.tree.leaves(torch),
-                    jax.tree.leaves(network),
-                ),
-            )
-            for network, torch in zip(
-                initialise(context.network_args), initialise(torch_args), strict=True
-            )
         )
 
     def update(
@@ -338,18 +294,6 @@ class PPO(PPOWiring):
 
         The advantages and targets enter the losses as fixed inputs: no
         gradient flows back through them."""
-        # Without bootstrap_truncations a time limit ends the return: every
-        # reader of the steps sees it as a termination, as under an env
-        # reporting its time limits so.
-        ends = {"terminated": steps["terminated"], "truncated": steps["truncated"]}
-        time_limits_end = {
-            "terminated": jnp.maximum(ends["terminated"], ends["truncated"]),
-            "truncated": jnp.zeros_like(ends["truncated"]),
-        }
-        steps = {
-            **steps,
-            **switch(self.bootstrap_truncations, ends, time_limits_end),
-        }
         gae, value_targets = compute_gae(
             values=values,
             next_values=next_values,

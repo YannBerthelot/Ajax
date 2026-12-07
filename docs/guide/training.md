@@ -38,7 +38,10 @@ of two (CrossQ, APG, DQN, PQN and the world models); DQN and PQN take one
 | `episode_length`, `action_repeat` | the episode length and action repeat of a Brax or Playground id | [Environments](environments.md#brax-and-playground) |
 | `normalize_observations`, `normalize_rewards` | running normalisation | [Environments](environments.md#normalisation) |
 | `max_grad_norm` | global-norm gradient clipping, `None` for none: each network on its own, and each critic of a pair or an ensemble too; PPO and APO clip their two networks together, as their reference codes do | |
+| `adam_eps` | the optimiser's epsilon, each agent's reference value by default (torch's `1e-8` for most, ppo2's `1e-5` for PPO) | |
 | `weight_decay` | decoupled (AdamW) weight decay: each step multiplies the parameters by `1 - learning_rate * weight_decay`; `0` is plain Adam | |
+| `bootstrap_truncations` | `True`: a time limit's last step bootstraps on the value of its final state; `False` stores it as a termination, which ends the return there, as ppo2 and CleanRL read gym's time limits | |
+| `torch_linear_init` | `True` starts every dense layer as torch's `nn.Linear` does (kernel and bias uniform in ±1/√fan_in), as Stable-Baselines3 with `ortho_init=False`, in place of the agent's own initialisers | [Networks](networks.md) |
 | `memory` | a recurrent memory block | [Memory](memory.md) |
 | `extensions` | research features: experts, exploration, diagnostics | [Extensions](extensions.md) |
 
@@ -205,12 +208,17 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
 - **What can vary.** The numbers the agent's training reads as numbers,
   such as SAC's learning rates, `gamma` and `tau`, or PPO's `ent_coef` and
   `clip_range`: `print(agent.sweepable_fields())` lists them, and a refused
-  field's message gives the reason. Some on/off settings vary too, as 0 and
-  1, when both levels compute arrays of the same shapes: PPO's
-  implementation details ([PPO](../algorithms/ppo.md#key-hyperparameters)),
-  where a bound's "none" is `float("inf")`. A setting that changes array
-  shapes or the program (the network sizes, `n_envs`, `batch_size`,
-  `buffer_size`) takes one `train` call per value.
+  field's message gives the reason. On/off settings vary too, as 0 and 1,
+  when both levels compute arrays of the same shapes. Every agent on the
+  shared training loop sweeps these implementation details: `adam_eps`,
+  `max_grad_norm`, `normalize_observations`, `normalize_rewards`,
+  `bootstrap_truncations` and `torch_linear_init`, with `observation_clip`
+  for the on-policy agents, and PPO also `clip_value_loss` and
+  `normalize_advantage`. A bound's "none" is `float("inf")`. A normaliser
+  can be switched off per configuration only on an agent built with it on,
+  which keeps its statistics for every configuration. A setting that
+  changes array shapes or the program (the network sizes, `n_envs`,
+  `batch_size`, `buffer_size`) takes one `train` call per value.
 - **Memory.** Each member keeps its own replay buffer, so memory grows with
   the members.
 - **Logs.** Without a `logging_config`, each evaluation prints a line for

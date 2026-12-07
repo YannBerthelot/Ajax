@@ -128,6 +128,10 @@ class EnvironmentConfig(Replaceable):
     # not the reset one (interaction.bootstrap_obs): the agent's target
     # encodes the state each step reached (ActorCritic.keeps_terminal_obs).
     keep_terminal_obs: bool = struct.field(pytree_node=False, default=False)
+    # A time limit's step keeps its bootstrap (the agent's
+    # bootstrap_truncations); False stores it as a termination, as an env
+    # reporting its time limits so would (collect_experience).
+    bootstrap_truncations: bool = struct.field(pytree_node=False, default=True)
     # The extensions appending features to every observation, in column
     # order (ajax.controller.observers_of): the agent sees the env's
     # observation followed by their columns.
@@ -210,6 +214,9 @@ class CollectorState(Replaceable):
     # rollout keeps the env's normalised reward or its own. None outside a
     # sweep varying it, where the env's wrappers decide.
     swept_reward_normalization: Optional[jax.Array] = None
+    # A sweep member's bootstrap_truncations, 1 or 0, in place of
+    # EnvironmentConfig's; None outside a sweep varying it.
+    swept_bootstrap_truncations: Optional[jax.Array] = None
 
     @property
     def train_time_fraction(self) -> Optional[Union[float, jax.Array]]:

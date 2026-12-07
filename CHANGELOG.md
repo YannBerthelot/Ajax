@@ -6,18 +6,20 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
-- **PPO's implementation details sweep in one program.** `train`'s `sweep`
-  now varies `adam_eps`, `max_grad_norm`, `clip_value_loss`,
-  `normalize_advantage`, `normalize_observations`, `observation_clip`,
-  `normalize_rewards` and two new settings: `bootstrap_truncations` (default
-  `True`; `False` ends the return at a time limit, as ppo2 and CleanRL do)
-  and `torch_linear_init` (default `False`; `True` starts every layer as
-  torch's `nn.Linear`, as SB3 with `ortho_init=False`). On/off settings take
-  0 and 1 (a sweep now accepts `True` and `False`), and a bound's "none" is
-  `inf`. Each member trains as its separate run, up to floating-point
-  rounding. A normaliser can be switched off per configuration only on an
-  agent built with it on. The defaults and every run without a sweep are
-  unchanged.
+- **Implementation details sweep in one program, for every agent.** `train`'s
+  `sweep` now varies, on every agent of the shared training loop, `adam_eps`
+  (now a setting of each agent, at its reference value), `max_grad_norm`,
+  `normalize_observations`, `normalize_rewards` and two new settings:
+  `bootstrap_truncations` (default `True`; `False` stores a time limit as a
+  termination, as ppo2 and CleanRL read gym's) and `torch_linear_init`
+  (default `False`; `True` starts every layer as torch's `nn.Linear`, as SB3
+  with `ortho_init=False`). PPO also sweeps `clip_value_loss`,
+  `normalize_advantage` and `observation_clip`. On/off settings take 0 and 1
+  (a sweep now accepts `True` and `False`), and a bound's "none" is `inf`.
+  Each member trains as its separate run, up to floating-point rounding, and
+  a sweep over these resumes from its state. A normaliser can be switched
+  off per configuration only on an agent built with it on. The defaults and
+  every run without a sweep are unchanged.
 - **More seeds train faster on large images.** Seeds batched together run
   a large convolution as one dense convolution per seed, not one grouped
   convolution, and compute a gradient holding one a seed at a time. On

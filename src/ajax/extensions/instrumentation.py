@@ -125,7 +125,12 @@ def _sample_transitions(
 
         collector = agent_state.collector_state
         obs, terminated, _, next_obs, reward, act = get_batch_from_buffer(
-            buffer, collector.buffer_state, rng, reward_statistics(collector.env_state)
+            buffer,
+            collector.buffer_state,
+            rng,
+            reward_statistics(
+                collector.env_state, collector.swept_reward_normalization
+            ),
         )[:6]
         rows = (obs, act, reward, next_obs, terminated)
         take = None

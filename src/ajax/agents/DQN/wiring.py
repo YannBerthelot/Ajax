@@ -8,7 +8,9 @@ gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional
 
 import jax
@@ -62,6 +64,10 @@ class DQNWiring(
             "reward_scale",
             "tau",
         }
+    )
+    #: Declared by its family, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {"torch_linear_init": "its layers start as torch's nn.Linear already."}
     )
     capabilities = frozenset(
         {
@@ -124,10 +130,17 @@ class DQNWiring(
             args["cnn_spec"] = reference_cnn(image)._replace(kernel_init=TORCH_LINEAR)
         return args
 
+    def sweepable_fields(self: Any) -> frozenset[str]:
+        # On images the RMSProp's eps follows the batch (optimizer_settings).
+        fields: frozenset[str] = super().sweepable_fields()
+        if self.cnn_image_shape is None:
+            return fields
+        return fields.difference({"adam_eps"})
+
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # Vector observations: CleanRL's torch Adam at its defaults, eps 1e-8.
         if self.cnn_image_shape is None:
-            return {"eps": 1e-8}
+            return {"eps": self.adam_eps}
         # Images: Mnih et al.'s centred RMSProp, both averages decaying at
         # 0.95, eps 0.01 inside the square root of a gradient summed over
         # the batch. Ajax's TD loss averages over the batch, so the same step

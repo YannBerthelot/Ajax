@@ -188,7 +188,9 @@ class TDJEPA(TDJEPAWiring):
         actor_state = _borrow_encoder(
             LoadedTrainState.create(
                 params=params,
-                tx=get_adam_tx(self.actor_learning_rate, self.max_grad_norm, eps=1e-8),
+                tx=get_adam_tx(
+                    self.actor_learning_rate, self.max_grad_norm, eps=self.adam_eps
+                ),
                 apply_fn=actor.apply,
                 target_params=params,
             ),

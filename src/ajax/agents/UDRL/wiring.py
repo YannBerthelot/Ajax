@@ -21,6 +21,7 @@ from flax import struct
 from flax.core import FrozenDict
 
 from ajax.agents.families import (
+    AdamEpsilon,
     ExpertGuided,
     GradientClipping,
     ImageObservations,
@@ -28,6 +29,7 @@ from ajax.agents.families import (
     ObservationNormalization,
     OwnIterationAgent,
     RewardNormalization,
+    TorchLinearInit,
     TrainContext,
 )
 from ajax.agents.loop import with_obs_norm
@@ -71,6 +73,8 @@ WARM_UP_COMMAND = (0.0, 100.0)
 
 @dataclass(kw_only=True, eq=False, repr=False)
 class UDRLWiring(
+    AdamEpsilon,
+    TorchLinearInit,
     GradientClipping,
     ObservationNormalization,
     RewardNormalization,
@@ -151,7 +155,7 @@ class UDRLWiring(
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # torch's Adam at its defaults but the learning rate.
-        return {"eps": 1e-8}
+        return {"eps": self.adam_eps}
 
     def network_settings(self: Any) -> dict[str, Any]:
         """The command's layer (command_layer), unless joined to the
@@ -273,6 +277,9 @@ class UDRLWiring(
         )
         done = jnp.logical_or(terminated.astype(bool), truncated.astype(bool))
         done = done.astype(jnp.float32)
+        normalizes_rewards = collector.swept_reward_normalization
+        if normalizes_rewards is not None:  # a sweep member's (collect_experience)
+            reward = jnp.where(normalizes_rewards, reward, info[RAW_REWARD_KEY])
         if env_args.observers:
             # The next observation's features (the reset one's where an
             # episode ended), from the expert's state after this step's call,

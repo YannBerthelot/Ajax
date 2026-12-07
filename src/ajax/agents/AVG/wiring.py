@@ -97,7 +97,7 @@ class AVGWiring(
         return args
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
-        return {"beta_1": self.beta_1, "beta_2": self.beta_2, "eps": 1e-8}
+        return {"beta_1": self.beta_1, "beta_2": self.beta_2, "eps": self.adam_eps}
 
     def network_settings(self) -> dict[str, Any]:
         # The reference's penultimate normalisation. Its MultivariateNormal

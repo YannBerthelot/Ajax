@@ -25,7 +25,7 @@ from ajax.agents.families import (
     RewardNormalization,
 )
 from ajax.agents.recurrent import ni_initialisation
-from ajax.agents.reset_cost import ORTHOGONAL_THIRD, TORCH_ADAM_EPS, ResetCostState
+from ajax.agents.reset_cost import ORTHOGONAL_THIRD, ResetCostState
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 
 
@@ -94,7 +94,7 @@ class RVISACWiring(
         return args
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
-        return {"eps": TORCH_ADAM_EPS}
+        return {"eps": self.adam_eps}
 
     def network_settings(self: Any) -> dict[str, Any]:
         # The authors evaluate at the mean of tanh at mu +- sigma, not at

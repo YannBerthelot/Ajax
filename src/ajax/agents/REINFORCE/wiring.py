@@ -9,7 +9,9 @@ docs/algorithms/reinforce.md gives each default's source.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 import jax
@@ -49,6 +51,10 @@ class REINFORCEWiring(
     sweepable: ClassVar[frozenset[str]] = frozenset(
         {"actor_learning_rate", "critic_learning_rate", "gamma", "gae_lambda"}
     )
+    #: Declared by its family, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {"torch_linear_init": "its layers start as torch's nn.Linear already."}
+    )
     capabilities = frozenset(
         {
             "actor",
@@ -76,7 +82,7 @@ class REINFORCEWiring(
         }
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
-        return {"eps": 1e-8}  # torch.optim.Adam's default eps
+        return {"eps": self.adam_eps}  # torch.optim.Adam's default eps
 
 
 # -- State and logged metrics -------------------------------------------------

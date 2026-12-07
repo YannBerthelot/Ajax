@@ -3,6 +3,7 @@ import difflib
 import inspect
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
+from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Tuple, TypeVar, Union, cast
 
 import jax
@@ -436,8 +437,8 @@ class ActorCritic:
     unsweepable: ClassVar[Mapping[str, str]] = {}
     # What construction builds from a field and keeps: the field's name, then
     # each attribute built and the field of it that holds the value. A sweep
-    # member's copy rebuilds each one it sets (member); an agent building
-    # more from a sweepable field adds it here.
+    # member's copy rebuilds each one it sets (member). Declared where the
+    # field is, joined over the bases as sweepable is.
     derived_at_construction: ClassVar[Mapping[str, tuple[tuple[str, str], ...]]] = {
         "actor_learning_rate": (("actor_optimizer_args", "learning_rate"),),
         "critic_learning_rate": (("critic_optimizer_args", "learning_rate"),),
@@ -871,9 +872,13 @@ class ActorCritic:
         super().__init_subclass__(**kwargs)
         declared: set[str] = set()
         refused: dict[str, str] = {}
+        derived: dict[str, tuple[tuple[str, str], ...]] = {}
         for base in reversed(cls.__mro__):
             declared.update(vars(base).get("sweepable", ()))
             refused.update(vars(base).get("unsweepable", {}))
+            for name, targets in vars(base).get("derived_at_construction", {}).items():
+                derived[name] = tuple(dict.fromkeys((*derived.get(name, ()), *targets)))
+        cls.derived_at_construction = MappingProxyType(derived)
         cls.unsweepable = refused
         cls.sweepable = frozenset(declared.difference(refused))
 

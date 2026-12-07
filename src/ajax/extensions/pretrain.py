@@ -327,7 +327,10 @@ def refresh_phi_star(
     (s, a_expert, r, s') rows where EDGE fired the expert action.
     """
     buffer_state = agent_state.collector_state.buffer_state
-    reward_stats = reward_statistics(agent_state.collector_state.env_state)
+    collector = agent_state.collector_state
+    reward_stats = reward_statistics(
+        collector.env_state, collector.swept_reward_normalization
+    )
     expert_critic_state = agent_state.expert_critic_state
 
     # The key the stack lends post_update (ExtensionStack.apply_post_update),
@@ -763,7 +766,9 @@ def pretrain_critic_bellman(
             buffer,
             collector.buffer_state,
             sample_key,
-            reward_statistics(collector.env_state),
+            reward_statistics(
+                collector.env_state, collector.swept_reward_normalization
+            ),
         )
         # The plain Bellman target: no extension's target or loss term.
         agent_state, aux, _ = update_value_fn(

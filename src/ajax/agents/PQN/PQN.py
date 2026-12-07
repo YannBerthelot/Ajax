@@ -143,13 +143,15 @@ class PQN(PQNWiring):
         """The Q-network and the collector."""
         training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
         env_args = context.env_args
-        q_state = get_initialized_q_network(
-            key=init_key,
-            env_config=env_args,
-            optimizer_config=self.decayed_optimizer_args(context),
-            network_config=context.network_args,
-            n_actions=get_action_dim(env_args.env, env_args.env_params),
-            q_network_cls=PQNNetwork,
+        q_state = context.initialise(
+            lambda network_args: get_initialized_q_network(
+                key=init_key,
+                env_config=env_args,
+                optimizer_config=self.decayed_optimizer_args(context),
+                network_config=network_args,
+                n_actions=get_action_dim(env_args.env, env_args.env_params),
+                q_network_cls=PQNNetwork,
+            )
         )
         # The single Q-network lives in actor_state (so the shared eval loop
         # works); critic_state mirrors it at init and is never updated.

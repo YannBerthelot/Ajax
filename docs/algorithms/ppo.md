@@ -73,13 +73,14 @@ The defaults are ppo2's MuJoCo configuration.
 | `ent_coef` | `0` | entropy bonus weight |
 | `vf_coef` | `0.5` | critic loss weight, on half the squared error |
 | `clip_value_loss` | `None` | clip the value loss (see the notes); `None` clips except with `unroll_length` |
-| `max_grad_norm` | `0.5` | one gradient clip by global norm over both networks; `None` turns it off |
+| `max_grad_norm` | `0.5` | one gradient clip by global norm over both networks; `None` (or `inf`) turns it off |
 | `normalize_advantage` | `True` | standardise the advantages in each minibatch |
 | `actor_architecture`, `critic_architecture` | `("64", "tanh", "64", "tanh")` | hidden layers, as width and activation strings |
 | `share_encoder` | `None` | one encoder for the actor and the critic; `None` shares it with images only |
 | `normalize_observations`, `normalize_rewards` | `True` | running normalisation, as ppo2's `VecNormalize` wrapper |
-| `observation_clip` | `10.0` | bound of the normalised observations (rewards are clipped at 10 too) |
+| `observation_clip` | `10.0` | bound of the normalised observations (rewards are clipped at 10 too); `None` (or `inf`) leaves them unclipped |
 | `reward_normalization_gamma` | `None` | with `normalize_rewards`, the discount of the return whose spread divides the rewards: `gamma` if None, 0 for the single reward's |
+| `bootstrap_truncations` | `True` | a time limit's last step bootstraps on the value of its final state; `False` ends the return there, as ppo2 and CleanRL read gym's time limits |
 | `memory`, `bptt_length` | `None` | memory block, and the length of the replayed chunks (see the notes) |
 | `unroll_length` | `None` | Brax's minibatching: fragments of this length, advantages per minibatch (feedforward only) |
 | `log_std_state_independent`, `log_std_init` | `True`, `0.0` | one learned log standard deviation per action dimension, and its initial value |
@@ -87,11 +88,22 @@ The defaults are ppo2's MuJoCo configuration.
 | `squash` | `False` | bound the Gaussian with `tanh` |
 | `actor_bias_init`, `critic_bias_init` | `None` | initialisers by name ([Networks](../guide/networks.md)) |
 | `encoder_kernel_init` | `"orthogonal(np.sqrt(2))"` | the hidden layers' initialiser; None is the same one |
+| `torch_linear_init` | `False` | every dense layer at torch `nn.Linear`'s default (kernel and bias uniform in ±1/√fan_in), as SB3 with `ortho_init=False`, in place of the initialisers set |
 | `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `None`, `0`, `None` | convolutional encoder for flat image observations |
 | `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |
 | `expose_recent_rollout` | `False` | keep the last rollout on the state even when no extension reads it |
 | `expert_policy` | `None` | an expert the collector tracks: its actions feed the observation features and a residual policy (`ResidualPolicy`), and the evaluation reports its return next to the agent's |
 | `extensions` | `()` | research features (see [Extensions](../guide/extensions.md)) |
+
+A sweep ([Hyperparameter sweeps](../guide/training.md#hyperparameter-sweeps))
+can vary the implementation details among these in one program: `adam_eps`,
+`max_grad_norm`, `clip_value_loss`, `normalize_advantage`,
+`normalize_observations`, `observation_clip`, `normalize_rewards`,
+`bootstrap_truncations` and `torch_linear_init`. An on/off setting takes 0
+and 1, and a bound's "none" is `inf`. A normaliser can be switched off per
+configuration only on an agent built with it on, which keeps its statistics
+for every configuration. `share_encoder` and `log_std_state_independent`
+change the networks, so each value takes its own `train` call.
 
 `squash`, `mean_kernel_init`, `num_resets_per_eval` and `num_evals`
 reproduce choices of Brax's PPO. They are off by default, as is
@@ -153,6 +165,7 @@ Baselines at `ea25b9e`, under `baselines/`.
 | Observations and discounted returns normalised and clipped at 10 | `run.py:115-116`, `common/vec_env/vec_normalize.py` (`clipob=10`, `cliprew=10`, epsilon `1e-8`) |
 | `share_encoder=None`: shared with images, separate otherwise | ppo2's value head reads the policy's network unless `value_network` says otherwise (`common/policies.py:155-167`); its Atari defaults share it (`ppo2/defaults.py:15-21`; CleanRL `ppo_atari.py:120-133`), its MuJoCo defaults copy it (`defaults.py:12`, `value_network='copy'`), as CleanRL's `ppo.py:103-116` and PureJaxRL's `ppo.py:24-45` keep them apart |
 | The Atari preset | `ppo2/defaults.py:15-22`; 8 environments as the PPO paper's actors (Table 5), where ppo2 runs one per CPU (`run.py:87-89`) |
+| `torch_linear_init`: kernel and bias uniform in ±1/√fan_in | torch 1.5.1 `torch/nn/modules/linear.py:79-84`, which Stable-Baselines3 keeps with `ortho_init=False` |
 | The SB3 preset | Stable-Baselines3 2.9.0, `ppo/ppo.py:84-95`, `:234-244`; its orthogonal layers `common/policies.py:616-621` |
 
 ## Differences from the reference
@@ -166,6 +179,10 @@ Baselines at `ea25b9e`, under `baselines/`.
   shared GRU failed Ajax's memory probe on masked CartPole, even with the
   references' per-network heads: returns of 37, 33 and 12 over 3 seeds,
   against 211, 194 and 500 with separate networks.
+- **A time limit bootstraps.** ppo2 reads gym's time limit as the episode's
+  end (`ppo2/runner.py`, its `dones`), so the return stops there; Ajax
+  bootstraps on the value of the final state, as Stable-Baselines3 does.
+  `bootstrap_truncations=False` ends it as ppo2 does.
 
 ## Notes
 

@@ -782,6 +782,7 @@ def _with_agent_obs_stats(skeleton: Any, state_dict: Any) -> Any:
     arrays = {"var": mean_2 / count, "count": count, "mean": mean, "mean_2": mean_2}
     moved: dict[str, Any] = {k: v.astype(np.float32) for k, v in arrays.items()}
     moved["returns"] = None
+    moved["swept"] = None  # no sweep's member reading: none was saved then
     collector_dict = {**saved, "_env_state": env, "obs_norm_info": moved}
     return {**state_dict, "collector_state": collector_dict}
 

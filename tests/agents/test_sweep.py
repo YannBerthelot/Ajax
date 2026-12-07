@@ -9,8 +9,13 @@ Contract (owner's design decisions of 2026-11-13 and train's docstring):
 - members run configuration-major, as agent.members lists them, and a dict
   sweep trains its grid;
 - every field an agent declares sweepable reaches its training;
+- PPO's implementation details sweep as numbers, their on/off settings as 0
+  and 1 and their bounds' "none" as +inf, and a member at today's "off"
+  trains as a separate run built with None or False does;
 - other fields, and SAC's gamma with an n-step replay (which sums rewards
-  with the gamma it was built with), are refused before training;
+  with the gamma it was built with), are refused before training; so are a
+  normaliser the agent was built without and a value clip without the
+  values it clips around (unroll_length);
 - a sweep resumed from its state continues as the uninterrupted sweep.
 """
 
@@ -22,6 +27,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from gymnax.environments.classic_control.cartpole import EnvParams
 
 from ajax import PPO, SAC, TDMPC2
 from ajax.agents.sweep import configurations
@@ -75,6 +81,27 @@ def tiny_ppo(**fields: Any) -> PPO:
     )
 
 
+#: CartPole cut at 12 steps: time limits within the shortest run.
+SHORT_EPISODES = EnvParams(max_steps_in_episode=12)
+
+
+def ppo_with_its_normalisers(**fields: Any) -> PPO:
+    """tiny_ppo with both normalisers, so a member can switch each off, the
+    reward normaliser discounting at its own gamma so gamma stays
+    sweepable, on episodes short enough to be truncated, its clip range
+    small enough for the value clip to bind in the second epoch."""
+    built: dict[str, Any] = {
+        "normalize_observations": True,
+        "normalize_rewards": True,
+        "env_params": SHORT_EPISODES,
+        "clip_range": 0.001,
+    }
+    built.update(fields)
+    if built["normalize_rewards"]:
+        built.setdefault("reward_normalization_gamma", 0.99)
+    return tiny_ppo(**built)
+
+
 def floating_leaves(state: Any) -> dict[str, jax.Array]:
     """Everything training writes, by its path in the state: networks,
     optimisers, normalisers, replay. A member's optimiser state also holds
@@ -87,12 +114,14 @@ def floating_leaves(state: Any) -> dict[str, jax.Array]:
     }
 
 
-def assert_rows_match(swept: Any, rows: slice, separate: Any) -> None:
+def assert_rows_match(
+    swept: Any, rows: slice, separate: Any, rtol: float = 0.0
+) -> None:
     ours, theirs = floating_leaves(swept), floating_leaves(separate)
     assert set(theirs).issubset(ours)
     for path, leaf in theirs.items():
         np.testing.assert_allclose(
-            ours[path][rows], leaf, atol=ROUNDING, rtol=0, err_msg=path
+            ours[path][rows], leaf, atol=ROUNDING, rtol=rtol, err_msg=path
         )
 
 
@@ -206,13 +235,22 @@ PPO_CHANGES = {
     "gae_lambda": 0.5,
     "ent_coef": 0.1,
     "vf_coef": 2.0,
-    "clip_range": 0.001,  # small enough to clip in the second epoch
+    "clip_range": 0.1,  # the agent's 0.001 clips in the second epoch; 0.1 less
+    "adam_eps": 1e-3,
+    "max_grad_norm": 0.01,  # small enough to clip these gradients
+    "clip_value_loss": 0,
+    "normalize_advantage": 0,
+    "normalize_observations": 0,
+    "observation_clip": 0.5,  # small enough to clip normalised observations
+    "normalize_rewards": 0,
+    "bootstrap_truncations": 0,
+    "torch_linear_init": 1,
 }
 
 
 @pytest.mark.parametrize(
     "make, changes",
-    [(tiny_sac, SAC_CHANGES), (tiny_ppo, PPO_CHANGES)],
+    [(tiny_sac, SAC_CHANGES), (ppo_with_its_normalisers, PPO_CHANGES)],
     ids=["SAC", "PPO"],
 )
 def test_every_sweepable_field_reaches_the_training(
@@ -224,6 +262,8 @@ def test_every_sweepable_field_reaches_the_training(
     agent = make()
     assert set(changes) == agent.sweepable
     base = {name: getattr(agent, name) for name in changes}
+    if "clip_value_loss" in base:  # None: on without unroll_length
+        base["clip_value_loss"] = 1
     configurations = [base]
     for name, value in changes.items():
         changed = dict(base)
@@ -252,6 +292,14 @@ def test_every_sweepable_field_reaches_the_training(
         # gamma it was built with; set apart, gamma sweeps again.
         (lambda: tiny_ppo(normalize_rewards=True), {"gamma": [0.9, 0.99]}, "gamma"),
         (tiny_ppo, {"n_epochs": [2, 4]}, "n_epochs"),
+        # Built without a normaliser, the agent keeps no statistics.
+        (tiny_ppo, {"normalize_rewards": [0, 1]}, "normalize_rewards"),
+        (tiny_ppo, {"observation_clip": [5.0, 10.0]}, "observation_clip"),
+        (
+            lambda: tiny_ppo(unroll_length=4, num_minibatches=2),
+            {"clip_value_loss": [0, 1]},
+            "clip_value_loss",
+        ),
         (tiny_sac, {"tau": ["0.01"]}, "numbers"),
         (tiny_sac, [{"tau": 0.01}, {"gamma": 0.9}], "same fields"),
         (tiny_sac, {}, "setting a field"),
@@ -264,6 +312,9 @@ def test_every_sweepable_field_reaches_the_training(
         "n-step-gamma",
         "normaliser-gamma",
         "loop-length",
+        "reward-normaliser-off",
+        "observation-normaliser-off",
+        "value-clip-unrolled",
         "text",
         "mixed",
         "empty",
@@ -316,3 +367,46 @@ def test_a_resumed_sweep_continues_as_the_uninterrupted_sweep() -> None:
         logging_config=None,
     )
     assert_rows_match(resumed, slice(None), whole)
+
+
+#: Each implementation detail PPO sweeps, at today's default ("on"), at its
+#: "off" in a sweep (0, or +inf for a bound), and at that "off" as a
+#: separate run is built with it (None or False). Adam's eps and the
+#: initialisation have no "off": their two levels are torch's (1e-8, its
+#: nn.Linear init) and ppo2's.
+DETAILS = {
+    "adam_eps": (1e-5, 1e-8, 1e-8),
+    "max_grad_norm": (0.5, float("inf"), None),
+    "clip_value_loss": (1, 0, False),
+    "normalize_advantage": (1, 0, False),
+    "normalize_observations": (1, 0, False),
+    "observation_clip": (10.0, float("inf"), None),
+    "normalize_rewards": (1, 0, False),
+    "bootstrap_truncations": (1, 0, False),
+    "torch_linear_init": (0, 1, True),
+}
+
+
+def test_ppos_implementation_details_train_at_each_level_as_separate_runs() -> None:
+    """Catches a level a member reads otherwise than a separate run built
+    with it: a +inf bound that still clips (a gradient norm overflowing
+    float32, an observation), a value-clip "off" that keeps the clipped
+    error where collected + (V - collected) rounds above V, a normaliser
+    switched off that still feeds normalised numbers, a truncation that
+    still bootstraps, an initialisation picked for some arrays only (the
+    parameters' copies, the optimiser's state). Every detail at once, so a
+    member at "off" is the run today's off settings build."""
+    on = {name: levels[0] for name, levels in DETAILS.items()}
+    off = {name: levels[1] for name, levels in DETAILS.items()}
+    todays_off = {name: levels[2] for name, levels in DETAILS.items()}
+    seeds = [0, 1]
+    state, _ = ppo_with_its_normalisers().train(
+        seed=seeds, n_timesteps=96, sweep=[on, off], logging_config=None
+    )
+    for rows, built_with in ((slice(0, 2), {}), (slice(2, 4), todays_off)):
+        separate, _ = ppo_with_its_normalisers(**built_with).train(
+            seed=seeds, n_timesteps=96, logging_config=None
+        )
+        # The normalisers' running sums reach tens, which round apart past
+        # 1e-6 (tiny_ppo): the same allowance relative to them.
+        assert_rows_match(state, rows, separate, rtol=ROUNDING)

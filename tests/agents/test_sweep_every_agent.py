@@ -27,6 +27,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from gymnax.environments.classic_control.cartpole import EnvParams
 
 from ajax import CrossQ
 from tests.agents.test_agent_contract import CASES, Case
@@ -60,9 +61,29 @@ ROUNDS_APART = {
 }
 
 #: The values that replace halving where half changes nothing
-#: (tests/agents/test_sweep.py uses the same two). PPO's ent_coef is 0 by
-#: default; its clip_range must be small enough to clip in so short a run.
-VALUES = {("PPO", "ent_coef"): 0.1, ("PPO", "clip_range"): 0.001}
+#: (tests/agents/test_sweep.py uses the same). PPO's ent_coef is 0 by
+#: default; its clip_range (BUILT_WITH), max_grad_norm and observation_clip
+#: must be small enough to clip in so short a run; an on/off setting's
+#: other level is its only change.
+VALUES = {
+    ("PPO", "ent_coef"): 0.1,
+    ("PPO", "clip_range"): 0.1,
+    ("PPO", "max_grad_norm"): 0.01,
+    ("PPO", "observation_clip"): 0.5,
+    ("PPO", "clip_value_loss"): 0,
+    ("PPO", "normalize_advantage"): 0,
+    ("PPO", "normalize_observations"): 0,
+    ("PPO", "normalize_rewards"): 0,
+    ("PPO", "bootstrap_truncations"): 0,
+    ("PPO", "torch_linear_init"): 1,
+}
+#: An agent's own value where its field holds None for it: PPO clips its
+#: value loss without unroll_length (PPO.clips_value_loss).
+OWN = {("PPO", "clip_value_loss"): 1.0}
+#: The fields a sweep varies only on an agent built with them on, which
+#: keeps statistics for every member: built with the changed value (off),
+#: it refuses them.
+BUILT_ON = {("PPO", "normalize_observations"), ("PPO", "normalize_rewards")}
 
 #: The library agents without a row, and why.
 NO_ROW = {
@@ -75,8 +96,17 @@ NO_ROW = {
 
 #: What a row is built with beyond the contract table's arguments. PPO: a
 #: second epoch, since the first has nothing to clip (the policy has not
-#: moved from the one that collected), so clip_range would reach nothing.
-BUILT_WITH: dict[str, dict[str, Any]] = {"PPO": {"n_epochs": 2}}
+#: moved from the one that collected), and a clip range small enough to
+#: clip the ratio and the values there, else clip_range and clip_value_loss
+#: would reach nothing; CartPole cut at 12 steps, so bootstrap_truncations
+#: has truncations.
+BUILT_WITH: dict[str, dict[str, Any]] = {
+    "PPO": {
+        "n_epochs": 2,
+        "clip_range": 0.001,
+        "env_params": EnvParams(max_steps_in_episode=12),
+    }
+}
 
 SWEEPING = sorted(set(CASES).difference(NO_ROW))
 
@@ -101,7 +131,8 @@ def one_field_changes(agent: Any) -> tuple[list[str], list[dict[str, float]]]:
     """The agent's own values, then one configuration per sweepable field
     with that field halved (or at its VALUES entry)."""
     names = sorted(agent.sweepable_fields())
-    base = {name: float(getattr(agent, name)) for name in names}
+    own = type(agent).__name__
+    base = {name: float(OWN.get((own, name), getattr(agent, name))) for name in names}
     configurations = [base]
     for name in names:
         changed = dict(base)
@@ -179,6 +210,8 @@ def test_a_member_trains_as_a_sweep_of_the_agent_built_with_its_value(
     case = CASES[name]
     names, configurations = one_field_changes(build(case))
     for row, field in enumerate(names, start=1):
+        if (name, field) in BUILT_ON:
+            continue
         own, changed = configurations[0][field], configurations[row][field]
         swept = swept_from(case, {}, [{field: own}, {field: changed}])
         built = swept_from(case, {field: changed}, [{field: changed}] * 2)

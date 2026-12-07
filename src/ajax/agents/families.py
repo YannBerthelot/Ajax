@@ -68,6 +68,7 @@ from ajax.agents.recurrent import (
 
 # Imported under another name: ReplayAgent's own hook is make_replay_buffer.
 from ajax.agents.recurrent import make_replay_buffer as make_recurrent_replay_buffer
+from ajax.agents.sweep import swept
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
 from ajax.buffers.utils import (
@@ -119,7 +120,7 @@ from ajax.state import (
     OptimizerConfig,
     Transition,
 )
-from ajax.types import BufferType, EnvType
+from ajax.types import BufferType, EnvType, SweptObservationNormalization
 from ajax.user_warnings import warn_user
 
 #: The arguments of ActorCritic's initialiser: a field so named reaches it.
@@ -249,6 +250,26 @@ class ObservationNormalization:
     normalize_observations: bool = False
     observation_clip: Optional[float] = None
 
+    def sweepable_fields(self) -> frozenset[str]:
+        # Built without, the agent keeps no statistics a member could read.
+        fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
+        if self.normalize_observations:
+            return fields
+        return fields.difference({"normalize_observations", "observation_clip"})
+
+    def make_collector(self, key: jax.Array, *args: Any, **options: Any) -> Any:
+        """The collector state; a sweep member's (normalize_observations or
+        observation_clip traced) reads the observations as its own, by the
+        statistics every member keeps. Only stored observations read so:
+        an agent declaring these sweepable stores them normalised."""
+        applied, clip = self.normalize_observations, self.observation_clip
+        if swept(applied) or swept(clip):
+            options["swept_obs_normalization"] = SweptObservationNormalization(
+                applied=jnp.asarray(applied, jnp.float32),
+                clip=jnp.asarray(jnp.inf if clip is None else clip, jnp.float32),
+            )
+        return super().make_collector(key, *args, **options)  # type: ignore[misc]
+
 
 @dataclass(kw_only=True, eq=False, repr=False)
 class RewardNormalization:
@@ -273,9 +294,21 @@ class RewardNormalization:
         # member sweeping gamma would keep that one and train apart from
         # its separate run.
         fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
-        if self.normalize_rewards and self.reward_normalization_gamma is None:
+        if not self.normalize_rewards:
+            # Built without, the env has no normaliser keeping statistics.
+            return fields.difference({"normalize_rewards"})
+        if self.reward_normalization_gamma is None:
             return fields.difference({"gamma"})
         return fields
+
+    def make_collector(self, key: jax.Array, *args: Any, **options: Any) -> Any:
+        """The collector state; a sweep member's (normalize_rewards traced)
+        keeps the env's normalised reward or its own."""
+        if swept(self.normalize_rewards):
+            options["swept_reward_normalization"] = jnp.asarray(
+                self.normalize_rewards, jnp.float32
+            )
+        return super().make_collector(key, *args, **options)  # type: ignore[misc]
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

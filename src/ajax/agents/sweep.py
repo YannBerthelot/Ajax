@@ -13,6 +13,8 @@ configuration with seed ``s`` draws.
 Only an agent's sweepable fields (``ActorCritic.sweepable``) vary: numbers
 its training reads as numbers. A setting that sets a shape, a loop's length
 or which code is built needs a program of its own: one train call per value.
+An on/off setting can vary too when its two levels compute arrays of the same
+shapes: the program computes both and each member reads its own (``switch``).
 """
 
 from __future__ import annotations
@@ -52,9 +54,26 @@ def configurations(sweep: Optional[Sweep]) -> list[dict[str, float]]:
                 f" {sorted(found[0])} and {sorted(configuration)}."
             )
         for name, value in configuration.items():
-            if isinstance(value, bool) or not isinstance(value, numbers.Real):
+            # bool is a Real: an on/off field's levels, read as 1 and 0.
+            if not isinstance(value, numbers.Real):
                 raise ValueError(f"A sweep's values are numbers: {name}={value!r}.")
     return found
+
+
+def swept(value: Any) -> bool:
+    """Whether value is a sweep member's, an array the program reads, rather
+    than a Python value a separate run builds its program from."""
+    return isinstance(value, jax.Array)
+
+
+def switch(flag: Any, on: Any, off: Any) -> Any:
+    """on where flag is set, else off, both trees of the same structure. A
+    separate run's Python flag picks one while the program is built, so the
+    program computes only that one; a sweep member's 0 or 1 picks in the
+    program, which computes both."""
+    if not swept(flag):
+        return on if flag else off
+    return jax.tree.map(lambda a, b: jnp.where(flag, a, b), on, off)
 
 
 def check(

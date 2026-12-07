@@ -539,7 +539,9 @@ def clip_global_norm(grads: Any, max_norm: Optional[float], eps: float = 0.0) ->
     With eps 0 it is tf.clip_by_global_norm, ppo2's (baselines
     ea25b9e ppo2/model.py:105-107); torch's clip_grad_norm_, which APO's
     reference code calls, adds 1e-6 to the norm (torch 1.5.1,
-    torch/nn/utils/clip_grad.py:33-37)."""
+    torch/nn/utils/clip_grad.py:33-37). max_norm +inf, a sweep's "no clip",
+    scales them by exactly 1, a zero norm included; only a norm past
+    float32's range would give inf / inf, NaN."""
     if max_norm is None:
         return grads
     scale = jnp.minimum(1.0, max_norm / (optax.global_norm(grads) + eps))

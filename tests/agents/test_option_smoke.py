@@ -131,6 +131,8 @@ OPTIONS.update(
         "unroll_length": {"unroll_length": 8},
         "normalize_advantage": {"normalize_advantage": False},
         "clip_value_loss": {"clip_value_loss": False},
+        "bootstrap_truncations": {"bootstrap_truncations": False},
+        "torch_linear_init": {"torch_linear_init": True},
         **{k: {k: None} for k in NEGATED},
         "expert_policy": {"expert_policy": EXPERT},
         "eval_expert_policy": {"eval_expert_policy": EXPERT},

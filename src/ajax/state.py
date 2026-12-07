@@ -206,6 +206,10 @@ class CollectorState(Replaceable):
     # (Extension.reads_step_in_episode: JSRLCurriculum, whose expert acts
     # while step_in_episode < H_t). Shape: (n_envs,). Zero-initialized.
     step_in_episode: Optional[jnp.ndarray] = None
+    # A sweep member's normalize_rewards, 1 or 0 (ajax.agents.sweep): the
+    # rollout keeps the env's normalised reward or its own. None outside a
+    # sweep varying it, where the env's wrappers decide.
+    swept_reward_normalization: Optional[jax.Array] = None
 
     @property
     def train_time_fraction(self) -> Optional[Union[float, jax.Array]]:

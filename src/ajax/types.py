@@ -44,6 +44,18 @@ else:
 
 
 @struct.dataclass
+class SweptObservationNormalization:
+    """How a sweep member reads the observations its statistics normalise
+    (ajax.agents.sweep): applied, 1 for normalised and clipped to +-clip
+    (+inf: unclipped), 0 for the env's own while the statistics still
+    update. Arrays the program reads, where a separate run's clip is fixed
+    when built (NormalizationInfo.clip)."""
+
+    applied: jax.Array
+    clip: jax.Array
+
+
+@struct.dataclass
 class NormalizationInfo:
     var: jax.Array
     count: jax.Array
@@ -53,6 +65,9 @@ class NormalizationInfo:
     # Observations stored normalised come out clipped to +-clip (baselines'
     # VecNormalize clipob); None leaves them unclipped.
     clip: Optional[float] = struct.field(pytree_node=False, default=None)
+    # A sweep member's own reading of them, in place of clip; None outside
+    # a sweep varying it.
+    swept: Optional[SweptObservationNormalization] = None
 
 
 @struct.dataclass

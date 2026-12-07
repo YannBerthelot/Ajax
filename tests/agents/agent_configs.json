@@ -480,6 +480,7 @@
    "adam_eps": 1e-05,
    "algo_name": "PPO",
    "batch_size": 64,
+   "bootstrap_truncations": true,
    "bptt_length": null,
    "clip_range": 0.2,
    "clip_value_loss": null,
@@ -527,6 +528,7 @@
    "reward_normalization_gamma": null,
    "share_encoder": null,
    "squash": false,
+   "torch_linear_init": false,
    "unroll_length": null,
    "vf_coef": 0.5,
    "weight_decay": 0.0

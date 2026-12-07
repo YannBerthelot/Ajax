@@ -24,7 +24,7 @@ gives each default's source.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, Callable, Optional, Tuple, Union
 
@@ -58,6 +58,7 @@ from ajax.agents.recurrent import (
     policy_and_values_on_minibatch,
 )
 from ajax.agents.returns import compute_gae
+from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import (
     apply_gradients_clipped_together,
     compute_gradients,
@@ -68,7 +69,7 @@ from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.memory import MemoryConfig
-from ajax.networks.networks import predict_value
+from ajax.networks.networks import predict_value, with_torch_linear_layers
 from ajax.networks.sharing import use_critic_encoder
 from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import Transition
@@ -83,7 +84,7 @@ class PPO(PPOWiring):
 
     Args:
         max_grad_norm: One gradient-norm clip over both networks together;
-            None turns it off.
+            None (or +inf) turns it off.
         clip_range: The ratio clip, a float or a function of the timestep.
         batch_size: With num_minibatches at 0, sets the number of
             minibatches (max(batch_size, n_steps) // min(batch_size,
@@ -104,9 +105,21 @@ class PPO(PPOWiring):
         action_units: "env" sends the Gaussian's sample to the env in its
             own units, clipped to its box (SB3); "unit" maps [-1, 1] onto it.
         normalize_observations: Running normalisation of the observations,
-            clipped at observation_clip (ppo2's VecNormalize).
+            clipped at observation_clip (ppo2's VecNormalize; None or +inf:
+            unclipped).
         normalize_rewards: Rewards divided by the discounted return's
             running spread, clipped at 10 (ppo2's VecNormalize).
+        bootstrap_truncations: A truncated episode's last step bootstraps on
+            the value of its final state; False ends the return there as a
+            termination does, as ppo2 and CleanRL read gym's time limits.
+        torch_linear_init: Every dense layer, a CNN's too, at torch
+            nn.Linear's default init (kernel and bias uniform in
+            +-1/sqrt(fan_in)), as Stable-Baselines3 with ortho_init=False,
+            in place of the kernel and bias inits set.
+
+    Each implementation detail above can vary in one program (train's
+    sweep, PPOWiring.sweepable); a normaliser only when the agent is built
+    with it on, which keeps its statistics for every member.
     """
 
     n_envs: int = 1
@@ -139,6 +152,8 @@ class PPO(PPOWiring):
     normalize_observations: bool = True
     observation_clip: Optional[float] = 10.0
     normalize_rewards: bool = True
+    bootstrap_truncations: bool = True
+    torch_linear_init: bool = False
 
     def init(self, key: jax.Array, context: TrainContext) -> PPOState:
         """The initial actor, critic and collector (holding a stateful
@@ -148,12 +163,8 @@ class PPO(PPOWiring):
         continuous = check_if_environment_has_continuous_actions(
             env_args.env, env_params=env_args.env_params
         )
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=continuous,
-            action_value=False,
-            squash=context.network_args.squash,
-            num_critics=1,
+        actor_state, critic_state = self.initial_networks(
+            init_key, context, continuous=continuous
         )
         return PPOState(
             rng=training_key,
@@ -162,6 +173,45 @@ class PPO(PPOWiring):
             critic_state=critic_state,
             collector_state=context.make_collector(collector_key),
             n_updates=0,
+        )
+
+    def initial_networks(
+        self, key: jax.Array, context: TrainContext, continuous: bool
+    ) -> tuple[Any, Any]:
+        """The actor and critic as initialised: with the inits set, or every
+        layer torch's (torch_linear_init). A sweep member's 0 or 1 picks
+        between both initialisations, drawn with the same key; their
+        networks differ only in their parameters' values."""
+
+        def initialise(network_args: Any) -> tuple[Any, Any]:
+            return replace(context, network_args=network_args).make_actor_critic(
+                key,
+                continuous=continuous,
+                action_value=False,
+                squash=network_args.squash,
+                num_critics=1,
+            )
+
+        torch_args = with_torch_linear_layers(context.network_args)
+        if not swept(self.torch_linear_init):
+            chosen = torch_args if self.torch_linear_init else context.network_args
+            return initialise(chosen)
+        # Every array each train state holds (the parameters, their copies,
+        # the optimiser's state), in the configured networks' structure: the
+        # two differ only in their modules' init settings, which their apply
+        # functions do not read.
+        return tuple(
+            jax.tree.unflatten(
+                jax.tree.structure(network),
+                switch(
+                    self.torch_linear_init,
+                    jax.tree.leaves(torch),
+                    jax.tree.leaves(network),
+                ),
+            )
+            for network, torch in zip(
+                initialise(context.network_args), initialise(torch_args), strict=True
+            )
         )
 
     def update(
@@ -246,7 +296,8 @@ class PPO(PPOWiring):
             )
             agent_state = agent_state.replace(ext_state=extension_states)
             batch.update({"targets": value_targets, "gae": gae})
-            if self.clips_value_loss():
+            clips = self.clips_value_loss()
+            if swept(clips) or clips:
                 # The clipped value loss limits how far each value may move,
                 # within one update, from its value at collection (ppo2's
                 # OLDVPRED), so it needs those values.
@@ -287,6 +338,18 @@ class PPO(PPOWiring):
 
         The advantages and targets enter the losses as fixed inputs: no
         gradient flows back through them."""
+        # Without bootstrap_truncations a time limit ends the return: every
+        # reader of the steps sees it as a termination, as under an env
+        # reporting its time limits so.
+        ends = {"terminated": steps["terminated"], "truncated": steps["truncated"]}
+        time_limits_end = {
+            "terminated": jnp.maximum(ends["terminated"], ends["truncated"]),
+            "truncated": jnp.zeros_like(ends["truncated"]),
+        }
+        steps = {
+            **steps,
+            **switch(self.bootstrap_truncations, ends, time_limits_end),
+        }
         gae, value_targets = compute_gae(
             values=values,
             next_values=next_values,
@@ -362,7 +425,8 @@ class PPO(PPOWiring):
         clip_range = schedule_value_at(
             self.clip_range, agent_state.collector_state.timestep
         )
-        value_clip_range = clip_range if self.clips_value_loss() else None
+        clips = self.clips_value_loss()
+        value_clip_range = clip_range if swept(clips) or clips else None
 
         def compute_total_loss(params: tuple) -> tuple:
             actor_params, critic_params = params
@@ -383,6 +447,7 @@ class PPO(PPOWiring):
                     critic,
                 ),
                 clip_range=value_clip_range,
+                clips=clips,
             )
             policy_loss, policy_out = compute_policy_loss(
                 policy,
@@ -433,6 +498,7 @@ def compute_value_loss(
     vf_coef: float = 1.0,
     compute_extensions_loss: Optional[Callable] = None,
     clip_range: Optional[float] = None,
+    clips: Any = True,
 ) -> Tuple[jax.Array, Tuple[ValueAuxiliaries, dict]]:
     """vf_coef * 0.5 * MSE(V(s), value_targets), value_preds the critic's
     values V(s) at the minibatch's observations, plus the extensions' term
@@ -440,12 +506,21 @@ def compute_value_loss(
     metrics)). With clip_range, each squared error is the larger of its own
     and that of V(s) clipped to clip_range around the minibatch's
     collected_values, so the loss stops pulling a value once it has moved
-    clip_range towards its target."""
+    clip_range towards its target; a sweep member's clips at 0 keeps the
+    unclipped one.
+
+    A clip range of +inf would not do for "off": collected + (V(s) -
+    collected) rounds away from V(s) in float32 (in about one value in ten
+    on normal draws), so the larger error is not always V(s)'s own."""
     squared_errors = (value_preds - value_targets) ** 2
     if clip_range is not None:
         collected = minibatch["collected_values"]  # used twice in the clip below
         clipped = collected + jnp.clip(value_preds - collected, -clip_range, clip_range)
-        squared_errors = jnp.maximum(squared_errors, (clipped - value_targets) ** 2)
+        squared_errors = switch(
+            clips,
+            jnp.maximum(squared_errors, (clipped - value_targets) ** 2),
+            squared_errors,
+        )
     loss = vf_coef * 0.5 * jnp.mean(squared_errors)
     metrics: dict = {}
     if compute_extensions_loss is not None:
@@ -469,7 +544,7 @@ def compute_policy_loss(
     gae: jax.Array,
     clip_coef: float,
     ent_coef: float,
-    normalize_advantage: bool,
+    normalize_advantage: Any,
     compute_extensions_loss: Optional[Callable] = None,
     entropy_key: Optional[jax.Array] = None,
 ) -> Tuple[jax.Array, Tuple[PolicyAuxiliaries, dict]]:
@@ -484,8 +559,7 @@ def compute_policy_loss(
     new_log_probs = recompute_log_prob(policy, actions, minibatch["raw_actions"])
     ratio = jnp.exp(new_log_probs - log_probs)
 
-    if normalize_advantage:
-        gae = (gae - gae.mean()) / (gae.std() + 1e-8)
+    gae = switch(normalize_advantage, (gae - gae.mean()) / (gae.std() + 1e-8), gae)
     surrogate, clip_fraction = clipped_surrogate(ratio, gae, clip_coef)
     loss_actor = surrogate.mean()
     entropy = policy_entropy(policy, entropy_key).mean()

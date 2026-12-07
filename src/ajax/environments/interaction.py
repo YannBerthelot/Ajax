@@ -62,7 +62,7 @@ from ajax.state import (
     Transition,
     zeros_like_abstract_pytree,
 )
-from ajax.types import BufferType, NormalizationInfo
+from ajax.types import BufferType, NormalizationInfo, SweptObservationNormalization
 from ajax.wrappers import (
     _FINAL_OBS_KEYS,
     NON_FINITE_STEPS_KEY,
@@ -1322,6 +1322,9 @@ def collect_experience(
     # The replay keeps the env's own reward, which a replayed batch divides
     # by the normaliser's current statistics (get_batch_from_buffer).
     own_reward = info.get(RAW_REWARD_KEY, reward).astype(reward.dtype)
+    normalizes_rewards = agent_state.collector_state.swept_reward_normalization
+    if normalizes_rewards is not None:
+        reward = jnp.where(normalizes_rewards, reward, own_reward)
     # The value box: its entry pays the bonus (zeros without a box) and ends
     # the agent's episode, the bonus standing in for the bootstrap.
     reward = reward + entry_bonus[..., 0]
@@ -1515,6 +1518,8 @@ def init_collector_state(
     include_seam: bool = False,
     count_episode_steps: bool = False,
     replay_rows: Optional[int] = None,
+    swept_obs_normalization: Optional[SweptObservationNormalization] = None,
+    swept_reward_normalization: Optional[jax.Array] = None,
 ):
     """Initialise the rollout collector: its first observations carry their
     features (``env_args.observers``) at progress 0; the training loop gives
@@ -1525,7 +1530,9 @@ def init_collector_state(
     count_episode_steps it counts each env's steps in its episode
     (step_in_episode), for the extensions that read them (JSRLCurriculum);
     without, collection skips the count. replay_rows is the replay's ring
-    length (init_buffer's rows_per_env)."""
+    length (init_buffer's rows_per_env). A sweep member reads its own
+    normalisations: swept_obs_normalization (NormalizationInfo.swept) and
+    swept_reward_normalization (CollectorState's)."""
     include_expert_fields = include_expert_fields or expert_policy is not None
     last_done = jnp.zeros(env_args.n_envs)
 
@@ -1587,7 +1594,9 @@ def init_collector_state(
     if env_args.normalize_obs_in_agent:
         # The span the statistics cover: all but the raw features.
         span = last_obs.shape[-1] - feature_width(env_args, normalised=False)
-        obs_norm_info = init_agent_obs_norm(span, env_args.observation_clip)
+        obs_norm_info = init_agent_obs_norm(
+            span, env_args.observation_clip, swept_obs_normalization
+        )
     if env_args.store_normalized_obs:
         last_obs, obs_norm_info = update_obs_norm(
             last_obs, obs_norm_info, raw_obs_columns(env_args.env)
@@ -1611,6 +1620,7 @@ def init_collector_state(
             if count_episode_steps
             else None
         ),
+        swept_reward_normalization=swept_reward_normalization,
     )
     return with_expert_state(collector_state, expert_policy, env_args.n_envs)
 

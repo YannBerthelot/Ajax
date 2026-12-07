@@ -18,6 +18,7 @@ from typing import Any, Optional, Tuple
 
 import jax.numpy as jnp
 
+from ajax.types import SweptObservationNormalization
 from ajax.utils import online_normalize
 from ajax.wrappers import NormalizationInfo, init_norm_info
 
@@ -48,7 +49,9 @@ def seeded_obs_norm(
 
 
 def init_agent_obs_norm(
-    obs_dim: int, clip: Optional[float] = None
+    obs_dim: int,
+    clip: Optional[float] = None,
+    swept: Optional[SweptObservationNormalization] = None,
 ) -> NormalizationInfo:
     """Initialise running stats for an obs vector of size ``obs_dim``.
 
@@ -58,10 +61,11 @@ def init_agent_obs_norm(
     per-feature mean/var. The size-1 leading axis preserves broadcasting
     against batched obs ``(*, obs_dim)`` while saving an n_envs× memory
     factor on every checkpoint and vmap broadcast. clip bounds the
-    observations normalised with them (update_obs_norm, normalized_obs).
+    observations normalised with them (update_obs_norm, normalized_obs);
+    swept, a sweep member's reading, takes its place.
     """
     stats = init_norm_info(batch_size=1, obs_shape=(obs_dim,))
-    return dataclasses.replace(stats, clip=clip)
+    return dataclasses.replace(stats, clip=clip, swept=swept)
 
 
 def _covered(obs: jnp.ndarray, info: NormalizationInfo) -> tuple:
@@ -77,9 +81,7 @@ def _joined(normalised: jnp.ndarray, raw: Optional[jnp.ndarray]) -> jnp.ndarray:
     return normalised if raw is None else jnp.concatenate([normalised, raw], -1)
 
 
-def _clipped(
-    normalised: jnp.ndarray, clip: Optional[float], raw_columns: int
-) -> jnp.ndarray:
+def _clipped(normalised: jnp.ndarray, clip: Any, raw_columns: int) -> jnp.ndarray:
     """normalised clipped to +-clip, as baselines' VecNormalize clips its
     observations (vec_normalize.py, clipob=10), but the env's leading raw
     columns, which normalisation leaves as they are."""
@@ -87,6 +89,22 @@ def _clipped(
         return normalised
     kept = jnp.clip(normalised[..., raw_columns:], -clip, clip)
     return jnp.concatenate([normalised[..., :raw_columns], kept], -1)
+
+
+def _as_read(
+    obs: jnp.ndarray,
+    normalised: jnp.ndarray,
+    raw: Optional[jnp.ndarray],
+    info: NormalizationInfo,
+    raw_columns: int,
+) -> jnp.ndarray:
+    """obs as the networks read it: the columns the statistics cover
+    (normalised) clipped, the raw features after them (raw) as they are; a
+    sweep member's swept reading may keep obs as it is instead."""
+    if info.swept is None:
+        return _joined(_clipped(normalised, info.clip, raw_columns), raw)
+    read = _joined(_clipped(normalised, info.swept.clip, raw_columns), raw)
+    return jnp.where(info.swept.applied, read, obs.astype(read.dtype))
 
 
 def update_obs_norm(
@@ -118,8 +136,9 @@ def update_obs_norm(
         var=var,
         returns=info.returns,
         clip=info.clip,
+        swept=info.swept,
     )
-    return _joined(_clipped(new_obs, info.clip, raw_columns), raw), new_info
+    return _as_read(obs, new_obs, raw, info, raw_columns), new_info
 
 
 def normalized_obs(
@@ -141,7 +160,7 @@ def normalized_obs(
         nan_safe=False,
         raw_columns=raw_columns,
     )[0]
-    return _joined(_clipped(normalised, info.clip, raw_columns), raw)
+    return _as_read(obs, normalised, raw, info, raw_columns)
 
 
 def mirror_obs_norm(agent_state: Any, stats: Optional[NormalizationInfo]) -> Any:

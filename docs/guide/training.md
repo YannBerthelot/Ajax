@@ -205,9 +205,12 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
 - **What can vary.** The numbers the agent's training reads as numbers,
   such as SAC's learning rates, `gamma` and `tau`, or PPO's `ent_coef` and
   `clip_range`: `print(agent.sweepable_fields())` lists them, and a refused
-  field's message gives the reason. A setting that changes array shapes or
-  the program (the network sizes, `n_envs`, `batch_size`, `buffer_size`)
-  takes one `train` call per value.
+  field's message gives the reason. Some on/off settings vary too, as 0 and
+  1, when both levels compute arrays of the same shapes: PPO's
+  implementation details ([PPO](../algorithms/ppo.md#key-hyperparameters)),
+  where a bound's "none" is `float("inf")`. A setting that changes array
+  shapes or the program (the network sizes, `n_envs`, `batch_size`,
+  `buffer_size`) takes one `train` call per value.
 - **Memory.** Each member keeps its own replay buffer, so memory grows with
   the members.
 - **Logs.** Without a `logging_config`, each evaluation prints a line for

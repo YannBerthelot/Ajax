@@ -537,6 +537,8 @@
 "ajax.agents.sweep:configurations",
 "ajax.agents.sweep:member_row",
 "ajax.agents.sweep:member_values",
+"ajax.agents.sweep:swept",
+"ajax.agents.sweep:switch",
 "ajax.agents.temperature:AgentState",
 "ajax.agents.temperature:SoftActorCriticState",
 "ajax.agents.temperature:SoftPolicyLoss",

@@ -3051,6 +3051,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.with_torch_linear_layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_torch_linear_layers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.get_initialized_actor_critic" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3603,6 +3614,17 @@
     <span class="md-ellipsis">
       
         get_adam_tx
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.utils.kept" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kept
       
     </span>
   </a>
@@ -5370,6 +5392,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.with_torch_linear_layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_torch_linear_layers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.get_initialized_actor_critic" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5922,6 +5955,17 @@
     <span class="md-ellipsis">
       
         get_adam_tx
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.utils.kept" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kept
       
     </span>
   </a>
@@ -8158,6 +8202,30 @@ features append (those reading the previous action or reward), as
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.networks.networks.with_torch_linear_layers" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">with_torch_linear_layers</span>
+
+
+<a href="#ajax.networks.networks.with_torch_linear_layers" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">with_torch_linear_layers</span><span class="p">(</span><span class="n">network_args</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>network_args with every dense layer, and a CNN's, at torch
+nn.Linear's default init (TORCH_LINEAR, which draws the biases too), as
+Stable-Baselines3 leaves its networks with ortho_init=False. A memory
+block and a learned log-std parameter, gSDE's matrix too, keep their
+own; the layers' parameters keep their shapes and paths.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.networks.networks.get_initialized_actor_critic" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">get_initialized_actor_critic</span>
 
@@ -9762,6 +9830,30 @@ them at learning_rate.</p>
         <p>The state holds each of the rule's moments as one vector over every
 parameter (<code>optax.flatten</code>); a checkpoint saved with a moment per
 array restores into it (:func:<code>ajax.checkpoint.restore_into</code>).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.utils.kept" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">kept</span>
+
+
+<a href="#ajax.networks.utils.kept" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">kept</span><span class="p">(</span><span class="n">transform</span><span class="p">,</span> <span class="o">**</span><span class="n">hyperparameters</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>transform(**hyperparameters), a sweep member's numbers among them
+(arrays) kept in its state, as data (optax.inject_hyperparams): optax
+closes over a number, and a state closing over the trace that built it
+could not step again (learning_rate_scale's reason). The others stay
+constants of the program, as a separate run's are.</p>
 
 
     </div>

@@ -3385,6 +3385,20 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Implementation details sweep in one program, for every agent.</strong> <code>train</code>'s
+  <code>sweep</code> now varies, on every agent of the shared training loop, <code>adam_eps</code>
+  (now a setting of each agent, at its reference value), <code>max_grad_norm</code>,
+  <code>normalize_observations</code>, <code>normalize_rewards</code> and two new settings:
+  <code>bootstrap_truncations</code> (default <code>True</code>; <code>False</code> stores a time limit as a
+  termination, as ppo2 and CleanRL read gym's) and <code>torch_linear_init</code>
+  (default <code>False</code>; <code>True</code> starts every layer as torch's <code>nn.Linear</code>, as SB3
+  with <code>ortho_init=False</code>). PPO also sweeps <code>clip_value_loss</code>,
+  <code>normalize_advantage</code> and <code>observation_clip</code>. On/off settings take 0 and 1
+  (a sweep now accepts <code>True</code> and <code>False</code>), and a bound's "none" is <code>inf</code>.
+  Each member trains as its separate run, up to floating-point rounding, and
+  a sweep over these resumes from its state. A normaliser can be switched
+  off per configuration only on an agent built with it on. The defaults and
+  every run without a sweep are unchanged.</li>
 <li><strong>More seeds train faster on large images.</strong> Seeds batched together run
   a large convolution as one dense convolution per seed, not one grouped
   convolution, and compute a gradient holding one a seed at a time. On

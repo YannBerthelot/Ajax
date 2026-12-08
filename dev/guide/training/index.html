@@ -3302,9 +3302,24 @@ of two (CrossQ, APG, DQN, PQN and the world models); DQN and PQN take one
 <td></td>
 </tr>
 <tr>
+<td><code>adam_eps</code></td>
+<td>the optimiser's epsilon, each agent's reference value by default (torch's <code>1e-8</code> for most, ppo2's <code>1e-5</code> for PPO)</td>
+<td></td>
+</tr>
+<tr>
 <td><code>weight_decay</code></td>
 <td>decoupled (AdamW) weight decay: each step multiplies the parameters by <code>1 - learning_rate * weight_decay</code>; <code>0</code> is plain Adam</td>
 <td></td>
+</tr>
+<tr>
+<td><code>bootstrap_truncations</code></td>
+<td><code>True</code>: a time limit's last step bootstraps on the value of its final state; <code>False</code> stores it as a termination, which ends the return there, as ppo2 and CleanRL read gym's time limits</td>
+<td></td>
+</tr>
+<tr>
+<td><code>torch_linear_init</code></td>
+<td><code>True</code> starts every dense layer as torch's <code>nn.Linear</code> does (kernel and bias uniform in ±1/√fan_in), as Stable-Baselines3 with <code>ortho_init=False</code>, in place of the agent's own initialisers</td>
+<td><a href="../networks/">Networks</a></td>
 </tr>
 <tr>
 <td><code>memory</code></td>
@@ -3616,9 +3631,17 @@ each with every seed:</p>
 <li><strong>What can vary.</strong> The numbers the agent's training reads as numbers,
   such as SAC's learning rates, <code>gamma</code> and <code>tau</code>, or PPO's <code>ent_coef</code> and
   <code>clip_range</code>: <code>print(agent.sweepable_fields())</code> lists them, and a refused
-  field's message gives the reason. A setting that changes array shapes or
-  the program (the network sizes, <code>n_envs</code>, <code>batch_size</code>, <code>buffer_size</code>)
-  takes one <code>train</code> call per value.</li>
+  field's message gives the reason. On/off settings vary too, as 0 and 1,
+  when both levels compute arrays of the same shapes. Every agent on the
+  shared training loop sweeps these implementation details: <code>adam_eps</code>,
+  <code>max_grad_norm</code>, <code>normalize_observations</code>, <code>normalize_rewards</code>,
+  <code>bootstrap_truncations</code> and <code>torch_linear_init</code>, with <code>observation_clip</code>
+  for the on-policy agents, and PPO also <code>clip_value_loss</code> and
+  <code>normalize_advantage</code>. A bound's "none" is <code>float("inf")</code>. A normaliser
+  can be switched off per configuration only on an agent built with it on,
+  which keeps its statistics for every configuration. A setting that
+  changes array shapes or the program (the network sizes, <code>n_envs</code>,
+  <code>batch_size</code>, <code>buffer_size</code>) takes one <code>train</code> call per value.</li>
 <li><strong>Memory.</strong> Each member keeps its own replay buffer, so memory grows with
   the members.</li>
 <li><strong>Logs.</strong> Without a <code>logging_config</code>, each evaluation prints a line for

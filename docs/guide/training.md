@@ -219,6 +219,11 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
   which keeps its statistics for every configuration. A setting that
   changes array shapes or the program (the network sizes, `n_envs`,
   `batch_size`, `buffer_size`) takes one `train` call per value.
+- **Extensions.** An extension's sweepable fields vary too, named by its
+  class and the field: `sweep={"MEW.speed": [1e-6, 1e-4]}` on an agent
+  built with `extensions=(MEW(),)`. Each value passes the extension's own
+  checks before training. Adding or removing an extension, or one built
+  twice in the stack, takes one `train` call per choice.
 - **Memory.** Each member keeps its own replay buffer, so memory grows with
   the members.
 - **Logs.** Without a `logging_config`, each evaluation prints a line for
@@ -238,7 +243,10 @@ An agent of your own lists the fields a sweep may vary in a `sweepable`
 class attribute, inheriting its base classes', and refuses an inherited one
 in `unsweepable`, with its reason. A field qualifies when a member changing
 it trains as a separate run built with the value does
-(`tests/agents/test_sweep_every_agent.py`).
+(`tests/agents/test_sweep_every_agent.py`). An extension of your own does
+the same with its own `sweepable` (`MEW`'s is `{"speed"}`): numbers its
+phases read while training, which construction stores nothing from
+(`tests/agents/test_sweep.py`).
 
 ### Parallel environments
 

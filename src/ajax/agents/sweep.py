@@ -15,12 +15,17 @@ its training reads as numbers. A setting that sets a shape, a loop's length
 or which code is built needs a program of its own: one train call per value.
 An on/off setting can vary too when its two levels compute arrays of the same
 shapes: the program computes both and each member reads its own (``switch``).
+An extension's sweepable fields (``Extension.sweepable``) vary the same way,
+named by the extension's class and the field: ``"MEW.speed"``.
 """
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import itertools
 import numbers
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any, Optional, Union
 
@@ -74,6 +79,41 @@ def switch(flag: Any, on: Any, off: Any) -> Any:
     if not swept(flag):
         return on if flag else off
     return jax.tree.map(lambda a, b: jnp.where(flag, a, b), on, off)
+
+
+def extension_fields(extensions: Sequence[Any]) -> dict[str, tuple[int, str]]:
+    """The extensions' fields a sweep may vary, by their names in a sweep
+    (``"MEW.speed"``), each with its extension's place in the stack. A
+    class twice in the stack has none: the name could not say which."""
+    classes = Counter(type(extension).__name__ for extension in extensions)
+    return {
+        f"{type(extension).__name__}.{field}": (place, field)
+        for place, extension in enumerate(extensions)
+        if classes[type(extension).__name__] == 1
+        for field in type(extension).sweepable
+    }
+
+
+def extensions_with(
+    extensions: Sequence[Any], values: Mapping[str, Any]
+) -> tuple[Any, ...]:
+    """The extensions with the fields values names set. A configuration's
+    numbers build each extension again, so its own checks read them as a
+    separate run's would; a member's traced values are set past those
+    checks, which could not read them."""
+    changes: dict[int, dict[str, Any]] = {}
+    for name, (place, field) in extension_fields(extensions).items():
+        if name in values:
+            changes.setdefault(place, {})[field] = values[name]
+    found = list(extensions)
+    for place, fields in changes.items():
+        if not any(swept(value) for value in fields.values()):
+            found[place] = dataclasses.replace(found[place], **fields)
+            continue
+        found[place] = copy.copy(found[place])
+        for field, value in fields.items():
+            object.__setattr__(found[place], field, value)
+    return tuple(found)
 
 
 def check(

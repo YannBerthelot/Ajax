@@ -17,11 +17,14 @@ Contract (owner's design decisions of 2026-11-13 and train's docstring):
   with the gamma it was built with), are refused before training; so are a
   normaliser the agent was built without and a value clip without the
   values it clips around (unroll_length);
+- an extension's sweepable fields ("MEW.speed") sweep as an agent's do, and a
+  value its own checks refuse is refused before training;
 - a sweep resumed from its state continues as the uninterrupted sweep.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from typing import Any, Callable
 
@@ -34,6 +37,8 @@ from gymnax.environments.classic_control.pendulum import EnvParams as PendulumPa
 
 from ajax import PPO, SAC, TDMPC2
 from ajax.agents.sweep import configurations
+from ajax.extensions.annealing import MEW
+from ajax.extensions.ensemble import KernelRepulsion
 from ajax.logging.wandb_logging import LoggingConfig
 from ajax.networks.memory import MemoryConfig
 from tests.agents.TDMPC2.common import TINY_AGENT as TDMPC2_TINY
@@ -53,18 +58,17 @@ LOGGED_ROUNDING = 1e-3
 
 
 def tiny_sac(**fields: Any) -> SAC:
-    return SAC(
-        "Pendulum-v1",
-        n_envs=1,
-        buffer_size=128,
-        batch_size=8,
-        learning_starts=16,
-        policy_update_start=16,
-        alpha_update_start=16,
-        actor_architecture=RELU,
-        critic_architecture=RELU,
-        **fields,
-    )
+    settings: dict[str, Any] = {
+        "n_envs": 1,
+        "buffer_size": 128,
+        "batch_size": 8,
+        "learning_starts": 16,
+        "policy_update_start": 16,
+        "alpha_update_start": 16,
+        "actor_architecture": RELU,
+        "critic_architecture": RELU,
+    }
+    return SAC("Pendulum-v1", **{**settings, **fields})
 
 
 def tiny_ppo(**fields: Any) -> PPO:
@@ -192,6 +196,64 @@ def test_sac_members_train_and_evaluate_as_their_separate_runs() -> None:
     assert_members_train_as_separate_runs(
         tiny_sac, configurations, configurations, 64, evaluations
     )
+
+
+def sac_with(extension: Any) -> Callable[..., SAC]:
+    """tiny_sac with extension, its fields set from a configuration's
+    "<class>.<field>" values as a separate run builds them."""
+    prefix = f"{type(extension).__name__}."
+
+    def make(**fields: Any) -> SAC:
+        own = {
+            name.removeprefix(prefix): fields.pop(name)
+            for name in list(fields)
+            if name.startswith(prefix)
+        }
+        # Updates start late: MEW anneals only past its history, 101 steps.
+        late = {
+            "learning_starts": 96,
+            "policy_update_start": 96,
+            "alpha_update_start": 96,
+        }
+        built = dataclasses.replace(extension, **own)
+        return tiny_sac(extensions=(built,), **{**late, **fields})
+
+    return make
+
+
+@pytest.mark.parametrize(
+    "extension, name, values",
+    [
+        # MEW anneals once more than history steps are collected: from step
+        # 102 of the 128, with its least history, 101.
+        (MEW(history=101), "MEW.speed", (1e-2, 1e-1)),
+        (KernelRepulsion(), "KernelRepulsion.coef", (0.0, 1.0)),
+    ],
+    ids=["MEW", "KernelRepulsion"],
+)
+def test_an_extensions_field_trains_as_its_separate_runs(
+    extension: Any, name: str, values: tuple[float, float]
+) -> None:
+    """Catches a member training with the extension the agent was built
+    with, or with another member's value: each configuration, an
+    extension's field beside an agent's, trains as its separate run, and
+    the two configurations train apart."""
+    configurations = [{"tau": 0.01, name: value} for value in values]
+    make = sac_with(extension)
+    seeds = [0, 1]
+    state, _ = make().train(
+        seed=seeds, n_timesteps=128, sweep=configurations, logging_config=None
+    )
+    for k, configuration in enumerate(configurations):
+        separate, _ = make(**configuration).train(
+            seed=seeds, n_timesteps=128, logging_config=None
+        )
+        assert_rows_match(state, slice(2 * k, 2 * k + 2), separate)
+    # equal_nan: NaN fills a metrics slot no update wrote yet, in every row.
+    assert any(
+        not np.allclose(leaf[0], leaf[2], atol=ROUNDING, equal_nan=True)
+        for leaf in floating_leaves(state).values()
+    ), f"{name} changed nothing: the members kept the built value"
 
 
 def test_a_dict_sweep_is_the_grid_of_its_lists_with_the_last_field_fastest() -> None:
@@ -330,6 +392,9 @@ def test_every_sweepable_field_reaches_the_training(
             {"clip_value_loss": [0, 1]},
             "clip_value_loss",
         ),
+        # history sets the replay window MEW reads: a shape.
+        (sac_with(MEW(history=101)), {"MEW.history": [101, 200]}, "MEW.history"),
+        (sac_with(MEW(history=101)), {"MEW.speed": [1e-6, -1.0]}, "negative"),
         (tiny_sac, {"tau": ["0.01"]}, "numbers"),
         (tiny_sac, [{"tau": 0.01}, {"gamma": 0.9}], "same fields"),
         (tiny_sac, {}, "setting a field"),
@@ -345,6 +410,8 @@ def test_every_sweepable_field_reaches_the_training(
         "reward-normaliser-off",
         "observation-normaliser-off",
         "value-clip-unrolled",
+        "extension-shape",
+        "extension-own-check",
         "text",
         "mixed",
         "empty",

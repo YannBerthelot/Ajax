@@ -95,6 +95,7 @@ class MEW(Extension):
     history: int = 50_000
 
     requires: ClassVar[frozenset[str]] = frozenset({"entropy_temperature"})
+    sweepable: ClassVar[frozenset[str]] = frozenset({"speed"})
     sets_temperature: ClassVar[bool] = True
     # An agent without a replay (AVG) keeps its last step for MEW to store.
     reads_last_rollout: ClassVar[bool] = True

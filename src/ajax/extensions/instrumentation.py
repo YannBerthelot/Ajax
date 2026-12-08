@@ -476,6 +476,11 @@ def evarest_coeff(alpha: float) -> float:
 class BiasVorePenalty(Extension):
     """EVarEst critic objective as a ``critic_loss`` extension.
 
+    :class:`ajax.extensions.evarest.EVarEst` is the paper's objective in
+    place of the critics' loss: alpha = 0 allowed, each critic's own bias
+    and variance, inside PPO's ``vf_coef``. This additive form pools an
+    ensemble's residuals into one variance.
+
     Ports the additive form of EVAREST's
     :func:`make_evarest_loss` / :func:`make_evarest_ppo_loss` /
     :func:`make_evarest_td_loss`. The agent's vanilla critic loss

@@ -3,7 +3,7 @@
 An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-five of them,
+or measurements logged at each evaluation. Ajax ships forty-six of them,
 listed in the [catalogue](#catalogue). This page shows how to pass them, which
 agent takes which, and what each one does.
 
@@ -66,8 +66,8 @@ An extension acts at one or more *phases* of training: a critic target, a
 loss term, the action taken, a metric at evaluation. The
 [catalogue](#catalogue) names each extension's phases, and
 [Extension phases](../developer/extension-phases.md) describes what each one
-receives. There are fifteen: `pretrain`, `reward`, `observe`, `on_target`,
-`critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`,
+receives. There are sixteen: `pretrain`, `reward`, `observe`, `on_target`,
+`critic_loss`, `critic_objective`, `actor_loss`, `action`, `eval_action`, `transform_action`,
 `actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory`,
 `post_update` and `eval_metrics`.
 
@@ -78,12 +78,13 @@ others depend on what the agent's update and collection have:
 
 | Agent | Other phases it runs |
 | --- | --- |
-| SAC, TD3, REDQ, CrossQ, ASAC, RVISAC, IQL | all but `reward` |
-| TQC | all but `reward` and `choose_warmup_action` |
-| AVG | all but `reward` and `choose_replay_action` |
+| SAC, TD3, CrossQ | all but `reward` |
+| REDQ, ASAC, RVISAC, IQL | all but `reward` and `critic_objective` |
+| TQC | all but `reward`, `critic_objective` and `choose_warmup_action` |
+| AVG | all but `reward`, `critic_objective` and `choose_replay_action` |
 | PPO | all but `choose_warmup_action` and `choose_replay_action` |
-| APO | all but `reward`, `choose_warmup_action` and `choose_replay_action` |
-| DQN | all but `reward`, `actor_loss`, `transform_action` and `actuate` |
+| APO | all but `reward`, `critic_objective`, `choose_warmup_action` and `choose_replay_action` |
+| DQN | all but `reward`, `critic_objective`, `actor_loss`, `transform_action` and `actuate` |
 | PQN | `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `track_memory` |
 | DAgger | `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` |
 | UDRL | `observe`, `actor_loss`, `action`, `transform_action`, `actuate`, `choose_replay_action` |
@@ -320,6 +321,7 @@ expert needs its memory in `features` (`ExpertStateInput`, or
 | `CriticDiagnostics` | Logs whether the critic's features are degrading: their effective rank, dormant units and norms ([details](#measuring-a-replay-agents-critic)). | `eval_metrics` | every agent with a critic |
 | `BiasVoreDecomposition` | Splits the critic's squared one-step error into squared bias and variance ([details](#measuring-a-replay-agents-critic)). | `eval_metrics` | as `CriticDiagnostics` |
 | `BiasVorePenalty` | Adds a penalty on the variance of the critic's residual, set by `alpha` (0.5 adds nothing) ([details](../api/extensions.md#ajax.extensions.instrumentation.BiasVorePenalty)). | `critic_loss` | PPO, APO, DQN, PQN and the off-policy actor-critics but TQC |
+| `EVarEst` | The critics regress by EVarEst's loss in place of their mean squared error: `alpha` weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), `scaling` sets `2 L(alpha)`, the authors' code, or `L(alpha) / alpha`, the paper's eq. 6 ([details](../api/extensions.md#ajax.extensions.evarest.EVarEst)). | `critic_objective` | SAC, TD3, CrossQ and PPO (with `clip_value_loss=False`) |
 
 **Recording representations** (`ajax.extensions.representation`)
 

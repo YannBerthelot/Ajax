@@ -79,6 +79,7 @@ RUN_CAPABILITIES: Mapping[str, str] = {
 PHASE_NEEDS: Mapping[str, frozenset[str]] = {
     "on_target": frozenset({"critic"}),
     "critic_loss": frozenset({"critic"}),
+    "critic_objective": frozenset({"critic"}),
     "actor_loss": frozenset({"actor"}),
     # The executed action becomes one the policy did not choose.
     "action": frozenset({"off_policy"}),

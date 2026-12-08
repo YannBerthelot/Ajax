@@ -105,6 +105,9 @@ class EveryPhase(Extension):
     def critic_loss(self, agent_state, ext_state, batch, context):
         return 0.0
 
+    def critic_objective(self, predictions, targets):
+        return 0.0
+
     def actor_loss(self, agent_state, ext_state, batch, context):
         return 0.0
 

@@ -392,6 +392,7 @@ class PPO(PPOWiring):
                 ),
                 clip_range=value_clip_range,
                 clips=clips,
+                objective=context.extensions.critic_objective,
             )
             policy_loss, policy_out = compute_policy_loss(
                 policy,
@@ -443,6 +444,7 @@ def compute_value_loss(
     compute_extensions_loss: Optional[Callable] = None,
     clip_range: Optional[float] = None,
     clips: Any = True,
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]] = None,
 ) -> Tuple[jax.Array, Tuple[ValueAuxiliaries, dict]]:
     """vf_coef * 0.5 * MSE(V(s), value_targets), value_preds the critic's
     values V(s) at the minibatch's observations, plus the extensions' term
@@ -455,7 +457,17 @@ def compute_value_loss(
 
     A clip range of +inf would not do for "off": collected + (V(s) -
     collected) rounds away from V(s) in float32 (in about one value in ten
-    on normal draws), so the larger error is not always V(s)'s own."""
+    on normal draws), so the larger error is not always V(s)'s own.
+
+    objective(predictions, targets), an extension's
+    (ExtensionStack.critic_objective), replaces the MSE, the critic one
+    ensemble member; it regresses the values themselves, so it refuses a
+    clipped loss, whose clip acts on each squared error."""
+    if objective is not None and clip_range is not None:
+        raise ValueError(
+            "An extension replacing the critic's loss (critic_objective)"
+            " regresses the values unclipped: set clip_value_loss=False."
+        )
     squared_errors = (value_preds - value_targets) ** 2
     if clip_range is not None:
         collected = minibatch["collected_values"]  # used twice in the clip below
@@ -465,7 +477,11 @@ def compute_value_loss(
             jnp.maximum(squared_errors, (clipped - value_targets) ** 2),
             squared_errors,
         )
-    loss = vf_coef * 0.5 * jnp.mean(squared_errors)
+    if objective is None:
+        regression = jnp.mean(squared_errors)
+    else:
+        regression = objective(value_preds[None], value_targets)
+    loss = vf_coef * 0.5 * regression
     metrics: dict = {}
     if compute_extensions_loss is not None:
         extensions_loss, metrics = compute_extensions_loss(

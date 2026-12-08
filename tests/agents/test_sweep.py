@@ -39,6 +39,7 @@ from ajax import PPO, SAC, TDMPC2
 from ajax.agents.sweep import configurations
 from ajax.extensions.annealing import MEW
 from ajax.extensions.ensemble import KernelRepulsion
+from ajax.extensions.evarest import EVarEst
 from ajax.logging.wandb_logging import LoggingConfig
 from ajax.networks.memory import MemoryConfig
 from tests.agents.TDMPC2.common import TINY_AGENT as TDMPC2_TINY
@@ -228,8 +229,9 @@ def sac_with(extension: Any) -> Callable[..., SAC]:
         # 102 of the 128, with its least history, 101.
         (MEW(history=101), "MEW.speed", (1e-2, 1e-1)),
         (KernelRepulsion(), "KernelRepulsion.coef", (0.0, 1.0)),
+        (EVarEst(), "EVarEst.alpha", (0.0, 0.5)),
     ],
-    ids=["MEW", "KernelRepulsion"],
+    ids=["MEW", "KernelRepulsion", "EVarEst"],
 )
 def test_an_extensions_field_trains_as_its_separate_runs(
     extension: Any, name: str, values: tuple[float, float]

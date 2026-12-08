@@ -37,6 +37,8 @@ Phases
 ``pretrain``     one-shot, before the training loop (MC/BC pre-training)
 ``on_target``    transform the TD / value target
 ``critic_loss``  extra additive critic-loss term (summed over extensions)
+``critic_objective`` the critics' regression loss in place of the agent's
+                 mean squared error (one extension of a stack at most)
 ``actor_loss``   extra additive actor-loss term (summed over extensions)
 ``action``       override the collection-time action (``None`` = defer;
                  the last non-None proposal in the stack wins)
@@ -135,6 +137,7 @@ PHASES: tuple[str, ...] = (
     "observe",
     "on_target",
     "critic_loss",
+    "critic_objective",
     "actor_loss",
     "action",
     "eval_action",
@@ -399,6 +402,16 @@ class Extension:
         del agent_state, ext_state, batch, context
         return 0.0
 
+    def critic_objective(self, predictions: jax.Array, targets: jax.Array) -> jax.Array:
+        """The critics' regression loss, in place of the agent's mean squared
+        error: predictions are the critics' values with the ensemble axis
+        first (one member for a single critic), targets broadcast against one
+        member's and no gradient flows back through them. The agent keeps its
+        own factors around it (PPO's vf_coef * 0.5, TD3's sum over its
+        critics). The default is that mean squared error; one extension of a
+        stack at most overrides it (ExtensionStack.critic_objective)."""
+        return jnp.mean((predictions - targets) ** 2)
+
     def actor_loss(
         self, agent_state: Any, ext_state: Any, batch: Any, context: ExtensionContext
     ) -> Any:
@@ -659,6 +672,16 @@ class ExtensionStack:
                 f" extensions=({type(extensions).__name__}(...),)"
             )
         self.extensions: tuple[Extension, ...] = tuple(extensions)
+        objectives = [
+            e.name
+            for e in self.extensions
+            if "critic_objective" in e.implemented_phases()
+        ]
+        if len(objectives) > 1:
+            raise ValueError(
+                f"The extensions {objectives} each replace the critics' loss"
+                " (critic_objective); a stack holds one of them at most."
+            )
 
     def __len__(self) -> int:
         return len(self.extensions)
@@ -686,6 +709,16 @@ class ExtensionStack:
     def buffer_fields(self) -> frozenset[str]:
         """The replay-buffer fields the stack's extensions declare they read."""
         return frozenset().union(*(e.buffer_fields for e in self.extensions))
+
+    @property
+    def critic_objective(self) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
+        """The critics' regression loss an extension of the stack puts in
+        place of the agent's mean squared error (Extension.critic_objective);
+        None, the agent's own, when none does."""
+        for extension in self.extensions:
+            if "critic_objective" in extension.implemented_phases():
+                return extension.critic_objective
+        return None
 
     @property
     def sets_temperature(self) -> bool:

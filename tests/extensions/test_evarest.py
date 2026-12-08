@@ -10,9 +10,10 @@ var(delta), the population variance; "twice" trains 2 L(alpha) and
 * alpha = 0.5 is the mean squared error, under either scaling;
 * alpha = 0 ignores a constant added to a critic's predictions, each
   critic's own constant (the critics' levels are not pulled together);
+* at alpha = 0.5 the shared regression loss and PPO's value loss take the
+  values they take without it, their factors kept (PPO's vf_coef * 0.5);
 * an agent whose critics regress by EVarEst at alpha = 0.5 trains as with
-  its own mean squared error, its factors kept (TD3's sum over critics,
-  PPO's vf_coef * 0.5), and at alpha = 0 trains otherwise.
+  its own mean squared error, and at alpha = 0 trains otherwise.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ import numpy as np
 import pytest
 
 import ajax
+from ajax.agents.critics import compute_q_regression_loss
+from ajax.agents.PPO.PPO import compute_value_loss
 from ajax.extensions.base import ExtensionStack
 from ajax.extensions.evarest import EVarEst, evarest_objective
 
@@ -103,9 +106,34 @@ def test_one_stack_replaces_the_critics_loss_once() -> None:
         ExtensionStack((EVarEst(), EVarEst(alpha=0.1)))
 
 
+def test_the_losses_keep_their_value_at_alpha_one_half() -> None:
+    """Catches the objective placed outside a loss's own factors (PPO's
+    vf_coef * 0.5) or reading other predictions than the loss's. Adam
+    ignores a constant factor on the loss, so only the loss's value, not a
+    trained agent, can show a lost factor."""
+    predictions, targets = _predictions_and_targets()
+    objective = EVarEst(alpha=0.5).critic_objective
+    own, _ = compute_q_regression_loss(predictions, targets)
+    evarest, _ = compute_q_regression_loss(predictions, targets, objective)
+    np.testing.assert_allclose(evarest, own, rtol=ROUNDING)
+    values, returns = predictions[0, :, 0], targets[:, 0]
+    own, _ = compute_value_loss(values, {}, returns, vf_coef=0.7)
+    evarest, _ = compute_value_loss(
+        values, {}, returns, vf_coef=0.7, objective=objective
+    )
+    np.testing.assert_allclose(evarest, own, rtol=ROUNDING)
+
+
+#: Adam moves a parameter by up to its learning rate a step whatever its
+#: gradient's size, so where a gradient is near zero, rounding (bias^2 +
+#: variance against the mean of squares) can move it by a step or two the
+#: other way: CrossQ's learning rate, 1e-3, is the largest of the four.
+ADAM_STEPS = 2e-3
+
 OFF_POLICY: dict[str, Any] = {"n_envs": 2, "buffer_size": 64, "batch_size": 8}
 OFF_POLICY.update({"learning_starts": 8})
-ON_POLICY = {"n_envs": 2, "n_steps": 8, "batch_size": 8, "n_epochs": 1}
+ON_POLICY: dict[str, Any] = {"n_envs": 2, "n_steps": 8, "batch_size": 8}
+ON_POLICY.update({"n_epochs": 1})
 ON_POLICY.update({"clip_value_loss": False})
 AGENTS = ["SAC", "TD3", "CrossQ", "PPO"]
 
@@ -123,22 +151,22 @@ def _trained(name: str, extensions: tuple) -> list[jax.Array]:
 
 @pytest.mark.parametrize("name", AGENTS)
 def test_an_agent_at_alpha_one_half_trains_as_with_its_own_loss(name: str) -> None:
-    """Catches the objective placed outside the agent's factors (TD3's sum
-    over critics, PPO's vf_coef * 0.5) or reading other predictions than
-    the loss's."""
+    """Catches an agent applying the objective to other predictions or
+    targets than its loss's (CrossQ's next-state half, another critic)."""
     own, evarest = _trained(name, ()), _trained(name, (EVarEst(alpha=0.5),))
     assert len(own) == len(evarest)
-    for a, b in zip(own, evarest):
-        # Adam divides by gradients' running scale: rounding grows a little
-        # over the 12 updates.
-        np.testing.assert_allclose(a, b, atol=1e-4, rtol=1e-4)
+    for a, b in zip(own, evarest, strict=False):
+        np.testing.assert_allclose(a, b, atol=ADAM_STEPS)
 
 
 @pytest.mark.parametrize("name", AGENTS)
 def test_an_agent_at_alpha_zero_trains_otherwise(name: str) -> None:
     """Catches an agent declaring critic_objective without folding it."""
     own, evarest = _trained(name, ()), _trained(name, (EVarEst(alpha=0.0),))
-    assert any(not np.allclose(a, b, atol=1e-3) for a, b in zip(own, evarest))
+    assert any(
+        not np.allclose(a, b, atol=5 * ADAM_STEPS)
+        for a, b in zip(own, evarest, strict=False)
+    )
 
 
 def test_ppo_refuses_it_with_a_clipped_value_loss() -> None:

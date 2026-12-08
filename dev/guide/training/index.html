@@ -3642,6 +3642,11 @@ each with every seed:</p>
   which keeps its statistics for every configuration. A setting that
   changes array shapes or the program (the network sizes, <code>n_envs</code>,
   <code>batch_size</code>, <code>buffer_size</code>) takes one <code>train</code> call per value.</li>
+<li><strong>Extensions.</strong> An extension's sweepable fields vary too, named by its
+  class and the field: <code>sweep={"MEW.speed": [1e-6, 1e-4]}</code> on an agent
+  built with <code>extensions=(MEW(),)</code>. Each value passes the extension's own
+  checks before training. Adding or removing an extension, or one built
+  twice in the stack, takes one <code>train</code> call per choice.</li>
 <li><strong>Memory.</strong> Each member keeps its own replay buffer, so memory grows with
   the members.</li>
 <li><strong>Logs.</strong> Without a <code>logging_config</code>, each evaluation prints a line for
@@ -3660,7 +3665,10 @@ the tests of <a href="../comparing-agents/">Comparing agents</a>.</p>
 class attribute, inheriting its base classes', and refuses an inherited one
 in <code>unsweepable</code>, with its reason. A field qualifies when a member changing
 it trains as a separate run built with the value does
-(<code>tests/agents/test_sweep_every_agent.py</code>).</p>
+(<code>tests/agents/test_sweep_every_agent.py</code>). An extension of your own does
+the same with its own <code>sweepable</code> (<code>MEW</code>'s is <code>{"speed"}</code>): numbers its
+phases read while training, which construction stores nothing from
+(<code>tests/agents/test_sweep.py</code>).</p>
 <h3 id="parallel-environments">Parallel environments<a class="headerlink" href="#parallel-environments" title="Permanent link">&para;</a></h3>
 <p><code>n_envs</code> copies of the environment step together inside each seed. They
 collect more data per iteration, and each copy runs its own episodes. An

@@ -3385,6 +3385,12 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Extensions' fields sweep in one program.</strong> <code>train</code>'s <code>sweep</code> takes an
+  extension's sweepable fields as <code>"&lt;class&gt;.&lt;field&gt;"</code>, beside the agent's:
+  <code>sweep={"MEW.speed": [1e-6, 1e-4]}</code>. An extension opts its fields in with
+  a <code>sweepable</code> class attribute; <code>MEW.speed</code> and <code>KernelRepulsion.coef</code> are
+  the first. Each configuration's values pass the extension's own checks
+  before training.</li>
 <li><strong>Implementation details sweep in one program, for every agent.</strong> <code>train</code>'s
   <code>sweep</code> now varies, on every agent of the shared training loop, <code>adam_eps</code>
   (now a setting of each agent, at its reference value), <code>max_grad_norm</code>,

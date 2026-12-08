@@ -4161,6 +4161,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.extension_fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extension_fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.extensions_with" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extensions_with
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.sweep.check" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6919,6 +6941,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.extension_fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extension_fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.extensions_with" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extensions_with
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.sweep.check" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8203,7 +8247,8 @@ replay, which grows to the uninterrupted run's.</p>
     <div class="doc doc-contents ">
 
         <p>The fields this agent's sweep may vary: :attr:<code>sweepable</code>, less
-those this configuration captures when built.</p>
+those this configuration captures when built, and its extensions'
+(<code>"MEW.speed"</code>, :func:<code>~ajax.agents.sweep.extension_fields</code>).</p>
 
 
     </div>
@@ -8226,7 +8271,8 @@ those this configuration captures when built.</p>
         <p>This agent as one member of a sweep: the fields named in values
 set to them, traced numbers, and what construction built from them
 rebuilt (derived_at_construction: the optimiser configs, from the
-learning rates; ajax.agents.sweep).</p>
+learning rates; ajax.agents.sweep). An extension's fields are set
+on a copy of it, in a stack of the member's own.</p>
 <p>The copy is not constructed again: a sweepable field is one no
 construction check reads, and a traced value could not be checked.
 Its fields are set past the rule that fixes them once built, which
@@ -8543,8 +8589,9 @@ where it ends.</p>
 all in this one program (<code>ajax.agents.sweep</code>): a dict of
 value lists, whose grid is trained, or a list of
 configurations, over the agent's sweepable fields
-(:meth:<code>sweepable_fields</code>). A sweep resumes with the same
-seed and sweep.</p>
+(:meth:<code>sweepable_fields</code>), its extensions' named
+<code>"&lt;class&gt;.&lt;field&gt;"</code> (<code>{"MEW.speed": [1e-6, 1e-4]}</code>). A
+sweep resumes with the same seed and sweep.</p>
               </div>
             </td>
             <td>
@@ -13550,7 +13597,9 @@ configuration with seed <code>s</code> draws.</p>
 its training reads as numbers. A setting that sets a shape, a loop's length
 or which code is built needs a program of its own: one train call per value.
 An on/off setting can vary too when its two levels compute arrays of the same
-shapes: the program computes both and each member reads its own (<code>switch</code>).</p>
+shapes: the program computes both and each member reads its own (<code>switch</code>).
+An extension's sweepable fields (<code>Extension.sweepable</code>) vary the same way,
+named by the extension's class and the field: <code>"MEW.speed"</code>.</p>
 
 
 
@@ -13632,6 +13681,51 @@ than a Python value a separate run builds its program from.</p>
 separate run's Python flag picks one while the program is built, so the
 program computes only that one; a sweep member's 0 or 1 picks in the
 program, which computes both.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.sweep.extension_fields" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">extension_fields</span>
+
+
+<a href="#ajax.agents.sweep.extension_fields" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">extension_fields</span><span class="p">(</span><span class="n">extensions</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The extensions' fields a sweep may vary, by their names in a sweep
+(<code>"MEW.speed"</code>), each with its extension's place in the stack. A
+class twice in the stack has none: the name could not say which.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.sweep.extensions_with" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">extensions_with</span>
+
+
+<a href="#ajax.agents.sweep.extensions_with" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">extensions_with</span><span class="p">(</span><span class="n">extensions</span><span class="p">,</span> <span class="n">values</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The extensions with the fields values names set. A configuration's
+numbers build each extension again, so its own checks read them as a
+separate run's would; a member's traced values are set past those
+checks, which could not read them.</p>
 
 
     </div>

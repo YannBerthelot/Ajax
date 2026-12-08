@@ -1173,8 +1173,8 @@ def with_torch_linear_layers(network_args: NetworkConfig) -> NetworkConfig:
     """network_args with every dense layer, and a CNN's, at torch
     nn.Linear's default init (TORCH_LINEAR, which draws the biases too), as
     Stable-Baselines3 leaves its networks with ortho_init=False. A memory
-    block and a learned log-std parameter keep their own; the layers'
-    parameters keep their shapes and paths."""
+    block and a learned log-std parameter, gSDE's matrix too, keep their
+    own; the layers' parameters keep their shapes and paths."""
     kernels: dict[str, Any] = dict.fromkeys(
         (
             "encoder_kernel_init",
@@ -1188,8 +1188,11 @@ def with_torch_linear_layers(network_args: NetworkConfig) -> NetworkConfig:
     cnn = network_args.cnn_spec
     if cnn is not None:
         kernels["cnn_spec"] = cnn._replace(kernel_init=TORCH_LINEAR)
-    if not network_args.log_std_state_independent:
+    gsde = network_args.state_dependent_noise
+    if not (network_args.log_std_state_independent or gsde):
         # A log-std head is a dense layer too, its start then the layer's.
+        # gSDE's matrix replaces it and is a parameter, which SB3 starts at
+        # log_std_init whatever ortho_init (proba_distribution_net).
         kernels.update(log_std_kernel_init=TORCH_LINEAR, log_std_init=None)
     return network_args.replace(actor_bias_init=None, critic_bias_init=None, **kernels)
 

@@ -37,6 +37,7 @@ from ajax.environments.obs_norm import (
     init_agent_obs_norm,
     update_obs_norm,
 )
+from ajax.extensions.exploration import GSDE
 from ajax.types import NormalizationInfo, SweptNormalization
 
 INF = float("inf")
@@ -232,6 +233,29 @@ def test_torch_linear_init_draws_every_layer_within_torchs_bounds(
         assert np.abs(leaf).max() <= bound, path
         if leaf.size >= 64:  # drawn uniform: reaches near its bound
             assert np.abs(leaf).max() > 0.8 * bound, path
+
+
+def test_torch_linear_init_leaves_gsdes_matrix_at_log_std_init() -> None:
+    """gSDE's log-std matrix replaces the log-std head and is a learned
+    parameter, not a dense layer: SB3 starts it at log_std_init with
+    ortho_init=False too (proba_distribution_net). Catches a switch that
+    draws it as a layer, or one that makes gSDE refuse the agent."""
+    agent = PPO(
+        "Pendulum-v1",
+        log_std_state_independent=False,
+        log_std_init=-0.5,
+        torch_linear_init=True,
+        extensions=(GSDE(),),
+    )
+    _, context = agent.make_context(1_000)
+    params = agent.init(jax.random.PRNGKey(0), context).actor_state.params
+    matrices = [
+        leaf
+        for path, leaf in jax.tree_util.tree_leaves_with_path(params)
+        if "noise_std" in jax.tree_util.keystr(path)
+    ]
+    assert len(matrices) == 1
+    np.testing.assert_array_equal(matrices[0], np.full(matrices[0].shape, -0.5))
 
 
 def test_ppos_own_initialisation_leaves_torchs_bounds() -> None:

@@ -25,6 +25,8 @@ from ajax.agents.sweep import (
     Sweep,
     by_configuration,
     configuration_label,
+    extension_fields,
+    extensions_with,
     member_row,
     member_values,
 )
@@ -884,14 +886,16 @@ class ActorCritic:
 
     def sweepable_fields(self) -> frozenset[str]:
         """The fields this agent's sweep may vary: :attr:`sweepable`, less
-        those this configuration captures when built."""
-        return self.sweepable
+        those this configuration captures when built, and its extensions'
+        (``"MEW.speed"``, :func:`~ajax.agents.sweep.extension_fields`)."""
+        return self.sweepable.union(extension_fields(self.extension_stack.extensions))
 
     def member(self, values: Mapping[str, Any]) -> "ActorCritic":
         """This agent as one member of a sweep: the fields named in values
         set to them, traced numbers, and what construction built from them
         rebuilt (derived_at_construction: the optimiser configs, from the
-        learning rates; ajax.agents.sweep).
+        learning rates; ajax.agents.sweep). An extension's fields are set
+        on a copy of it, in a stack of the member's own.
 
         The copy is not constructed again: a sweepable field is one no
         construction check reads, and a traced value could not be checked.
@@ -899,8 +903,14 @@ class ActorCritic:
         keeps what trains what the run config logs: a sweep logs each
         member's values in its own run config."""
         member = copy.copy(self)
+        extensions = self.extension_stack.extensions
+        own = extension_fields(extensions)
         for name, value in values.items():
-            object.__setattr__(member, name, value)
+            if name not in own:
+                object.__setattr__(member, name, value)
+        if own.keys() & values.keys():
+            stack = ExtensionStack(extensions_with(extensions, values))
+            object.__setattr__(member, "extension_stack", stack)
         for name, targets in self.derived_at_construction.items():
             for built, held in targets if name in values else ():
                 rebuilt = getattr(member, built).replace(**{held: values[name]})
@@ -1041,8 +1051,9 @@ class ActorCritic:
                 all in this one program (``ajax.agents.sweep``): a dict of
                 value lists, whose grid is trained, or a list of
                 configurations, over the agent's sweepable fields
-                (:meth:`sweepable_fields`). A sweep resumes with the same
-                seed and sweep.
+                (:meth:`sweepable_fields`), its extensions' named
+                ``"<class>.<field>"`` (``{"MEW.speed": [1e-6, 1e-4]}``). A
+                sweep resumes with the same seed and sweep.
             devices: JAX devices (``jax.devices()``) to split the members
                 over, each training a slice of them at the same time; the
                 results come back on the first. A member trains as it does
@@ -1241,6 +1252,10 @@ class ActorCritic:
                 list(found[0]),
                 self.unsweepable,
             )
+            # Each extension's own checks read its swept values, as a separate
+            # run's construction would (MEW: a speed not negative).
+            for configuration in found:
+                extensions_with(self.extension_stack.extensions, configuration)
             if in_python:
                 raise ValueError(
                     "A Gymnasium environment trains its seeds one after"

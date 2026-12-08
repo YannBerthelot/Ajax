@@ -286,6 +286,11 @@ class Extension:
     #: The capabilities it gives the other extensions of its stack (MCPretrain:
     #: ``phi_star``).
     provides: ClassVar[frozenset[str]] = frozenset()
+    #: The fields a sweep may vary in one program, as ``"<class>.<field>"``
+    #: (``ajax.agents.sweep``): numbers its phases read while training, from
+    #: which construction keeps nothing. Each is covered by a test that a
+    #: sweep trains as separate runs of its configurations would.
+    sweepable: ClassVar[frozenset[str]] = frozenset()
     #: The agent-context keys it cannot work without (:meth:`bind_to_agent`).
     context: ClassVar[frozenset[str]] = frozenset()
     #: The :class:`ExtensionContext` fields its ``pretrain`` reads (``env_args``,

@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Extensions' fields sweep in one program.** `train`'s `sweep` takes an
+  extension's sweepable fields as `"<class>.<field>"`, beside the agent's:
+  `sweep={"MEW.speed": [1e-6, 1e-4]}`. An extension opts its fields in with
+  a `sweepable` class attribute; `MEW.speed` and `KernelRepulsion.coef` are
+  the first. Each configuration's values pass the extension's own checks
+  before training.
 - **Implementation details sweep in one program, for every agent.** `train`'s
   `sweep` now varies, on every agent of the shared training loop, `adam_eps`
   (now a setting of each agent, at its reference value), `max_grad_norm`,

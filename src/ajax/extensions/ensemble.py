@@ -60,6 +60,7 @@ class KernelRepulsion(Extension):
     coef: float = 0.1
     name: str = "kernel_repulsion"
     requires: ClassVar[frozenset[str]] = frozenset({"critic_ensemble", "q_critic"})
+    sweepable: ClassVar[frozenset[str]] = frozenset({"coef"})
     batch_keys: ClassVar[Mapping[str, frozenset[str]]] = {
         "critic_loss": frozenset({"actions", "critic_params", "critic_state"})
     }

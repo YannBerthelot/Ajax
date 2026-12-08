@@ -215,6 +215,7 @@ class TD3(TD3Wiring):
             carries,
             self.num_critics,
             clip_fraction,
+            context.extensions.critic_objective,
         )
         agent_state, aux, grad_norm, metrics = update_steps.critic_step(
             agent_state,
@@ -331,15 +332,17 @@ def compute_critic_loss(
     carries: Optional[RecurrentCarries],
     num_critics: int,
     clip_fraction: jax.Array,
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]],
     params: FrozenDict,
     target_q: jax.Array,
 ) -> tuple[jax.Array, ValueAuxiliaries]:
     """Every critic regresses on the one target; their squared errors are
     summed, as the reference sums its two critics' MSEs:
     compute_mean_critic_loss averages them, and averaging would halve the
-    gradient, which Adam's eps then weighs twice as much."""
+    gradient, which Adam's eps then weighs twice as much. objective, an
+    extension's, replaces each critic's mean squared error (None keeps it)."""
     loss, aux = compute_mean_critic_loss(
-        params, critic, batch.obs, batch.action, target_q, carries
+        params, critic, batch.obs, batch.action, target_q, carries, objective
     )
     loss = loss * num_critics
     return loss, ValueAuxiliaries(

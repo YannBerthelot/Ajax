@@ -88,6 +88,11 @@ WARMUP = (
     " seed phase yet, and it takes no expert_policy"
 )
 OWN_STORE = "the agent's own collector does not run choose_replay_action yet"
+OWN_CRITIC_LOSS = (
+    "critic_objective is folded where the critics regress by mean squared"
+    " error (ajax.agents.critics, PPO's value loss); this agent's critic loss"
+    " is written apart, or is distributional, expectile or Huber"
+)
 ROLLOUT_REWARD = "APG's closed-loop rollout passes the features no reward yet"
 FEATURES = (
     "ExpertActionInput ExpertStateInput TrainingProgressInput PIDTermsInput"
@@ -161,7 +166,7 @@ GAPS: dict[str, dict[str, str]] = {
             "TDMPC2 TDMPC2MultiTask",
         ),
         **dict.fromkeys(
-            ("JSRLCurriculum", "MCPretrain", "BiasVorePenalty", "cnn"),
+            ("JSRLCurriculum", "MCPretrain", "BiasVorePenalty", "EVarEst", "cnn"),
             "TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask",
         ),
         # Neither has a discrete form: DreamerV3's discrete row refuses them.
@@ -197,6 +202,10 @@ GAPS: dict[str, dict[str, str]] = {
         **dict.fromkeys(
             "ExpertGains OuterLoopReference ResidualPolicy".split(), "REINFORCE"
         ),
+    },
+    OWN_CRITIC_LOSS: {
+        "EVarEst": "REDQ TQC ASAC RVISAC AVG IQL APO APO/discrete REINFORCE"
+        " REINFORCE/discrete DQN PQN"
     },
     ROLLOUT_REWARD: {"PreviousReward": "APG"},
     GSDE_OFF_POLICY: {

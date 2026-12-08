@@ -216,7 +216,9 @@ class CrossQ(CrossQWiring):
                 ),
                 target_value_at=target_value_at,
             )
-            loss, aux = compute_q_regression_loss(current_q_values, target)
+            loss, aux = compute_q_regression_loss(
+                current_q_values, target, context.extensions.critic_objective
+            )
             extra, loss_metrics = update_steps.compute_extensions_critic_loss(
                 context.extensions,
                 agent_state,

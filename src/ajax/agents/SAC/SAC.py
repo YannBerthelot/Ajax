@@ -249,6 +249,7 @@ class SAC(SACWiring):
                 batch.action,
                 target_q,
                 carries=carries,
+                objective=context.extensions.critic_objective,
             )
             if self.memory is None:
                 return loss, aux

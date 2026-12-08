@@ -17,6 +17,7 @@ where it may act. Every other phase keeps a default that changes nothing.
 | `reward` | after each rollout, before the agent's targets | replace the rollout's rewards, and update the extension's own state | in list order, each sees the previous result |
 | `on_target` | at each critic update | change the TD or value target, and log metrics | in list order, each sees the previous result |
 | `critic_loss` | at each critic update | add a term to the critic loss, and log metrics | summed |
+| `critic_objective` | at each critic update, on SAC, TD3, CrossQ and PPO | replace the critics' mean squared error by another regression loss of their predictions on the targets (`EVarEst`); the agent keeps its own factors around it | one per stack |
 | `actor_loss` | at each actor update | add a term to the actor loss, and log metrics | summed |
 | `action` | at each collection step | replace the action the agent would take; after the warm-up's choice it may also write `replay_action`, the action the replay stores (`CHEQ`'s RL action) | the last proposal wins |
 | `eval_action` | at each evaluation step, on the agents evaluating through the shared loop | replace the executed action | the last proposal wins |

@@ -100,6 +100,7 @@ class PPOWiring(
             "reward",
             "on_target",
             "critic_loss",
+            "critic_objective",
             "actor_loss",
             "transform_action",
             "actuate",

@@ -44,6 +44,12 @@ class CrossQWiring(
 ):
     """CrossQ's base: the families it belongs to and its declarations."""
 
+    #: The replay family's phases, and its critics' loss in place of their
+    #: mean squared error (critic_objective).
+    supported_extension_phases = ReplayAgent.supported_extension_phases.union(
+        {"critic_objective"}
+    )
+
     # -- Declarations: what the framework and the extensions read ------------
     name = "CrossQ"
     #: The numbers a sweep may vary in one program (ActorCritic.sweepable),

@@ -45,6 +45,12 @@ class TD3Wiring(
     """TD3's base: the families it belongs to, the generic options it
     exposes at their usual defaults, and its declarations."""
 
+    #: The replay family's phases, and its critics' loss in place of their
+    #: mean squared error (critic_objective).
+    supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
+        {"critic_objective"}
+    )
+
     #: Collection's action selection, in place of TD3's Gaussian exploration
     #: (AjaxExperiments' TD3 variants).
     action_pipeline: Optional[Callable] = None

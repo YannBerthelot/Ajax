@@ -45,8 +45,10 @@ def compute_mean_critic_loss(
     actions: jax.Array,
     target_q: jax.Array,
     carries: Optional[RecurrentCarries] = None,
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]] = None,
 ) -> Tuple[jax.Array, CoreCriticAux]:
-    """MSE critic loss against a pre-computed target.
+    """MSE critic loss against a pre-computed target, or objective's
+    (compute_q_regression_loss).
 
     The target_q is computed by compute_td_target + optional modifiers,
     and must already be stop_gradient'd.
@@ -58,7 +60,7 @@ def compute_mean_critic_loss(
         jax.lax.stop_gradient(actions),
         carries,
     )
-    return compute_q_regression_loss(q_preds, target_q)
+    return compute_q_regression_loss(q_preds, target_q, objective)
 
 
 def ensemble_members(
@@ -120,16 +122,22 @@ def q_network_value_readers(
 
 
 def compute_q_regression_loss(
-    q_preds: jax.Array, target_q: jax.Array
+    q_preds: jax.Array,
+    target_q: jax.Array,
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]] = None,
 ) -> Tuple[jax.Array, CoreCriticAux]:
     """The critics' mean squared error to target_q, which no gradient
     flows back through (the callers stop it), and its logs, from their
     predictions q_preds (the ensemble axis first),
     however the agent computed them: compute_mean_critic_loss's pass or
-    CrossQ's joint one."""
+    CrossQ's joint one. objective(q_preds, target_q), an extension's
+    (ExtensionStack.critic_objective), replaces the mean squared error."""
     prediction_variance = q_preds.var(axis=0, keepdims=True)
 
-    total_loss = jnp.mean((q_preds - target_q) ** 2)
+    if objective is None:
+        total_loss = jnp.mean((q_preds - target_q) ** 2)
+    else:
+        total_loss = objective(q_preds, target_q)
     q_pred_min = jnp.min(q_preds, axis=0)
 
     return total_loss, CoreCriticAux(

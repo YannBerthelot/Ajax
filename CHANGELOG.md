@@ -6,6 +6,21 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **An extension can replace the critics' loss.** A new phase,
+  `critic_objective(predictions, targets)`, puts an extension's regression
+  loss in place of the critics' mean squared error on SAC, TD3, CrossQ and
+  PPO; each agent keeps its own factors around it (TD3's sum over its
+  critics, PPO's `vf_coef * 0.5`). A stack holds one such extension, and
+  PPO takes one only with `clip_value_loss=False`. Every run without one is
+  unchanged.
+- **EVarEst** (`ajax.extensions.evarest.EVarEst`): the critics regress by
+  `alpha * bias^2 + (1 - alpha) * variance` of each critic's residuals
+  (Berthelot et al., EWRL 2025), with `alpha = 0` (AVEC's residual
+  variance) allowed. `scaling="twice"`, the default, trains `2 L(alpha)` as
+  the authors' code did; `"over_alpha"` trains the paper's written
+  `L(alpha) / alpha`. `EVarEst.alpha` sweeps in one program. Unlike
+  `BiasVorePenalty`, each critic of an ensemble has its own bias and
+  variance, and on PPO the loss sits inside `vf_coef`.
 - **Extensions' fields sweep in one program.** `train`'s `sweep` takes an
   extension's sweepable fields as `"<class>.<field>"`, beside the agent's:
   `sweep={"MEW.speed": [1e-6, 1e-4]}`. An extension opts its fields in with

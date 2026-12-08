@@ -2763,6 +2763,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.base.Extension.critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.base.Extension.actor_loss" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3020,6 +3031,17 @@
   
     <nav class="md-nav" aria-label="ExtensionStack">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.base.ExtensionStack.critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_objective
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#ajax.extensions.base.ExtensionStack.sets_temperature" class="md-nav__link">
@@ -5694,6 +5716,45 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ajax.extensions.evarest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evarest
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="evarest">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.evarest.EVarEst" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EVarEst
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.evarest.evarest_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evarest_objective
+      
+    </span>
+  </a>
   
 </li>
         
@@ -6578,6 +6639,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.base.Extension.critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.base.Extension.actor_loss" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6835,6 +6907,17 @@
   
     <nav class="md-nav" aria-label="ExtensionStack">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.base.ExtensionStack.critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_objective
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#ajax.extensions.base.ExtensionStack.sets_temperature" class="md-nav__link">
@@ -9518,6 +9601,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ajax.extensions.evarest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evarest
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="evarest">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.evarest.EVarEst" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EVarEst
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.evarest.evarest_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evarest_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ajax.extensions.instrumentation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -10001,6 +10123,8 @@ phase, in list order.</p>
 <code>pretrain</code>     one-shot, before the training loop (MC/BC pre-training)
 <code>on_target</code>    transform the TD / value target
 <code>critic_loss</code>  extra additive critic-loss term (summed over extensions)
+<code>critic_objective</code> the critics' regression loss in place of the agent's
+                 mean squared error (one extension of a stack at most)
 <code>actor_loss</code>   extra additive actor-loss term (summed over extensions)
 <code>action</code>       override the collection-time action (<code>None</code> = defer;
                  the last non-None proposal in the stack wins)
@@ -10350,6 +10474,32 @@ module docstring).</p>
 
         <p>Extra additive critic-loss term (summed across extensions); or
 <code>(term, metrics)</code>.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.base.Extension.critic_objective" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">critic_objective</span>
+
+
+<a href="#ajax.extensions.base.Extension.critic_objective" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">critic_objective</span><span class="p">(</span><span class="n">predictions</span><span class="p">,</span> <span class="n">targets</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The critics' regression loss, in place of the agent's mean squared
+error: predictions are the critics' values with the ensemble axis
+first (one member for a single critic), targets broadcast against one
+member's and no gradient flows back through them. The agent keeps its
+own factors around it (PPO's vf_coef * 0.5, TD3's sum over its
+critics). The default is that mean squared error; one extension of a
+stack at most overrides it (ExtensionStack.critic_objective).</p>
 
 
     </div>
@@ -10882,6 +11032,32 @@ Hashable (so it can be a JIT static argument) iff its extensions are.</p>
 
 
 
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="ajax.extensions.base.ExtensionStack.critic_objective" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">critic_objective</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#ajax.extensions.base.ExtensionStack.critic_objective" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">critic_objective</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The critics' regression loss an extension of the stack puts in
+place of the agent's mean squared error (Extension.critic_objective);
+None, the agent's own, when none does.</p>
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-attribute">
 
@@ -18570,6 +18746,151 @@ continuous ones).</p>
 
 
 
+<h2 id="ajax.extensions.evarest" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.extensions.evarest</span>
+
+
+<a href="#ajax.extensions.evarest" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>EVarEst: the critics' regression loss traded between the residuals' bias
+and their variance (Berthelot, Mathieu, Akrour &amp; Preux, "EVarEst:
+Error-Variance penalized Estimation for Deep Reinforcement Learning", EWRL
+2025, eqs. 5-6).</p>
+<p>With delta the residuals of one critic on a batch (prediction minus target),
+the paper's objective is</p>
+<div class="highlight"><pre><span></span><code>L(alpha) = alpha * mean(delta)^2 + (1 - alpha) * var(delta),
+</code></pre></div>
+<p>the population variance (ddof 0) over the batch. alpha = 0.5 gives half the
+mean squared error, alpha = 0 is AVEC's residual variance (Flet-Berliac et
+al., ICLR 2021), invariant to a constant shift of the targets, and alpha = 1
+keeps the bias alone. Every alpha &gt; 0 has the same minimiser at any positive
+scale; the scale matters only through the optimiser (Adam's eps, a gradient
+clip shared with the actor), so it is a setting:</p>
+<ul>
+<li><code>"twice"</code>: 2 L(alpha), what the authors' code trains
+  (YannBerthelot/BiVWAC@a4057d69, stable_baselines3/common/bivwac_core.py
+  lines 7-11 and 38-40). The mean squared error at alpha = 0.5, the variance
+  term at that scale for every alpha, and alpha = 0 allowed.</li>
+<li><code>"over_alpha"</code>: L(alpha) / alpha = MSE + (1 - 2 alpha) / alpha * var,
+  the paper's eq. 6. The mean squared error at alpha = 0.5; alpha &gt; 0.</li>
+</ul>
+<p>Each critic of an ensemble has its own bias and variance, as in the authors'
+code, where each twin critic's loss is its own (bivwac_sac.py lines
+388-396): pooling the critics' residuals into one variance would add a term
+pulling their levels together.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.extensions.evarest.EVarEst" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">EVarEst</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#ajax.extensions.evarest.EVarEst" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">EVarEst</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">scaling</span><span class="o">=</span><span class="s1">&#39;twice&#39;</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">&#39;evarest&#39;</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="Extension (ajax.extensions.base.Extension)" href="#ajax.extensions.base.Extension">Extension</a></code></p>
+
+
+
+        <p>The critics regress by EVarEst's loss (:func:<code>evarest_objective</code>) in
+place of their mean squared error. On PPO it needs
+<code>clip_value_loss=False</code>: its clip acts on each squared error.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.extensions.evarest.evarest_objective" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">evarest_objective</span>
+
+
+<a href="#ajax.extensions.evarest.evarest_objective" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">evarest_objective</span><span class="p">(</span><span class="n">predictions</span><span class="p">,</span> <span class="n">targets</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">scaling</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>EVarEst's loss of the critics' predictions (ensemble axis first)
+against targets (broadcast against one member's): each member's
+alpha * bias^2 + (1 - alpha) * variance of its residuals over the
+batch, scaled (the module docstring), then averaged over the members.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
 <h2 id="ajax.extensions.instrumentation" class="doc doc-heading">
             <span class="doc doc-object-name doc-module-name">ajax.extensions.instrumentation</span>
 
@@ -18849,6 +19170,10 @@ passes it, and an on-policy agent has none (it keeps its rollout).</p>
 
 
         <p>EVarEst critic objective as a <code>critic_loss</code> extension.</p>
+<p>:class:<code>ajax.extensions.evarest.EVarEst</code> is the paper's objective in
+place of the critics' loss: alpha = 0 allowed, each critic's own bias
+and variance, inside PPO's <code>vf_coef</code>. This additive form pools an
+ensemble's residuals into one variance.</p>
 <p>Ports the additive form of EVAREST's
 :func:<code>make_evarest_loss</code> / :func:<code>make_evarest_ppo_loss</code> /
 :func:<code>make_evarest_td_loss</code>. The agent's vanilla critic loss

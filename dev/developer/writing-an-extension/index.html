@@ -3299,6 +3299,12 @@ extensions were given.</p>
 <td>SAC, TD3, TQC, REDQ, ASAC, RVISAC, CrossQ, IQL, AVG, DQN, PQN, PPO, APO</td>
 </tr>
 <tr>
+<td><code>critic_objective(predictions, targets)</code></td>
+<td>the critics' regression loss in place of their mean squared error: <code>predictions</code> with the ensemble axis first, <code>targets</code> broadcast against one member's (PPO: one member, and <code>clip_value_loss=False</code>)</td>
+<td>one per stack</td>
+<td>SAC, TD3, CrossQ, PPO</td>
+</tr>
+<tr>
 <td><code>actor_loss(agent_state, ext_state, batch, context)</code></td>
 <td>a term added to the actor loss, or <code>(term, metrics)</code></td>
 <td>summed</td>

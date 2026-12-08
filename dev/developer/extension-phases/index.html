@@ -3038,6 +3038,12 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 <td>summed</td>
 </tr>
 <tr>
+<td><code>critic_objective</code></td>
+<td>at each critic update, on SAC, TD3, CrossQ and PPO</td>
+<td>replace the critics' mean squared error by another regression loss of their predictions on the targets (<code>EVarEst</code>); the agent keeps its own factors around it</td>
+<td>one per stack</td>
+</tr>
+<tr>
 <td><code>actor_loss</code></td>
 <td>at each actor update</td>
 <td>add a term to the actor loss, and log metrics</td>

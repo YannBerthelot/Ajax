@@ -3125,7 +3125,7 @@
 <p>An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-five of them,
+or measurements logged at each evaluation. Ajax ships forty-six of them,
 listed in the <a href="#catalogue">catalogue</a>. This page shows how to pass them, which
 agent takes which, and what each one does.</p>
 <h2 id="using-extensions">Using extensions<a class="headerlink" href="#using-extensions" title="Permanent link">&para;</a></h2>
@@ -3181,8 +3181,8 @@ REINFORCE and the world models takes both (<a href="../expert-guidance/">Expert 
 loss term, the action taken, a metric at evaluation. The
 <a href="#catalogue">catalogue</a> names each extension's phases, and
 <a href="../../developer/extension-phases/">Extension phases</a> describes what each one
-receives. There are fifteen: <code>pretrain</code>, <code>reward</code>, <code>observe</code>, <code>on_target</code>,
-<code>critic_loss</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>transform_action</code>,
+receives. There are sixteen: <code>pretrain</code>, <code>reward</code>, <code>observe</code>, <code>on_target</code>,
+<code>critic_loss</code>, <code>critic_objective</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>transform_action</code>,
 <code>actuate</code>, <code>choose_warmup_action</code>, <code>choose_replay_action</code>, <code>track_memory</code>,
 <code>post_update</code> and <code>eval_metrics</code>.</p>
 <p>The phases an agent runs are those its code declares, in
@@ -3198,16 +3198,20 @@ others depend on what the agent's update and collection have:</p>
 </thead>
 <tbody>
 <tr>
-<td>SAC, TD3, REDQ, CrossQ, ASAC, RVISAC, IQL</td>
+<td>SAC, TD3, CrossQ</td>
 <td>all but <code>reward</code></td>
 </tr>
 <tr>
+<td>REDQ, ASAC, RVISAC, IQL</td>
+<td>all but <code>reward</code> and <code>critic_objective</code></td>
+</tr>
+<tr>
 <td>TQC</td>
-<td>all but <code>reward</code> and <code>choose_warmup_action</code></td>
+<td>all but <code>reward</code>, <code>critic_objective</code> and <code>choose_warmup_action</code></td>
 </tr>
 <tr>
 <td>AVG</td>
-<td>all but <code>reward</code> and <code>choose_replay_action</code></td>
+<td>all but <code>reward</code>, <code>critic_objective</code> and <code>choose_replay_action</code></td>
 </tr>
 <tr>
 <td>PPO</td>
@@ -3215,11 +3219,11 @@ others depend on what the agent's update and collection have:</p>
 </tr>
 <tr>
 <td>APO</td>
-<td>all but <code>reward</code>, <code>choose_warmup_action</code> and <code>choose_replay_action</code></td>
+<td>all but <code>reward</code>, <code>critic_objective</code>, <code>choose_warmup_action</code> and <code>choose_replay_action</code></td>
 </tr>
 <tr>
 <td>DQN</td>
-<td>all but <code>reward</code>, <code>actor_loss</code>, <code>transform_action</code> and <code>actuate</code></td>
+<td>all but <code>reward</code>, <code>critic_objective</code>, <code>actor_loss</code>, <code>transform_action</code> and <code>actuate</code></td>
 </tr>
 <tr>
 <td>PQN</td>
@@ -3935,6 +3939,12 @@ expert needs its memory in <code>features</code> (<code>ExpertStateInput</code>,
 <td>Adds a penalty on the variance of the critic's residual, set by <code>alpha</code> (0.5 adds nothing) (<a href="../../api/extensions/#ajax.extensions.instrumentation.BiasVorePenalty">details</a>).</td>
 <td><code>critic_loss</code></td>
 <td>PPO, APO, DQN, PQN and the off-policy actor-critics but TQC</td>
+</tr>
+<tr>
+<td><code>EVarEst</code></td>
+<td>The critics regress by EVarEst's loss in place of their mean squared error: <code>alpha</code> weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), <code>scaling</code> sets <code>2 L(alpha)</code>, the authors' code, or <code>L(alpha) / alpha</code>, the paper's eq. 6 (<a href="../../api/extensions/#ajax.extensions.evarest.EVarEst">details</a>).</td>
+<td><code>critic_objective</code></td>
+<td>SAC, TD3, CrossQ and PPO (with <code>clip_value_loss=False</code>)</td>
 </tr>
 </tbody>
 </table>

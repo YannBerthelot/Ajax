@@ -3385,6 +3385,21 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>An extension can replace the critics' loss.</strong> A new phase,
+  <code>critic_objective(predictions, targets)</code>, puts an extension's regression
+  loss in place of the critics' mean squared error on SAC, TD3, CrossQ and
+  PPO; each agent keeps its own factors around it (TD3's sum over its
+  critics, PPO's <code>vf_coef * 0.5</code>). A stack holds one such extension, and
+  PPO takes one only with <code>clip_value_loss=False</code>. Every run without one is
+  unchanged.</li>
+<li><strong>EVarEst</strong> (<code>ajax.extensions.evarest.EVarEst</code>): the critics regress by
+  <code>alpha * bias^2 + (1 - alpha) * variance</code> of each critic's residuals
+  (Berthelot et al., EWRL 2025), with <code>alpha = 0</code> (AVEC's residual
+  variance) allowed. <code>scaling="twice"</code>, the default, trains <code>2 L(alpha)</code> as
+  the authors' code did; <code>"over_alpha"</code> trains the paper's written
+  <code>L(alpha) / alpha</code>. <code>EVarEst.alpha</code> sweeps in one program. Unlike
+  <code>BiasVorePenalty</code>, each critic of an ensemble has its own bias and
+  variance, and on PPO the loss sits inside <code>vf_coef</code>.</li>
 <li><strong>Extensions' fields sweep in one program.</strong> <code>train</code>'s <code>sweep</code> takes an
   extension's sweepable fields as <code>"&lt;class&gt;.&lt;field&gt;"</code>, beside the agent's:
   <code>sweep={"MEW.speed": [1e-6, 1e-4]}</code>. An extension opts its fields in with

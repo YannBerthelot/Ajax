@@ -3352,6 +3352,35 @@
 <td>not yet</td>
 </tr>
 <tr>
+<td><code>EVarEst</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>yes</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+</tr>
+<tr>
 <td><code>EpsilonGreedyPresample</code></td>
 <td>yes</td>
 <td>yes</td>
@@ -4485,6 +4514,7 @@
 <li><code>EDGEExploration</code> needs continuous_actions: not on UDRL/discrete, DAgger/discrete, DreamerV3/discrete, DQN, PQN</li>
 <li><code>EDGEExploration</code> needs continuous_actions, off_policy: not on PPO/discrete, APO/discrete, REINFORCE/discrete</li>
 <li><code>EDGEExploration</code> needs off_policy: not on APG, PPO, APO, REINFORCE</li>
+<li><code>EVarEst</code> needs critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>EpsilonGreedyPresample</code> needs actor, continuous_actions: not on DQN</li>
 <li><code>EpsilonGreedyPresample</code> needs actor, continuous_actions, replay: not on PQN</li>
 <li><code>EpsilonGreedyPresample</code> needs continuous_actions: not on UDRL/discrete, DAgger/discrete, DreamerV3/discrete</li>
@@ -4627,7 +4657,7 @@
 <li>the agent binds no context for it yet: <code>BellmanPretrain</code> on ASAC RVISAC DQN IQL; <code>CloningPretrain</code> on APG PPO UDRL; <code>RepresentationProbe</code> on APG UDRL UDRL/discrete</li>
 <li>its collector steps the env itself, with no track_memory phase yet: <code>BumplessTracking</code> on APG UDRL UDRL/discrete</li>
 <li>no form for this agent yet (cross-entropy for discrete actors; a policy's encoder): <code>CloningPretrain</code> on PPO/discrete APO/discrete UDRL/discrete DAgger/discrete DreamerV3/discrete; <code>ImitationLoss</code> on PPO/discrete APO/discrete UDRL/discrete DAgger/discrete DreamerV3/discrete; <code>CriticDiagnostics</code> on UDRL UDRL/discrete DAgger DAgger/discrete</li>
-<li>world models fold no loss phase for extensions and build their own encoders: <code>CriticBlend</code> on TDMPC2 TDMPC2MultiTask; <code>IBRL</code> on TDMPC2 TDMPC2MultiTask; <code>KernelRepulsion</code> on TDMPC2 TDMPC2MultiTask; <code>LCBGatedBootstrap</code> on TDMPC2 TDMPC2MultiTask; <code>MCVarianceCorrection</code> on TDMPC2 TDMPC2MultiTask; <code>OnlineBC</code> on TDMPC2 TDMPC2MultiTask; <code>ValueBox</code> on TDMPC2 TDMPC2MultiTask; <code>ExpertValueMetrics</code> on TDMPC2 TDMPC2MultiTask; <code>ImitationLoss(q_filter=True)</code> on TDMPC2 TDMPC2MultiTask; <code>ImitationLoss(target='replay', alpha=2.5)</code> on TDMPC2 TDMPC2MultiTask; <code>ConservativeQ</code> on TDMPC2 TDMPC2MultiTask; <code>CalQL</code> on TDMPC2 TDMPC2MultiTask; <code>TargetBC</code> on TDMPC2 TDMPC2MultiTask; <code>JSRLCurriculum</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>MCPretrain</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>BiasVorePenalty</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>cnn</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>EDGEExploration</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>EpsilonGreedyPresample</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>BellmanPretrain</code> on TDMPC2 TDMPC2MultiTask; <code>CloningPretrain</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>ImitationLoss</code> on TDMPC2 DreamerV3 TDMPC2MultiTask</li>
+<li>world models fold no loss phase for extensions and build their own encoders: <code>CriticBlend</code> on TDMPC2 TDMPC2MultiTask; <code>IBRL</code> on TDMPC2 TDMPC2MultiTask; <code>KernelRepulsion</code> on TDMPC2 TDMPC2MultiTask; <code>LCBGatedBootstrap</code> on TDMPC2 TDMPC2MultiTask; <code>MCVarianceCorrection</code> on TDMPC2 TDMPC2MultiTask; <code>OnlineBC</code> on TDMPC2 TDMPC2MultiTask; <code>ValueBox</code> on TDMPC2 TDMPC2MultiTask; <code>ExpertValueMetrics</code> on TDMPC2 TDMPC2MultiTask; <code>ImitationLoss(q_filter=True)</code> on TDMPC2 TDMPC2MultiTask; <code>ImitationLoss(target='replay', alpha=2.5)</code> on TDMPC2 TDMPC2MultiTask; <code>ConservativeQ</code> on TDMPC2 TDMPC2MultiTask; <code>CalQL</code> on TDMPC2 TDMPC2MultiTask; <code>TargetBC</code> on TDMPC2 TDMPC2MultiTask; <code>JSRLCurriculum</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>MCPretrain</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>BiasVorePenalty</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>EVarEst</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>cnn</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>EDGEExploration</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>EpsilonGreedyPresample</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>BellmanPretrain</code> on TDMPC2 TDMPC2MultiTask; <code>CloningPretrain</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>ImitationLoss</code> on TDMPC2 DreamerV3 TDMPC2MultiTask</li>
 <li>imagination has no observation for the expert to read: inherent, refused as unwired: <code>ExpertActionInput</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>ExpertStateInput</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask</li>
 <li>it trains offline on logged observations, which hold no feature columns: inherent, refused as unwired: <code>TrainingProgressInput</code> on TDMPC2MultiTask; <code>PIDTermsInput</code> on TDMPC2MultiTask; <code>PreviousAction</code> on TDMPC2MultiTask; <code>PreviousReward</code> on TDMPC2MultiTask</li>
 <li>the cnn options are not on this agent yet: <code>cnn</code> on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO APO/discrete DAgger DAgger/discrete IQL REINFORCE REINFORCE/discrete</li>
@@ -4635,6 +4665,7 @@
 <li>memory on this agent has no published form to follow yet: <code>memory</code> on AVG CrossQ UDRL UDRL/discrete</li>
 <li>TD-MPC2's own collector does not run the choose_warmup_action phase in its seed phase yet, and it takes no expert_policy: <code>ExpertWarmup</code> on TDMPC2</li>
 <li>REINFORCE takes no expert and folds no loss phase for extensions yet: <code>BiasVorePenalty</code> on REINFORCE REINFORCE/discrete; <code>BumplessTracking</code> on REINFORCE REINFORCE/discrete; <code>CloningPretrain</code> on REINFORCE REINFORCE/discrete; <code>ExpertActionInput</code> on REINFORCE REINFORCE/discrete; <code>ExpertStateInput</code> on REINFORCE REINFORCE/discrete; <code>ImitationLoss</code> on REINFORCE REINFORCE/discrete; <code>ExpertGains</code> on REINFORCE; <code>OuterLoopReference</code> on REINFORCE; <code>ResidualPolicy</code> on REINFORCE</li>
+<li>critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: <code>EVarEst</code> on REDQ TQC ASAC RVISAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete DQN PQN</li>
 <li>APG's closed-loop rollout passes the features no reward yet: <code>PreviousReward</code> on APG</li>
 <li>gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: <code>GSDE</code> on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask</li>
 <li>only PPO folds the reward phase (GAIL's AdversarialReward): <code>AdversarialReward</code> on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask</li>

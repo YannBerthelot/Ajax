@@ -127,8 +127,14 @@ def test_the_losses_keep_their_value_at_alpha_one_half() -> None:
 #: Adam moves a parameter by up to its learning rate a step whatever its
 #: gradient's size, so where a gradient is near zero, rounding (bias^2 +
 #: variance against the mean of squares) can move it by a step or two the
-#: other way: CrossQ's learning rate, 1e-3, is the largest of the four.
+#: other way: CrossQ's learning rate, 1e-3, is the largest of the four. Over
+#: many updates such a difference changes an action, and the runs part, so
+#: the equality is checked after the first update alone.
 ADAM_STEPS = 2e-3
+#: The env steps that end on the first update (the critic's Adam counts one
+#: step there): the off-policy agents update once learning_starts' 8 steps
+#: are in, PPO once a rollout of 2 envs x 8 steps is in.
+FIRST_UPDATE = {"SAC": 8, "TD3": 8, "CrossQ": 8, "PPO": 16}
 
 OFF_POLICY: dict[str, Any] = {"n_envs": 2, "buffer_size": 64, "batch_size": 8}
 OFF_POLICY.update({"learning_starts": 8})
@@ -138,10 +144,10 @@ ON_POLICY.update({"clip_value_loss": False})
 AGENTS = ["SAC", "TD3", "CrossQ", "PPO"]
 
 
-def _trained(name: str, extensions: tuple) -> list[jax.Array]:
+def _trained(name: str, extensions: tuple, n_timesteps: int) -> list[jax.Array]:
     settings = ON_POLICY if name == "PPO" else OFF_POLICY
     agent = getattr(ajax, name)("Pendulum-v1", **settings, extensions=extensions)
-    state, _ = agent.train(seed=0, n_timesteps=32, logging_config=None)
+    state, _ = agent.train(seed=0, n_timesteps=n_timesteps, logging_config=None)
     return [
         leaf
         for leaf in jax.tree_util.tree_leaves(state)
@@ -153,7 +159,9 @@ def _trained(name: str, extensions: tuple) -> list[jax.Array]:
 def test_an_agent_at_alpha_one_half_trains_as_with_its_own_loss(name: str) -> None:
     """Catches an agent applying the objective to other predictions or
     targets than its loss's (CrossQ's next-state half, another critic)."""
-    own, evarest = _trained(name, ()), _trained(name, (EVarEst(alpha=0.5),))
+    steps = FIRST_UPDATE[name]
+    own = _trained(name, (), steps)
+    evarest = _trained(name, (EVarEst(alpha=0.5),), steps)
     assert len(own) == len(evarest)
     for a, b in zip(own, evarest, strict=False):
         np.testing.assert_allclose(a, b, atol=ADAM_STEPS)
@@ -162,7 +170,8 @@ def test_an_agent_at_alpha_one_half_trains_as_with_its_own_loss(name: str) -> No
 @pytest.mark.parametrize("name", AGENTS)
 def test_an_agent_at_alpha_zero_trains_otherwise(name: str) -> None:
     """Catches an agent declaring critic_objective without folding it."""
-    own, evarest = _trained(name, ()), _trained(name, (EVarEst(alpha=0.0),))
+    own = _trained(name, (), 32)
+    evarest = _trained(name, (EVarEst(alpha=0.0),), 32)
     assert any(
         not np.allclose(a, b, atol=5 * ADAM_STEPS)
         for a, b in zip(own, evarest, strict=False)

@@ -249,7 +249,10 @@ def sample_and_burnin_sequences(
         sample_key,
     )
     # The replay keeps the env's own rewards (get_batch_from_buffer).
-    reward_stats = reward_statistics(agent_state.collector_state.env_state)
+    collector = agent_state.collector_state
+    reward_stats = reward_statistics(
+        collector.env_state, collector.swept_reward_normalization
+    )
     if reward_stats is not None:
         window = {
             **window,
@@ -396,7 +399,10 @@ def sample_replay(
         )
     collector = agent_state.collector_state
     sampled = get_batch_from_buffer(
-        buffer, collector.buffer_state, key, reward_statistics(collector.env_state)
+        buffer,
+        collector.buffer_state,
+        key,
+        reward_statistics(collector.env_state, collector.swept_reward_normalization),
     )
     batch = Transition(
         sampled.obs,

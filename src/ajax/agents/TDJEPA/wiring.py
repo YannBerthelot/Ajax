@@ -8,7 +8,9 @@ docs/algorithms/tdjepa.md gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, ClassVar, Optional
 
 import jax
@@ -40,9 +42,22 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
     # terms reach it, the critic's do not.
     supported_extension_phases = LOOP_PHASES.union({"actor_loss"})
     sweepable: ClassVar[frozenset[str]] = frozenset()
+    #: Declared by its bases, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        dict.fromkeys(
+            ("max_grad_norm", "adam_eps", "bootstrap_truncations", "torch_linear_init"),
+            "TD-JEPA trains offline only, its fields fixed when built.",
+        )
+    )
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:
+        if self.torch_linear_init or not self.bootstrap_truncations:
+            raise ValueError(
+                "TD-JEPA builds its own networks and trains offline on its"
+                " dataset's flags: torch_linear_init and bootstrap_truncations"
+                " do not reach it."
+            )
         if not 0.0 <= self.goal_ratio <= 1.0:
             raise ValueError(
                 f"TD-JEPA's goal_ratio is in [0, 1], got {self.goal_ratio}."
@@ -100,7 +115,7 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
         }
         tx = optax.multi_transform(
             {
-                part: get_adam_tx(rate, self.max_grad_norm, eps=1e-8)
+                part: get_adam_tx(rate, self.max_grad_norm, eps=self.adam_eps)
                 for part, rate in rates.items()
             },
             FrozenDict(path_aware_map(lambda path, _: path[1], params)),

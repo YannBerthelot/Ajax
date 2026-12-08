@@ -8,7 +8,9 @@ gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 import jax
@@ -54,6 +56,15 @@ class PQNWiring(
             "epsilon_start",
             "learning_rate",
             "reward_scale",
+        }
+    )
+    #: Declared by its family, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "torch_linear_init": (
+                "its Q-network names a torch layer apart from a flax one"
+                " (TorchLinear_0, Dense_0): one train call per value."
+            )
         }
     )
     capabilities = frozenset(
@@ -103,7 +114,7 @@ class PQNWiring(
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # The reference's optax.radam (its eps 1e-8), after the family's
         # global clip.
-        return {"optimizer": "radam", "eps": 1e-8}
+        return {"optimizer": "radam", "eps": self.adam_eps}
 
     def decayed_optimizer_args(self: Any, context: TrainContext) -> OptimizerConfig:
         """The Q-network's optimiser, its rate falling linearly from

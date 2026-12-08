@@ -47,6 +47,7 @@
    "algo_name": "APO",
    "alpha": 0.1,
    "batch_size": 64,
+   "bootstrap_truncations": true,
    "clip_range": 0.2,
    "critic_architecture": [
     "64",
@@ -81,6 +82,7 @@
    "observation_clip": null,
    "reward_normalization_gamma": null,
    "share_encoder": null,
+   "torch_linear_init": false,
    "vf_coef": 1.0,
    "weight_decay": 0.0
   }
@@ -95,11 +97,13 @@
     "relu"
    ],
    "actor_learning_rate": 0.0001,
+   "adam_eps": 1e-08,
    "algo_name": "ASAC",
    "alpha_init": 0.2,
    "alpha_learning_rate": 0.0001,
    "alpha_update_start": 0,
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "burn_in": 0,
    "critic_architecture": [
@@ -135,6 +139,7 @@
    "target_entropy_per_dim": -1.0,
    "tau": 0.005,
    "tau_theta": 0.005,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0
   }
@@ -149,10 +154,12 @@
     "leaky_relu"
    ],
    "actor_learning_rate": 0.0063,
+   "adam_eps": 1e-08,
    "algo_name": "AVG",
    "alpha_init": 0.07,
    "beta_1": 0,
    "beta_2": 0.999,
+   "bootstrap_truncations": true,
    "critic_architecture": [
     "256",
     "leaky_relu",
@@ -177,6 +184,7 @@
    "policy_update_start": 0,
    "reward_scale": 1.0,
    "share_encoder": null,
+   "torch_linear_init": false,
    "weight_decay": 0.0
   }
  },
@@ -185,11 +193,13 @@
    "action_repeat": 1,
    "actor_width": 256,
    "adam_beta_1": 0.5,
+   "adam_eps": 1e-08,
    "algo_name": "CrossQ",
    "alpha_init": 1.0,
    "alpha_learning_rate": null,
    "alpha_update_start": 0,
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "critic_width": 2048,
    "env_id": "fast",
@@ -214,6 +224,7 @@
    "reward_normalization_gamma": null,
    "reward_scale": 1.0,
    "target_entropy_per_dim": -1.0,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0
   }
@@ -228,6 +239,7 @@
     "tanh"
    ],
    "actor_learning_rate": 0.001,
+   "adam_eps": 1e-08,
    "algo_name": "DAgger",
    "batch_size": 32,
    "beta_schedule": {
@@ -235,6 +247,7 @@
      "rampdown_rounds": 15
     }
    },
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "env_id": "fast",
    "env_params": null,
@@ -255,12 +268,14 @@
    "n_envs": 1,
    "normalize_observations": false,
    "observation_clip": null,
+   "torch_linear_init": false,
    "weight_decay": 0.0
   }
  },
  "DQN": {
   "config": {
    "action_repeat": 1,
+   "adam_eps": 1e-08,
    "algo_name": "DQN",
    "architecture": [
     "120",
@@ -269,6 +284,7 @@
     "relu"
    ],
    "batch_size": 128,
+   "bootstrap_truncations": true,
    "buffer_size": 10000,
    "cnn_extra_obs_dim": 0,
    "cnn_image_shape": "auto",
@@ -301,6 +317,7 @@
    "tau": 1.0,
    "td_loss_fn": null,
    "td_target_fn": null,
+   "torch_linear_init": false,
    "train_frequency": 10,
    "weight_decay": 0.0
   }
@@ -428,8 +445,10 @@
    ],
    "actor_learning_rate": 0.0003,
    "actor_learning_rate_decay": "cosine",
+   "adam_eps": 1e-08,
    "algo_name": "IQL",
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "critic_architecture": [
     "256",
@@ -460,6 +479,7 @@
    "share_encoder": null,
    "tau": 0.005,
    "temperature": 3.0,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "value_learning_rate": 0.0003,
    "weight_decay": 0.0
@@ -480,6 +500,7 @@
    "adam_eps": 1e-05,
    "algo_name": "PPO",
    "batch_size": 64,
+   "bootstrap_truncations": true,
    "bptt_length": null,
    "clip_range": 0.2,
    "clip_value_loss": null,
@@ -527,6 +548,7 @@
    "reward_normalization_gamma": null,
    "share_encoder": null,
    "squash": false,
+   "torch_linear_init": false,
    "unroll_length": null,
    "vf_coef": 0.5,
    "weight_decay": 0.0
@@ -535,6 +557,7 @@
  "PQN": {
   "config": {
    "action_repeat": 1,
+   "adam_eps": 1e-08,
    "algo_name": "PQN",
    "architecture": [
     "128",
@@ -542,6 +565,7 @@
     "128",
     "relu"
    ],
+   "bootstrap_truncations": true,
    "cnn_extra_obs_dim": 0,
    "cnn_image_shape": "auto",
    "cnn_spec": null,
@@ -572,6 +596,7 @@
    "reward_normalization_gamma": null,
    "reward_scale": 1.0,
    "td_loss_fn": null,
+   "torch_linear_init": false,
    "weight_decay": 0.0
   }
  },
@@ -585,11 +610,13 @@
     "relu"
    ],
    "actor_learning_rate": 0.0003,
+   "adam_eps": 1e-08,
    "algo_name": "REDQ",
    "alpha_init": 1.0,
    "alpha_learning_rate": 0.0003,
    "alpha_update_start": 0,
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "burn_in": 0,
    "critic_architecture": [
@@ -626,6 +653,7 @@
    "subset_size": 2,
    "target_entropy_per_dim": -1.0,
    "tau": 0.005,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0
   }
@@ -641,8 +669,10 @@
     "tanh"
    ],
    "actor_learning_rate": 0.0003,
+   "adam_eps": 1e-08,
    "algo_name": "REINFORCE",
    "baseline": true,
+   "bootstrap_truncations": true,
    "critic_architecture": [
     "64",
     "tanh",
@@ -667,6 +697,7 @@
    "normalize_rewards": false,
    "observation_clip": null,
    "reward_normalization_gamma": null,
+   "torch_linear_init": false,
    "value_steps": 80,
    "weight_decay": 0.0
   }
@@ -681,11 +712,13 @@
     "relu"
    ],
    "actor_learning_rate": 0.0003,
+   "adam_eps": 1e-08,
    "algo_name": "RVISAC",
    "alpha_init": 1.0,
    "alpha_learning_rate": 0.0003,
    "alpha_update_start": 0,
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "burn_in": 0,
    "centering": {
@@ -739,6 +772,7 @@
    "stored_state": false,
    "target_entropy_per_dim": -1.0,
    "tau": 0.005,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0
   }
@@ -753,11 +787,13 @@
     "relu"
    ],
    "actor_learning_rate": 0.0003,
+   "adam_eps": 1e-08,
    "algo_name": "SAC",
    "alpha_init": 1.0,
    "alpha_learning_rate": 0.0003,
    "alpha_update_start": 0,
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "burn_in": 0,
    "critic_architecture": [
@@ -795,6 +831,7 @@
    "stored_state": false,
    "target_entropy_per_dim": -1.0,
    "tau": 0.005,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0
   }
@@ -810,8 +847,10 @@
     "relu"
    ],
    "actor_learning_rate": 0.0003,
+   "adam_eps": 1e-08,
    "algo_name": "TD3",
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "burn_in": 0,
    "critic_architecture": [
@@ -849,6 +888,7 @@
    "target_noise_clip": 0.5,
    "target_policy_noise": 0.2,
    "tau": 0.005,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0
   }
@@ -864,8 +904,10 @@
    ],
    "actor_learning_rate": 0.0001,
    "actor_pessimism": 0.0,
+   "adam_eps": 1e-08,
    "algo_name": "TDJEPA",
    "batch_size": 1024,
+   "bootstrap_truncations": true,
    "buffer_size": 10000000,
    "embedding_architecture": [
     "1024",
@@ -912,6 +954,7 @@
    ],
    "psi_learning_rate": 0.0001,
    "psi_orthonormality": 0.1,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0,
    "whiten_goals": false
@@ -1122,11 +1165,13 @@
     "relu"
    ],
    "actor_learning_rate": 0.0003,
+   "adam_eps": 1e-08,
    "algo_name": "TQC",
    "alpha_init": 1.0,
    "alpha_learning_rate": 0.0003,
    "alpha_update_start": 0,
    "batch_size": 256,
+   "bootstrap_truncations": true,
    "buffer_size": 1000000,
    "burn_in": 0,
    "critic_architecture": [
@@ -1165,6 +1210,7 @@
    "target_entropy_per_dim": -1.0,
    "tau": 0.005,
    "top_quantiles_to_drop_per_net": 2,
+   "torch_linear_init": false,
    "train_frequency": 1,
    "weight_decay": 0.0
   }
@@ -1181,6 +1227,7 @@
     "relu"
    ],
    "actor_learning_rate": 0.0008709635899560805,
+   "adam_eps": 1e-08,
    "algo_name": "UDRL",
    "batch_size": 768,
    "cnn_extra_obs_dim": 0,
@@ -1211,6 +1258,7 @@
    "observation_clip": null,
    "replay_size": 600,
    "reward_normalization_gamma": null,
+   "torch_linear_init": false,
    "weight_decay": 0.0
   }
  }

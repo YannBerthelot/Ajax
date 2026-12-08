@@ -3,6 +3,7 @@ import difflib
 import inspect
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
+from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Tuple, TypeVar, Union, cast
 
 import jax
@@ -435,12 +436,12 @@ class ActorCritic:
     # each with the reason the refusal gives.
     unsweepable: ClassVar[Mapping[str, str]] = {}
     # What construction builds from a field and keeps: the field's name, then
-    # the attribute built and the field of it that holds the value. A sweep
-    # member's copy rebuilds each one it sets (member); an agent building
-    # more from a sweepable field adds it here.
-    derived_at_construction: ClassVar[Mapping[str, tuple[str, str]]] = {
-        "actor_learning_rate": ("actor_optimizer_args", "learning_rate"),
-        "critic_learning_rate": ("critic_optimizer_args", "learning_rate"),
+    # each attribute built and the field of it that holds the value. A sweep
+    # member's copy rebuilds each one it sets (member). Declared where the
+    # field is, joined over the bases as sweepable is.
+    derived_at_construction: ClassVar[Mapping[str, tuple[tuple[str, str], ...]]] = {
+        "actor_learning_rate": (("actor_optimizer_args", "learning_rate"),),
+        "critic_learning_rate": (("critic_optimizer_args", "learning_rate"),),
     }
     # train's precision when it is given none: the agent's original code's
     # (ajax.precision). float32 for every agent so far; DreamerV3's original
@@ -871,9 +872,13 @@ class ActorCritic:
         super().__init_subclass__(**kwargs)
         declared: set[str] = set()
         refused: dict[str, str] = {}
+        derived: dict[str, tuple[tuple[str, str], ...]] = {}
         for base in reversed(cls.__mro__):
             declared.update(vars(base).get("sweepable", ()))
             refused.update(vars(base).get("unsweepable", {}))
+            for name, targets in vars(base).get("derived_at_construction", {}).items():
+                derived[name] = tuple(dict.fromkeys((*derived.get(name, ()), *targets)))
+        cls.derived_at_construction = MappingProxyType(derived)
         cls.unsweepable = refused
         cls.sweepable = frozenset(declared.difference(refused))
 
@@ -896,9 +901,9 @@ class ActorCritic:
         member = copy.copy(self)
         for name, value in values.items():
             object.__setattr__(member, name, value)
-        for name, (built, held) in self.derived_at_construction.items():
-            if name in values:
-                rebuilt = getattr(self, built).replace(**{held: values[name]})
+        for name, targets in self.derived_at_construction.items():
+            for built, held in targets if name in values else ():
+                rebuilt = getattr(member, built).replace(**{held: values[name]})
                 object.__setattr__(member, built, rebuilt)
         return member
 

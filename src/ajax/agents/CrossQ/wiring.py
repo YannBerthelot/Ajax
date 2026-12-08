@@ -105,7 +105,7 @@ class CrossQWiring(
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # The authors' optax.adam: its default eps, their beta1.
-        return {"eps": 1e-8, "beta_1": self.adam_beta_1}
+        return {"eps": self.adam_eps, "beta_1": self.adam_beta_1}
 
 
 def make_batch_renorm_mlp(width: int) -> tuple[str, ...]:

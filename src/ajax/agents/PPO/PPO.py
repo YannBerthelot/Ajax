@@ -58,6 +58,7 @@ from ajax.agents.recurrent import (
     policy_and_values_on_minibatch,
 )
 from ajax.agents.returns import compute_gae
+from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import (
     apply_gradients_clipped_together,
     compute_gradients,
@@ -83,7 +84,7 @@ class PPO(PPOWiring):
 
     Args:
         max_grad_norm: One gradient-norm clip over both networks together;
-            None turns it off.
+            None (or +inf) turns it off.
         clip_range: The ratio clip, a float or a function of the timestep.
         batch_size: With num_minibatches at 0, sets the number of
             minibatches (max(batch_size, n_steps) // min(batch_size,
@@ -104,9 +105,14 @@ class PPO(PPOWiring):
         action_units: "env" sends the Gaussian's sample to the env in its
             own units, clipped to its box (SB3); "unit" maps [-1, 1] onto it.
         normalize_observations: Running normalisation of the observations,
-            clipped at observation_clip (ppo2's VecNormalize).
+            clipped at observation_clip (ppo2's VecNormalize; None or +inf:
+            unclipped).
         normalize_rewards: Rewards divided by the discounted return's
             running spread, clipped at 10 (ppo2's VecNormalize).
+
+    Each implementation detail above can vary in one program (train's
+    sweep, PPOWiring.sweepable); a normaliser only when the agent is built
+    with it on, which keeps its statistics for every member.
     """
 
     n_envs: int = 1
@@ -246,7 +252,8 @@ class PPO(PPOWiring):
             )
             agent_state = agent_state.replace(ext_state=extension_states)
             batch.update({"targets": value_targets, "gae": gae})
-            if self.clips_value_loss():
+            clips = self.clips_value_loss()
+            if swept(clips) or clips:
                 # The clipped value loss limits how far each value may move,
                 # within one update, from its value at collection (ppo2's
                 # OLDVPRED), so it needs those values.
@@ -362,7 +369,8 @@ class PPO(PPOWiring):
         clip_range = schedule_value_at(
             self.clip_range, agent_state.collector_state.timestep
         )
-        value_clip_range = clip_range if self.clips_value_loss() else None
+        clips = self.clips_value_loss()
+        value_clip_range = clip_range if swept(clips) or clips else None
 
         def compute_total_loss(params: tuple) -> tuple:
             actor_params, critic_params = params
@@ -383,6 +391,7 @@ class PPO(PPOWiring):
                     critic,
                 ),
                 clip_range=value_clip_range,
+                clips=clips,
             )
             policy_loss, policy_out = compute_policy_loss(
                 policy,
@@ -433,6 +442,7 @@ def compute_value_loss(
     vf_coef: float = 1.0,
     compute_extensions_loss: Optional[Callable] = None,
     clip_range: Optional[float] = None,
+    clips: Any = True,
 ) -> Tuple[jax.Array, Tuple[ValueAuxiliaries, dict]]:
     """vf_coef * 0.5 * MSE(V(s), value_targets), value_preds the critic's
     values V(s) at the minibatch's observations, plus the extensions' term
@@ -440,12 +450,21 @@ def compute_value_loss(
     metrics)). With clip_range, each squared error is the larger of its own
     and that of V(s) clipped to clip_range around the minibatch's
     collected_values, so the loss stops pulling a value once it has moved
-    clip_range towards its target."""
+    clip_range towards its target; a sweep member's clips at 0 keeps the
+    unclipped one.
+
+    A clip range of +inf would not do for "off": collected + (V(s) -
+    collected) rounds away from V(s) in float32 (in about one value in ten
+    on normal draws), so the larger error is not always V(s)'s own."""
     squared_errors = (value_preds - value_targets) ** 2
     if clip_range is not None:
         collected = minibatch["collected_values"]  # used twice in the clip below
         clipped = collected + jnp.clip(value_preds - collected, -clip_range, clip_range)
-        squared_errors = jnp.maximum(squared_errors, (clipped - value_targets) ** 2)
+        squared_errors = switch(
+            clips,
+            jnp.maximum(squared_errors, (clipped - value_targets) ** 2),
+            squared_errors,
+        )
     loss = vf_coef * 0.5 * jnp.mean(squared_errors)
     metrics: dict = {}
     if compute_extensions_loss is not None:
@@ -469,7 +488,7 @@ def compute_policy_loss(
     gae: jax.Array,
     clip_coef: float,
     ent_coef: float,
-    normalize_advantage: bool,
+    normalize_advantage: Any,
     compute_extensions_loss: Optional[Callable] = None,
     entropy_key: Optional[jax.Array] = None,
 ) -> Tuple[jax.Array, Tuple[PolicyAuxiliaries, dict]]:
@@ -484,8 +503,7 @@ def compute_policy_loss(
     new_log_probs = recompute_log_prob(policy, actions, minibatch["raw_actions"])
     ratio = jnp.exp(new_log_probs - log_probs)
 
-    if normalize_advantage:
-        gae = (gae - gae.mean()) / (gae.std() + 1e-8)
+    gae = switch(normalize_advantage, (gae - gae.mean()) / (gae.std() + 1e-8), gae)
     surrogate, clip_fraction = clipped_surrogate(ratio, gae, clip_coef)
     loss_actor = surrogate.mean()
     entropy = policy_entropy(policy, entropy_key).mean()

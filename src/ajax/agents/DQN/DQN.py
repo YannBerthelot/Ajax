@@ -160,13 +160,15 @@ class DQN(DQNWiring):
         """The Q-network and the collector, writing to the replay."""
         training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
         env_args = context.env_args
-        q_state = get_initialized_q_network(
-            key=init_key,
-            env_config=env_args,
-            optimizer_config=context.critic_optimizer_args,
-            network_config=context.network_args,
-            n_actions=get_action_dim(env_args.env, env_args.env_params),
-            q_network_cls=self.q_network_cls,
+        q_state = context.initialise(
+            lambda network_args: get_initialized_q_network(
+                key=init_key,
+                env_config=env_args,
+                optimizer_config=context.critic_optimizer_args,
+                network_config=network_args,
+                n_actions=get_action_dim(env_args.env, env_args.env_params),
+                q_network_cls=self.q_network_cls,
+            )
         )
         return DQNState(
             rng=training_key,
@@ -200,7 +202,9 @@ class DQN(DQNWiring):
             self.buffer,
             collector.buffer_state,
             sample_key,
-            reward_statistics(collector.env_state),
+            reward_statistics(
+                collector.env_state, collector.swept_reward_normalization
+            ),
         )
         observations, actions, rewards = batch.obs, batch.action, batch.reward
         terminated, next_observations = batch.terminated, batch.next_obs

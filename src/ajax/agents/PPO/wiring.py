@@ -66,7 +66,10 @@ class PPOWiring(
     #: The rollout keeps 0/1 images as bool; the minibatch loop reads them
     #: back in float32.
     reads_compact_observations = True
-    #: The numbers a sweep may vary in one program (ActorCritic.train's sweep).
+    #: The numbers a sweep may vary in one program (ActorCritic.train's
+    #: sweep), its on/off settings as 0 and 1. The implementation details
+    #: among them (Andrychowicz et al., 2021) take +inf for "none" where they
+    #: are a bound: max_grad_norm, observation_clip.
     sweepable: ClassVar[frozenset[str]] = frozenset(
         {
             "actor_learning_rate",
@@ -76,6 +79,9 @@ class PPOWiring(
             "ent_coef",
             "vf_coef",
             "clip_range",
+            "max_grad_norm",
+            "clip_value_loss",
+            "normalize_advantage",
         }
     )
     capabilities = frozenset(
@@ -122,12 +128,20 @@ class PPOWiring(
         memory probe, so recurrent PPO keeps them apart."""
         return self.cnn_image_shape is not None
 
-    def clips_value_loss(self: Any) -> bool:
+    def clips_value_loss(self: Any) -> Any:
         """clip_value_loss, where None clips except with unroll_length
-        (brax's PPO does not clip)."""
+        (brax's PPO does not clip); a sweep member's 0 or 1 as it is."""
         if self.clip_value_loss is None:
             return self.unroll_length is None
         return self.clip_value_loss
+
+    def sweepable_fields(self: Any) -> frozenset[str]:
+        # With unroll_length the minibatches carry no values from the
+        # collection to clip around (check).
+        fields: frozenset[str] = super().sweepable_fields()
+        if self.unroll_length is None:
+            return fields
+        return fields.difference({"clip_value_loss"})
 
     def network_settings(self: Any) -> dict[str, Any]:
         """With memory, the reference's head: each network reads the memory

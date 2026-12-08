@@ -152,7 +152,7 @@ class SACWiring(
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # Adam's eps is TensorFlow's default, as the reference keeps it;
         # recurrent SAC's reference keeps torch's, the same 1e-8.
-        return {"eps": 1e-8}
+        return {"eps": self.adam_eps}
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:

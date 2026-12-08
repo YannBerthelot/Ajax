@@ -23,13 +23,14 @@ from __future__ import annotations
 
 from typing import Any
 
-import jax
-import jax.numpy as jnp
 import numpy as np
 import pytest
+from gymnax.environments.classic_control.cartpole import EnvParams as CartPoleParams
+from gymnax.environments.classic_control.pendulum import EnvParams as PendulumParams
 
 from ajax import CrossQ
 from tests.agents.test_agent_contract import CASES, Case
+from tests.agents.test_sweep import floating_leaves as sweep_leaves
 from tests.test_exports import library_agents
 
 #: A separate run folds its Python numbers in double precision before XLA
@@ -42,6 +43,7 @@ from tests.test_exports import library_agents
 #: leaves 1e-3 or more.
 ROUNDING = 1e-6
 RELATIVE_ROUNDING = 1e-6
+INF = float("inf")
 
 #: The agents whose sweep and separate run are too far apart by rounding
 #: to compare, each with the measurement: a sweep of two equal
@@ -60,9 +62,31 @@ ROUNDS_APART = {
 }
 
 #: The values that replace halving where half changes nothing
-#: (tests/agents/test_sweep.py uses the same two). PPO's ent_coef is 0 by
-#: default; its clip_range must be small enough to clip in so short a run.
-VALUES = {("PPO", "ent_coef"): 0.1, ("PPO", "clip_range"): 0.001}
+#: (tests/agents/test_sweep.py uses the same). PPO's ent_coef is 0 by
+#: default and its clip_range (BUILT_WITH) clips in so short a run.
+VALUES = {("PPO", "ent_coef"): 0.1, ("PPO", "clip_range"): 0.1}
+#: The same for every agent declaring the field: a bound small enough to
+#: bind in so short a run, an eps far from the reference's 1e-8, and an
+#: on/off setting's other level, its only change.
+FIELD_VALUES = {
+    "adam_eps": 1e-3,
+    "max_grad_norm": 0.01,
+    "observation_clip": 0.5,
+    "clip_value_loss": 0,
+    "normalize_advantage": 0,
+    "normalize_observations": 0,
+    "normalize_rewards": 0,
+    "bootstrap_truncations": 0,
+    "torch_linear_init": 1,
+}
+#: An agent's own value where its field holds None for it: a bound's
+#: "none" is +inf; PPO clips its value loss without unroll_length
+#: (PPO.clips_value_loss).
+OWN = {("PPO", "clip_value_loss"): 1.0}
+#: The fields a sweep varies only on an agent built with them on, which
+#: keeps statistics for every member: built with the changed value (off),
+#: it refuses them.
+BUILT_ON = {"normalize_observations", "normalize_rewards"}
 
 #: The library agents without a row, and why.
 NO_ROW = {
@@ -75,37 +99,52 @@ NO_ROW = {
 
 #: What a row is built with beyond the contract table's arguments. PPO: a
 #: second epoch, since the first has nothing to clip (the policy has not
-#: moved from the one that collected), so clip_range would reach nothing.
-BUILT_WITH: dict[str, dict[str, Any]] = {"PPO": {"n_epochs": 2}}
+#: moved from the one that collected), and a clip range small enough to
+#: clip the ratio and the values there, else clip_range and clip_value_loss
+#: would reach nothing.
+BUILT_WITH: dict[str, dict[str, Any]] = {
+    "PPO": {"n_epochs": 2, "clip_range": 0.001},
+    # Two envs, not 128: rollouts short enough for RAdam to pass the first
+    # steps it takes without eps (optax.scale_by_radam's threshold of 5).
+    "PQN": {"n_envs": 2},
+}
+#: Every row's env cut at 12 steps, so bootstrap_truncations has time limits.
+SHORT_EPISODES = {
+    "CartPole-v1": CartPoleParams(max_steps_in_episode=12),
+    "Pendulum-v1": PendulumParams(max_steps_in_episode=12),
+}
 
 SWEEPING = sorted(set(CASES).difference(NO_ROW))
 
 
 def build(case: Case, **fields: Any) -> Any:
     kwargs = dict(case.kwargs)
+    if case.envs[-1] in SHORT_EPISODES:
+        kwargs.setdefault("env_params", SHORT_EPISODES[case.envs[-1]])
     kwargs.update(BUILT_WITH.get(case.cls.__name__, {}))
     kwargs.update(fields)
     return case.cls(case.envs[-1], **kwargs)
 
 
 def floating_leaves(state: Any) -> dict[str, np.ndarray]:
-    """Everything training writes, by its path in the state."""
-    return {
-        jax.tree_util.keystr(path): np.asarray(leaf)
-        for path, leaf in jax.tree_util.tree_leaves_with_path(state)
-        if jnp.issubdtype(leaf.dtype, jnp.floating)
-    }
+    """Everything training writes, by its role in the state (test_sweep's)."""
+    return {role: np.asarray(leaf) for role, leaf in sweep_leaves(state).items()}
 
 
 def one_field_changes(agent: Any) -> tuple[list[str], list[dict[str, float]]]:
     """The agent's own values, then one configuration per sweepable field
     with that field halved (or at its VALUES entry)."""
     names = sorted(agent.sweepable_fields())
-    base = {name: float(getattr(agent, name)) for name in names}
+    agent_name = type(agent).__name__
+    base = {}
+    for name in names:
+        own = getattr(agent, name)
+        base[name] = float(OWN.get((agent_name, name), INF) if own is None else own)
     configurations = [base]
     for name in names:
         changed = dict(base)
-        changed[name] = VALUES.get((type(agent).__name__, name), base[name] / 2)
+        half = FIELD_VALUES.get(name, base[name] / 2)
+        changed[name] = VALUES.get((agent_name, name), half)
         configurations.append(changed)
     return names, configurations
 
@@ -179,6 +218,8 @@ def test_a_member_trains_as_a_sweep_of_the_agent_built_with_its_value(
     case = CASES[name]
     names, configurations = one_field_changes(build(case))
     for row, field in enumerate(names, start=1):
+        if field in BUILT_ON:
+            continue
         own, changed = configurations[0][field], configurations[row][field]
         swept = swept_from(case, {}, [{field: own}, {field: changed}])
         built = swept_from(case, {field: changed}, [{field: changed}] * 2)

@@ -9,7 +9,9 @@ gives each default's source.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 import jax
@@ -59,6 +61,14 @@ class IQLWiring(
             "temperature",
         }
     )
+    #: V's optimiser, built from the critics' (setup), takes their eps and
+    #: clip too.
+    derived_at_construction: ClassVar[Mapping[str, tuple]] = MappingProxyType(
+        {
+            "adam_eps": (("value_optimizer_args", "eps"),),
+            "max_grad_norm": (("value_optimizer_args", "max_grad_norm"),),
+        }
+    )
     capabilities = frozenset(
         {
             "actor",
@@ -101,7 +111,7 @@ class IQLWiring(
         }
 
     def optimizer_settings(self) -> dict[str, Any]:
-        return {"eps": 1e-8}  # optax's Adam, as the reference
+        return {"eps": self.adam_eps}  # optax's Adam, as the reference
 
     def with_decayed_actor_rate(self: Any, context: TrainContext) -> TrainContext:
         """The context whose actor optimiser follows actor_learning_rate_decay:

@@ -9,7 +9,6 @@ import jax.numpy as jnp
 import optax
 from flax.core import FrozenDict
 from flax.linen.initializers import constant, lecun_normal, orthogonal
-from flax.serialization import to_state_dict
 
 from ajax.controller import (
     feature_width,
@@ -36,10 +35,10 @@ from ajax.networks.sharing import _borrow_encoder, shared_encoder_params
 from ajax.networks.utils import (
     TORCH_LINEAR,
     dense,
-    get_adam_tx,
     parse_activation,
     parse_architecture,
     parse_initialization,
+    tx_from_config,
     uniform_init,
 )
 
@@ -1348,8 +1347,8 @@ def get_initialized_actor_critic(
         embedding_kernel_init=network_config.embedding_kernel_init,
     )
 
-    actor_tx = get_adam_tx(**to_state_dict(actor_optimizer_config))
-    critic_tx = get_adam_tx(**to_state_dict(critic_optimizer_config), per_member=True)
+    actor_tx = tx_from_config(actor_optimizer_config)
+    critic_tx = tx_from_config(critic_optimizer_config, per_member=True)
     actor_key, critic_key = jax.random.split(key)
 
     observation_shape, action_shape = get_state_action_shapes(env_config.env)
@@ -1432,7 +1431,7 @@ def get_initialized_critic(
         head_architecture=network_config.head_architecture,
     )
 
-    critic_tx = get_adam_tx(**to_state_dict(critic_optimizer_config), per_member=True)
+    critic_tx = tx_from_config(critic_optimizer_config, per_member=True)
 
     observation_shape, action_shape = get_state_action_shapes(env_config.env)
 

@@ -26,6 +26,14 @@ PyPI as `ajax-rl`.
   overestimate is positive), and `value/residual_var`, each critic's
   variance of it over the batch, averaged over the critics
   (`ajax.agents.diagnostics.regression_residual`). Training is unchanged.
+- **A learning-rate scale per parameter path.** `OptimizerConfig.rate_scales`
+  holds `(path suffix, scale)` pairs: the parameters whose path ends with a
+  suffix step at the rate times its scale, and `0` freezes them.
+  `ajax.networks.utils.CRITIC_OUTPUT_BIAS` names the critic's value-layer
+  bias, `(num, 1)` in an ensemble, which `vector_learning_rate` does not
+  reach. A suffix no parameter has is refused. Networks build their
+  optimisers with `ajax.networks.utils.tx_from_config`; nothing changes
+  without scales.
 - **EVarEst** (`ajax.extensions.evarest.EVarEst`): the critics regress by
   `alpha * bias^2 + (1 - alpha) * variance` of each critic's residuals
   (Berthelot et al., EWRL 2025), with `alpha = 0` (AVEC's residual

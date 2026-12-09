@@ -22,7 +22,6 @@ import jax
 import jax.numpy as jnp
 import optax
 from flax import struct
-from flax.serialization import to_state_dict
 
 from ajax.agents.APG.networks import Controller, PIDHeadConfig
 from ajax.agents.families import (
@@ -63,7 +62,7 @@ from ajax.extensions.base import Extension
 from ajax.extensions.capabilities import NotWired
 from ajax.modules.pid_actor import PIDPolicy
 from ajax.networks.memory import zeros_carry_like
-from ajax.networks.utils import get_adam_tx
+from ajax.networks.utils import tx_from_config
 from ajax.policy import PolicyCarry, PolicyParts
 from ajax.schedule import warmup_cosine_schedule
 from ajax.state import (
@@ -315,7 +314,7 @@ def make_controller(
 
 def make_optimizer(optimizer_args: OptimizerConfig) -> optax.GradientTransformation:
     """The controller's AdamW, its learning rate possibly scheduled."""
-    return get_adam_tx(**to_state_dict(optimizer_args))
+    return tx_from_config(optimizer_args)
 
 
 def make_agent_state(

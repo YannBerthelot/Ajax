@@ -2,6 +2,7 @@ import ast
 import math
 import re
 from collections.abc import Sequence
+from dataclasses import fields as dc_fields
 from typing import Any, Callable, Optional, Union, cast
 
 import flax.linen as nn
@@ -23,6 +24,9 @@ from ajax.types import ActivationFunction, InitializationFunction
 #: (NetworkConfig.share_encoder): their parameters are the critic's, outside
 #: the members of its ensemble.
 SHARED_ENCODER_MODULES = ("encoder", "memory_cell")
+#: The critic's value-layer bias (Critic.model), (num, 1) in a MultiCritic:
+#: a path suffix for OptimizerConfig.rate_scales.
+CRITIC_OUTPUT_BIAS = "model/bias"
 
 
 def shared_by_members(path: Any) -> bool:
@@ -122,6 +126,7 @@ def get_adam_tx(
     per_member: bool = False,
     optimizer: str = "adam",
     vector_learning_rate: Optional[float] = None,
+    rate_scales: Sequence[tuple[str, float]] = (),
 ) -> GradientTransformationExtraArgs:
     """Return the optimizer ``optimizer`` names, Adam by default, clipping
     the gradients' global norm to ``max_grad_norm`` when one is given; with
@@ -145,6 +150,8 @@ def get_adam_tx(
         vector_learning_rate: A fixed rate for the parameters of fewer than
             two dimensions (OptimizerConfig.vector_learning_rate); None steps
             them at learning_rate.
+        rate_scales: (path suffix, scale) pairs multiplying the rate of the
+            parameters at those paths (:func:`scale_by_path`).
 
     The state holds each of the rule's moments as one vector over every
     parameter (``optax.flatten``); a checkpoint saved with a moment per
@@ -170,13 +177,55 @@ def get_adam_tx(
     # of a few per array. The decay and the rate stay on the arrays, where
     # they join each array's update of its parameters; a rate may depend on
     # the array's rank.
-    tx = optax.chain(optax.flatten(rules[optimizer]()), *decay, scale)
+    # Only when given: the state keeps its layout, as checkpoints saved it.
+    by_path = [scale_by_path(rate_scales)] if rate_scales else []
+    tx = optax.chain(optax.flatten(rules[optimizer]()), *decay, scale, *by_path)
     if max_grad_norm is not None:
         # On the arrays: the member clip needs them, and the global norm
         # keeps its order of summation.
         clip = clip_by_member_norm if per_member else optax.clip_by_global_norm
         return optax.chain(kept(clip, max_norm=max_grad_norm), tx)
     return tx
+
+
+def tx_from_config(config: Any, **extra: Any) -> GradientTransformationExtraArgs:
+    """get_adam_tx with an OptimizerConfig's fields as they are, and extra
+    (to_state_dict would drop rate_scales, a static field)."""
+    fields = {field.name: getattr(config, field.name) for field in dc_fields(config)}
+    return get_adam_tx(**fields, **extra)
+
+
+def scale_by_path(
+    rate_scales: Sequence[tuple[str, float]],
+) -> optax.GradientTransformation:
+    """Each parameter's update times the scales whose suffix ends its path,
+    whole names joined by "/" ("model/bias" is not "submodel/bias"); 0
+    freezes it, decay included. A suffix no parameter has is refused when
+    the state is made: a misspelt one would change nothing."""
+    pairs = [(tuple(suffix.split("/")), float(scale)) for suffix, scale in rate_scales]
+    if any(scale < 0 for _, scale in pairs):
+        raise ValueError(f"rate scales must be non-negative, got {rate_scales}")
+
+    def matches(path: Any, suffix: tuple[str, ...]) -> bool:
+        names = tuple(str(getattr(key, "key", key)) for key in path)
+        return names[-len(suffix) :] == suffix
+
+    def init_fn(params: optax.Params) -> optax.EmptyState:
+        paths = [path for path, _ in jax.tree_util.tree_leaves_with_path(params)]
+        for suffix, _ in pairs:
+            if not any(matches(path, suffix) for path in paths):
+                raise ValueError(f"no parameter's path ends with {'/'.join(suffix)!r}")
+        return optax.EmptyState()
+
+    def scale(path: Any, update: jax.Array) -> jax.Array:
+        factor = math.prod(scale for suffix, scale in pairs if matches(path, suffix))
+        return update if factor == 1 else jnp.asarray(factor, update.dtype) * update
+
+    def update_fn(updates: optax.Updates, state: optax.EmptyState, params=None):
+        del params
+        return jax.tree_util.tree_map_with_path(scale, updates), state
+
+    return optax.GradientTransformation(init_fn, update_fn)
 
 
 def kept(transform: Callable, **hyperparameters: Any) -> optax.GradientTransformation:

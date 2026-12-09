@@ -368,7 +368,9 @@ def test_a_chunk_reports_each_seeds_non_finite_steps(monkeypatch, tmp_path):
     options = {"n_envs": 2, "n_steps": 8, "batch_size": 8, "n_epochs": 1}
     benchmark = agent_suite.Benchmark(ALWAYS, 16, 16, "", options)
     monkeypatch.setitem(agent_suite.BENCHMARKS, "PPO-Breaks", benchmark)
-    trainer = agent_suite.AjaxTrainer("PPO-Breaks", SEEDS, 16, 16, tmp_path)
+    trainer = agent_suite.AjaxTrainer(
+        agent_suite.build("PPO-Breaks"), SEEDS, 16, 16, tmp_path
+    )
     result = trainer.train(0, 16)
     assert result["non_finite_steps"] == [[4] for _ in SEEDS]
     assert result["eval_lengths"] == [[3] for _ in SEEDS]
@@ -381,7 +383,9 @@ def test_ajax_runs_resume_a_new_process_from_the_kept_checkpoint(tmp_path):
     path = tmp_path / "seeds-0-1.jsonl"
 
     def invocation(stop_after_s):
-        trainer = agent_suite.AjaxTrainer("DQN", SEEDS, budget, every, folder)
+        trainer = agent_suite.AjaxTrainer(
+            agent_suite.build("DQN"), SEEDS, budget, every, folder
+        )
         finished = agent_suite.run_seeds(
             "DQN",
             SEEDS,
@@ -422,7 +426,9 @@ def test_an_on_policy_run_ends_each_chunk_where_it_is_asked(tmp_path, monkeypatc
     tiny = agent_suite.Benchmark("CartPole-v1", 64, 32, "tiny", options)
     monkeypatch.setitem(agent_suite.BENCHMARKS, "PQN", tiny)
     path = tmp_path / "seeds-0-1.jsonl"
-    trainer = agent_suite.AjaxTrainer("PQN", SEEDS, 64, 32, tmp_path / "states")
+    trainer = agent_suite.AjaxTrainer(
+        agent_suite.build("PQN"), SEEDS, 64, 32, tmp_path / "states"
+    )
     finished = agent_suite.run_seeds(
         "PQN",
         SEEDS,

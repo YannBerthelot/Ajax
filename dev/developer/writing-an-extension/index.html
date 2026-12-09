@@ -3299,10 +3299,10 @@ extensions were given.</p>
 <td>SAC, TD3, TQC, REDQ, ASAC, RVISAC, CrossQ, IQL, AVG, DQN, PQN, PPO, APO</td>
 </tr>
 <tr>
-<td><code>critic_objective(predictions, targets)</code></td>
-<td>the critics' regression loss in place of their mean squared error: <code>predictions</code> with the ensemble axis first, <code>targets</code> broadcast against one member's (PPO: one member, and <code>clip_value_loss=False</code>)</td>
+<td><code>critic_objective(predictions, targets, ext_state, context)</code></td>
+<td>the critics' regression loss in place of their mean squared error: <code>predictions</code> with the ensemble axis first, <code>targets</code> broadcast against one member's (PPO: one member, and <code>clip_value_loss=False</code>); <code>ext_state</code> as the previous update left it (this update's <code>on_target</code> comes after), <code>context.step</code> the collector's</td>
 <td>one per stack</td>
-<td>SAC, TD3, CrossQ, PPO</td>
+<td>SAC, TD3, CrossQ, PPO, once per update before the critic's step</td>
 </tr>
 <tr>
 <td><code>actor_loss(agent_state, ext_state, batch, context)</code></td>
@@ -3369,6 +3369,12 @@ extensions were given.</p>
 <td><code>(columns, state)</code>: the <code>(n_envs, observation_width(env_args))</code> columns appended to the observation <code>inputs</code> (<code>ajax.controller.ObserveInputs</code>) describes</td>
 <td>in column order (<code>observes_normalised</code> first)</td>
 <td>the shared collector and evaluation, whenever an observation arrives</td>
+</tr>
+<tr>
+<td><code>optimizer_settings()</code></td>
+<td><code>{"actor": {...}, "critic": {...}}</code>: <code>OptimizerConfig</code> fields of each network's optimiser (a critic-only Adam <code>eps</code>, <code>rate_scales</code>), over the agent's reference</td>
+<td>merged; two setting one field differently raise</td>
+<td>every agent but TD-JEPA, DreamerV3 and TD-MPC2, when built and when a train call binds the stack; a network the agent lacks is refused</td>
 </tr>
 </tbody>
 </table>

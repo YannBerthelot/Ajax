@@ -3621,6 +3621,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.utils.tx_from_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tx_from_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.utils.scale_by_path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scale_by_path
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.utils.kept" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5955,6 +5977,28 @@
     <span class="md-ellipsis">
       
         get_adam_tx
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.utils.tx_from_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tx_from_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.utils.scale_by_path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scale_by_path
       
     </span>
   </a>
@@ -9743,7 +9787,8 @@ is scaled as before, its state unchanged.</p>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">per_member</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">optimizer</span><span class="o">=</span><span class="s2">&quot;adam&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">vector_learning_rate</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">)</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">rate_scales</span><span class="o">=</span><span class="p">(),</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -9825,11 +9870,72 @@ them at learning_rate.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>rate_scales</code>
+            </td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="tuple">tuple</span>[<span title="str">str</span>, <span title="float">float</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>(path suffix, scale) pairs multiplying the rate of the
+parameters at those paths (:func:<code>scale_by_path</code>).</p>
+              </div>
+            </td>
+            <td>
+                  <code>()</code>
+            </td>
+          </tr>
       </tbody>
     </table>
         <p>The state holds each of the rule's moments as one vector over every
 parameter (<code>optax.flatten</code>); a checkpoint saved with a moment per
 array restores into it (:func:<code>ajax.checkpoint.restore_into</code>).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.utils.tx_from_config" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">tx_from_config</span>
+
+
+<a href="#ajax.networks.utils.tx_from_config" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">tx_from_config</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="o">**</span><span class="n">extra</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>get_adam_tx with an OptimizerConfig's fields as they are, and extra
+(to_state_dict would drop rate_scales, a static field).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.utils.scale_by_path" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">scale_by_path</span>
+
+
+<a href="#ajax.networks.utils.scale_by_path" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">scale_by_path</span><span class="p">(</span><span class="n">rate_scales</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Each parameter's update times the scales whose suffix ends its path,
+whole names joined by "/" ("model/bias" is not "submodel/bias"); 0
+freezes it, decay included. A suffix no parameter has is refused when
+the state is made: a misspelt one would change nothing.</p>
 
 
     </div>

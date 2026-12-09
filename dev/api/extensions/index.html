@@ -2906,6 +2906,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.base.Extension.optimizer_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        optimizer_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.base.Extension.action_noise_key" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3033,17 +3044,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#ajax.extensions.base.ExtensionStack.critic_objective" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        critic_objective
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#ajax.extensions.base.ExtensionStack.sets_temperature" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3081,6 +3081,17 @@
     <span class="md-ellipsis">
       
         buffer_fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.base.ExtensionStack.bind_critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bind_critic_objective
       
     </span>
   </a>
@@ -3180,6 +3191,17 @@
     <span class="md-ellipsis">
       
         network_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.base.ExtensionStack.optimizer_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        optimizer_settings
       
     </span>
   </a>
@@ -6782,6 +6804,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.base.Extension.optimizer_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        optimizer_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.base.Extension.action_noise_key" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6909,17 +6942,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#ajax.extensions.base.ExtensionStack.critic_objective" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        critic_objective
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#ajax.extensions.base.ExtensionStack.sets_temperature" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6957,6 +6979,17 @@
     <span class="md-ellipsis">
       
         buffer_fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.base.ExtensionStack.bind_critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bind_critic_objective
       
     </span>
   </a>
@@ -7056,6 +7089,17 @@
     <span class="md-ellipsis">
       
         network_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.base.ExtensionStack.optimizer_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        optimizer_settings
       
     </span>
   </a>
@@ -10124,7 +10168,8 @@ phase, in list order.</p>
 <code>on_target</code>    transform the TD / value target
 <code>critic_loss</code>  extra additive critic-loss term (summed over extensions)
 <code>critic_objective</code> the critics' regression loss in place of the agent's
-                 mean squared error (one extension of a stack at most)
+                 mean squared error (one extension of a stack at most), at
+                 its state as the previous update left it
 <code>actor_loss</code>   extra additive actor-loss term (summed over extensions)
 <code>action</code>       override the collection-time action (<code>None</code> = defer;
                  the last non-None proposal in the stack wins)
@@ -10147,6 +10192,9 @@ phase, in list order.</p>
 <code>network_settings</code> NetworkConfig fields it sets, read when the agent is
                  built and when a train call binds the stack (GSDE's actor
                  head); none by default
+<code>optimizer_settings</code> OptimizerConfig fields it sets per network ("actor",
+                 "critic"), read as <code>network_settings</code> is (a critic-only
+                 Adam eps, a rate_scales path); none by default
 <code>action_noise_key</code> the key a collection step's policy sample draws its
                  noise with (GSDE: one key per exploration period); the
                  collector's own by default</p>
@@ -10488,7 +10536,7 @@ module docstring).</p>
 
 
 <a href="#ajax.extensions.base.Extension.critic_objective" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">critic_objective</span><span class="p">(</span><span class="n">predictions</span><span class="p">,</span> <span class="n">targets</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">critic_objective</span><span class="p">(</span><span class="n">predictions</span><span class="p">,</span> <span class="n">targets</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -10496,10 +10544,13 @@ module docstring).</p>
         <p>The critics' regression loss, in place of the agent's mean squared
 error: predictions are the critics' values with the ensemble axis
 first (one member for a single critic), targets broadcast against one
-member's and no gradient flows back through them. The agent keeps its
+member's and no gradient flows back through them. ext_state is this
+extension's state as the previous update left it (this update's
+on_target may then update it: a temperature or a dual's step) and
+context the update's (the collector's step). The agent keeps its
 own factors around it (PPO's vf_coef * 0.5, TD3's sum over its
 critics). The default is that mean squared error; one extension of a
-stack at most overrides it (ExtensionStack.critic_objective).</p>
+stack at most overrides it (ExtensionStack.bind_critic_objective).</p>
 
 
     </div>
@@ -10774,6 +10825,28 @@ none by default.</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="ajax.extensions.base.Extension.optimizer_settings" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">optimizer_settings</span>
+
+
+<a href="#ajax.extensions.base.Extension.optimizer_settings" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">optimizer_settings</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>OptimizerConfig fields it sets, per network: <code>{"critic": {"eps":
+1e-3}}</code> gives the critic alone Adam's eps 1e-3, over the agent's
+reference; none by default.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="ajax.extensions.base.Extension.action_noise_key" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">action_noise_key</span>
 
@@ -11037,32 +11110,6 @@ Hashable (so it can be a JIT static argument) iff its extensions are.</p>
 
 
 
-<h4 id="ajax.extensions.base.ExtensionStack.critic_objective" class="doc doc-heading">
-            <span class="doc doc-object-name doc-attribute-name">critic_objective</span>
-
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-property"><code>property</code></small>
-  </span>
-
-<a href="#ajax.extensions.base.ExtensionStack.critic_objective" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">critic_objective</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>The critics' regression loss an extension of the stack puts in
-place of the agent's mean squared error (Extension.critic_objective);
-None, the agent's own, when none does.</p>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-attribute">
-
-
-
 <h4 id="ajax.extensions.base.ExtensionStack.sets_temperature" class="doc doc-heading">
             <span class="doc doc-object-name doc-attribute-name">sets_temperature</span>
 
@@ -11146,6 +11193,30 @@ termination (Extension.continues_through_terminations).</p>
     <div class="doc doc-contents ">
 
         <p>The replay-buffer fields the stack's extensions declare they read.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.base.ExtensionStack.bind_critic_objective" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">bind_critic_objective</span>
+
+
+<a href="#ajax.extensions.base.ExtensionStack.bind_critic_objective" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">bind_critic_objective</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">total_steps</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The critics' regression loss an extension of the stack puts in
+place of the agent's mean squared error (Extension.critic_objective),
+a function of the predictions and targets alone: bound to that
+extension's own state in agent_state and to a context at step, on its
+key off rng. None, the agent's own, when none does.</p>
 
 
     </div>
@@ -11350,6 +11421,28 @@ actor-loss term and the extensions' metrics.</p>
 
         <p>The NetworkConfig fields its extensions set, in stack order; two
 setting one field differently raise.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.base.ExtensionStack.optimizer_settings" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">optimizer_settings</span>
+
+
+<a href="#ajax.extensions.base.ExtensionStack.optimizer_settings" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">optimizer_settings</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The OptimizerConfig fields its extensions set, per network
+("actor", "critic"), in stack order; two setting one field
+differently raise.</p>
 
 
     </div>

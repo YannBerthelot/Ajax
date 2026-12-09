@@ -3187,8 +3187,10 @@ receives. There are sixteen: <code>pretrain</code>, <code>reward</code>, <code>o
 <code>post_update</code> and <code>eval_metrics</code>.</p>
 <p>The phases an agent runs are those its code declares, in
 <code>supported_extension_phases</code>, which this table and each agent's page list.
-All run the shared loop's <code>pretrain</code>, <code>post_update</code> and <code>eval_metrics</code>; the
-others depend on what the agent's update and collection have:</p>
+All run the shared loop's <code>pretrain</code>, <code>post_update</code> and <code>eval_metrics</code>, and
+all but the world models and TD-JEPA <code>optimizer_settings</code>, which sets a
+network's optimiser (a critic-only Adam <code>eps</code>); the others depend on what
+the agent's update and collection have:</p>
 <table>
 <thead>
 <tr>

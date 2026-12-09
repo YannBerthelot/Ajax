@@ -3443,6 +3443,11 @@ APO and PQN average theirs over the update's epochs and minibatches.</p>
 <td>the global norm of the actor's and the critics' gradients, before clipping</td>
 </tr>
 <tr>
+<td><code>value/residual_mean</code>, <code>value/residual_var</code></td>
+<td>SAC, TD3, CrossQ, RVI-SAC, PPO</td>
+<td>the critics' signed residual <code>Q(s, a) - target</code> (<code>V(s) - target</code> on PPO, before any clip): its mean over the batch and the critics, an overestimate positive, and each critic's variance over the batch, averaged over the critics. Logged with or without an extension replacing the critics' loss</td>
+</tr>
+<tr>
 <td><code>value/q_gap</code></td>
 <td>TD3</td>
 <td>the mean over the batch of the critics' spread, the largest value minus the smallest (<code>abs(Q1(s, a) - Q2(s, a))</code> for the default twin critics): how far they disagree</td>

@@ -3392,6 +3392,33 @@ PyPI as <code>ajax-rl</code>.</p>
   critics, PPO's <code>vf_coef * 0.5</code>). A stack holds one such extension, and
   PPO takes one only with <code>clip_value_loss=False</code>. Every run without one is
   unchanged.</li>
+<li><strong>The critic objective reads its extension's state and context:</strong>
+  <code>critic_objective(predictions, targets, ext_state, context)</code>. The agent
+  binds it once per update, before the critic's step
+  (<code>ExtensionStack.bind_critic_objective</code>), so it reads the state as the
+  previous update left it, which its <code>on_target</code> may then update, and the
+  collector's step: a schedule, a temperature or a dual on the loss's
+  weights. It replaces the two-argument form and the stack's
+  <code>critic_objective</code> property, neither of them released.</li>
+<li><strong>The critics' residual is logged.</strong> SAC, TD3, CrossQ, RVI-SAC and PPO
+  log <code>value/residual_mean</code>, the mean of <code>Q(s, a) - target</code> (signed: an
+  overestimate is positive), and <code>value/residual_var</code>, each critic's
+  variance of it over the batch, averaged over the critics
+  (<code>ajax.agents.diagnostics.regression_residual</code>). Training is unchanged.</li>
+<li><strong>A learning-rate scale per parameter path.</strong> <code>OptimizerConfig.rate_scales</code>
+  holds <code>(path suffix, scale)</code> pairs: the parameters whose path ends with a
+  suffix step at the rate times its scale, and <code>0</code> freezes them.
+  <code>ajax.networks.utils.CRITIC_OUTPUT_BIAS</code> names the critic's value-layer
+  bias, <code>(num, 1)</code> in an ensemble, which <code>vector_learning_rate</code> does not
+  reach. A suffix no parameter has is refused. Networks build their
+  optimisers with <code>ajax.networks.utils.tx_from_config</code>; nothing changes
+  without scales.</li>
+<li><strong>An extension can set its networks' optimisers.</strong> A new phase,
+  <code>optimizer_settings()</code>, returns <code>OptimizerConfig</code> fields per network,
+  <code>{"critic": {"eps": 1e-3}}</code> or the critic's <code>rate_scales</code>, applied to
+  that network alone over the agent's reference, as <code>network_settings</code>
+  sets the networks. Every agent but TD-JEPA and the world models, whose
+  optimisers are their own, runs it; a network the agent lacks is refused.</li>
 <li><strong>EVarEst</strong> (<code>ajax.extensions.evarest.EVarEst</code>): the critics regress by
   <code>alpha * bias^2 + (1 - alpha) * variance</code> of each critic's residuals
   (Berthelot et al., EWRL 2025), with <code>alpha = 0</code> (AVEC's residual

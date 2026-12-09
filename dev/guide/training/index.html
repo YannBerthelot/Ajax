@@ -3900,6 +3900,16 @@ schedule:</p>
 of 10 epochs of 2 minibatches, 160 steps.
 <code>ajax.schedule.warmup_cosine_schedule</code> builds the linear warm-up then
 cosine decay of APG's in-context controller.</p>
+<p>A network's optimiser (<code>OptimizerConfig</code>) can also scale the rate of some
+of its parameters. <code>rate_scales</code> holds <code>(path suffix, scale)</code> pairs: the
+parameters whose path ends with a suffix, whole names joined by <code>/</code>, step
+at the rate times its scale, decay included, so <code>0</code> freezes them.
+<code>ajax.networks.utils.CRITIC_OUTPUT_BIAS</code> (<code>"model/bias"</code>) names the
+critic's value-layer bias, <code>(num, 1)</code> in an ensemble, which
+<code>vector_learning_rate</code>, a rate for every parameter of fewer than two
+dimensions, does not reach. A suffix no parameter has is refused when the
+optimiser starts. An agent builds its optimisers from its own arguments,
+so code that builds a network's optimiser sets the scales on its config.</p>
 <h2 id="the-shared-training-loop">The shared training loop<a class="headerlink" href="#the-shared-training-loop" title="Permanent link">&para;</a></h2>
 <p>Most agents run on one loop, <code>TrainLoop</code> in
 <a href="https://github.com/YannBerthelot/Ajax/blob/main/src/ajax/agents/loop.py"><code>agents/loop.py</code></a>. An agent brings only its

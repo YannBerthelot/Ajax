@@ -3671,11 +3671,13 @@ instead.</p>
 <code>compute_extensions_actor_loss</code> return their value and the metrics the phases
 returned beside theirs; the agent carries them out of its loss as an aux and
 logs them, in its <code>AuxiliaryLogs</code>' <code>extensions</code> field, under their own names.</p>
-<p>The loop's own phases are <code>LOOP_PHASES</code>: <code>pretrain</code>, <code>post_update</code> and
-<code>eval_metrics</code>, and <code>observe</code>, <code>action</code>, <code>eval_action</code> and <code>track_memory</code>,
+<p>The loop's own phases are <code>LOOP_PHASES</code>: <code>pretrain</code>, <code>post_update</code>,
+<code>eval_metrics</code> and <code>optimizer_settings</code> (applied when the agent is built),
+and <code>observe</code>, <code>action</code>, <code>eval_action</code> and <code>track_memory</code>,
 which only the shared collector and evaluation meet, so an agent collecting
 on its own (APG, UDRL, the world models) removes those it does not run. An
-agent lists those plus the phases its update folds in
+agent whose optimisers are its own (TD-JEPA, the world models) removes
+<code>optimizer_settings</code>. An agent lists those plus the phases its update folds in
 <code>supported_extension_phases</code>, and construction rejects any other. Each fold
 gets a key of its own, split from one the agent draws nothing else on, so an
 extension never shares randomness with the agent's own draws.</p>

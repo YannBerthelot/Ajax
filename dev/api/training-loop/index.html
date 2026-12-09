@@ -3159,6 +3159,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.bind_critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bind_critic_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.update_steps.critic_value_readers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4461,6 +4472,17 @@
     <span class="md-ellipsis">
       
         compute_extensions_critic_loss
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.bind_critic_objective" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bind_critic_objective
       
     </span>
   </a>
@@ -6483,6 +6505,31 @@ differentiated ones) on batch against target_q (no gradient flows
 back through it), and
 their metrics: critic_step's second half, on a key derived from
 key, the step's.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.update_steps.bind_critic_objective" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">bind_critic_objective</span>
+
+
+<a href="#ajax.agents.update_steps.bind_critic_objective" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">bind_critic_objective</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">extensions</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">total_timesteps</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The critics' regression loss an extension puts in place of the
+agent's (ExtensionStack.bind_critic_objective), bound before the update
+on key, so to the extension's state as the previous update left it, at
+the collector's step; None without one.</p>
 
 
     </div>

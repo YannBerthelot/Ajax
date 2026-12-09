@@ -3040,7 +3040,7 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 <tr>
 <td><code>critic_objective</code></td>
 <td>at each critic update, on SAC, TD3, CrossQ and PPO</td>
-<td>replace the critics' mean squared error by another regression loss of their predictions on the targets (<code>EVarEst</code>); the agent keeps its own factors around it</td>
+<td>replace the critics' mean squared error by another regression loss of their predictions on the targets (<code>EVarEst</code>), reading the extension's state as the previous update left it and the collector's step (a schedule, a temperature or a dual, which its <code>on_target</code> steps); the agent keeps its own factors around it</td>
 <td>one per stack</td>
 </tr>
 <tr>
@@ -3109,12 +3109,19 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 <td>append columns to it, stored with it (an observation feature)</td>
 <td>in column order: the normalised ones, then the raw ones</td>
 </tr>
+<tr>
+<td><code>optimizer_settings</code></td>
+<td>when the agent is built and when a train call binds its extensions, on every agent but TD-JEPA and the world models (their optimisers are their own)</td>
+<td>set <code>OptimizerConfig</code> fields of one network's optimiser, over the agent's reference: <code>{"critic": {"eps": 1e-3}}</code>, or the critic's <code>rate_scales</code> (<code>CRITIC_OUTPUT_BIAS</code> at 0 freezes its output bias); a network the agent lacks is refused</td>
+<td>merged; two setting one field differently raise</td>
+</tr>
 </tbody>
 </table>
 <p>The agent hands its stack (an <code>ExtensionStack</code>) to its training step, which
 makes one call per phase: <code>apply_init</code> (every initial state, then every
 <code>pretrain</code>), <code>adjust_value_targets</code>, <code>compute_extensions_critic_loss</code>,
-<code>compute_extensions_actor_loss</code>, <code>apply_post_update</code> and <code>apply_eval_metrics</code>.
+<code>compute_extensions_actor_loss</code>, <code>apply_post_update</code> and <code>apply_eval_metrics</code>,
+and <code>bind_critic_objective</code> once per update, before the critic's step.
 Each call gets a random key of its own, on which the agent draws nothing else
 (<code>init_state</code> and <code>eval_metrics</code> split it, one sub-key per extension). On an
 empty stack a fold returns its input untouched and draws nothing. The <code>action</code>,

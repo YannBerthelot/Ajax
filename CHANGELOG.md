@@ -13,6 +13,14 @@ PyPI as `ajax-rl`.
   critics, PPO's `vf_coef * 0.5`). A stack holds one such extension, and
   PPO takes one only with `clip_value_loss=False`. Every run without one is
   unchanged.
+- **The critic objective reads its extension's state and context:**
+  `critic_objective(predictions, targets, ext_state, context)`. The agent
+  binds it once per update, before the critic's step
+  (`ExtensionStack.bind_critic_objective`), so it reads the state as the
+  previous update left it, which its `on_target` may then update, and the
+  collector's step: a schedule, a temperature or a dual on the loss's
+  weights. It replaces the two-argument form and the stack's
+  `critic_objective` property, neither of them released.
 - **EVarEst** (`ajax.extensions.evarest.EVarEst`): the critics regress by
   `alpha * bias^2 + (1 - alpha) * variance` of each critic's residuals
   (Berthelot et al., EWRL 2025), with `alpha = 0` (AVEC's residual

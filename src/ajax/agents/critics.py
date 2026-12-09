@@ -131,7 +131,7 @@ def compute_q_regression_loss(
     predictions q_preds (the ensemble axis first),
     however the agent computed them: compute_mean_critic_loss's pass or
     CrossQ's joint one. objective(q_preds, target_q), an extension's
-    (ExtensionStack.critic_objective), replaces the mean squared error."""
+    (ExtensionStack.bind_critic_objective), replaces the mean squared error."""
     prediction_variance = q_preds.var(axis=0, keepdims=True)
 
     if objective is None:

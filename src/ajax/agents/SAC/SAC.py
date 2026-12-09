@@ -241,6 +241,10 @@ class SAC(SACWiring):
             carries=carries,
         )
 
+        objective = update_steps.bind_critic_objective(
+            context.extensions, agent_state, critic_key, context.total_timesteps
+        )
+
         def critic_loss(params: FrozenDict, target_q: jax.Array) -> tuple:
             loss, aux = compute_mean_critic_loss(
                 params,
@@ -249,7 +253,7 @@ class SAC(SACWiring):
                 batch.action,
                 target_q,
                 carries=carries,
-                objective=context.extensions.critic_objective,
+                objective=objective,
             )
             if self.memory is None:
                 return loss, aux

@@ -567,6 +567,7 @@
 "ajax.agents.update_steps:apply_gradients_clipped_together",
 "ajax.agents.update_steps:apply_on_target",
 "ajax.agents.update_steps:apply_post_update",
+"ajax.agents.update_steps:bind_critic_objective",
 "ajax.agents.update_steps:bootstrap_cuts",
 "ajax.agents.update_steps:clip_global_norm",
 "ajax.agents.update_steps:compute_extensions_critic_loss",

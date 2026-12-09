@@ -379,6 +379,20 @@ def compute_extensions_critic_loss(
     )
 
 
+def bind_critic_objective(
+    extensions: ExtensionStack, agent_state: Any, key: jax.Array, total_timesteps: int
+) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
+    """The critics' regression loss an extension puts in place of the
+    agent's (ExtensionStack.bind_critic_objective), bound before the update
+    on key, so to the extension's state as the previous update left it, at
+    the collector's step; None without one."""
+    objective_key = derive_key(derive_extensions_key(key), "critic_objective")
+    timestep = agent_state.collector_state.timestep
+    return extensions.bind_critic_objective(
+        agent_state, timestep, objective_key, total_timesteps
+    )
+
+
 def critic_value_readers(
     critic_state: Any, observations: jax.Array, actions: jax.Array
 ) -> tuple[Callable, Callable]:

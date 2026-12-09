@@ -38,7 +38,8 @@ Phases
 ``on_target``    transform the TD / value target
 ``critic_loss``  extra additive critic-loss term (summed over extensions)
 ``critic_objective`` the critics' regression loss in place of the agent's
-                 mean squared error (one extension of a stack at most)
+                 mean squared error (one extension of a stack at most), at
+                 its state as the previous update left it
 ``actor_loss``   extra additive actor-loss term (summed over extensions)
 ``action``       override the collection-time action (``None`` = defer;
                  the last non-None proposal in the stack wins)
@@ -93,6 +94,7 @@ trajectory; None without one.
 from __future__ import annotations
 
 import dataclasses
+import functools
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, ClassVar, Optional
 
@@ -402,14 +404,24 @@ class Extension:
         del agent_state, ext_state, batch, context
         return 0.0
 
-    def critic_objective(self, predictions: jax.Array, targets: jax.Array) -> jax.Array:
+    def critic_objective(
+        self,
+        predictions: jax.Array,
+        targets: jax.Array,
+        ext_state: Any,
+        context: ExtensionContext,
+    ) -> jax.Array:
         """The critics' regression loss, in place of the agent's mean squared
         error: predictions are the critics' values with the ensemble axis
         first (one member for a single critic), targets broadcast against one
-        member's and no gradient flows back through them. The agent keeps its
+        member's and no gradient flows back through them. ext_state is this
+        extension's state as the previous update left it (this update's
+        on_target may then update it: a temperature or a dual's step) and
+        context the update's (the collector's step). The agent keeps its
         own factors around it (PPO's vf_coef * 0.5, TD3's sum over its
         critics). The default is that mean squared error; one extension of a
-        stack at most overrides it (ExtensionStack.critic_objective)."""
+        stack at most overrides it (ExtensionStack.bind_critic_objective)."""
+        del ext_state, context
         return jnp.mean((predictions - targets) ** 2)
 
     def actor_loss(
@@ -710,14 +722,24 @@ class ExtensionStack:
         """The replay-buffer fields the stack's extensions declare they read."""
         return frozenset().union(*(e.buffer_fields for e in self.extensions))
 
-    @property
-    def critic_objective(self) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
+    def bind_critic_objective(
+        self, agent_state: Any, step: Any, rng: jax.Array, total_steps: int
+    ) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
         """The critics' regression loss an extension of the stack puts in
-        place of the agent's mean squared error (Extension.critic_objective);
-        None, the agent's own, when none does."""
-        for extension in self.extensions:
+        place of the agent's mean squared error (Extension.critic_objective),
+        a function of the predictions and targets alone: bound to that
+        extension's own state in agent_state and to a context at step, on its
+        key off rng. None, the agent's own, when none does."""
+        for i, extension in enumerate(self.extensions):
             if "critic_objective" in extension.implemented_phases():
-                return extension.critic_objective
+                context = ExtensionContext(
+                    step=step, rng=self._keys(rng)[i], total_steps=total_steps
+                )
+                return functools.partial(
+                    extension.critic_objective,
+                    ext_state=agent_state.ext_state[i],
+                    context=context,
+                )
         return None
 
     @property

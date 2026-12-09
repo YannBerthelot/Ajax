@@ -180,6 +180,10 @@ class CrossQ(CrossQWiring):
         _, target_value_at = update_steps.critic_value_readers(
             critic_state, batch.obs, batch.action
         )
+        # Bound before the loss's on_target moves the extensions' states.
+        objective = update_steps.bind_critic_objective(
+            context.extensions, agent_state, critic_key, context.total_timesteps
+        )
 
         def critic_loss(params: Any) -> tuple[jax.Array, Any]:
             q_values, batch_stats = predict_value_updating_batch_statistics(
@@ -216,9 +220,7 @@ class CrossQ(CrossQWiring):
                 ),
                 target_value_at=target_value_at,
             )
-            loss, aux = compute_q_regression_loss(
-                current_q_values, target, context.extensions.critic_objective
-            )
+            loss, aux = compute_q_regression_loss(current_q_values, target, objective)
             extra, loss_metrics = update_steps.compute_extensions_critic_loss(
                 context.extensions,
                 agent_state,

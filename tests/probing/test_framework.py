@@ -117,10 +117,11 @@ from . import readouts as R
 # UDRL's paper batch, its replay, layers and evaluation: faults/ + 16, this + 1.
 # EVarEst's critics pooled into one variance: faults/ + 1, this + 1.
 # The critic objective bound to a neighbour's state: faults/ + 1, this + 1.
+# The critics' residual variance pooled over the critics: faults/ + 1, this + 1.
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 522})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 523})
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 362, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 363, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})

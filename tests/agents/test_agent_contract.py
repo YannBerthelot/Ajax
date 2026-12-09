@@ -233,20 +233,25 @@ CASES = {
 AGENTS = pytest.mark.parametrize("name", sorted(CASES))
 
 _PG = ("policy/approx_kl", "policy/grad_norm", "value/explained_variance")
+#: The critics' regression residual (agents/diagnostics.regression_residual).
+_RES = ("value/residual_mean", "value/residual_var")
 #: Training diagnostics each agent logs (docs/guide/logging.md), finite at
 #: every evaluation of a run that updates.
 DIAGNOSTICS: dict[str, tuple[str, ...]] = {
-    "PPO": (*_PG, "value/grad_norm"),
+    "PPO": (*_PG, "value/grad_norm", *_RES),
     "APO": (*_PG, "value/grad_norm", "value/value_bias", "value/average_reward"),
     "REINFORCE": (*_PG, "value/grad_norm"),
     "DQN": ("policy/epsilon", "value/abs_td_error", "value/grad_norm"),
     "PQN": ("policy/epsilon", "value/abs_td_error", "value/grad_norm"),
-    "SAC": ("policy/grad_norm", "value/grad_norm"),
+    "SAC": ("policy/grad_norm", "value/grad_norm", *_RES),
+    "RVISAC": _RES,
+    "CrossQ": _RES,
     "TD3": (
         "policy/grad_norm",
         "value/grad_norm",
         "value/q_gap",
         "value/target_noise_clip_frac",
+        *_RES,
     ),
 }
 

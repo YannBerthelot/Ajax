@@ -353,6 +353,8 @@ def compute_critic_loss(
         target_q=target_q.mean().flatten(),
         q_pred_min=aux.q_pred_min,
         q_gap=aux.q_gap,
+        residual_mean=aux.residual_mean,
+        residual_var=aux.residual_var,
         target_noise_clip_frac=clip_fraction,
     )
 

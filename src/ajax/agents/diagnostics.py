@@ -1,5 +1,6 @@
-"""Training diagnostics an on-policy update logs, not part of its maths:
-shared by PPO and APO."""
+"""Training diagnostics an update logs, not part of its maths: shared by
+PPO and APO, and the critics' residual by every agent that regresses them
+(compute_q_regression_loss's and PPO's)."""
 
 from typing import Any
 
@@ -15,6 +16,19 @@ def approximate_kl(log_ratio: jax.Array) -> jax.Array:
     estimate of KL(old || new) that is never negative (Schulman's "k3"), as
     CleanRL's ppo.py and SB3's PPO log it."""
     return jnp.mean((jnp.exp(log_ratio) - 1) - log_ratio)
+
+
+def regression_residual(
+    predictions: jax.Array, targets: jax.Array
+) -> tuple[jax.Array, jax.Array]:
+    """The signed residual predictions - targets of an ensemble's
+    predictions (its members first; a lone critic is one member): its mean
+    over the members and the batch, and each member's variance over the
+    batch, averaged over the members. Pooling the variance over the members
+    would count their disagreement as each one's noise."""
+    residual = predictions - targets
+    batch_axes = tuple(range(1, residual.ndim))
+    return residual.mean(), residual.var(axis=batch_axes).mean()
 
 
 def explained_variance(predictions: jax.Array, targets: jax.Array) -> jax.Array:

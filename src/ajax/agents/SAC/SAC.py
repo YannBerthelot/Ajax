@@ -282,6 +282,8 @@ class SAC(SACWiring):
             critic_loss=aux.critic_loss,
             q_pred_min=aux.q_pred_min,
             var_preds=aux.var_preds,
+            residual_mean=aux.residual_mean,
+            residual_var=aux.residual_var,
             grad_norm=grad_norm,
         )
         return agent_state, value_aux, metrics

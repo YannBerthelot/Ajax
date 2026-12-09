@@ -67,6 +67,16 @@ def test_the_helpers_follow_their_formulas() -> None:
     assert np.isnan(mean_policy_std(distrax.Categorical(logits=jnp.zeros(3))))
 
 
+def test_the_value_loss_logs_the_signed_residual_before_the_clip() -> None:
+    """V - target over {1, 3} against 0: mean 2 (target - V gives -2), variance
+    1; the clip around the collected values does not change the residual."""
+    values, targets = jnp.array([[1.0], [3.0]]), jnp.zeros((2, 1))
+    minibatch = {"collected_values": jnp.zeros((2, 1))}
+    _, (aux, _) = compute_value_loss(values, minibatch, targets, clip_range=0.1)
+    assert float(aux.residual_mean) == pytest.approx(2.0)
+    assert float(aux.residual_var) == pytest.approx(1.0)
+
+
 def test_ppo_losses_report_kl_std_and_explained_variance() -> None:
     agent = PPO(
         "Pendulum-v1", n_envs=1, actor_architecture=NET, critic_architecture=NET

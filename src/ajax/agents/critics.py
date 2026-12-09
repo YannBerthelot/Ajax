@@ -11,6 +11,7 @@ import optax
 from flax import struct
 from flax.core import FrozenDict
 
+from ajax.agents.diagnostics import regression_residual
 from ajax.agents.recurrent import RecurrentCarries, q_values
 from ajax.agents.update_steps import gradient_step
 from ajax.extensions.base import ExtensionStack
@@ -25,6 +26,8 @@ class CoreCriticAux:
     q_pred_min: jax.Array
     var_preds: jax.Array
     q_gap: jax.Array  # mean (max - min) over the critics: |Q1 - Q2| for two
+    residual_mean: jax.Array  # Q - target, signed (diagnostics.regression_residual)
+    residual_var: jax.Array  # each critic's variance over the batch, averaged
 
 
 @struct.dataclass
@@ -139,12 +142,15 @@ def compute_q_regression_loss(
     else:
         total_loss = objective(q_preds, target_q)
     q_pred_min = jnp.min(q_preds, axis=0)
+    residual_mean, residual_var = regression_residual(q_preds, target_q)
 
     return total_loss, CoreCriticAux(
         critic_loss=total_loss,
         q_pred_min=q_pred_min.mean().flatten(),
         var_preds=prediction_variance.mean().flatten(),
         q_gap=(jnp.max(q_preds, axis=0) - q_pred_min).mean().flatten(),
+        residual_mean=residual_mean.flatten(),
+        residual_var=residual_var.flatten(),
     )
 
 

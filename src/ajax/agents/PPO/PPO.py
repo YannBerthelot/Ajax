@@ -32,7 +32,12 @@ import distrax
 import jax
 import jax.numpy as jnp
 
-from ajax.agents.diagnostics import approximate_kl, explained_variance, mean_policy_std
+from ajax.agents.diagnostics import (
+    approximate_kl,
+    explained_variance,
+    mean_policy_std,
+    regression_residual,
+)
 from ajax.agents.families import TrainContext
 from ajax.agents.minibatch import (
     MinibatchScheme,
@@ -502,11 +507,14 @@ def compute_value_loss(
         )
         loss = loss + extensions_loss
 
+    residual_mean, residual_var = regression_residual(value_preds[None], value_targets)
     aux = ValueAuxiliaries(
         critic_loss=loss,
         predictions=value_preds.mean().flatten(),
         targets=value_targets.mean().flatten(),
         explained_variance=explained_variance(value_preds, value_targets),
+        residual_mean=residual_mean,
+        residual_var=residual_var,
     )
     return loss, (aux, metrics)
 

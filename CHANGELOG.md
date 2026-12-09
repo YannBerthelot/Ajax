@@ -21,6 +21,11 @@ PyPI as `ajax-rl`.
   collector's step: a schedule, a temperature or a dual on the loss's
   weights. It replaces the two-argument form and the stack's
   `critic_objective` property, neither of them released.
+- **The critics' residual is logged.** SAC, TD3, CrossQ, RVI-SAC and PPO
+  log `value/residual_mean`, the mean of `Q(s, a) - target` (signed: an
+  overestimate is positive), and `value/residual_var`, each critic's
+  variance of it over the batch, averaged over the critics
+  (`ajax.agents.diagnostics.regression_residual`). Training is unchanged.
 - **EVarEst** (`ajax.extensions.evarest.EVarEst`): the critics regress by
   `alpha * bias^2 + (1 - alpha) * variance` of each critic's residuals
   (Berthelot et al., EWRL 2025), with `alpha = 0` (AVEC's residual

@@ -440,6 +440,7 @@
 "ajax.agents.diagnostics:approximate_kl",
 "ajax.agents.diagnostics:explained_variance",
 "ajax.agents.diagnostics:mean_policy_std",
+"ajax.agents.diagnostics:regression_residual",
 "ajax.agents.families:ACTOR_CRITIC_ARGS",
 "ajax.agents.families:AdamEpsilon",
 "ajax.agents.families:BELLMAN_CONTEXT",

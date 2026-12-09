@@ -113,6 +113,7 @@ APO and PQN average theirs over the update's epochs and minibatches.
 | `value/abs_td_error` | DQN, PQN | the mean of `abs(Q(s, a) - target)` over the batch |
 | `value/grad_norm` | DQN, PQN | the global norm of the Q-network's gradient, before clipping |
 | `policy/grad_norm`, `value/grad_norm` | SAC, TD3 | the global norm of the actor's and the critics' gradients, before clipping |
+| `value/residual_mean`, `value/residual_var` | SAC, TD3, CrossQ, RVI-SAC, PPO | the critics' signed residual `Q(s, a) - target` (`V(s) - target` on PPO, before any clip): its mean over the batch and the critics, an overestimate positive, and each critic's variance over the batch, averaged over the critics. Logged with or without an extension replacing the critics' loss |
 | `value/q_gap` | TD3 | the mean over the batch of the critics' spread, the largest value minus the smallest (`abs(Q1(s, a) - Q2(s, a))` for the default twin critics): how far they disagree |
 | `value/target_noise_clip_frac` | TD3 | the share of the target policy's noise samples that the clip to `±target_noise_clip` changed |
 | `Train/grad_norm` | APG | the global norm of the controller's gradient, before clipping (`max_grad_norm`) |

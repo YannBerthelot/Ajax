@@ -84,6 +84,7 @@ extensions were given.
 | `post_update(agent_state, ext_state, context)` | `(agent_state, ext_state)` | in order | every agent, after each update |
 | `eval_metrics(agent_state, ext_state, rng, context)` | a dict of metrics | merged | every agent, at each evaluation |
 | `observe(inputs, state)` | `(columns, state)`: the `(n_envs, observation_width(env_args))` columns appended to the observation `inputs` (`ajax.controller.ObserveInputs`) describes | in column order (`observes_normalised` first) | the shared collector and evaluation, whenever an observation arrives |
+| `optimizer_settings()` | `{"actor": {...}, "critic": {...}}`: `OptimizerConfig` fields of each network's optimiser (a critic-only Adam `eps`, `rate_scales`), over the agent's reference | merged; two setting one field differently raise | every agent but TD-JEPA, DreamerV3 and TD-MPC2, when built and when a train call binds the stack; a network the agent lacks is refused |
 
 Each phase the stack folds is one `ExtensionStack` method, `fold_<phase>`
 (`apply_init` runs `init_state` then `pretrain`), and an agent calls it once

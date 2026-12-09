@@ -34,6 +34,12 @@ PyPI as `ajax-rl`.
   reach. A suffix no parameter has is refused. Networks build their
   optimisers with `ajax.networks.utils.tx_from_config`; nothing changes
   without scales.
+- **An extension can set its networks' optimisers.** A new phase,
+  `optimizer_settings()`, returns `OptimizerConfig` fields per network,
+  `{"critic": {"eps": 1e-3}}` or the critic's `rate_scales`, applied to
+  that network alone over the agent's reference, as `network_settings`
+  sets the networks. Every agent but TD-JEPA and the world models, whose
+  optimisers are their own, runs it; a network the agent lacks is refused.
 - **EVarEst** (`ajax.extensions.evarest.EVarEst`): the critics regress by
   `alpha * bias^2 + (1 - alpha) * variance` of each critic's residuals
   (Berthelot et al., EWRL 2025), with `alpha = 0` (AVEC's residual

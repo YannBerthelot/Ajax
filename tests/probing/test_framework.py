@@ -119,10 +119,11 @@ from . import readouts as R
 # The critic objective bound to a neighbour's state: faults/ + 1, this + 1.
 # The critics' residual variance pooled over the critics: faults/ + 1, this + 1.
 # A rate scale's path suffix matched on its last name: faults/ + 1, this + 1.
+# An extension's critic optimiser settings on the actor too: faults/ + 1, this + 2.
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 524})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 525})
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 364, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 366, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -330,14 +331,15 @@ def test_the_directory_keeps_to_its_budget() -> None:
     6 for the DeepMind Control tasks' five faults (12-01).
     134 for TD-JEPA's zero-shot cell, its preset, three faults and resume
     entry (12-01).
-    7 for the faults TD-JEPA's conformance check catches and this line (12-02)."""
+    7 for the faults TD-JEPA's conformance check catches and this line (12-02).
+    3 for an extension's optimiser settings' fault and its notes (12-09)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9495, total
+    assert total <= 9498, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

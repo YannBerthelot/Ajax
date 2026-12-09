@@ -29,6 +29,7 @@ where it may act. Every other phase keeps a default that changes nothing.
 | `post_update` | after each update | change the agent's state (schedules, refreshes) | in list order |
 | `eval_metrics` | at each evaluation | add metrics to the log | merged |
 | `observe` | whenever an observation arrives, in collection and evaluation | append columns to it, stored with it (an observation feature) | in column order: the normalised ones, then the raw ones |
+| `optimizer_settings` | when the agent is built and when a train call binds its extensions, on every agent but TD-JEPA and the world models (their optimisers are their own) | set `OptimizerConfig` fields of one network's optimiser, over the agent's reference: `{"critic": {"eps": 1e-3}}`, or the critic's `rate_scales` (`CRITIC_OUTPUT_BIAS` at 0 freezes its output bias); a network the agent lacks is refused | merged; two setting one field differently raise |
 
 The agent hands its stack (an `ExtensionStack`) to its training step, which
 makes one call per phase: `apply_init` (every initial state, then every

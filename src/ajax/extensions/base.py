@@ -62,6 +62,9 @@ Phases
 ``network_settings`` NetworkConfig fields it sets, read when the agent is
                  built and when a train call binds the stack (GSDE's actor
                  head); none by default
+``optimizer_settings`` OptimizerConfig fields it sets per network ("actor",
+                 "critic"), read as ``network_settings`` is (a critic-only
+                 Adam eps, a rate_scales path); none by default
 ``action_noise_key`` the key a collection step's policy sample draws its
                  noise with (GSDE: one key per exploration period); the
                  collector's own by default
@@ -149,6 +152,7 @@ PHASES: tuple[str, ...] = (
     "choose_replay_action",
     "track_memory",
     "network_settings",
+    "optimizer_settings",
     "action_noise_key",
     "post_update",
     "eval_metrics",
@@ -542,6 +546,12 @@ class Extension:
     def network_settings(self) -> dict[str, Any]:
         """NetworkConfig fields it sets (GSDE's ``state_dependent_noise``);
         none by default."""
+        return {}
+
+    def optimizer_settings(self) -> dict[str, dict[str, Any]]:
+        """OptimizerConfig fields it sets, per network: ``{"critic": {"eps":
+        1e-3}}`` gives the critic alone Adam's eps 1e-3, over the agent's
+        reference; none by default."""
         return {}
 
     def action_noise_key(
@@ -983,6 +993,28 @@ class ExtensionStack:
                         f"Two extensions set the network's {name} differently."
                     )
                 settings[name] = value
+        return settings
+
+    def optimizer_settings(self) -> dict[str, dict[str, Any]]:
+        """The OptimizerConfig fields its extensions set, per network
+        ("actor", "critic"), in stack order; two setting one field
+        differently raise."""
+        settings: dict[str, dict[str, Any]] = {}
+        for ext in self.extensions:
+            for network, fields in ext.optimizer_settings().items():
+                if network not in ("actor", "critic"):
+                    raise ValueError(
+                        f"{type(ext).__name__} sets the optimiser of {network!r};"
+                        " the networks are 'actor' and 'critic'."
+                    )
+                merged = settings.setdefault(network, {})
+                for name, value in fields.items():
+                    if name in merged and merged[name] != value:
+                        raise ValueError(
+                            f"Two extensions set the {network}'s optimiser's"
+                            f" {name} differently."
+                        )
+                    merged[name] = value
         return settings
 
     def apply_action_noise_key(

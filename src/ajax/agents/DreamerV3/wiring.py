@@ -74,10 +74,11 @@ class DreamerV3Wiring(OwnReplayAgent):
         }
     )
     # Its row collector and evaluation append the observation features
-    # (observe); they run no action stage or evaluation chooser yet.
+    # (observe); they run no action stage or evaluation chooser yet. Its
+    # optimiser is its own (optim.py), which no extension's settings reach.
     supported_extension_phases = OwnReplayAgent.supported_extension_phases.union(
         {"observe"}
-    )
+    ).difference({"optimizer_settings"})
     extension_context = frozenset({"env_args", "gamma"})
 
     # -- Setting up a run ------------------------------------------------------

@@ -357,11 +357,13 @@ instead.
 returned beside theirs; the agent carries them out of its loss as an aux and
 logs them, in its `AuxiliaryLogs`' `extensions` field, under their own names.
 
-The loop's own phases are `LOOP_PHASES`: `pretrain`, `post_update` and
-`eval_metrics`, and `observe`, `action`, `eval_action` and `track_memory`,
+The loop's own phases are `LOOP_PHASES`: `pretrain`, `post_update`,
+`eval_metrics` and `optimizer_settings` (applied when the agent is built),
+and `observe`, `action`, `eval_action` and `track_memory`,
 which only the shared collector and evaluation meet, so an agent collecting
 on its own (APG, UDRL, the world models) removes those it does not run. An
-agent lists those plus the phases its update folds in
+agent whose optimisers are its own (TD-JEPA, the world models) removes
+`optimizer_settings`. An agent lists those plus the phases its update folds in
 `supported_extension_phases`, and construction rejects any other. Each fold
 gets a key of its own, split from one the agent draws nothing else on, so an
 extension never shares randomness with the agent's own draws.

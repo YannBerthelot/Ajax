@@ -71,10 +71,11 @@ class TDMPC2Wiring(OwnReplayAgent):
             "warmup",
         }
     )
-    # Its row collector and evaluation append the observation features.
+    # Its row collector and evaluation append the observation features; its
+    # optimiser is its own (optim.py), which no extension's settings reach.
     supported_extension_phases = OwnReplayAgent.supported_extension_phases.union(
         {"observe"}
-    )
+    ).difference({"optimizer_settings"})
 
     # -- The settings a run resolves -------------------------------------------
     def setup(self: Any) -> None:

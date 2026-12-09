@@ -115,12 +115,14 @@ POLICY_NOISE_PHASES = frozenset({"network_settings", "action_noise_key"})
 #: evaluation, observe wherever the shared collector and evaluation meet an
 #: observation, action in the shared collector's action stage, track_memory
 #: after its env step and eval_action in the shared evaluation (an agent
-#: rolling out on its own removes those four). An agent adds the phases its
-#: own update applies
+#: rolling out on its own removes those four), and optimizer_settings when
+#: the agent is built (one with optimisers of its own removes it). An agent
+#: adds the phases its own update applies
 #: (ActorCritic.supported_extension_phases).
 LOOP_PHASES = frozenset(
     {
         "pretrain",
+        "optimizer_settings",
         "post_update",
         "eval_metrics",
         "observe",

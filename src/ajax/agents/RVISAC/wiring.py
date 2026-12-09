@@ -125,6 +125,8 @@ class ValueAuxiliaries:
     critic_loss: jax.Array  # summed over the critics, as the authors'
     q_pred_min: jax.Array
     var_preds: jax.Array  # inter-critic variance
+    residual_mean: jax.Array  # Q - target, signed
+    residual_var: jax.Array  # each critic's over the batch, averaged
     grad_norm: jax.Array
     target_q: jax.Array
     offset: jax.Array  # xi, the reward rate the critics are centred on

@@ -73,8 +73,10 @@ receives. There are sixteen: `pretrain`, `reward`, `observe`, `on_target`,
 
 The phases an agent runs are those its code declares, in
 `supported_extension_phases`, which this table and each agent's page list.
-All run the shared loop's `pretrain`, `post_update` and `eval_metrics`; the
-others depend on what the agent's update and collection have:
+All run the shared loop's `pretrain`, `post_update` and `eval_metrics`, and
+all but the world models and TD-JEPA `optimizer_settings`, which sets a
+network's optimiser (a critic-only Adam `eps`); the others depend on what
+the agent's update and collection have:
 
 | Agent | Other phases it runs |
 | --- | --- |

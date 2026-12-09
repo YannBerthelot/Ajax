@@ -11,7 +11,9 @@ from flax.linen.initializers import orthogonal, variance_scaling
 from flax.serialization import to_state_dict
 from jax.flatten_util import ravel_pytree
 
+from ajax.networks.networks import MultiCritic
 from ajax.networks.utils import (
+    CRITIC_OUTPUT_BIAS,
     clip_by_member_norm,
     dense,
     get_adam_tx,
@@ -23,6 +25,7 @@ from ajax.networks.utils import (
     parse_layer,
     scale_by_learning_rate_per_rank,
     trunc_normal_fan_in,
+    tx_from_config,
 )
 from ajax.state import OptimizerConfig
 
@@ -97,6 +100,57 @@ def test_a_rank_scales_each_update_by_minus_its_rate():
     scaled, _ = tx.update(updates, tx.init(updates))
     np.testing.assert_allclose(scaled["w"], -2.0)
     np.testing.assert_allclose(scaled["b"], -2.0)
+
+
+def test_a_zero_rate_scale_freezes_the_ensembles_output_bias_alone():
+    """Bugs: a suffix matched on "bias" alone (every hidden bias frozen too)
+    or by rank (vector_learning_rate's rule misses the (num, 1) output
+    bias), or the config's rate_scales lost before the optimiser. Adam's
+    first step is -lr * g / (|g| + eps): -1 at lr 1, g 1, eps 1e-8."""
+    critic = MultiCritic(input_architecture=("4", "relu"), num=2)
+    params = critic.init(jax.random.PRNGKey(0), jnp.zeros((1, 3)))
+    frozen = ((CRITIC_OUTPUT_BIAS, 0.0),)
+    config = OptimizerConfig(learning_rate=1.0, eps=1e-8, rate_scales=frozen)
+    grads = jax.tree.map(jnp.ones_like, params)
+    new = _one_step(tx_from_config(config, per_member=True), params, grads)
+    flat = jax.tree_util.tree_leaves_with_path(new)
+    steps = {
+        jax.tree_util.keystr(path): leaf - old
+        for (path, leaf), old in zip(flat, jax.tree.leaves(params), strict=True)
+    }
+    bias_step = steps.pop("['params']['ensemble']['model']['bias']")
+    assert bias_step.shape == (2, 1)
+    np.testing.assert_array_equal(bias_step, 0.0)
+    for name, step in steps.items():
+        np.testing.assert_allclose(step, -1.0, rtol=1e-5, err_msg=name)
+
+
+def test_a_rate_scale_multiplies_its_paths_step_whole_names_only():
+    """Bugs: the scale divided by, or applied to every array, or a suffix
+    matched as text ("model/bias" slowing "submodel/bias" too). One Adam
+    step at lr 1 is -1; at scale 0.5, -0.5."""
+    params = {
+        "model": {"bias": jnp.zeros(2), "kernel": jnp.zeros((2, 2))},
+        "submodel": {"bias": jnp.zeros(2)},
+    }
+    tx = get_adam_tx(1.0, eps=1e-8, rate_scales=(("model/bias", 0.5),))
+    new = _one_step(tx, params, jax.tree.map(jnp.ones_like, params))
+    np.testing.assert_allclose(new["model"]["bias"], -0.5, rtol=1e-5)
+    np.testing.assert_allclose(new["model"]["kernel"], -1.0, rtol=1e-5)
+    np.testing.assert_allclose(new["submodel"]["bias"], -1.0, rtol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "rate_scales, match",
+    [((("odel/bias", 0.0),), "no parameter"), ((("model/bias", -1.0),), "negative")],
+)
+def test_a_misspelt_suffix_or_a_negative_rate_scale_is_refused(rate_scales, match):
+    """Bugs: a misspelt suffix silently freezing nothing; a negative scale
+    stepping its parameters uphill."""
+    with pytest.raises(ValueError, match=match):
+        get_adam_tx(1.0, rate_scales=rate_scales).init(
+            {"model": {"bias": jnp.zeros(2)}}
+        )
 
 
 def _members(key: jax.Array) -> dict:

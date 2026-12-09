@@ -154,6 +154,18 @@ def test_the_q_regression_loss_from_predictions():
     assert float(aux.q_gap[0]) == pytest.approx((1 + 2) / 2)
 
 
+@pytest.mark.parametrize("shift", [0.0, 2.0])
+def test_the_q_regression_logs_each_critics_residual(shift: float) -> None:
+    """Two critics' residuals Q - target, {1, 3} and {-1, -3}: their mean
+    is 0 and each one's variance 1; pooling the variance over the critics
+    gives 5, counting their disagreement as noise. Targets raised by 2 lower
+    the signed mean by 2 (target - Q would raise it) and keep the variance."""
+    q_preds = jnp.array([[[1.0], [3.0]], [[-1.0], [-3.0]]])
+    _, aux = compute_q_regression_loss(q_preds, jnp.zeros((2, 1)) + shift)
+    assert float(aux.residual_mean[0]) == pytest.approx(-shift)
+    assert float(aux.residual_var[0]) == pytest.approx(1.0)
+
+
 def test_the_soft_policy_objective_is_the_loss_on_a_given_policy(SAC_state):
     actor, critic = SAC_state.actor_state, SAC_state.critic_state
     obs = SAC_state.collector_state.last_obs

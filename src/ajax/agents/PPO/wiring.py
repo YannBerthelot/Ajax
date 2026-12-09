@@ -311,6 +311,8 @@ class ValueAuxiliaries:
     predictions: jax.Array
     targets: jax.Array
     explained_variance: jax.Array
+    residual_mean: jax.Array  # V - target, signed, before any clip
+    residual_var: jax.Array
     grad_norm: jax.Array | float = jnp.nan  # filled in after the step, as the policy's
 
 

@@ -52,6 +52,8 @@ SHAPES_ITS_POLICY = {"PPO", "APO", "REINFORCE"}
 #: The collection phases an agent collecting on its own folds itself.
 OWN_FOLDS = {("APG", "observe"), ("UDRL", "observe"), ("UDRL", "action")}
 OWN_FOLDS.update({("DreamerV3", "observe"), ("TDMPC2", "observe")})
+#: The agents whose optimisers are their own, not built from their configs.
+OWN_OPTIMISERS = {"DreamerV3", "TDMPC2"}
 
 
 @dataclass(frozen=True)
@@ -105,7 +107,7 @@ class EveryPhase(Extension):
     def critic_loss(self, agent_state, ext_state, batch, context):
         return 0.0
 
-    def critic_objective(self, predictions, targets):
+    def critic_objective(self, predictions, targets, ext_state, context):
         return 0.0
 
     def actor_loss(self, agent_state, ext_state, batch, context):
@@ -133,6 +135,9 @@ class EveryPhase(Extension):
         return expert(memory, obs)[1]
 
     def network_settings(self):
+        return {}
+
+    def optimizer_settings(self):
         return {}
 
     def action_noise_key(self, ext_state, key, context):
@@ -317,7 +322,8 @@ def test_agents_accept_only_the_phases_they_fold():
     critics score executed actions, and choose_warmup_action those whose
     collection has a uniform warm-up, choose_replay_action those whose
     collector runs the stored action's chooser, network_settings and
-    action_noise_key the on-policy agents sampling their own Gaussian."""
+    action_noise_key the on-policy agents sampling their own Gaussian, and
+    optimizer_settings all but those whose optimisers it cannot reach."""
     assert ActorCritic.supported_extension_phases == frozenset()
     assert EveryPhase().implemented_phases() == frozenset(PHASES)
     # PPO, on policy, lacks what replacing the executed action needs.
@@ -327,7 +333,9 @@ def test_agents_accept_only_the_phases_they_fold():
         agent = getattr(importlib.import_module(f"ajax.agents.{name}.{name}"), name)
         phases = agent.supported_extension_phases
         own = {"observe", "action", "eval_action", "track_memory"}
-        assert LOOP_PHASES.difference(own) <= phases, name
+        built = {"optimizer_settings"}
+        assert LOOP_PHASES.difference(own, built) <= phases, name
+        assert built.isdisjoint(phases) == (name in OWN_OPTIMISERS), name
         own_collector = name in ("APG", "UDRL", "DreamerV3", "TDMPC2")
         for phase in own:
             folded = (name, phase) in OWN_FOLDS or not own_collector

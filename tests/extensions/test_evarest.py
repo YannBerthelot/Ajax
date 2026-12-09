@@ -18,6 +18,7 @@ var(delta), the population variance; "twice" trains 2 L(alpha) and
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import jax
@@ -112,7 +113,9 @@ def test_the_losses_keep_their_value_at_alpha_one_half() -> None:
     ignores a constant factor on the loss, so only the loss's value, not a
     trained agent, can show a lost factor."""
     predictions, targets = _predictions_and_targets()
-    objective = EVarEst(alpha=0.5).critic_objective
+    objective = ExtensionStack((EVarEst(alpha=0.5),)).bind_critic_objective(
+        SimpleNamespace(ext_state=((),)), 0, jax.random.PRNGKey(0), 0
+    )
     own, _ = compute_q_regression_loss(predictions, targets)
     evarest, _ = compute_q_regression_loss(predictions, targets, objective)
     np.testing.assert_allclose(evarest, own, rtol=ROUNDING)

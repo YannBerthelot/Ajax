@@ -200,6 +200,8 @@ class ValueAuxiliaries:
     critic_loss: jax.Array
     q_pred_min: jax.Array  # min over ensemble
     var_preds: jax.Array  # inter-critic variance
+    residual_mean: jax.Array  # Q - target, signed
+    residual_var: jax.Array  # each critic's over the batch, averaged
     grad_norm: jax.Array  # before clipping
 
 

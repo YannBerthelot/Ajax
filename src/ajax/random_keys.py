@@ -142,6 +142,9 @@ NAMES: tuple[str, ...] = (
     "replay_batch",
     "training_tasks",
     "policy_noise",
+    # An extension's critic objective, off its update's extensions' key
+    # (ajax.agents.update_steps.bind_critic_objective).
+    "critic_objective",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

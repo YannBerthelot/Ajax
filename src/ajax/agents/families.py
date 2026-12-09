@@ -819,8 +819,19 @@ class DeclaredAgent(ActorCritic):
                 f" in them: {', '.join(_agents_acting_in(found))}."
             )
         settings = self.optimizer_settings()
-        self.actor_optimizer_args = self.actor_optimizer_args.replace(**settings)
-        self.critic_optimizer_args = self.critic_optimizer_args.replace(**settings)
+        # The extensions' (a critic-only eps) over the agent's reference, on
+        # the networks the agent has: elsewhere they would change nothing.
+        extension_settings = self.extension_stack.optimizer_settings()
+        lacking = sorted(set(extension_settings).difference(self.run_capabilities()))
+        if lacking:
+            raise ValueError(
+                f"An extension sets the optimiser of {self.name}'s"
+                f" {' and '.join(lacking)}, which {self.name} has none of."
+            )
+        for network in ("actor", "critic"):
+            name = f"{network}_optimizer_args"
+            own = {**settings, **extension_settings.get(network, {})}
+            setattr(self, name, getattr(self, name).replace(**own))
         network_settings = self.network_settings()
         # The extensions' (GSDE's actor head) over the agent's reference.
         network_settings.update(self.extension_stack.network_settings())
@@ -1213,11 +1224,16 @@ class DeclaredAgent(ActorCritic):
             extensions = tuple(self.extension_stack.extensions)
         # The networks this call's extensions shape (GSDE's actor head), as
         # the agent's own extensions shaped its network_args when it was built.
-        network_settings = ExtensionStack(extensions).network_settings()
+        stack = ExtensionStack(extensions)
+        network_settings = stack.network_settings()
         if network_settings:
             configs["network_args"] = configs["network_args"].replace(
                 **network_settings
             )
+        # And their optimisers (a sweep member's swept eps among them).
+        for network, settings in stack.optimizer_settings().items():
+            name = f"{network}_optimizer_args"
+            configs[name] = configs[name].replace(**settings)
         env_args, network_args = configs["env_args"], configs["network_args"]
         buffer = getattr(self, "buffer", None)  # a replay agent's
         recurrent = network_args.memory is not None

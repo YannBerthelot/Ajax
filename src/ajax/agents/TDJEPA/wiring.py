@@ -39,8 +39,10 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
     # psi-(s') is the predictor's target on every row, a termination's too.
     keeps_terminal_obs = True
     # Its losses are no critic's Bellman regression: the extensions' actor
-    # terms reach it, the critic's do not.
-    supported_extension_phases = LOOP_PHASES.union({"actor_loss"})
+    # terms reach it, the critic's do not. Its optimisers are its own.
+    supported_extension_phases = LOOP_PHASES.union({"actor_loss"}).difference(
+        {"optimizer_settings"}
+    )
     sweepable: ClassVar[frozenset[str]] = frozenset()
     #: Declared by its bases, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(

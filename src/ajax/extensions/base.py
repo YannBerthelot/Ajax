@@ -38,7 +38,8 @@ Phases
 ``on_target``    transform the TD / value target
 ``critic_loss``  extra additive critic-loss term (summed over extensions)
 ``critic_objective`` the critics' regression loss in place of the agent's
-                 mean squared error (one extension of a stack at most)
+                 mean squared error (one extension of a stack at most), at
+                 its state as the previous update left it
 ``actor_loss``   extra additive actor-loss term (summed over extensions)
 ``action``       override the collection-time action (``None`` = defer;
                  the last non-None proposal in the stack wins)
@@ -61,6 +62,9 @@ Phases
 ``network_settings`` NetworkConfig fields it sets, read when the agent is
                  built and when a train call binds the stack (GSDE's actor
                  head); none by default
+``optimizer_settings`` OptimizerConfig fields it sets per network ("actor",
+                 "critic"), read as ``network_settings`` is (a critic-only
+                 Adam eps, a rate_scales path); none by default
 ``action_noise_key`` the key a collection step's policy sample draws its
                  noise with (GSDE: one key per exploration period); the
                  collector's own by default
@@ -93,6 +97,7 @@ trajectory; None without one.
 from __future__ import annotations
 
 import dataclasses
+import functools
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, ClassVar, Optional
 
@@ -147,6 +152,7 @@ PHASES: tuple[str, ...] = (
     "choose_replay_action",
     "track_memory",
     "network_settings",
+    "optimizer_settings",
     "action_noise_key",
     "post_update",
     "eval_metrics",
@@ -402,14 +408,24 @@ class Extension:
         del agent_state, ext_state, batch, context
         return 0.0
 
-    def critic_objective(self, predictions: jax.Array, targets: jax.Array) -> jax.Array:
+    def critic_objective(
+        self,
+        predictions: jax.Array,
+        targets: jax.Array,
+        ext_state: Any,
+        context: ExtensionContext,
+    ) -> jax.Array:
         """The critics' regression loss, in place of the agent's mean squared
         error: predictions are the critics' values with the ensemble axis
         first (one member for a single critic), targets broadcast against one
-        member's and no gradient flows back through them. The agent keeps its
+        member's and no gradient flows back through them. ext_state is this
+        extension's state as the previous update left it (this update's
+        on_target may then update it: a temperature or a dual's step) and
+        context the update's (the collector's step). The agent keeps its
         own factors around it (PPO's vf_coef * 0.5, TD3's sum over its
         critics). The default is that mean squared error; one extension of a
-        stack at most overrides it (ExtensionStack.critic_objective)."""
+        stack at most overrides it (ExtensionStack.bind_critic_objective)."""
+        del ext_state, context
         return jnp.mean((predictions - targets) ** 2)
 
     def actor_loss(
@@ -530,6 +546,12 @@ class Extension:
     def network_settings(self) -> dict[str, Any]:
         """NetworkConfig fields it sets (GSDE's ``state_dependent_noise``);
         none by default."""
+        return {}
+
+    def optimizer_settings(self) -> dict[str, dict[str, Any]]:
+        """OptimizerConfig fields it sets, per network: ``{"critic": {"eps":
+        1e-3}}`` gives the critic alone Adam's eps 1e-3, over the agent's
+        reference; none by default."""
         return {}
 
     def action_noise_key(
@@ -710,14 +732,24 @@ class ExtensionStack:
         """The replay-buffer fields the stack's extensions declare they read."""
         return frozenset().union(*(e.buffer_fields for e in self.extensions))
 
-    @property
-    def critic_objective(self) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
+    def bind_critic_objective(
+        self, agent_state: Any, step: Any, rng: jax.Array, total_steps: int
+    ) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
         """The critics' regression loss an extension of the stack puts in
-        place of the agent's mean squared error (Extension.critic_objective);
-        None, the agent's own, when none does."""
-        for extension in self.extensions:
+        place of the agent's mean squared error (Extension.critic_objective),
+        a function of the predictions and targets alone: bound to that
+        extension's own state in agent_state and to a context at step, on its
+        key off rng. None, the agent's own, when none does."""
+        for i, extension in enumerate(self.extensions):
             if "critic_objective" in extension.implemented_phases():
-                return extension.critic_objective
+                context = ExtensionContext(
+                    step=step, rng=self._keys(rng)[i], total_steps=total_steps
+                )
+                return functools.partial(
+                    extension.critic_objective,
+                    ext_state=agent_state.ext_state[i],
+                    context=context,
+                )
         return None
 
     @property
@@ -961,6 +993,28 @@ class ExtensionStack:
                         f"Two extensions set the network's {name} differently."
                     )
                 settings[name] = value
+        return settings
+
+    def optimizer_settings(self) -> dict[str, dict[str, Any]]:
+        """The OptimizerConfig fields its extensions set, per network
+        ("actor", "critic"), in stack order; two setting one field
+        differently raise."""
+        settings: dict[str, dict[str, Any]] = {}
+        for ext in self.extensions:
+            for network, fields in ext.optimizer_settings().items():
+                if network not in ("actor", "critic"):
+                    raise ValueError(
+                        f"{type(ext).__name__} sets the optimiser of {network!r};"
+                        " the networks are 'actor' and 'critic'."
+                    )
+                merged = settings.setdefault(network, {})
+                for name, value in fields.items():
+                    if name in merged and merged[name] != value:
+                        raise ValueError(
+                            f"Two extensions set the {network}'s optimiser's"
+                            f" {name} differently."
+                        )
+                    merged[name] = value
         return settings
 
     def apply_action_noise_key(

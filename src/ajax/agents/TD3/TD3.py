@@ -208,6 +208,9 @@ class TD3(TD3Wiring):
             carries,
             context.executed_action_maps(batch).at_next_obs,
         )
+        objective = update_steps.bind_critic_objective(
+            context.extensions, agent_state, critic_key, context.total_timesteps
+        )
         compute_critic_loss_on_batch = partial(
             compute_critic_loss,
             agent_state.critic_state,
@@ -215,7 +218,7 @@ class TD3(TD3Wiring):
             carries,
             self.num_critics,
             clip_fraction,
-            context.extensions.critic_objective,
+            objective,
         )
         agent_state, aux, grad_norm, metrics = update_steps.critic_step(
             agent_state,
@@ -350,6 +353,8 @@ def compute_critic_loss(
         target_q=target_q.mean().flatten(),
         q_pred_min=aux.q_pred_min,
         q_gap=aux.q_gap,
+        residual_mean=aux.residual_mean,
+        residual_var=aux.residual_var,
         target_noise_clip_frac=clip_fraction,
     )
 

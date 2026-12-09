@@ -571,6 +571,13 @@ class OptimizerConfig(Replaceable):
     # norm scales, scalar gains) while learning_rate, possibly a schedule,
     # steps the others; None steps every parameter at learning_rate.
     vector_learning_rate: Optional[float] = None
+    # (path suffix, scale) pairs: the rate of the parameters whose path ends
+    # with a suffix ("model/bias", networks.utils.CRITIC_OUTPUT_BIAS) times
+    # its scale, 0 freezing them. Static, so get_adam_tx takes it through
+    # networks.utils.tx_from_config.
+    rate_scales: tuple[tuple[str, float], ...] = struct.field(
+        pytree_node=False, default=()
+    )
 
 
 @struct.dataclass

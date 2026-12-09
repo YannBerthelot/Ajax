@@ -32,7 +32,12 @@ import distrax
 import jax
 import jax.numpy as jnp
 
-from ajax.agents.diagnostics import approximate_kl, explained_variance, mean_policy_std
+from ajax.agents.diagnostics import (
+    approximate_kl,
+    explained_variance,
+    mean_policy_std,
+    regression_residual,
+)
 from ajax.agents.families import TrainContext
 from ajax.agents.minibatch import (
     MinibatchScheme,
@@ -61,6 +66,7 @@ from ajax.agents.returns import compute_gae
 from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import (
     apply_gradients_clipped_together,
+    bind_critic_objective,
     compute_gradients,
     derive_extensions_key,
 )
@@ -189,6 +195,12 @@ class PPO(PPOWiring):
         # draws (the shuffle, the entropy samples) unchanged: runs with and
         # without it differ only by what the extension does.
         shuffle_key, agent_state = agent_state.get_keys_and_new_state()
+        # Bound once, before this rollout's reward and on_target phases move
+        # the extensions' states: the minibatches read it as the previous
+        # update left it.
+        objective = bind_critic_objective(
+            context.extensions, agent_state, shuffle_key, context.total_timesteps
+        )
         reward_key, target_key = jax.random.split(derive_extensions_key(shuffle_key))
         # The rewards learned from: the env's, unless an extension replaces
         # them (GAIL's discriminator).
@@ -266,7 +278,10 @@ class PPO(PPOWiring):
                 minibatch_scheme.cut_into_minibatches, batch, memories=memories
             ),
             gradient_step=partial(
-                self.minibatch_step, minibatch_scheme=minibatch_scheme, context=context
+                self.minibatch_step,
+                minibatch_scheme=minibatch_scheme,
+                context=context,
+                objective=objective,
             ),
             n_epochs=self.n_epochs,
         )
@@ -326,8 +341,11 @@ class PPO(PPOWiring):
         minibatch: dict,
         minibatch_scheme: MinibatchScheme,
         context: TrainContext,
+        objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]] = None,
     ) -> tuple[PPOState, AuxiliaryLogs]:
-        """One gradient step of the actor and the critic on the minibatch.
+        """One gradient step of the actor and the critic on the minibatch,
+        the critic regressing by objective, the one an extension binds for
+        the update (bind_critic_objective), or by its own loss (None).
 
         Both gradients come from one loss, the policy loss plus the value
         loss. With separate networks this is the same as each network
@@ -392,7 +410,7 @@ class PPO(PPOWiring):
                 ),
                 clip_range=value_clip_range,
                 clips=clips,
-                objective=context.extensions.critic_objective,
+                objective=objective,
             )
             policy_loss, policy_out = compute_policy_loss(
                 policy,
@@ -460,7 +478,7 @@ def compute_value_loss(
     on normal draws), so the larger error is not always V(s)'s own.
 
     objective(predictions, targets), an extension's
-    (ExtensionStack.critic_objective), replaces the MSE, the critic one
+    (ExtensionStack.bind_critic_objective), replaces the MSE, the critic one
     ensemble member; it regresses the values themselves, so it refuses a
     clipped loss, whose clip acts on each squared error."""
     if objective is not None and clip_range is not None:
@@ -489,11 +507,14 @@ def compute_value_loss(
         )
         loss = loss + extensions_loss
 
+    residual_mean, residual_var = regression_residual(value_preds[None], value_targets)
     aux = ValueAuxiliaries(
         critic_loss=loss,
         predictions=value_preds.mean().flatten(),
         targets=value_targets.mean().flatten(),
         explained_variance=explained_variance(value_preds, value_targets),
+        residual_mean=residual_mean,
+        residual_var=residual_var,
     )
     return loss, (aux, metrics)
 

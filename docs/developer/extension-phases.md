@@ -17,7 +17,7 @@ where it may act. Every other phase keeps a default that changes nothing.
 | `reward` | after each rollout, before the agent's targets | replace the rollout's rewards, and update the extension's own state | in list order, each sees the previous result |
 | `on_target` | at each critic update | change the TD or value target, and log metrics | in list order, each sees the previous result |
 | `critic_loss` | at each critic update | add a term to the critic loss, and log metrics | summed |
-| `critic_objective` | at each critic update, on SAC, TD3, CrossQ and PPO | replace the critics' mean squared error by another regression loss of their predictions on the targets (`EVarEst`); the agent keeps its own factors around it | one per stack |
+| `critic_objective` | at each critic update, on SAC, TD3, CrossQ and PPO | replace the critics' mean squared error by another regression loss of their predictions on the targets (`EVarEst`), reading the extension's state as the previous update left it and the collector's step (a schedule, a temperature or a dual, which its `on_target` steps); the agent keeps its own factors around it | one per stack |
 | `actor_loss` | at each actor update | add a term to the actor loss, and log metrics | summed |
 | `action` | at each collection step | replace the action the agent would take; after the warm-up's choice it may also write `replay_action`, the action the replay stores (`CHEQ`'s RL action) | the last proposal wins |
 | `eval_action` | at each evaluation step, on the agents evaluating through the shared loop | replace the executed action | the last proposal wins |
@@ -29,11 +29,13 @@ where it may act. Every other phase keeps a default that changes nothing.
 | `post_update` | after each update | change the agent's state (schedules, refreshes) | in list order |
 | `eval_metrics` | at each evaluation | add metrics to the log | merged |
 | `observe` | whenever an observation arrives, in collection and evaluation | append columns to it, stored with it (an observation feature) | in column order: the normalised ones, then the raw ones |
+| `optimizer_settings` | when the agent is built and when a train call binds its extensions, on every agent but TD-JEPA and the world models (their optimisers are their own) | set `OptimizerConfig` fields of one network's optimiser, over the agent's reference: `{"critic": {"eps": 1e-3}}`, or the critic's `rate_scales` (`CRITIC_OUTPUT_BIAS` at 0 freezes its output bias); a network the agent lacks is refused | merged; two setting one field differently raise |
 
 The agent hands its stack (an `ExtensionStack`) to its training step, which
 makes one call per phase: `apply_init` (every initial state, then every
 `pretrain`), `adjust_value_targets`, `compute_extensions_critic_loss`,
-`compute_extensions_actor_loss`, `apply_post_update` and `apply_eval_metrics`.
+`compute_extensions_actor_loss`, `apply_post_update` and `apply_eval_metrics`,
+and `bind_critic_objective` once per update, before the critic's step.
 Each call gets a random key of its own, on which the agent draws nothing else
 (`init_state` and `eval_metrics` split it, one sub-key per extension). On an
 empty stack a fold returns its input untouched and draws nothing. The `action`,

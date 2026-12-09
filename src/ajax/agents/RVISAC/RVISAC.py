@@ -292,6 +292,8 @@ class RVISAC(RVISACWiring):
             critic_loss=aux.critic_loss,
             q_pred_min=aux.q_pred_min,
             var_preds=aux.var_preds,
+            residual_mean=aux.residual_mean,
+            residual_var=aux.residual_var,
             grad_norm=grad_norm,
             target_q=jnp.mean(target),
             offset=offset,

@@ -13,6 +13,33 @@ PyPI as `ajax-rl`.
   critics, PPO's `vf_coef * 0.5`). A stack holds one such extension, and
   PPO takes one only with `clip_value_loss=False`. Every run without one is
   unchanged.
+- **The critic objective reads its extension's state and context:**
+  `critic_objective(predictions, targets, ext_state, context)`. The agent
+  binds it once per update, before the critic's step
+  (`ExtensionStack.bind_critic_objective`), so it reads the state as the
+  previous update left it, which its `on_target` may then update, and the
+  collector's step: a schedule, a temperature or a dual on the loss's
+  weights. It replaces the two-argument form and the stack's
+  `critic_objective` property, neither of them released.
+- **The critics' residual is logged.** SAC, TD3, CrossQ, RVI-SAC and PPO
+  log `value/residual_mean`, the mean of `Q(s, a) - target` (signed: an
+  overestimate is positive), and `value/residual_var`, each critic's
+  variance of it over the batch, averaged over the critics
+  (`ajax.agents.diagnostics.regression_residual`). Training is unchanged.
+- **A learning-rate scale per parameter path.** `OptimizerConfig.rate_scales`
+  holds `(path suffix, scale)` pairs: the parameters whose path ends with a
+  suffix step at the rate times its scale, and `0` freezes them.
+  `ajax.networks.utils.CRITIC_OUTPUT_BIAS` names the critic's value-layer
+  bias, `(num, 1)` in an ensemble, which `vector_learning_rate` does not
+  reach. A suffix no parameter has is refused. Networks build their
+  optimisers with `ajax.networks.utils.tx_from_config`; nothing changes
+  without scales.
+- **An extension can set its networks' optimisers.** A new phase,
+  `optimizer_settings()`, returns `OptimizerConfig` fields per network,
+  `{"critic": {"eps": 1e-3}}` or the critic's `rate_scales`, applied to
+  that network alone over the agent's reference, as `network_settings`
+  sets the networks. Every agent but TD-JEPA and the world models, whose
+  optimisers are their own, runs it; a network the agent lacks is refused.
 - **EVarEst** (`ajax.extensions.evarest.EVarEst`): the critics regress by
   `alpha * bias^2 + (1 - alpha) * variance` of each critic's residuals
   (Berthelot et al., EWRL 2025), with `alpha = 0` (AVEC's residual

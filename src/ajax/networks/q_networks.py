@@ -16,7 +16,6 @@ import flax.linen as nn
 import jax
 import jax.numpy as jnp
 from flax.linen.initializers import orthogonal
-from flax.serialization import to_state_dict
 
 from ajax.controller import feature_width
 from ajax.environments.obs_norm import apply_obs_norm
@@ -28,7 +27,7 @@ from ajax.networks.networks import (
     head_layers,
     init_network_state,
 )
-from ajax.networks.utils import dense, get_adam_tx
+from ajax.networks.utils import dense, tx_from_config
 from ajax.state import (
     EnvironmentConfig,
     LoadedTrainState,
@@ -246,7 +245,7 @@ def get_initialized_q_network(
         head_kernel_init=network_config.head_kernel_init,
         compute_dtype=network_config.compute_dtype,
     )
-    tx = get_adam_tx(**to_state_dict(optimizer_config))
+    tx = tx_from_config(optimizer_config)
     shape, _ = get_state_action_shapes(env_config.env)
     # One observation: the parameters do not depend on the batch.
     init_obs = jnp.zeros((1, *shape[:-1], shape[-1] + features))

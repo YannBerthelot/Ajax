@@ -439,6 +439,17 @@ of 10 epochs of 2 minibatches, 160 steps.
 `ajax.schedule.warmup_cosine_schedule` builds the linear warm-up then
 cosine decay of APG's in-context controller.
 
+A network's optimiser (`OptimizerConfig`) can also scale the rate of some
+of its parameters. `rate_scales` holds `(path suffix, scale)` pairs: the
+parameters whose path ends with a suffix, whole names joined by `/`, step
+at the rate times its scale, decay included, so `0` freezes them.
+`ajax.networks.utils.CRITIC_OUTPUT_BIAS` (`"model/bias"`) names the
+critic's value-layer bias, `(num, 1)` in an ensemble, which
+`vector_learning_rate`, a rate for every parameter of fewer than two
+dimensions, does not reach. A suffix no parameter has is refused when the
+optimiser starts. An agent builds its optimisers from its own arguments,
+so code that builds a network's optimiser sets the scales on its config.
+
 ## The shared training loop
 
 Most agents run on one loop, `TrainLoop` in

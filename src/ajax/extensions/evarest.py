@@ -31,12 +31,12 @@ pulling their levels together.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import jax
 import jax.numpy as jnp
 
-from ajax.extensions.base import Extension
+from ajax.extensions.base import Extension, ExtensionContext
 
 SCALINGS = ("twice", "over_alpha")
 
@@ -81,7 +81,14 @@ class EVarEst(Extension):
                 " needs scaling='twice'."
             )
 
-    def critic_objective(self, predictions: jax.Array, targets: jax.Array) -> jax.Array:
+    def critic_objective(
+        self,
+        predictions: jax.Array,
+        targets: jax.Array,
+        ext_state: Any,
+        context: ExtensionContext,
+    ) -> jax.Array:
+        del ext_state, context  # a fixed alpha: no state, no schedule
         return evarest_objective(predictions, targets, self.alpha, self.scaling)
 
 

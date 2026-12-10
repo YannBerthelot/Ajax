@@ -10,7 +10,8 @@ Ajax. train_onestep_lin_CL.py's main, scratch branch (its pretrained branch read
 runs at its defaults but SETTINGS (a 50-step sequence and a narrow, shallow GPT, so that the records can
 be committed): LinearCLDataset, GPTClosedLoop with the PID output layer, configure_optimizers' AdamW,
 MSELoss, its warmup-cosine rate on the first parameter group, and its own ``train`` and ``validate``
-each iteration. Recorder seams: matplotlib and tqdm, which only plot and print, are stubbed; before each
+each iteration. Recorder seams: matplotlib and tqdm, which only plot and print, are stubbed;
+control_torch.normalize's default device, "cuda" (tf2ss passes none), is the CPU; before each
 update in RECORDS the position embeddings (wpe) and the PID's integral and derivative gains are set to
 zero (Ajax has relative positions instead, a different first derivative term, and clips its action to
 [-1, 1], which the integral would exceed: see the test); the batch ``train`` draws is kept, and the
@@ -21,6 +22,7 @@ reference model M), ``lr`` (the first group's), ``u_max`` (the largest control a
 """
 
 import copy
+import importlib.machinery
 import json
 import pathlib
 import platform
@@ -39,6 +41,7 @@ MAX_ITERS, SEED, TS = 1_000_000, 42, 0.01
 
 def stub(name: str, **attributes) -> None:
     sys.modules[name] = types.ModuleType(name)
+    sys.modules[name].__spec__ = importlib.machinery.ModuleSpec(name, None)  # torch's import scan
     sys.modules[name].__dict__.update(attributes)
 
 
@@ -85,15 +88,18 @@ def wide_update(module, model, optimizer, batch) -> dict:
 
 def main(clone: pathlib.Path, out: pathlib.Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    stub("matplotlib", pyplot=types.ModuleType("matplotlib.pyplot"))
-    sys.modules["matplotlib.pyplot"] = sys.modules["matplotlib"].pyplot
+    stub("matplotlib.pyplot")
+    stub("matplotlib", pyplot=sys.modules["matplotlib.pyplot"])
     stub("tqdm", tqdm=lambda x, *a, **k: x)
     sys.path.insert(0, str(clone))
+    import control_torch
     import dataset_CL
     import train_onestep_lin_CL as script
     import transformer_onestep_CL
     from transformer_onestep import GPTConfig, warmup_cosine_lr
 
+    # normalize defaults to device "cuda" and tf2ss calls it with none: on a CPU, the CPU.
+    control_torch.normalize.__defaults__ = ("cpu",)
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     torch.set_num_threads(1)

@@ -114,6 +114,10 @@ class MemoryConfig:
     # transformer: the MLP's hidden width, in multiples of hidden_size
     # (GPT-2 and nanoGPT: 4).
     mlp_ratio: int = 2
+    # transformer: the MLP's GELU, flax's tanh approximation (True) or the
+    # exact erf form (False) of torch's nn.GELU() default, which nanoGPT and
+    # the in-context controller's reference use.
+    gelu_approximate: bool = True
 
     def __post_init__(self):
         if self.kind not in MEMORY_KINDS:
@@ -541,7 +545,9 @@ class _TransformerCore(nn.Module):
 
             mlp_in = layer_norm(name=f"ln_mlp_{layer}")(h_bt)
             mlp = layer_dense(cfg.mlp_ratio * H, name=f"mlp_up_{layer}")(mlp_in)
-            mlp = output_layer(name=f"mlp_down_{layer}")(nn.gelu(mlp))
+            mlp = output_layer(name=f"mlp_down_{layer}")(
+                nn.gelu(mlp, approximate=cfg.gelu_approximate)
+            )
             h_bt = h_bt + mlp
 
             # New cache: last C entries of the input stream, valid only if

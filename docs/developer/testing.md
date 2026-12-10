@@ -125,10 +125,15 @@ check.
 
 | Agent | Original | Test |
 | --- | --- | --- |
+| IQL | ikostrikov/implicit_q_learning (JAX, the authors' code) | `tests/conformance/test_iql_original.py` |
 | PQN | purejaxql (JAX) | `tests/conformance/test_pqn_purejaxql.py` |
+| DAgger's fit (`IterationFit`) | HumanCompatibleAI/imitation's behaviour cloning (PyTorch, SB3) | `tests/conformance/test_dagger_imitation.py` |
+| DQN | CleanRL `dqn_jax.py` (JAX, run unmodified) | `tests/conformance/test_dqn_cleanrl.py` |
+| REINFORCE | Spinning Up's VPG (PyTorch, run unmodified) | `tests/conformance/test_reinforce_spinup.py` |
 | TD3 | sfujim/TD3 (PyTorch) | `tests/conformance/test_td3_sfujim.py` |
 | TD3+BC | sfujim/TD3_BC (PyTorch) | `tests/conformance/test_td3bc_sfujim.py` |
 | REDQ | watchernyu/REDQ (PyTorch) | `tests/conformance/test_redq_original.py` |
+| APG's `contextual_controller` | buswayne/in-context-controller (PyTorch, records only: no licence) | `tests/conformance/test_apg_original.py` |
 | AVG | gauthamvasan/avg (PyTorch) | `tests/conformance/test_avg_original.py` |
 | ASAC | BobMak/asac (PyTorch, stable-baselines3) | `tests/conformance/test_asac_original.py` |
 | RVI-SAC | yhisaki/average-reward-drl (PyTorch) | `tests/conformance/test_rvisac_original.py` |
@@ -154,13 +159,17 @@ their tolerances are fixed per quantity rather than taken from rounding.
 
 - **Vendored.** The originals are vendored under
   `benchmarks/reference/vendor`, except RVI-SAC's and IBRL's, whose
-  repositories have no licence: only their records are committed.
+  repositories have no licence: only their records are committed (APG's
+  reference, buswayne/in-context-controller, likewise).
 - **In environments of their own.** A PyTorch original runs in
   `benchmarks/reference/envs/torch`; ASAC's, CrossQ's and ReBRAC's on the
   versions their authors pinned (`benchmarks/reference/envs/asac`:
   stable-baselines3 2.4 and gymnasium 1.0; `benchmarks/reference/envs/crossq`:
   jax, flax and Stable-Baselines3; `benchmarks/reference/envs/jax_offline`:
-  ReBRAC's flax). Each environment is built on first use under
+  ReBRAC's flax, which also runs IQL's original; `benchmarks/reference/envs/cleanrl`: CleanRL's gymnasium
+  0.29; `benchmarks/reference/envs/spinup`: Spinning Up's VPG;
+  `benchmarks/reference/envs/imitation`: imitation, installed at its pinned
+  commit rather than vendored). Each environment is built on first use under
   `~/.cache/ajax/reference-envs`, once per lock file, so all checkouts share
   it; set `AJAX_REFERENCE_ENVS` to build them elsewhere.
 - **Recorded.** Each original records its states to disk; CI keeps those

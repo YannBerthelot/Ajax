@@ -108,6 +108,7 @@ stages = [  # the nominal pendulum first, then the whole family
 | `actor_architecture` | `("128", "relu", "128", "relu")` | MLP in front of the memory or output; `()` for a linear embedding |
 | `memory` | `None` | memory block (`MemoryConfig` or a dict) |
 | `pid` | `None` | `PIDHeadConfig`: close the controller with a learnable PID layer |
+| `objective` | `"return"` | what the update descends: minus the closed-loop return, or `"reference_mse"`, the in-context controller reference code's loss on a tracking task (the outputs `y_0` to `y_{T-1}` averaged over `T`, so the last step's reward is left out), `contextual_controller`'s default |
 | `squash` | `True` | bound actions to [-1, 1] with `tanh`; without it they are clipped there |
 | `system_class` | `None` | distribution over the environment's parameters; `None` trains on `env_params` only |
 | `controller_factory` | `None` | builds a custom controller module (see `Controller` in `ajax.agents.APG.networks`) |
@@ -161,6 +162,18 @@ the `APG` docstrings).
   Ajax gives each stage a fixed `n_timesteps`.
 - **Weight decay** applies to every parameter; the reference decays only
   tensors of two or more dimensions (no difference at `weight_decay=0`).
+- **Positions.** Ajax's transformer adds a learned relative-distance bias
+  to its attention; the reference adds learned absolute position
+  embeddings to its inputs.
+- **The plant.** The reference's closed loop advances its plant two steps
+  per control (each control is integrated twice); Ajax's tracking tasks step
+  the plant once.
+
+Everything else of an update matches the reference
+(`tests/conformance/test_apg_original.py`, against records of its first two
+updates): `contextual_controller` descends its loss
+(`objective="reference_mse"`), uses its exact GELU and has no derivative
+term at an episode's first step, as the owner chose on 2026-12-10.
 
 ## Notes
 
@@ -187,8 +200,10 @@ the `APG` docstrings).
 - **Tasks.** `ajax.environments.model_reference` turns a plant into a
   reference-tracking task: `ModelReferenceWrapper`, a `StepReference` signal
   and a `LinearReferenceModel` whose response the plant must match. On such a
-  task the loss is the paper's closed-loop matching cost and `m_rmse` its
-  M-RMSE.
+  task `matching_loss` is the paper's closed-loop matching cost and `m_rmse`
+  its M-RMSE; `contextual_controller` descends the reference code's version
+  of it (`objective="reference_mse"`), whose last output is the one before
+  the last action.
 
 ## Results
 

@@ -77,7 +77,7 @@ def test_step_vs_sequence_equivalence():
 
 def test_reset_clears_memory_like_a_fresh_start():
     head, params, carry, z, _ = make(kp_init=0.5, ki_init=0.2, kd_init=0.3)
-    resets = jnp.zeros((T, B), bool).at[4].set(True)
+    resets = jnp.zeros((T, B), bool).at[0].set(True).at[4].set(True)
     _, u = head.apply(params, carry, z, resets)
     _, u_fresh = head.apply(params, carry, z[4:], jnp.zeros((T - 4, B), bool))
     assert jnp.allclose(u[4:], u_fresh, atol=1e-6)
@@ -123,3 +123,22 @@ def test_anti_windup_holds_the_integral_while_saturated(ki, unbounded, held):
         (integral, _), u = head.apply(params, carry, z, resets)
         assert (float(integral[0, 0]), float(u[-1, 0, 0])) == expected, anti_windup
         assert bool(jnp.all(jnp.sign(ki) * jnp.diff(u[:, 0, 0]) >= -1e-6))
+
+
+def test_zero_first_derivative_drops_the_d_term_at_each_episode_start():
+    """The in-context controller's reference (transformer_onestep.py:226 at
+    7eb094ce17) has no derivative term at an episode's first step; by
+    default z_{-1} = 0 gives K_D z_0 there. A constant 2 with a reset at
+    steps 0 and 4 (episode starts), D alone: reference 0 throughout;
+    default 2, 0, 0, 0, 2, 0, ... The bug it catches: the option ignored at
+    an episode's start."""
+    head, params, carry, _, _ = make(
+        kp_init=0.0, ki_init=0.0, kd_init=1.0, zero_first_derivative=True
+    )
+    twos = jnp.full((T, B, N), 2.0)
+    resets = jnp.zeros((T, B), bool).at[0].set(True).at[4].set(True)
+    _, u = head.apply(params, carry, twos, resets)
+    assert jnp.all(u == 0.0)
+    default, params, carry, _, _ = make(kp_init=0.0, ki_init=0.0, kd_init=1.0)
+    _, u = default.apply(params, carry, twos, resets)
+    assert jnp.allclose(u[:, 0, 0], jnp.zeros(T).at[0].set(2.0).at[4].set(2.0))

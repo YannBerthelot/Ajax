@@ -53,6 +53,12 @@ class PIDOutputHead(nn.Module):
             ``tanh`` is within 0.5 % of its rail) is a sensible choice: it
             stops the integral from winding up while the applied input is
             pinned, so the loop does not overshoot when it comes off the rail.
+        zero_first_derivative: an episode's first step, the step its reset
+            flag marks (APG's rollouts flag their first), has no derivative
+            term, as the in-context controller's reference computes it
+            (buswayne/in-context-controller at 7eb094ce17,
+            transformer_onestep.py:226, derivative_term[:, 0] = 0); False
+            takes z_{-1} = 0 there, so the first step adds K_D z_0.
     """
 
     n_outputs: int
@@ -63,6 +69,7 @@ class PIDOutputHead(nn.Module):
     ki_init: float = 0.0
     kd_init: float = 0.0
     anti_windup: float | None = None
+    zero_first_derivative: bool = False
 
     def initialize_carry(self, batch_size: int) -> PIDCarry:
         return init_pid_carry(batch_size, self.n_outputs)
@@ -103,7 +110,8 @@ class PIDOutputHead(nn.Module):
             z_t, reset_t = inputs
             mask = reset_t[:, None]
             integral = jnp.where(mask, 0.0, integral)
-            previous = jnp.where(mask, 0.0, previous)
+            first = z_t if self.zero_first_derivative else 0.0
+            previous = jnp.where(mask, first, previous)
             candidate = integral + z_t
             if self.anti_windup is not None and "ki" in gains:
                 # conditional integration: hold the integral when the output is

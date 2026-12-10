@@ -133,6 +133,7 @@ check.
 | TD3 | sfujim/TD3 (PyTorch) | `tests/conformance/test_td3_sfujim.py` |
 | TD3+BC | sfujim/TD3_BC (PyTorch) | `tests/conformance/test_td3bc_sfujim.py` |
 | REDQ | watchernyu/REDQ (PyTorch) | `tests/conformance/test_redq_original.py` |
+| APG's `contextual_controller` | buswayne/in-context-controller (PyTorch, records only: no licence) | `tests/conformance/test_apg_original.py` |
 | AVG | gauthamvasan/avg (PyTorch) | `tests/conformance/test_avg_original.py` |
 | ASAC | BobMak/asac (PyTorch, stable-baselines3) | `tests/conformance/test_asac_original.py` |
 | RVI-SAC | yhisaki/average-reward-drl (PyTorch) | `tests/conformance/test_rvisac_original.py` |
@@ -158,7 +159,8 @@ their tolerances are fixed per quantity rather than taken from rounding.
 
 - **Vendored.** The originals are vendored under
   `benchmarks/reference/vendor`, except RVI-SAC's and IBRL's, whose
-  repositories have no licence: only their records are committed.
+  repositories have no licence: only their records are committed (APG's
+  reference, buswayne/in-context-controller, likewise).
 - **In environments of their own.** A PyTorch original runs in
   `benchmarks/reference/envs/torch`; ASAC's, CrossQ's and ReBRAC's on the
   versions their authors pinned (`benchmarks/reference/envs/asac`:

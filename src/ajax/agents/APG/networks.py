@@ -54,6 +54,7 @@ class PIDHeadConfig:
     ki_init: float = 0.0
     kd_init: float = 0.0
     anti_windup: Optional[float] = None
+    zero_first_derivative: bool = False
 
 
 ControllerCarry = Tuple[Any, Any]  # (memory carry | None, pid carry | None)

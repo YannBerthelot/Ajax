@@ -120,10 +120,11 @@ from . import readouts as R
 # The critics' residual variance pooled over the critics: faults/ + 1, this + 1.
 # A rate scale's path suffix matched on its last name: faults/ + 1, this + 1.
 # An extension's critic optimiser settings on the actor too: faults/ + 1, this + 2.
+# DQN's target refreshed one update late (its CleanRL conformance): faults/ + 1, this + 1.
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 525})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 526})
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 366, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 367, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -339,7 +340,7 @@ def test_the_directory_keeps_to_its_budget() -> None:
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9498, total
+    assert total <= 9500, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

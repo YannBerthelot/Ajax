@@ -126,6 +126,7 @@ check.
 | Agent | Original | Test |
 | --- | --- | --- |
 | PQN | purejaxql (JAX) | `tests/conformance/test_pqn_purejaxql.py` |
+| DQN | CleanRL `dqn_jax.py` (JAX, run unmodified) | `tests/conformance/test_dqn_cleanrl.py` |
 | TD3 | sfujim/TD3 (PyTorch) | `tests/conformance/test_td3_sfujim.py` |
 | TD3+BC | sfujim/TD3_BC (PyTorch) | `tests/conformance/test_td3bc_sfujim.py` |
 | REDQ | watchernyu/REDQ (PyTorch) | `tests/conformance/test_redq_original.py` |
@@ -160,7 +161,8 @@ their tolerances are fixed per quantity rather than taken from rounding.
   versions their authors pinned (`benchmarks/reference/envs/asac`:
   stable-baselines3 2.4 and gymnasium 1.0; `benchmarks/reference/envs/crossq`:
   jax, flax and Stable-Baselines3; `benchmarks/reference/envs/jax_offline`:
-  ReBRAC's flax). Each environment is built on first use under
+  ReBRAC's flax; `benchmarks/reference/envs/cleanrl`: CleanRL's gymnasium
+  0.29). Each environment is built on first use under
   `~/.cache/ajax/reference-envs`, once per lock file, so all checkouts share
   it; set `AJAX_REFERENCE_ENVS` to build them elsewhere.
 - **Recorded.** Each original records its states to disk; CI keeps those

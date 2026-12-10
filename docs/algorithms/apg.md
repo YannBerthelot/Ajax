@@ -108,6 +108,7 @@ stages = [  # the nominal pendulum first, then the whole family
 | `actor_architecture` | `("128", "relu", "128", "relu")` | MLP in front of the memory or output; `()` for a linear embedding |
 | `memory` | `None` | memory block (`MemoryConfig` or a dict) |
 | `pid` | `None` | `PIDHeadConfig`: close the controller with a learnable PID layer |
+| `objective` | `"return"` | what the update descends: minus the closed-loop return, or `"reference_mse"`, the in-context controller reference code's loss on a tracking task (the outputs `y_0` to `y_{T-1}` averaged over `T`, so the last step's reward is left out), `contextual_controller`'s default |
 | `squash` | `True` | bound actions to [-1, 1] with `tanh`; without it they are clipped there |
 | `system_class` | `None` | distribution over the environment's parameters; `None` trains on `env_params` only |
 | `controller_factory` | `None` | builds a custom controller module (see `Controller` in `ajax.agents.APG.networks`) |
@@ -187,8 +188,10 @@ the `APG` docstrings).
 - **Tasks.** `ajax.environments.model_reference` turns a plant into a
   reference-tracking task: `ModelReferenceWrapper`, a `StepReference` signal
   and a `LinearReferenceModel` whose response the plant must match. On such a
-  task the loss is the paper's closed-loop matching cost and `m_rmse` its
-  M-RMSE.
+  task `matching_loss` is the paper's closed-loop matching cost and `m_rmse`
+  its M-RMSE; `contextual_controller` descends the reference code's version
+  of it (`objective="reference_mse"`), whose last output is the one before
+  the last action.
 
 ## Results
 

@@ -231,7 +231,8 @@ def test_contextual_controller_configuration(env_and_class):
         mlp_ratio=4,
         gelu_approximate=False,  # torch's exact nn.GELU(), transformer_onestep.py:93
     )
-    assert agent.pid == PIDHeadConfig()  # identity init, see APG._DEFAULT_PID
+    # Identity init, and no derivative term at the first step (APG._CONTEXTUAL_PID).
+    assert agent.pid == PIDHeadConfig(zero_first_derivative=True)
     assert agent.lr_schedule == "warmup_cosine"
     # The reference's AdamW: torch's eps, no gradient clipping.
     assert agent.actor_optimizer_args.max_grad_norm is None

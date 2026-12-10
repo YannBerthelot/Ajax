@@ -85,6 +85,9 @@ from ajax.types import EnvType
 # runs, and the deviations of contextual_controller, predate the map of
 # actions onto the env's bounds: the torque was capped at +-1 of +-2.
 _DEFAULT_PID = PIDHeadConfig()
+# contextual_controller's: also the reference's first step, with no derivative
+# term (PIDOutputHead.zero_first_derivative; owner's decision 2026-12-10).
+_CONTEXTUAL_PID = PIDHeadConfig(zero_first_derivative=True)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -194,7 +197,7 @@ class APG(APGWiring):
         learning_rate: float = 5e-4,
         weight_decay: float = 0.0,
         warmup_steps: int = 5000,
-        pid: Optional[PIDHeadConfig] = _DEFAULT_PID,
+        pid: Optional[PIDHeadConfig] = _CONTEXTUAL_PID,
         beta_2: float = 0.95,
         lr_schedule: Optional[str] = "warmup_cosine",
         max_grad_norm: Optional[float] = None,
@@ -220,7 +223,8 @@ class APG(APGWiring):
         Two deviations, each backed by runs on the pendulum tracking task:
         actions are tanh-bounded (the reference leaves them unbounded), and
         the PID head starts at the identity rather than the reference's
-        all-ones gains (_DEFAULT_PID). docs/algorithms/apg.md gives the
+        all-ones gains (_CONTEXTUAL_PID); its first step has no derivative
+        term, as the reference's. docs/algorithms/apg.md gives the
         sources. The update descends the reference's loss
         (objective="reference_mse", APG's objective).
 

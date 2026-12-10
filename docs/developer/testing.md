@@ -127,6 +127,7 @@ check.
 | --- | --- | --- |
 | IQL | ikostrikov/implicit_q_learning (JAX, the authors' code) | `tests/conformance/test_iql_original.py` |
 | PQN | purejaxql (JAX) | `tests/conformance/test_pqn_purejaxql.py` |
+| DAgger's fit (`IterationFit`) | HumanCompatibleAI/imitation's behaviour cloning (PyTorch, SB3) | `tests/conformance/test_dagger_imitation.py` |
 | DQN | CleanRL `dqn_jax.py` (JAX, run unmodified) | `tests/conformance/test_dqn_cleanrl.py` |
 | REINFORCE | Spinning Up's VPG (PyTorch, run unmodified) | `tests/conformance/test_reinforce_spinup.py` |
 | TD3 | sfujim/TD3 (PyTorch) | `tests/conformance/test_td3_sfujim.py` |
@@ -164,7 +165,9 @@ their tolerances are fixed per quantity rather than taken from rounding.
   stable-baselines3 2.4 and gymnasium 1.0; `benchmarks/reference/envs/crossq`:
   jax, flax and Stable-Baselines3; `benchmarks/reference/envs/jax_offline`:
   ReBRAC's flax, which also runs IQL's original; `benchmarks/reference/envs/cleanrl`: CleanRL's gymnasium
-  0.29; `benchmarks/reference/envs/spinup`: Spinning Up's VPG). Each environment is built on first use under
+  0.29; `benchmarks/reference/envs/spinup`: Spinning Up's VPG;
+  `benchmarks/reference/envs/imitation`: imitation, installed at its pinned
+  commit rather than vendored). Each environment is built on first use under
   `~/.cache/ajax/reference-envs`, once per lock file, so all checkouts share
   it; set `AJAX_REFERENCE_ENVS` to build them elsewhere.
 - **Recorded.** Each original records its states to disk; CI keeps those

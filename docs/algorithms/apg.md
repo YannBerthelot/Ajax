@@ -162,6 +162,18 @@ the `APG` docstrings).
   Ajax gives each stage a fixed `n_timesteps`.
 - **Weight decay** applies to every parameter; the reference decays only
   tensors of two or more dimensions (no difference at `weight_decay=0`).
+- **Positions.** Ajax's transformer adds a learned relative-distance bias
+  to its attention; the reference adds learned absolute position
+  embeddings to its inputs.
+- **The plant.** The reference's closed loop advances its plant two steps
+  per control (each control is integrated twice); Ajax's tracking tasks step
+  the plant once.
+
+Everything else of an update matches the reference
+(`tests/conformance/test_apg_original.py`, against records of its first two
+updates): `contextual_controller` descends its loss
+(`objective="reference_mse"`), uses its exact GELU and has no derivative
+term at an episode's first step, as the owner chose on 2026-12-10.
 
 ## Notes
 

@@ -213,7 +213,8 @@ class APG(APGWiring):
         LayerNorm scales and PID gains keep the peak rate, as the reference
         schedules its first parameter group only. Its transformer layers are
         the reference's too (no biases in attention, MLP or LayerNorm,
-        LayerNorm epsilon 1e-5, an MLP 4x wide), started as its GPT
+        LayerNorm epsilon 1e-5, an MLP 4x wide with the exact GELU of torch's
+        nn.GELU()), started as its GPT
         (APG_MEMORY_INITS).
 
         Two deviations, each backed by runs on the pendulum tracking task:
@@ -251,6 +252,7 @@ class APG(APGWiring):
                 bias=bias,
                 layer_norm_epsilon=layer_norm_epsilon,
                 mlp_ratio=mlp_ratio,
+                gelu_approximate=False,
             ),
             pid=pid,
             system_class=system_class,

@@ -229,6 +229,7 @@ def test_contextual_controller_configuration(env_and_class):
         bias=False,
         layer_norm_epsilon=1e-5,
         mlp_ratio=4,
+        gelu_approximate=False,  # torch's exact nn.GELU(), transformer_onestep.py:93
     )
     assert agent.pid == PIDHeadConfig()  # identity init, see APG._DEFAULT_PID
     assert agent.lr_schedule == "warmup_cosine"
@@ -274,6 +275,7 @@ def test_contextual_controller_rebuilds_a_transformer_without_its_final_norm(
         bias=False,
         layer_norm_epsilon=1e-5,
         mlp_ratio=4,
+        gelu_approximate=False,  # torch's exact nn.GELU(), transformer_onestep.py:93
     )
 
 

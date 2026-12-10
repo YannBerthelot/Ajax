@@ -32,6 +32,7 @@ CLEANRL_ENV = "benchmarks/reference/envs/cleanrl"  # CleanRL's gymnasium 0.29, j
 SPINUP_ENV = (
     "benchmarks/reference/envs/spinup"  # Spinning Up's VPG: CPU-only torch, gymnax
 )
+IMITATION_ENV = "benchmarks/reference/envs/imitation"  # imitation at e5ef188, SB3 2.2
 JAX_OFFLINE_ENV = (
     "benchmarks/reference/envs/jax_offline"  # ReBRAC's and Cal-QL's jax, flax
 )

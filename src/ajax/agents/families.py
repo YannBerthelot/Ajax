@@ -77,6 +77,7 @@ from ajax.buffers.utils import (
     grow_replay,
     mean_of_written_rows,
     min_replay_rows,
+    placed_replay,
 )
 from ajax.controller import (
     ExecutedActionMaps,
@@ -1362,12 +1363,20 @@ class ReplayAgent(
             each tick whose steps collected reach a multiple of it
             (update_steps.reaches_multiple); 1, the default, every tick. An
             evaluation between two updates logs the last one's metrics.
+        replay_on_host: Keep the replay's rows in pinned host memory
+            instead of the accelerator's (ajax.buffers.host): the same
+            batches for the same keys, each copied to the device as it is
+            sampled, which then holds the working set only, so more runs
+            share a GPU. Code reading the rows outside the replay's add and
+            sample (DAgger's passes, MEW's recent rewards, the expert share
+            an expert-guided run logs) refuses a host ring as it compiles.
     """
 
     buffer_size: int
     batch_size: int
     learning_starts: int
     train_frequency: int = 1
+    replay_on_host: bool = False
 
     replays_transitions = True
     # A dataset's next action, which its replay keeps for a reader (TargetBC);
@@ -1457,19 +1466,22 @@ class ReplayAgent(
         return count_ring_rows(rows_per_env + 1, capacity, minimum)
 
     def resumed_state(self, state: Any, n_timesteps: int, train_options: dict) -> Any:
-        """state, its replay grown to the uninterrupted run's ring
-        (replay_length) where it is shorter: the call writes one row per env
-        and tick, none offline. A shorter ring that has overwritten rows is
-        refused (size_ring)."""
+        """state, its replay where replay_on_host keeps it and grown to the
+        uninterrupted run's ring (replay_length) where it is shorter: the
+        call writes one row per env and tick, none offline. A shorter ring
+        that has overwritten rows is refused (size_ring)."""
         collector = state.collector_state
-        held, written = count_replay_rows(collector.buffer_state)
+        # Moved first: a ring grows where the run keeps it.
+        replay = placed_replay(collector.buffer_state, self.replay_on_host)
+        held, written = count_replay_rows(replay)
         offline = train_options.get("offline_data") is not None
         ticks = 0 if offline else n_timesteps // self.n_envs
         wanted = self.replay_length(written + ticks)
         rows = size_ring(held, written, wanted, "buffer_size")
-        if rows == held:
+        if rows != held:
+            replay = grow_replay(replay, rows)
+        if replay is collector.buffer_state:
             return state
-        replay = grow_replay(collector.buffer_state, rows)
         return state.replace(collector_state=collector.replace(buffer_state=replay))
 
     def stores_state(self) -> bool:
@@ -1502,6 +1514,7 @@ class ReplayAgent(
             include_return_to_go="return_to_go" in fields,
             include_next_action="next_action" in fields,
             include_is_expert=stored,
+            replay_on_host=self.replay_on_host,
             **options,
         )
 

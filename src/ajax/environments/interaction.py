@@ -1534,6 +1534,7 @@ def init_collector_state(
     include_seam: bool = False,
     count_episode_steps: bool = False,
     replay_rows: Optional[int] = None,
+    replay_on_host: bool = False,
     swept_obs_normalization: Optional[SweptNormalization] = None,
     swept_reward_normalization: Optional[jax.Array] = None,
     swept_bootstrap_truncations: Optional[jax.Array] = None,
@@ -1547,7 +1548,8 @@ def init_collector_state(
     count_episode_steps it counts each env's steps in its episode
     (step_in_episode), for the extensions that read them (JSRLCurriculum);
     without, collection skips the count. replay_rows is the replay's ring
-    length (init_buffer's rows_per_env). A sweep member reads its own
+    length (init_buffer's rows_per_env), replay_on_host whether it keeps its
+    rows in host memory (init_buffer's on_host). A sweep member reads its own
     normalisations: swept_obs_normalization (NormalizationInfo.swept) and
     swept_reward_normalization and swept_bootstrap_truncations
     (CollectorState's)."""
@@ -1604,6 +1606,7 @@ def init_collector_state(
             include_policy_action=include_policy_action,
             include_seam=include_seam,
             rows_per_env=replay_rows,
+            on_host=replay_on_host,
         )
         if buffer is not None
         else None

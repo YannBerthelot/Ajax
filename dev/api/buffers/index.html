@@ -2769,6 +2769,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.rows_on_host" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rows_on_host
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.add_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.drawn_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        drawn_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.get_buffer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2828,6 +2861,17 @@
     <span class="md-ellipsis">
       
         grow_replay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.placed_replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        placed_replay
       
     </span>
   </a>
@@ -3606,6 +3650,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.rows_on_host" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rows_on_host
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.add_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.drawn_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        drawn_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.get_buffer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3665,6 +3742,17 @@
     <span class="md-ellipsis">
       
         grow_replay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.placed_replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        placed_replay
       
     </span>
   </a>
@@ -4452,6 +4540,72 @@ NStepReplayBuffer normalises its rewards before summing them).</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.buffers.utils.rows_on_host" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">rows_on_host</span>
+
+
+<a href="#ajax.buffers.utils.rows_on_host" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">rows_on_host</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether a replay keeps its rows in host memory (ajax.buffers.host).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.buffers.utils.add_rows" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">add_rows</span>
+
+
+<a href="#ajax.buffers.utils.add_rows" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">add_rows</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>flashbax's trajectory add of rows [n_envs, T, ...] after each env's
+last row, on a ring in device or host memory. On the host, the rows are
+scattered there at the slots flashbax writes, and the write position
+advances as flashbax's does.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.buffers.utils.drawn_rows" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">drawn_rows</span>
+
+
+<a href="#ajax.buffers.utils.drawn_rows" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">drawn_rows</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">,</span> <span class="n">length</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The rows flashbax's trajectory sample (period 1) reads for key, as
+the flat index env * C + slot of each window's rows, [batch_size,
+length]: its draws, in its order, from its keys (its two splits, each
+split(key)[1], are fold_in(key, 1) under partitionable threefry).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.buffers.utils.get_buffer" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">get_buffer</span>
 
@@ -4607,6 +4761,28 @@ row past its old end. Host-side, before a resumed run.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.buffers.utils.placed_replay" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">placed_replay</span>
+
+
+<a href="#ajax.buffers.utils.placed_replay" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">placed_replay</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">,</span> <span class="n">on_host</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>buffer_state with its rows in host memory (on_host) or on the device,
+for a resumed run whose state may come from either; buffer_state itself
+when they already are there. Host-side.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.buffers.utils.init_buffer" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">init_buffer</span>
 
@@ -4625,7 +4801,8 @@ row past its old end. Host-side, before a resumed run.</p>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">include_policy_action</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">include_seam</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">rows_per_env</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4651,7 +4828,9 @@ include_seam: also keep <code>seam</code>, set on a row the next one written doe
   the first step collected comes after. For a replay reading a row's
   successors (:func:<code>n_step_rows</code>).
 rows_per_env: the ring's length, the rows a run writes to it
-  (ajax.buffers.ring); None: the buffer's capacity.</p>
+  (ajax.buffers.ring); None: the buffer's capacity.
+on_host: keep the rows in pinned host memory (ajax.buffers.host); the
+  replay's add and sample then write and read them there.</p>
 <p>A field is stored only for a reader: a row is about 40% raw
 observation, which a run without an expert never reads.</p>
 
@@ -5022,10 +5201,10 @@ include_seam). A replay already holding rows drops its oldest when full,
 as collection does. After a termination the replay's next observation
 is the reset one, or with <code>keep_terminal_obs</code> the terminal one
 (<code>EnvironmentConfig.keep_terminal_obs</code>).</p>
-<p>The rows go in with one call of flashbax's trajectory add, the add a
-replay's <code>add</code> makes one row at a time, given each env's whole run: a
-loop of one add per row cost about 20 us per row on a GPU (20 s for a
-million rows).</p>
+<p>The rows go in with one call of flashbax's trajectory add (add_rows,
+which a replay in host memory takes too), the add a replay's <code>add</code>
+makes one row at a time, given each env's whole run: a loop of one add
+per row cost about 20 us per row on a GPU (20 s for a million rows).</p>
 <p>Raises <code>ValueError</code> when the replay keeps fields <code>data</code> does not
 hold or of another width, when <code>data</code>'s rows do not divide among its
 envs (flashbax advances every env's row together), or when they

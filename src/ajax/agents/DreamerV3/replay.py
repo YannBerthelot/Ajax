@@ -55,12 +55,8 @@ unbatched; only the stored rows and the popped-item counter are per seed.
 
 **Latents on the host.** The ``deter`` ring is almost all of the replay's
 bytes (``2048`` float32 per row in the 12m model, 8 GB per seed at ``2**20``
-rows). With ``latents_on_host`` it lives in pinned host memory, inside the
-state like every other ring, and the training program reads and writes it
-in place: XLA runs the host ring's row writes, gathers and scatters on the
-CPU (its host offloading), the same operations on the same values, so the
-stored rows are bitwise those of a device ring. Every op picks its side from
-the ring's own memory space, so a state restored onto the device still runs.
+rows). With ``latents_on_host`` it lives in pinned host memory
+(:mod:`ajax.buffers.host`), the stored rows bitwise those of a device ring.
 """
 
 from __future__ import annotations
@@ -71,11 +67,11 @@ from typing import NamedTuple, Optional
 import jax
 import jax.numpy as jnp
 from flax import struct
-from jax import lax
 
 from ajax.agents.DreamerV3.networks import encode_action
 from ajax.agents.DreamerV3.state import DreamerV3Config
 from ajax.agents.DreamerV3.world_model import PosteriorEntries, ReplayContextBatch
+from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
 from ajax.environments.row_collector import Row
 from ajax.types import Replaceable
 
@@ -86,59 +82,6 @@ _UINT8_CLASSES = 256
 def stoch_dtype(classes: int) -> jnp.dtype:
     """Storage dtype of the stochastic latent's class indices."""
     return jnp.dtype(jnp.uint8) if classes <= _UINT8_CLASSES else jnp.dtype(jnp.int32)
-
-
-_HOST = jax.memory.Space.Host
-
-
-def is_on_host(ring: jax.Array) -> bool:
-    """Whether ring lives in host memory (its type says so, also when traced)."""
-    return jax.typeof(ring).memory_space == _HOST
-
-
-def _host_zeros(shape: tuple[int, ...], dtype: jnp.dtype) -> jax.Array:
-    # A host scalar broadcast in host memory: zeros made on the device and
-    # then moved would hold the whole ring on the device for a moment.
-    zero = jax.device_put(jnp.zeros((), dtype), _HOST)
-    return lax.broadcast_in_dim(zero, shape, ())
-
-
-def _host_gather(ring: jax.Array, rows: jax.Array) -> jax.Array:
-    """Rows ``rows`` of a host ring flattened to ``[n_envs * C, ...]``, on the
-    device. jnp.take would build its index checks on the device, and a
-    gather's operands must share one memory space."""
-    flat = ring.reshape(-1, *ring.shape[2:])
-    dims = lax.GatherDimensionNumbers(
-        offset_dims=tuple(range(1, flat.ndim)),
-        collapsed_slice_dims=(0,),
-        start_index_map=(0,),
-    )
-    index = jax.device_put(rows.reshape(-1, 1), _HOST)
-    out = lax.gather(flat, index, dims, (1, *flat.shape[1:]), mode="promise_in_bounds")
-    return jax.device_put(out, jax.memory.Space.Device).reshape(
-        *rows.shape, *flat.shape[1:]
-    )
-
-
-def _host_scatter(
-    ring: jax.Array, envs: jax.Array, slots: jax.Array, values: jax.Array
-) -> jax.Array:
-    """ring.at[envs, slots].set(values, mode="drop", unique_indices=True) on a
-    host ring, its indices and values moved beside it."""
-    dims = lax.ScatterDimensionNumbers(
-        update_window_dims=tuple(range(1, ring.ndim - 1)),
-        inserted_window_dims=(0, 1),
-        scatter_dims_to_operand_dims=(0, 1),
-    )
-    index = jax.device_put(jnp.stack([envs, slots], axis=-1), _HOST)
-    return lax.scatter(
-        ring,
-        index,
-        jax.device_put(values, _HOST),
-        dims,
-        mode="drop",
-        unique_indices=True,
-    )
 
 
 @struct.dataclass
@@ -250,7 +193,7 @@ class StreamReplay:
             is_last=jnp.zeros((n, c), bool),
             is_terminal=jnp.zeros((n, c), bool),
             deter=(
-                _host_zeros((n, c, deter), jnp.dtype(self.deter_dtype))
+                host_zeros((n, c, deter), jnp.dtype(self.deter_dtype))
                 if self.latents_on_host
                 else jnp.zeros((n, c, deter), jnp.dtype(self.deter_dtype))
             ),
@@ -272,7 +215,7 @@ class StreamReplay:
         def write(ring: jax.Array, value: jax.Array) -> jax.Array:
             value = jnp.asarray(value, ring.dtype)
             if is_on_host(ring):
-                value = jax.device_put(value, _HOST)
+                value = jax.device_put(value, HOST)
             return ring.at[:, slot].set(value)
 
         return state.replace(
@@ -377,7 +320,7 @@ class StreamReplay:
 
         def take(ring: jax.Array, where: jax.Array) -> jax.Array:
             if is_on_host(ring):
-                return _host_gather(ring, where)
+                return host_gather(ring, where)
             return jnp.take(ring.reshape(-1, *ring.shape[2:]), where, axis=0)
 
         is_first = take(state.is_first, flat).at[:, 0].set(True)
@@ -429,7 +372,7 @@ class StreamReplay:
         def write(ring: jax.Array, values: jax.Array) -> jax.Array:
             if is_on_host(ring):
                 values = values.reshape(batch * length, -1).astype(ring.dtype)
-                return _host_scatter(ring, envs.reshape(-1), slots.reshape(-1), values)
+                return host_scatter(ring, envs.reshape(-1), slots.reshape(-1), values)
             return ring.at[envs.reshape(-1), slots.reshape(-1)].set(
                 values.reshape(batch * length, -1).astype(ring.dtype),
                 mode="drop",
@@ -487,7 +430,7 @@ def place_latents(state: ReplayState, on_host: bool) -> ReplayState:
     for a resumed run whose state may come from either. Host-side."""
     if is_on_host(state.deter) == on_host:
         return state
-    space = _HOST if on_host else jax.memory.Space.Device
+    space = HOST if on_host else jax.memory.Space.Device
     return state.replace(deter=jax.device_put(state.deter, space))
 
 

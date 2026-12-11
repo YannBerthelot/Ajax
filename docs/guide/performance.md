@@ -386,6 +386,40 @@ as SAC, only loses: measure before you choose it. A last, smaller group is
 another program to compile. It takes no `devices`, and a CPU run in groups
 stays on one device.
 
+## The replay in host memory
+
+An off-policy agent's replay holds every row its run writes, up to
+`buffer_size`, and late in a long run it is most of what the run keeps on a
+GPU. `replay_on_host=True` keeps the rows in pinned host memory instead
+(SAC, TD3, DQN and every agent on the shared replay; DreamerV3's option of
+the same name does it for its latents). Each update draws its batch from the
+same rows with the same keys and copies it to the device, so a run trains to
+the same numbers, bit for bit, and the device holds the working set only:
+
+```python
+from ajax import SAC
+
+agent = SAC("Pendulum-v1", batch_size=32, learning_starts=64, replay_on_host=True)
+state, _ = agent.train(seed=0, n_timesteps=96, logging_config=None)
+```
+
+On an NVIDIA L40S shared under MPS, 30 seeds of SAC on Hopper (MuJoCo Warp)
+went from 230,000 to 270,000 steps in four resumed calls of 10,000. With the
+replay on the device, the GPU held 1.25 GB after the last call and peaked at
+2.15 GB: a resumed call lengthens the replay by copying it, so the peak is
+about one replay more than the memory in use, and both grow with the run.
+With `replay_on_host=True`, it held 0.32 GB and peaked at 0.45 GB after
+every call. Side by side on the same card, the four calls took 436 s with
+the option and 426 s without, 2% longer.
+
+A run resumed with the option moves its replay to the host, and one resumed
+without it moves the replay back. Code reading the replay's rows outside its
+add and sample (DAgger's passes over the replay, MEW's recent rewards, the
+expert share an expert-guided run logs) refuses a replay in host memory as
+it compiles. On a CPU, host and device memory are the same memory, and the
+option changes nothing. XLA caps pinned host memory at 64 GB by default: set
+`XLA_PJRT_GPU_HOST_MEMORY_LIMIT_GB` higher for more.
+
 ## Updates every few steps on a GPU
 
 An agent that updates every few steps (DQN's `train_frequency`, 10 by

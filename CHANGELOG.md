@@ -6,6 +6,17 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A replay agent can keep its replay in host memory.** With
+  `replay_on_host=True` (SAC, TD3, DQN and every agent on the shared
+  replay), the replay's rows live in pinned host memory, as DreamerV3's
+  `replay_on_host` keeps its latents: each update's batch is drawn from the
+  same rows with the same keys and copied to the device, so a run trains to
+  the same numbers, bit for bit, and the device holds the working set only.
+  For 30 SAC seeds on Hopper at 270,000 steps on an L40S, the GPU held
+  0.32 GB and peaked at 0.45 GB, against 1.25 and 2.15 GB, for 2% more
+  time ([Performance](docs/guide/performance.md#the-replay-in-host-memory)).
+  A resumed run moves its replay where the agent keeps it. Off by default;
+  a run without it is unchanged.
 - **An extension can replace the critics' loss.** A new phase,
   `critic_objective(predictions, targets)`, puts an extension's regression
   loss in place of the critics' mean squared error on SAC, TD3, CrossQ and

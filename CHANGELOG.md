@@ -6,6 +6,21 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A resumed run of several seeds runs the fresh run's program.** A
+  resume handed every leaf of the state back batched per seed, while a
+  fresh run keeps the leaves its seeds share (step and Adam counts)
+  unbatched; the two programs rounded apart by an ulp, which training
+  amplified. SAC resumed exactly at `learning_starts` on Hopper returned
+  216 where the uninterrupted run returned 202, 5,000 steps later. A resume
+  now hands the leaves equal on every seed back unbatched, and SAC's split
+  runs match the uninterrupted run bit for bit. Fresh runs are unchanged;
+  a run of one seed resumes as before.
+- **`benchmarks/mujoco_curves.py train` checkpoints its runs.** It trains in
+  chunks of `--chunk` steps (100,000 by default), saving the state after
+  each; the same command run again after an interruption goes on from the
+  last chunk saved. `--max-chunks N` stops after N chunks with exit code 3.
+  `agent_suite.AjaxTrainer` now takes the agent it trains instead of a
+  benchmark label.
 - **A replay agent can keep its replay in host memory.** With
   `replay_on_host=True` (SAC, TD3, DQN and every agent on the shared
   replay), the replay's rows live in pinned host memory, as DreamerV3's

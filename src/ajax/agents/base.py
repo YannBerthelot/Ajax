@@ -32,6 +32,7 @@ from ajax.agents.sweep import (
 )
 from ajax.agents.sweep import check as check_sweep
 from ajax.agents.sweep import configurations as sweep_configurations
+from ajax.buffers.host import is_on_host
 from ajax.controller import (
     observers_of,
     replay_action_choosers_of,
@@ -311,6 +312,44 @@ def checked_seeds(seed: Any) -> list[int]:
                 " train one run per seed, such as seed=0 or seed=[0, 1, 2]."
             )
     return [int(one) for one in seeds]
+
+
+def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
+    """The leaves of a resumed ``state`` (leading seed axis) equal on every
+    seed, by their index among its leaves, without the seed axis.
+
+    A fresh run builds them from constants (a step count, an optimiser's
+    count, a network the agent never trains), unbatched under the seed
+    vmap, and its training keeps them so. Handed back unbatched, they give
+    the resumed run the program the fresh run compiled; batched, what is
+    computed from them per seed rounded apart from the shared computation
+    by an ulp, which training amplified (SAC resumed at learning_starts on
+    Hopper: return 216 against 202, 5,000 steps later). A leaf the training
+    batches is batched again by the scan that carries the state. One seed
+    alone tells nothing: none. A ring in host memory (replay_on_host) holds
+    each seed's rows and stays where it is, uncompared."""
+
+    def equal(leaf: jax.Array) -> jax.Array:
+        if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
+            leaf = jax.random.key_data(leaf)
+        inexact = jnp.issubdtype(leaf.dtype, jnp.inexact)
+        nan = jnp.isnan(leaf) & jnp.isnan(leaf[:1]) if inexact else False
+        return jnp.all((leaf == leaf[:1]) | nan)
+
+    leaves = jax.tree.leaves(state)
+    if not leaves or leaves[0].shape[0] < 2:
+        return {}
+    on_device = [i for i, x in enumerate(leaves) if not is_on_host(x)]
+    compared = [leaves[i] for i in on_device]
+    shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
+    return {i: leaves[i][0] for i, same in zip(on_device, shared, strict=False) if same}
+
+
+def with_shared_leaves(state: Any, shared: dict[int, jax.Array]) -> Any:
+    """``state`` with the leaves of :func:`seed_shared_leaves`."""
+    leaves, structure = jax.tree.flatten(state)
+    leaves = [shared.get(i, leaf) for i, leaf in enumerate(leaves)]
+    return jax.tree.unflatten(structure, leaves)
 
 
 def with_shared_counters(state: Any, counters: dict[str, jax.Array]) -> Any:
@@ -1154,13 +1193,14 @@ class ActorCritic:
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
 
-            def resume(counters, offset_kwargs, key, index, values, state):
+            def resume(counters, offset_kwargs, shared, key, index, values, state):
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
                 # passes through here.
-                counters, offset_kwargs = jax.tree.map(
-                    jnp.copy, (counters, offset_kwargs)
+                counters, offset_kwargs, shared = jax.tree.map(
+                    jnp.copy, (counters, offset_kwargs, shared)
                 )
+                state = with_shared_leaves(state, shared)
                 state = with_shared_counters(state, counters)
                 return run(
                     key,
@@ -1173,12 +1213,14 @@ class ActorCritic:
 
             # The offset and the shared counters are unbatched (in_axes
             # None): every schedule and gate derived from them must stay
-            # unbatched under the vmap.
+            # unbatched under the vmap. So are the leaves the seeds share,
+            # as in the fresh run (seed_shared_leaves).
             batched = (keys, index, values, initial_state)
             train_members = partial(
-                jax.vmap(resume, in_axes=(None, None, 0, 0, 0, 0)),
+                jax.vmap(resume, in_axes=(None, None, None, 0, 0, 0, 0)),
                 counters,
                 offset_kwargs,
+                seed_shared_leaves(initial_state),
             )
 
         try:

@@ -409,21 +409,20 @@ def time_agent(label: str, n_seeds: int, steps: int, physics: str = "jax") -> di
 
 
 class AjaxTrainer:
-    """The seeds trained through Ajax, their states kept as checkpoints in
-    folder (lost with the machine). A chunk keeps the state it started from
-    until the next one starts: a chunk whose record was lost after its
-    checkpoint was saved is trained again from it."""
+    """The seeds trained through Ajax's agent, their states kept as
+    checkpoints in folder (lost with the machine). A chunk keeps the state it
+    started from until the next one starts: a chunk whose record was lost
+    after its checkpoint was saved is trained again from it."""
 
     def __init__(
         self,
-        label: str,
+        agent: Any,
         seeds: list[int],
         budget: int,
         eval_every: int,
         folder: pathlib.Path,
-        physics: str = "jax",
     ) -> None:
-        self.agent, self.seeds, self.folder = build(label, physics), seeds, folder
+        self.agent, self.seeds, self.folder = agent, seeds, folder
         self.budget, self.eval_every = budget, eval_every
 
     def checkpoint(self, step: int) -> pathlib.Path:
@@ -640,7 +639,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         parser.error("commit first: every record names the commit it ran")
     name = range_name(seeds)
     folder = args.results / "checkpoints" / args.label / name
-    trainer = AjaxTrainer(args.label, seeds, budget, eval_every, folder, args.physics)
+    agent = build(args.label, args.physics)
+    trainer = AjaxTrainer(agent, seeds, budget, eval_every, folder)
     finished = run_seeds(
         args.label,
         seeds,

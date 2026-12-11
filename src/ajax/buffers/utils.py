@@ -16,7 +16,7 @@ from jax.tree_util import Partial as partial
 from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
 from ajax.controller import feature_width
 from ajax.environments.utils import check_env_is_gymnax, get_state_action_shapes
-from ajax.random_keys import derive_key
+from ajax.random_keys import derive_key, split_carry_first
 from ajax.state import EnvironmentConfig
 from ajax.types import BufferType, NormalizationInfo
 from ajax.utils import REWARD_CLIP, online_normalize
@@ -185,14 +185,15 @@ def drawn_rows(
 ) -> jax.Array:
     """The rows flashbax's trajectory sample (period 1) reads for key, as
     the flat index env * C + slot of each window's rows, [batch_size,
-    length]: its draws, in its order, from its keys."""
+    length]: its draws, in its order, from its keys (its two splits, each
+    split(key)[1], are fold_in(key, 1) under partitionable threefry)."""
     n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
     max_time = jnp.where(buffer_state.is_full, held, buffer_state.current_index)
     head = jnp.where(buffer_state.is_full, buffer_state.current_index, 0)
     max_start = max_time - length
     num_valid_items = jnp.where(max_start >= 0, max_start + 1, 0)
-    key, items_key = jax.random.split(key)
-    _, batch_key = jax.random.split(key)
+    key, items_key = split_carry_first(key, 1)
+    _, batch_key = split_carry_first(key, 1)
     item = jax.random.randint(items_key, (batch_size,), 0, num_valid_items)
     env = jax.random.randint(batch_key, (batch_size,), 0, n_envs)
     slots = ((head + item) % held)[:, None] + jnp.arange(length)

@@ -32,6 +32,7 @@ from ajax.agents.sweep import (
 )
 from ajax.agents.sweep import check as check_sweep
 from ajax.agents.sweep import configurations as sweep_configurations
+from ajax.buffers.host import is_on_host
 from ajax.controller import (
     observers_of,
     replay_action_choosers_of,
@@ -325,7 +326,8 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     by an ulp, which training amplified (SAC resumed at learning_starts on
     Hopper: return 216 against 202, 5,000 steps later). A leaf the training
     batches is batched again by the scan that carries the state. One seed
-    alone tells nothing: none."""
+    alone tells nothing: none. A ring in host memory (replay_on_host) holds
+    each seed's rows and stays where it is, uncompared."""
 
     def equal(leaf: jax.Array) -> jax.Array:
         if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
@@ -337,8 +339,10 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     leaves = jax.tree.leaves(state)
     if not leaves or leaves[0].shape[0] < 2:
         return {}
-    shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(leaves))
-    return {i: leaves[i][0] for i, same in enumerate(shared) if same}
+    on_device = [i for i, x in enumerate(leaves) if not is_on_host(x)]
+    compared = [leaves[i] for i in on_device]
+    shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
+    return {i: leaves[i][0] for i, same in zip(on_device, shared, strict=False) if same}
 
 
 def with_shared_leaves(state: Any, shared: dict[int, jax.Array]) -> Any:

@@ -67,6 +67,7 @@ lists every argument.
 | `gamma` | `0.99` | discount |
 | `tau` | `0.005` | Polyak rate of the target critics |
 | `buffer_size` | `1_000_000` | replay capacity |
+| `replay_on_host` | `False` | keep the replay's rows in pinned host memory instead of the accelerator's ([Performance](../guide/performance.md#the-replay-in-host-memory)) |
 | `batch_size` | `None` | rows per update: 256, or 64 sequences with `memory=` |
 | `learning_starts` | `10_000` | steps of uniform random actions before the first update |
 | `alpha_init` | `1.0` | initial entropy weight |

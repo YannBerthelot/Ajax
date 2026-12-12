@@ -1353,8 +1353,9 @@ class ReplayAgent(
 
     Args:
         buffer_size: The replay's capacity, in transitions. A run reserves
-            memory for the rows it writes, at most buffer_size // n_envs per
-            env, so a short run's replay is small (ajax.buffers.ring).
+            memory for the rows it writes up to its horizon
+            (total_timesteps), at most buffer_size // n_envs per env, so a
+            short run's replay is small (ajax.buffers.ring).
         batch_size: The rows each update samples.
         learning_starts: The env steps collected before the first update
             (0: none).
@@ -1465,11 +1466,29 @@ class ReplayAgent(
         capacity = self.buffer_size // self.n_envs
         return count_ring_rows(rows_per_env + 1, capacity, minimum)
 
+    def _prepare_call(
+        self,
+        state: Any,
+        n_timesteps: int,
+        start: int,
+        horizon: int,
+        train_options: dict,
+    ) -> tuple[Any, dict]:
+        """ActorCritic's, a call that trains sizing its replay for the run's
+        horizon, as OwnReplayAgent's does: a run in calls allocates it in
+        its first call and never grows it, so each call of the same length
+        runs the same programs (a ring of another length is another program
+        to compile) and copies no ring. A 0-step call (a checkpoint
+        skeleton) keeps its ring."""
+        to_horizon = horizon - start if n_timesteps else 0
+        return super()._prepare_call(state, to_horizon, start, horizon, train_options)
+
     def resumed_state(self, state: Any, n_timesteps: int, train_options: dict) -> Any:
         """state, its replay where replay_on_host keeps it and grown to the
         uninterrupted run's ring (replay_length) where it is shorter: the
-        call writes one row per env and tick, none offline. A shorter ring
-        that has overwritten rows is refused (size_ring)."""
+        run writes one row per env and tick of the n_timesteps to its
+        horizon (_prepare_call), none offline. A shorter ring that has
+        overwritten rows is refused (size_ring)."""
         collector = state.collector_state
         # Moved first: a ring grows where the run keeps it.
         replay = placed_replay(collector.buffer_state, self.replay_on_host)

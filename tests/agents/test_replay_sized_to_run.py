@@ -1,15 +1,18 @@
 """A flat replay sized to its run (ReplayAgent.replay_length, ajax.buffers.ring).
 
-Contract (the owner's plan of 2026-10-27, section 4, and buffer_size's
-docstring): a run's replay holds, per env, the rows the run writes plus
-one, at most buffer_size // n_envs and at least the rows it holds before it
-can sample, so it never reports full before buffer_size // n_envs rows per
-env. The sizing changes no number: the rows written, and every other leaf,
-equal those of the same run on a replay of another length. A resumed run
-grows the ring to the uninterrupted run's, so two calls give that run's
-state, and frees the shorter ring it replaces. The rows written before training (ExpertPrefill, PriorData, an
-offline dataset) count. A 0-step skeleton keeps the smallest ring and
-restores a longer one.
+Contract (the owner's plan of 2026-10-27, section 4, buffer_size's
+docstring and ajax.buffers.ring): a run's replay holds, per env, the rows
+the run writes up to its horizon (train's total_timesteps) plus one, at
+most buffer_size // n_envs and at least the rows it holds before it can
+sample, so it never reports full before buffer_size // n_envs rows per env.
+A run in calls told its horizon allocates its ring in its first call and
+keeps it, so its calls run the same programs. The sizing changes no number:
+the rows written, and every other leaf, equal those of the same run on a
+replay of another length. A state from a run given a nearer horizon grows
+to the uninterrupted run's ring, so two calls give that run's state, and
+the resume frees the shorter ring it replaces. The rows written before
+training (ExpertPrefill, PriorData, an offline dataset) count. A 0-step
+skeleton keeps the smallest ring and restores a longer one.
 
 Equality is exact: the runs take the same steps on the same rows, the
 ring's length moving only where the unwritten rows sit.
@@ -106,17 +109,21 @@ def assert_equal(got: dict, want: dict) -> None:
 
 @pytest.fixture(scope="module")
 def sac() -> dict[str, Any]:
-    """SAC over 2 * TICKS ticks in one call and in two, and the first call
-    again on a replay its capacity bounds to TICKS rows per env."""
+    """SAC over 2 * TICKS ticks in one call and in two told that horizon;
+    the first call again on a replay its capacity bounds to TICKS rows per
+    env; and a first call of TICKS given no further horizon (near), then
+    resumed to 2 * TICKS."""
     agent = build("SAC", HUGE)
     total = {"total_timesteps": 2 * N_ENVS * TICKS}
-    half = train(agent, TICKS, **total)
+    half, near = train(agent, TICKS, **total), train(agent, TICKS)
     return {
         "agent": agent,
         "whole": train(agent, 2 * TICKS),
         "half": half,
         "resumed": train(agent, TICKS, initial_state=half, **total),
         "bound": train(build("SAC", N_ENVS * TICKS), TICKS, **total),
+        "near": near,
+        "near_resumed": train(agent, TICKS, initial_state=near, **total),
     }
 
 
@@ -124,14 +131,16 @@ def sac() -> dict[str, Any]:
 def test_a_run_writes_and_reads_the_rows_of_a_replay_of_another_length(
     name: str, sac: dict
 ) -> None:
-    """A run on its sized ring, TICKS + 1 rows per env, and on the ring its
-    capacity bounds to TICKS, which the run fills."""
+    """A run on its sized ring, its horizon's rows plus one per env (SAC's
+    run is told 2 * TICKS, the others' end with their call), and on the
+    ring its capacity bounds to TICKS, which the run fills."""
     if name == "SAC":
-        sized, bound = sac["half"], sac["bound"]
+        sized, bound, rows = sac["half"], sac["bound"], 2 * TICKS + 1
     else:
         sized = train(build(name, HUGE), TICKS)
         bound = train(build(name, N_ENVS * TICKS), TICKS)
-    assert (ring(sized), ring(bound)) == (TICKS + 1, TICKS)
+        rows = TICKS + 1
+    assert (ring(sized), ring(bound)) == (rows, TICKS)
     assert_equal(rows_written(sized), rows_written(bound))
     assert_equal(leaves(sized, replay=False), leaves(bound, replay=False))
 
@@ -149,18 +158,43 @@ def test_a_resume_frees_the_replay_it_grows() -> None:
         "n_timesteps": N_ENVS * TICKS,
         "logging_config": None,
     }
-    total = {"total_timesteps": 2 * N_ENVS * TICKS}
-    given, _ = agent.train(**options, **total)
+    # No horizon past each call: the resume grows the first call's ring.
+    given, _ = agent.train(**options)
     shorter = given.collector_state.buffer_state.experience
-    state, _ = agent.train(**options, **total, initial_state=given)
+    state, _ = agent.train(**options, initial_state=given)
     assert ring(state) == 2 * TICKS + 1
     assert [field for field, values in shorter.items() if not values.is_deleted()] == []
 
 
+def test_a_run_told_its_horizon_keeps_one_ring_and_its_calls_one_shape(
+    sac: dict,
+) -> None:
+    """Catches a ring sized to each call again: every resumed call of a run
+    in calls would then grow the ring, and a state of new shapes is a new
+    program to compile (EVarEst's calls of 1e4 steps compiled theirs anew,
+    about 45 s each on bob's L40S, 2026-12-12)."""
+    assert ring(sac["half"]) == ring(sac["resumed"]) == 2 * TICKS + 1
+
+    def shapes(state: Any) -> Any:
+        return jax.tree.map(lambda x: (np.shape(x), np.asarray(x).dtype), state)
+
+    assert shapes(sac["half"]) == shapes(sac["resumed"])
+
+
+def test_a_resumed_call_sizes_the_ring_for_the_run_not_the_call(sac: dict) -> None:
+    """A state from a run given a nearer horizon, resumed by a call shorter
+    than the rest of the run, grows to the whole run's ring at once, which
+    its later calls keep. Catches a resume sizing the ring for its call: it
+    would grow again at every call."""
+    total = {"total_timesteps": 2 * N_ENVS * TICKS}
+    resumed = train(sac["agent"], TICKS // 2, initial_state=sac["near"], **total)
+    assert ring(resumed) == 2 * TICKS + 1
+
+
 def test_a_resumed_run_grows_its_ring_into_the_uninterrupted_runs(sac: dict) -> None:
-    assert ring(sac["half"]) == TICKS + 1
-    assert ring(sac["resumed"]) == ring(sac["whole"]) == 2 * TICKS + 1
-    got, want = leaves(sac["resumed"]), leaves(sac["whole"])
+    assert ring(sac["near"]) == TICKS + 1
+    assert ring(sac["near_resumed"]) == ring(sac["whole"]) == 2 * TICKS + 1
+    got, want = leaves(sac["near_resumed"]), leaves(sac["whole"])
     assert got.keys() == want.keys()
     for key, values in want.items():
         if key.startswith(".critic_state."):

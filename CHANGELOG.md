@@ -6,6 +6,18 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A replay agent's run in calls compiles its programs once.** SAC, TD3,
+  DQN and every agent on the shared replay size their replay for the run's
+  horizon (`total_timesteps`), as DreamerV3 and TD-MPC2 already did: a run
+  trained in resumed calls allocates the replay in its first call and never
+  grows it. Each call then has the same shapes, so from the second resumed
+  call on its training and evaluation programs load from the compile cache
+  instead of compiling. For a small SAC on a CPU, a call's compiling fell
+  from 1.24 s to 0.24 s. No call copies the replay into a longer one any
+  more, which lowered the GPU's peak for 30 SAC seeds on Hopper at 270,000
+  steps from 2.15 to 1.46 GB. A run told a far horizon now holds that
+  horizon's replay from its first call; a run whose horizon is its call's
+  end is unchanged. The numbers are the same.
 - **A replay agent can keep its replay in host memory.** With
   `replay_on_host=True` (SAC, TD3, DQN and every agent on the shared
   replay), the replay's rows live in pinned host memory, as DreamerV3's

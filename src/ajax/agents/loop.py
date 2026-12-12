@@ -497,14 +497,16 @@ class TrainLoop:
         return end - self.start_timestep
 
     def replay_rows_per_env(self) -> int:
-        """The rows per env a fresh run of this call writes to its replay:
-        those its extensions write before training (ExpertPrefill,
-        PriorData), an offline dataset's, then one per tick, none offline."""
+        """The rows per env a fresh run writes to its replay: those its
+        extensions write before training (ExpertPrefill, PriorData), an
+        offline dataset's, then one per tick up to the run's horizon, none
+        offline. A call of no step (a checkpoint skeleton) writes none."""
         n_envs = self.env_args.n_envs
         rows = sum(extension.replay_rows(n_envs) for extension in self.extensions)
         if self.offline_data is not None:
             return -(-(rows + len(self.offline_data.reward)) // n_envs)
-        return -(-rows // n_envs) + self.budget // n_envs
+        ticks = (self.total_timesteps - self.start_timestep) // n_envs
+        return -(-rows // n_envs) + (ticks if self.budget else 0)
 
     def warn_if_partial(self, per_iteration: int, unit: str) -> None:
         """Warn when the budget is not a whole number of iterations of

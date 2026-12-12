@@ -9,6 +9,7 @@ refcmp_protocol.py adds the rest of the record. Imports nothing from Ajax.
 """
 
 import importlib.metadata
+import importlib.util
 import inspect
 import json
 import pathlib
@@ -34,7 +35,8 @@ def main(run, config, libraries) -> None:
     the settings; ``libraries`` are the distributions whose versions count."""
     name, side, first, n = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
     spec, seeds = COMPARISONS[name], list(range(first, first + n))
-    spans = compile_spans()
+    # A runner without JAX (refcmp_sb3_gymnasium's torch) compiles nothing JAX counts.
+    spans = compile_spans() if importlib.util.find_spec("jax") else []
     curve = run(spec, side, seeds)
     versions = {lib: importlib.metadata.version(lib) for lib in libraries}
     record = {

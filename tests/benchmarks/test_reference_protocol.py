@@ -319,3 +319,57 @@ def test_ajax_s_own_project_keeps_the_callers_resolution_mode(monkeypatch):
     env = protocol.subproject_env(protocol.ROOT)
     assert env["UV_RESOLUTION"] == "lowest-direct"
     assert "VIRTUAL_ENV" not in env
+
+
+# equivalence's examples, worked by hand: a and b hold 25 pairs of +-1 (mean 0, variance
+# 50/49), so the gap's standard error is sqrt(2 * 50/49 / 50) = 0.202 and the 90% Welch
+# interval's half-width t(0.95, 98) * 0.202 = 1.661 * 0.202 = 0.336.
+@pytest.mark.parametrize(
+    ("shift", "margin", "word"),
+    [(0.0, 1.0, "similar"), (5.0, 1.0, "different"), (0.0, 0.2, "inconclusive")],
+)
+def test_two_one_sided_tests_set_the_90_percent_interval_against_the_margin(
+    shift, margin, word
+):
+    b = np.array([1.0, -1.0] * 25)
+    result = protocol.equivalence(b + shift, b, margin)
+    assert result["verdict"] == word
+    assert result["difference"] == pytest.approx(shift)
+    low, high = result["interval"]
+    assert high - low == pytest.approx(2 * 0.336, abs=2e-3)
+    # Both one-sided tests reject at 5% exactly when that interval lies inside the margin.
+    assert (result["p"] < 0.05) == (-margin <= low and high <= margin)
+
+
+def test_fixed_trains_each_side_once_in_one_batch_and_tests_equivalence(
+    cache, monkeypatch
+):
+    calls: list = []
+    stub = fake_train(calls, {"reference": 100.0, "matched": 101.0})
+
+    def train(name, side, seeds):  # final returns 100 + seed and 101 + seed
+        record = stub(name, side, seeds)
+        record["curve"] = [
+            [0.0, row[-1] + s] for row, s in zip(record["curve"], seeds, strict=False)
+        ]
+        return record
+
+    monkeypatch.setattr(protocol, "train", train)
+    first = protocol.fixed("PQN", 6)
+    again = protocol.fixed("PQN", 6)
+    assert calls == [("reference", list(range(6))), ("matched", list(range(6)))]
+    assert first == again and first["difference"] == pytest.approx(1.0)
+    assert first["margin"] == COMPARISONS["PQN"].margin
+
+
+def test_capped_per_seed_processes_record_the_cap_and_keep_seed_order(
+    monkeypatch, tmp_path
+):
+    (tmp_path / "stub.py").write_text(STUB)
+    monkeypatch.setattr(protocol, "HERE", tmp_path)
+    monkeypatch.setitem(
+        protocol.IMPLEMENTATIONS, "ajax", (protocol.ROOT, "stub.py", True, ())
+    )
+    record = protocol.train("PQN", "matched", [3, 4, 5], processes=2)
+    assert record["curve"] == [[3, 6], [4, 8], [5, 10]]
+    assert record["speed"]["processes"] == 3 and record["speed"]["at_once"] == 2

@@ -181,7 +181,9 @@ is, and so do libraries that expect a row per run, such as
 [rliable](https://github.com/google-research/rliable).
 
 A seed gives the same run on the same machine and library versions. Two
-programs compiled apart, or on other hardware, may round differently.
+programs compiled apart, or on other hardware, may round differently, and
+so may one seed in a program of many seeds and in a program of a few
+([Hyperparameter sweeps](#hyperparameter-sweeps) says why).
 
 ### Hyperparameter sweeps
 
@@ -235,9 +237,20 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
 The sweep compiles once. Each member trains as its separate run would, up
 to floating-point rounding, which grows over a run as it does between two
 machines: on CrossQ, which has no target network to damp it, the two can
-part visibly within a hundred updates. To tell whether one configuration
-beats another, give each one's per-seed scores (`returns[:, -1]` above) to
-the tests of [Comparing agents](comparing-agents.md).
+part visibly within a hundred updates. The rounding also depends on how
+many members the program holds, because XLA picks some of its kernels by
+array size: on a CPU, it hands a sum of 4,096 numbers or more to the
+YNNPACK library, which adds them in another order
+([Performance](performance.md#many-mjx-simulations-at-once-on-a-cpu)).
+PPO with gSDE on Pendulum, with 4 environments, sums its exploration noise
+over members x environments x 64 features. From 16 members, seeds 0 and 1
+end one update 2e-3 away from the same seeds in a program of two, in a
+sweep and in a run of 16 seeds alike, and the rollouts that follow widen
+the gap. To compare a member with its separate run, run both with that
+page's flag, which keeps every sum in XLA's own loops: in that run they
+then agreed to 7e-12. To tell whether one configuration beats another, give
+each one's per-seed scores (`returns[:, -1]` above) to the tests of
+[Comparing agents](comparing-agents.md).
 
 An agent of your own lists the fields a sweep may vary in a `sweepable`
 class attribute, inheriting its base classes', and refuses an inherited one

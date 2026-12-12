@@ -11331,8 +11331,9 @@ and update, and may replace collection's action pipeline
             <td>
               <div class="doc-md-description">
                 <p>The replay's capacity, in transitions. A run reserves
-memory for the rows it writes, at most buffer_size // n_envs per
-env, so a short run's replay is small (ajax.buffers.ring).</p>
+memory for the rows it writes up to its horizon
+(total_timesteps), at most buffer_size // n_envs per env, so a
+short run's replay is small (ajax.buffers.ring).</p>
               </div>
             </td>
             <td>
@@ -11645,8 +11646,9 @@ at least the rows it holds before it can sample.</p>
 
         <p>state, its replay where replay_on_host keeps it and grown to the
 uninterrupted run's ring (replay_length) where it is shorter: the
-call writes one row per env and tick, none offline. A shorter ring
-that has overwritten rows is refused (size_ring).</p>
+run writes one row per env and tick of the n_timesteps to its
+horizon (_prepare_call), none offline. A shorter ring that has
+overwritten rows is refused (size_ring).</p>
 
 
     </div>

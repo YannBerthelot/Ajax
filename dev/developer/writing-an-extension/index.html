@@ -3442,7 +3442,7 @@ lists:</p>
 <tr>
 <td><code>critic_loss</code></td>
 <td><code>observations</code>, <code>targets</code></td>
-<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code> (<code>CRITIC_LOSS_KEYS</code>)</td>
+<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code> (<code>CRITIC_LOSS_KEYS</code>)</td>
 </tr>
 <tr>
 <td><code>actor_loss</code></td>
@@ -3462,7 +3462,10 @@ target <code>on_target</code> returned, held constant. The critic and actor para
 (<code>critic_params</code>, <code>q_state</code>, <code>actor_params</code>) are the ones being
 differentiated. <code>raw_observations</code> is <code>None</code> in a replay agent's run without
 an expert, whose replay does not keep them, and so are the stored fields
-(<code>next_action</code>, <code>return_to_go</code>, ...) a run does not store. An agent may add
+(<code>next_action</code>, <code>return_to_go</code>, ...) a run does not store. <code>replay_slots</code> is
+each row's place in the replay (<code>ajax.buffers.utils.REPLAY_SLOT</code>), the same
+each time the row is drawn, whatever its values round to: what a draw per
+row seeds on (CHEQ's masks); None for an agent without a replay. An agent may add
 keys of its own (DQN's <code>critic_loss</code> batch carries its <code>q_state</code>), and
 declares them.</p>
 <h2 id="a-worked-example">A worked example<a class="headerlink" href="#a-worked-example" title="Permanent link">&para;</a></h2>

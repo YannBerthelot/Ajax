@@ -2802,6 +2802,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.ring_slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ring_slots
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.get_buffer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3676,6 +3687,17 @@
     <span class="md-ellipsis">
       
         drawn_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.ring_slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ring_slots
       
     </span>
   </a>
@@ -4606,6 +4628,26 @@ split(key)[1], are fold_in(key, 1) under partitionable threefry).</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.buffers.utils.ring_slots" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">ring_slots</span>
+
+
+<a href="#ajax.buffers.utils.ring_slots" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">ring_slots</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Each slot's REPLAY_SLOT, [n_envs, C], laid out as the ring's rows.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.buffers.utils.get_buffer" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">get_buffer</span>
 
@@ -4635,7 +4677,8 @@ each env's newest row out). When set (recurrent agents), <code>sample</code>
 yields contiguous per-env sequences of that length, shaped
 (batch_size, sequence_length, ...). Rows alone, a TwoBufferState also
 draws from its retained ring (:func:<code>sample_two_buffers</code>); no window
-reads one, as a run with memory refuses the extensions that write it.</p>
+reads one, as a run with memory refuses the extensions that write it.
+Rows alone also hold their REPLAY_SLOT, a retained row's below 0.</p>
 <p>n_step above 1 samples rows as well, each one n_step steps long
 (:func:<code>n_step_rows</code>, at gamma), both rings' alike: a window never crosses
 a ring's write position, so a ring needs n_step rows per env first.</p>

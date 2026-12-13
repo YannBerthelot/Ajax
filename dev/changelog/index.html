@@ -3394,15 +3394,24 @@ PyPI as <code>ajax-rl</code>.</p>
   PQN's <code>epsilon_end</code>, TQC's <code>gamma</code> and 13 numbers of 7 extensions
   (<code>ConservativeQ.alpha</code>, <code>ResetCost.gain</code> and others). APG, DreamerV3,
   TD-MPC2 and TD-JEPA say once why they take no sweep (<code>refuses_sweeps</code>).</li>
-<li>
-<p><strong><code>train</code> checks a sweep by tracing its members before compiling them.</strong>
+<li><strong><code>train</code> checks a sweep by tracing its members before compiling them.</strong>
   A swept field must trace as a number, reach what the members train, and
   leave nothing of the value the agent was built with in their program;
   otherwise <code>train</code> refuses it before training and says which of the three
   failed. This catches a value construction keeps in a configuration no
   declaration foresaw, as an n-step replay keeps <code>gamma</code>. It takes well
   under a second for the agents on the shared loop. A resumed sweep is not
-  checked again.</p>
+  checked again.</li>
+<li>
+<p><strong>CHEQ draws a row's masks from its place in the replay, not its
+  values.</strong> The masks were drawn from the bits of the row's values, so a
+  value one rounding step apart drew other masks. A sweep member's rows
+  round apart from its separate run's, so every sweep with CHEQ in the
+  stack trained apart from its separate runs, whatever it varied (the
+  critics' Adam second moments 252 apart within 64 steps). A sampled row
+  now carries its slot (<code>replay_slots</code> in the critic-loss batch), and
+  <code>CHEQ.scale_rate</code> sweeps. A CHEQ run draws other masks than before, so
+  its numbers change.</p>
 </li>
 <li>
 <p><strong>A replay agent's run in calls compiles its programs once.</strong> SAC, TD3,

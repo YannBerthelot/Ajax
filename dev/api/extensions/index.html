@@ -16153,8 +16153,10 @@ error under the blend, and restarts with each episode.</p>
 its observation holds lambda_max, which is the actor's input if evaluated
 alone; eval_action reads eq. 4 and 5 there, at the current state rather
 than the last, then the actor again at that weight, in place of lambda
-carried along the episode. Masks seed on a row's bits (row_masks), not a
-stored mask, and each critic's loss keeps the batch's size as its divisor.
+carried along the episode. Masks seed on a row's slot in the replay
+(row_masks), not a stored mask: the row written over the slot once the
+replay wraps takes them. Each critic's loss keeps the batch's size as its
+divisor.
 The warm-up's band is walked per episode, not per step. Inherited from the
 shared backbone, and gone on REDQ: SAC's actor loss reads the critics'
 minimum (theirs, the mean), its target every critic (theirs, a random
@@ -16473,14 +16475,17 @@ a batch's rows leaves as it is, as it would not a standard deviation.</p>
 
 
 <a href="#ajax.extensions.cheq.row_masks" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">row_masks</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">critics</span><span class="p">,</span> <span class="n">rate</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">row_masks</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">slots</span><span class="p">,</span> <span class="n">critics</span><span class="p">,</span> <span class="n">rate</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>Per critic and row, whether the critic trains on the row, (critics, B,
-1): Bernoulli(rate), drawn from the row's own bits and key, so a row keeps
-its masks every time it is sampled.</p>
+1): Bernoulli(rate), drawn from key and the row's slot in the replay
+(ajax.buffers.utils.REPLAY_SLOT), so a row keeps its masks every time it
+is sampled. Not from the row's values: a value one rounding apart would
+draw other masks, and a sweep member's rows round apart from its separate
+run's.</p>
 
 
     </div>

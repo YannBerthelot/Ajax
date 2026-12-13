@@ -3152,7 +3152,7 @@ theirs:</p>
 <tr>
 <td><code>critic_loss</code></td>
 <td><code>observations</code>, <code>targets</code></td>
-<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code></td>
+<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code></td>
 </tr>
 <tr>
 <td><code>actor_loss</code></td>
@@ -3176,6 +3176,9 @@ holds them anyway. <code>next_actions</code> are the next actions the target sco
 (None for a target on a state value, IQL's V(s')). <code>critic_subset</code> holds
 the indices of the target critics whose minimum the target took, where it
 took a random subset of them (REDQ's), and None where it took all of them.
+<code>replay_slots</code> is each row's place in the replay
+(<code>ajax.buffers.utils.REPLAY_SLOT</code>), the same each time the row is drawn,
+whatever its values round to (None without a replay).
 An agent's own keys are in its <code>phase_batch_keys</code>.</p>
 <p>An extension never falls back to adding nothing, so a misplaced extension
 cannot look like a result. One declaring the keys it reads (<code>batch_keys</code>) is

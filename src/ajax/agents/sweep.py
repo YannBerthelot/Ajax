@@ -11,12 +11,21 @@ configuration ``k`` with seed ``s``, and draws the keys a run of that
 configuration with seed ``s`` draws.
 
 Only an agent's sweepable fields (``ActorCritic.sweepable``) vary: numbers
-its training reads as numbers. A setting that sets a shape, a loop's length
-or which code is built needs a program of its own: one train call per value.
-An on/off setting can vary too when its two levels compute arrays of the same
-shapes: the program computes both and each member reads its own (``switch``).
-An extension's sweepable fields (``Extension.sweepable``) vary the same way,
-named by the extension's class and the field: ``"MEW.speed"``.
+its training reads as numbers. Every setting annotated as a number
+(:data:`NUMBERS`) is one unless its class refuses it with a reason
+(``unsweepable``). A setting that sets a shape, a loop's length or which code
+is built needs a program of its own: one train call per value. An on/off
+setting can vary too when its two levels compute arrays of the same shapes:
+the program computes both and each member reads its own (``switch``); its
+class declares it. An extension's sweepable fields (``Extension.sweepable``)
+vary the same way, named by the extension's class and the field:
+``"MEW.speed"``.
+
+Before training, a sweep's members are traced, not compiled
+(:func:`traced_refusals`): a swept field must trace as a number, reach what
+the members train, and leave nothing of the agent's own value in their
+program. That catches a value construction keeps, in configurations no
+declaration foresaw (an n-step replay summing rewards with the built gamma).
 """
 
 from __future__ import annotations
@@ -25,17 +34,45 @@ import copy
 import dataclasses
 import itertools
 import numbers
+import os
+import traceback
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Optional, Union
 
 import jax
+import jax.extend.core
 import jax.numpy as jnp
 import numpy as np
+
+# JAX's dead-code elimination of a traced program, which jax.extend does not
+# export: which inputs reach the outputs (traced_refusals).
+from jax._src.interpreters.partial_eval import dce_jaxpr
 
 #: A sweep: a dict of value lists, whose grid is trained, or a list of
 #: configurations.
 Sweep = Union[Mapping[str, Sequence[float]], Sequence[Mapping[str, float]]]
+
+#: The annotations of the settings a sweep varies unless their class refuses
+#: them: a number, or a number or a schedule of the timestep. A bool, an int
+#: or an Optional needs code before it can vary (a switch, a number for
+#: None), so its class declares it.
+NUMBERS = frozenset({"float", "FloatOrCallable", "Schedule", "LearningRate"})
+
+
+def number_settings(cls: type) -> frozenset[str]:
+    """The constructor settings cls and its bases annotate as numbers
+    (:data:`NUMBERS`). Read from the annotations: while cls is created
+    (``__init_subclass__``), @dataclass has not yet made fields of its own."""
+    found: dict[str, bool] = {}
+    for base in reversed(cls.__mro__):
+        made = vars(base).get("__dataclass_fields__")
+        for name, annotation in vars(base).get("__annotations__", {}).items():
+            spec = vars(base).get(name) if made is None else made.get(name)
+            setting = not isinstance(spec, dataclasses.Field) or spec.init
+            written = getattr(annotation, "__name__", annotation)
+            found[name] = setting and written in NUMBERS
+    return frozenset(name for name, number in found.items() if number)
 
 
 def configurations(sweep: Optional[Sweep]) -> list[dict[str, float]]:
@@ -188,3 +225,134 @@ def member_values(
         )
         for name in names
     }
+
+
+#: A member's program: its jaxpr and how many of its inputs come before the
+#: swept values (the key and the member's index).
+Program = tuple[jax.extend.core.ClosedJaxpr, int]
+
+
+def inputs_reaching_outputs(program: Program) -> list[bool]:
+    """Whether each swept input reaches what the program returns."""
+    closed, leading = program
+    _, used = dce_jaxpr(closed.jaxpr, [True] * len(closed.jaxpr.outvars))
+    return used[leading:]
+
+
+def _plain(value: Any) -> bool:
+    if isinstance(value, tuple):
+        return all(_plain(item) for item in value)
+    return value is None or isinstance(value, (bool, int, float, str, np.dtype))
+
+
+def _steps(jaxpr: jax.extend.core.Jaxpr, found: list) -> list:
+    for equation in jaxpr.eqns:
+        # As text and bytes: a NaN equals itself there.
+        plain = sorted((k, repr(v)) for k, v in equation.params.items() if _plain(v))
+        literals = [
+            (str(np.asarray(v.val).dtype), np.asarray(v.val).tobytes())
+            for v in equation.invars
+            if isinstance(v, jax.extend.core.Literal)
+        ]
+        avals = [str(v.aval) for v in equation.outvars]
+        found.append((equation.primitive.name, plain, literals, avals))
+        for inner in jax.extend.core.jaxprs_in_params(equation.params):
+            _steps(inner, found)
+    return found
+
+
+def computation(program: Program) -> tuple:
+    """What a program computes, apart from its inputs: each step's operation,
+    plain parameters, literals and output shapes, and its constants."""
+    closed, _ = program
+    constants = [np.asarray(c).tobytes() for c in closed.consts]
+    return _steps(closed.jaxpr, []), constants
+
+
+def _where(error: BaseException) -> str:
+    """The error's type and the innermost line of Ajax it came from."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    frames = traceback.extract_tb(error.__traceback__)
+    ours = [f for f in frames if os.path.abspath(f.filename).startswith(root)]
+    place = ""
+    if ours:
+        place = f" at {os.path.relpath(ours[-1].filename, root)}:{ours[-1].lineno}"
+    return f"{type(error).__name__}{place}"
+
+
+def traced_refusals(
+    names: Sequence[str],
+    program: Callable[[Sequence[str]], Program],
+    built_with: Mapping[str, Any],
+    program_built_with: Callable[[Mapping[str, Any], Sequence[str]], Program],
+) -> dict[str, str]:
+    """The swept fields a sweep cannot vary in one program, each with why,
+    found by tracing members, not compiling them.
+
+    ``program(names)`` traces a member with those fields as inputs.
+    ``program_built_with(changes, names)`` traces the same member of the
+    agent built with ``changes``, the values in ``built_with`` other than the
+    agent's own
+    (fields whose program differs with the built value by design, a
+    normaliser built on, are left out of it). A field is refused when:
+
+    1. the member does not trace with it as an input: Python reads its value
+       while the program is built (a shape, a loop's length, a branch or a
+       check);
+    2. it reaches nothing the member returns: construction keeps the agent's
+       own value, or this configuration does not read it;
+    3. the member's program depends on the value the agent was built with:
+       construction keeps a copy that training reads beside the member's.
+    """
+    refused: dict[str, str] = {}
+    try:
+        own = program(names)
+    except Exception as error:
+        for name in names:
+            try:
+                program([name])
+            except Exception as alone:
+                refused[name] = (
+                    f"a member does not trace with it as an input ({_where(alone)}):"
+                    " Python reads its value while the program is built (a shape, a"
+                    " loop's length, a branch or a check)"
+                )
+        if not refused:
+            raise error
+        # The others are checked on: one refusal names every field.
+        names = [name for name in names if name not in refused]
+        if not names:
+            return refused
+        own = program(names)
+    for name, used in zip(sorted(names), inputs_reaching_outputs(own), strict=True):
+        if not used:
+            refused[name] = (
+                "it reaches nothing the members train: construction keeps the"
+                " agent's own value, or this configuration does not read it"
+            )
+    changes = {k: v for k, v in built_with.items() if k not in refused}
+
+    def depends(changed: Mapping[str, Any]) -> Optional[str]:
+        try:
+            other = program_built_with(changed, names)
+        except Exception as error:
+            return f"the agent refuses {dict(changed)} ({_where(error)}: {error})"
+        if computation(other) == computation(own):
+            return None
+        return (
+            "the members' program still holds the value the agent was built"
+            " with: construction keeps a copy that training reads, so each"
+            " member would train partly with the agent's own"
+        )
+
+    together = depends(changes) if changes else None
+    if together is None:
+        return refused
+    if len(changes) == 1:
+        refused.update(dict.fromkeys(changes, together))
+        return refused
+    # Each field alone names the culprits; none alone: they depend together.
+    each = {name: depends({name: value}) for name, value in changes.items()}
+    culprits = {name: why for name, why in each.items() if why is not None}
+    refused.update(culprits or dict.fromkeys(changes, together))
+    return refused

@@ -41,7 +41,7 @@ Departures from the paper:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -51,7 +51,7 @@ import jax.numpy as jnp
 from ajax.controller import transforms_of
 from ajax.environments.interaction import get_pi
 from ajax.environments.obs_norm import mirror_obs_norm
-from ajax.extensions.base import Extension, ExtensionContext
+from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
 from ajax.extensions.pretrain import CloningPretrain
 from ajax.random_keys import derive_key
 
@@ -67,6 +67,8 @@ class EpsilonGreedyPresample(Extension):
     steps, to the one row each step counts before it acts. Frozen weights alone
     are no frozen policy: the random actions reach states the clone's rollouts
     did not, and those rows would move the statistics the weights read."""
+
+    unsweepable: ClassVar[Mapping[str, str]] = {"epsilon": NOT_SHOWN_TO_TRAIN}
 
     presample_steps: int = 20_000
     epsilon: float = 0.1

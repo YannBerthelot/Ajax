@@ -19,6 +19,7 @@ import optax
 from flax import struct
 
 from ajax.agents.families import (
+    KEPT_IN_OPTIMISERS,
     EncoderSharing,
     ExpertGuided,
     GradientClipping,
@@ -49,16 +50,12 @@ class IQLWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "IQL"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
-            "critic_learning_rate",
-            "expectile",
-            "gamma",
-            "reward_scale",
-            "tau",
-            "temperature",
+            "actor_learning_rate": (
+                "its cosine schedule is built from float(actor_learning_rate)."
+            ),
+            "value_learning_rate": KEPT_IN_OPTIMISERS,
         }
     )
     #: V's optimiser, built from the critics' (setup), takes their eps and

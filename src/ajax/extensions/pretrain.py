@@ -22,6 +22,7 @@ refreshes MCPretrain's critic during training.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Callable, ClassVar, Optional, Tuple
@@ -563,6 +564,12 @@ class MCPretrain(Extension):
     (``mc_pretrain/first_loss``, ``mc_pretrain/last_loss``,
     ``mc_pretrain/q_expert_mean``: :class:`MCPretrainResults`).
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "online_light_lr_scale": (
+            "pretraining reads it, on concrete values, before the training program."
+        ),
+    }
 
     expert_policy: Callable
     n_mc_steps: int = 10_000

@@ -8,7 +8,9 @@ gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 import jax
@@ -17,6 +19,7 @@ from flax import struct
 
 from ajax.agents import update_steps
 from ajax.agents.families import (
+    KEPT_IN_OPTIMISERS,
     EncoderSharing,
     ExpertGuided,
     GradientClipping,
@@ -40,16 +43,8 @@ class AVGWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "AVG"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "alpha_init",
-            "critic_learning_rate",
-            "gamma",
-            "reward_scale",
-        }
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        dict.fromkeys(("beta_1", "beta_2"), KEPT_IN_OPTIMISERS)
     )
     # No replay: AVG learns from each step as it comes. Its warm-up, before a
     # learning_starts above 0, acts uniformly or by the warm-up's chooser.

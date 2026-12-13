@@ -22,6 +22,7 @@ from the collection's.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any, ClassVar, Optional, Tuple
 
@@ -29,7 +30,7 @@ import jax
 import jax.numpy as jnp
 from flax import struct
 
-from ajax.extensions.base import Extension, ExtensionContext
+from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
 from ajax.networks.networks import phi_star_critic_state, predict_value
 from ajax.schedule import progress
 
@@ -289,6 +290,25 @@ class EDGEExploration(Extension):
     edge/beta for the LCB gates, edge/decay for the fixed, argmax and
     Boltzmann gates (the Thompson gate has none).
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "fixed_prob": NOT_SHOWN_TO_TRAIN,
+        "decay_frac": (
+            "a Python branch reads it while the program is built (decay_frac == 0)."
+        ),
+        "tau": "read only with gate='boltzmann', which no sweep test covers yet.",
+        "epsilon_floor": (
+            "read only with gate='thompson', which no sweep test covers yet."
+        ),
+        "lcb_temperature": (
+            "read only with gate='thompson' or an LCB gate, which no sweep test "
+            "covers yet."
+        ),
+        **dict.fromkeys(
+            ("lcb_beta_init", "lcb_beta_decay_k"),
+            "read only with an LCB gate, which no sweep test covers yet.",
+        ),
+    }
 
     gate: str = "fixed"
     decay_frac: float = 0.30

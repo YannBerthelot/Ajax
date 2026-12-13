@@ -89,10 +89,8 @@ class UDRLWiring(
     # -- Declarations: what the framework and the extensions read ------------
     name = "UDRL"
     action_space = "any"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {"actor_learning_rate", "command_scale_h", "command_scale_r"}
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {"gamma": "construction keeps it; a member's training never reads its own."}
     )
     #: The arguments 0.8.0 removed, each with what replaces it.
     removed_arguments: ClassVar[Mapping[str, str]] = MappingProxyType(

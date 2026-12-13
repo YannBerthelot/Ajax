@@ -9,7 +9,7 @@ docs/algorithms/rvisac.md gives each default's source.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
 import jax
 from flax import struct
@@ -44,16 +44,6 @@ class RVISACWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "RVISAC"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "reward_scale",
-            "tau",
-        }
-    )
     capabilities = frozenset(
         {
             "actor",

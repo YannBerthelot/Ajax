@@ -49,17 +49,6 @@ class APOWiring(
     # -- Declarations: what the framework and the extensions read ------------
     name = "APO"
     action_space = "any"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "gae_lambda",
-            "nu",
-            "vf_coef",
-        }
-    )
     capabilities = frozenset(
         {"actor", "obs_networks", "policy_density", "v_critic", "reward_learning"}
     )

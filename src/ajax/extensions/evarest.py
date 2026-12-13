@@ -31,7 +31,7 @@ pulling their levels together.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -66,7 +66,6 @@ class EVarEst(Extension):
     alpha: float = 0.5
     scaling: str = "twice"
     name: str = "evarest"
-    sweepable: ClassVar[frozenset[str]] = frozenset({"alpha"})
 
     def __post_init__(self) -> None:
         if self.scaling not in SCALINGS:

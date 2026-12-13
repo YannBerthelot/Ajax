@@ -401,7 +401,11 @@ def test_every_sweepable_field_reaches_the_training(
         (tiny_sac, [{"tau": 0.01}, {"gamma": 0.9}], "same fields"),
         (tiny_sac, {}, "setting a field"),
         # An agent with its own replay refuses before preparing it.
-        (lambda: TDMPC2("Pendulum-v1", **TDMPC2_TINY), {"tau": [0.01]}, "none"),
+        (
+            lambda: TDMPC2("Pendulum-v1", **TDMPC2_TINY),
+            {"tau": [0.01]},
+            "trains no sweep: its settings are copied into model_config",
+        ),
     ],
     ids=[
         "shape",
@@ -417,7 +421,7 @@ def test_every_sweepable_field_reaches_the_training(
         "text",
         "mixed",
         "empty",
-        "no-sweepable-field",
+        "refuses-sweeps",
     ],
 )
 def test_a_sweep_outside_the_sweepable_numbers_is_refused_before_training(

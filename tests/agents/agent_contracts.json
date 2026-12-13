@@ -147,6 +147,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -243,6 +244,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -339,6 +341,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -594,6 +597,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -820,6 +824,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -960,6 +965,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -1069,6 +1075,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -1174,6 +1181,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -1266,6 +1274,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],
@@ -1421,6 +1430,7 @@
     "critic_state",
     "next_observations",
     "observations",
+    "replay_slots",
     "return_to_go",
     "targets"
    ],

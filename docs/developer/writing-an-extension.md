@@ -146,7 +146,7 @@ lists:
 | Phase | Every agent folding it | The shared replay steps add |
 | --- | --- | --- |
 | `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action` (`TARGET_KEYS`) |
-| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go` (`CRITIC_LOSS_KEYS`) |
+| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go`, `replay_slots` (`CRITIC_LOSS_KEYS`) |
 | `actor_loss` | `actor_params` | `actor_state`, `pi_mean`, `agent_loss`, and the rows the agent passes: `observations`, `raw_observations`, `actions`, `a_expert`, `critic_state` (`REPLAY_ACTOR_KEYS`) |
 
 The other agents build their own batches: PPO's and APO's `on_target` carry
@@ -161,7 +161,10 @@ target `on_target` returned, held constant. The critic and actor parameters
 (`critic_params`, `q_state`, `actor_params`) are the ones being
 differentiated. `raw_observations` is `None` in a replay agent's run without
 an expert, whose replay does not keep them, and so are the stored fields
-(`next_action`, `return_to_go`, ...) a run does not store. An agent may add
+(`next_action`, `return_to_go`, ...) a run does not store. `replay_slots` is
+each row's place in the replay (`ajax.buffers.utils.REPLAY_SLOT`), the same
+each time the row is drawn, whatever its values round to: what a draw per
+row seeds on (CHEQ's masks); None for an agent without a replay. An agent may add
 keys of its own (DQN's `critic_loss` batch carries its `q_state`), and
 declares them.
 

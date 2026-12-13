@@ -55,7 +55,7 @@ theirs:
 | Phase | Every agent folding it | The replay actor-critics add |
 | --- | --- | --- |
 | `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action` (None where nothing stores them), `next_actions`, `critic_subset` |
-| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go` |
+| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go`, `replay_slots` |
 | `actor_loss` | `actor_params` | `actor_state`, `observations`, `raw_observations`, `pi_mean`, `agent_loss`, `critic_state`; `actions` and `a_expert` on most (None without an `expert_policy`) |
 
 PPO and APO add `terminated`, `truncated`, `gae` and `values` to `on_target`;
@@ -74,6 +74,9 @@ holds them anyway. `next_actions` are the next actions the target scored
 (None for a target on a state value, IQL's V(s')). `critic_subset` holds
 the indices of the target critics whose minimum the target took, where it
 took a random subset of them (REDQ's), and None where it took all of them.
+`replay_slots` is each row's place in the replay
+(`ajax.buffers.utils.REPLAY_SLOT`), the same each time the row is drawn,
+whatever its values round to (None without a replay).
 An agent's own keys are in its `phase_batch_keys`.
 
 An extension never falls back to adding nothing, so a misplaced extension

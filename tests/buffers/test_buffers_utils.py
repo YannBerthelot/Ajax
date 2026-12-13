@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -6,7 +7,12 @@ import numpy as np
 import pytest
 from gymnax import make as make_gymnax_env
 
-from ajax.buffers.utils import get_batch_from_buffer, get_buffer, init_buffer
+from ajax.buffers.utils import (
+    get_batch_from_buffer,
+    get_buffer,
+    init_buffer,
+    with_retained_rows,
+)
 from ajax.environments.create import build_env_from_id
 from ajax.environments.utils import get_state_action_shapes
 from ajax.extensions.observe import ExpertStateInput, TrainingProgressInput
@@ -97,6 +103,50 @@ def test_every_stored_row_is_sampled(steps: int) -> None:
     assert set(np.asarray(obs[..., 0]).ravel().tolist()) == {
         t + env for t in kept for env in (0, 100)
     }
+
+
+def _numbered_rows(buffer: Any, steps: int) -> Any:
+    """A Pendulum replay of 2 envs after steps rows, each row's obs holding
+    its step t and its env e as (t, e)."""
+    env, env_params = build_env_from_id("Pendulum-v1")
+    env_args = EnvironmentConfig(
+        env=env, env_params=env_params, continuous=True, n_envs=2
+    )
+    state = init_buffer(buffer, env_args)
+    for t in range(steps):
+        row = jax.tree.map(lambda x: jnp.zeros_like(x[:, 0]), state.experience)
+        row["obs"] = row["obs"].at[:, :2].set(jnp.array([[t, 0.0], [t, 1.0]]))
+        state = buffer.add(state, row)
+    return state
+
+
+@pytest.mark.parametrize("steps, n_step", [(3, 1), (6, 1), (6, 2)])
+def test_a_sample_names_each_row_by_its_slot(steps: int, n_step: int) -> None:
+    """Catches a sample numbering its rows otherwise than by where they were
+    read (their place in the batch, another draw's rows): a draw per row
+    seeded on the number (CHEQ's masks) would change each time the row is
+    drawn. A ring of C rows per env keeps env e's row t at slot t mod C, and
+    names it slot * n_envs + e, after a wrap (6 rows in 4) as before."""
+    buffer = get_buffer(8, 6, n_envs=2, n_step=n_step)
+    state = _numbered_rows(buffer, steps)
+    keys = jax.random.split(jax.random.PRNGKey(0), 64)
+    batches = jax.vmap(lambda k: get_batch_from_buffer(buffer, state, k))(keys)
+    t, e = np.asarray(batches.obs[..., 0]), np.asarray(batches.obs[..., 1])
+    np.testing.assert_array_equal(batches.replay_slot, (t % 4) * 2 + e)
+
+
+def test_a_retained_rows_slot_is_apart_from_the_first_rings() -> None:
+    """Catches a retained ring's rows numbered as the first ring's: a row of
+    each would share every draw seeded on the number. Half of each batch
+    comes from the retained ring (share 0.5), its numbers -1 - slot."""
+    buffer = get_buffer(8, 6, n_envs=2)
+    state = _numbered_rows(buffer, 3)
+    two = with_retained_rows(state, _numbered_rows(buffer, 4), share=0.5)
+    batch = get_batch_from_buffer(buffer, two, jax.random.PRNGKey(0))
+    t, e = np.asarray(batch.obs[:, 0]), np.asarray(batch.obs[:, 1])
+    slot = (t % 4) * 2 + e
+    np.testing.assert_array_equal(batch.replay_slot[:3], -1 - slot[:3])
+    np.testing.assert_array_equal(batch.replay_slot[3:], slot[3:])
 
 
 @pytest.mark.parametrize(

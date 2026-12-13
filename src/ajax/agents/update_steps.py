@@ -61,6 +61,7 @@ CRITIC_LOSS_KEYS = frozenset(
         "critic_state",
         "actor_state",
         "return_to_go",
+        "replay_slots",
     }
 )
 
@@ -371,6 +372,7 @@ def compute_extensions_critic_loss(
         "critic_state": agent_state.critic_state,
         "actor_state": agent_state.actor_state,
         "return_to_go": batch.return_to_go,
+        "replay_slots": batch.replay_slot,
     }
     _, loss_key = jax.random.split(derive_extensions_key(key))
     timestep = agent_state.collector_state.timestep

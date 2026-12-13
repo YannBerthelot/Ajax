@@ -23,6 +23,15 @@ PyPI as `ajax-rl`.
   declaration foresaw, as an n-step replay keeps `gamma`. It takes well
   under a second for the agents on the shared loop. A resumed sweep is not
   checked again.
+- **CHEQ draws a row's masks from its place in the replay, not its
+  values.** The masks were drawn from the bits of the row's values, so a
+  value one rounding step apart drew other masks. A sweep member's rows
+  round apart from its separate run's, so every sweep with CHEQ in the
+  stack trained apart from its separate runs, whatever it varied (the
+  critics' Adam second moments 252 apart within 64 steps). A sampled row
+  now carries its slot (`replay_slots` in the critic-loss batch), and
+  `CHEQ.scale_rate` sweeps. A CHEQ run draws other masks than before, so
+  its numbers change.
 
 - **A replay agent's run in calls compiles its programs once.** SAC, TD3,
   DQN and every agent on the shared replay size their replay for the run's

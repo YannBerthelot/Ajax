@@ -420,6 +420,7 @@ def sample_replay(
         is_expert=sampled.is_expert,
         policy_action=sampled.policy_action,
         bootstrap_discount=sampled.bootstrap_discount,
+        replay_slot=sampled.replay_slot,
     )
     return batch, None
 

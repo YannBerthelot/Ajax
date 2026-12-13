@@ -87,6 +87,9 @@ def sample_two_buffers(
         return TrajectoryBufferSample(experience=online)
     retained_key = derive_key(key, "retained_rows")
     retained = sample(state.retained, retained_key).experience
+    if REPLAY_SLOT in retained:
+        # Below the first ring's slots, which name other rows.
+        retained = {**retained, REPLAY_SLOT: -1 - retained[REPLAY_SLOT]}
     size = jax.tree.leaves(online)[0].shape[0]
     if state.share is None:
         kept, written = written_rows(state.retained), written_rows(state)
@@ -200,6 +203,19 @@ def drawn_rows(
     return env[:, None] * held + slots % held
 
 
+#: The field a sample of rows alone adds: each row's place in its ring, slot *
+#: n_envs + env, the same each time the row is drawn, whatever its values
+#: round to. A ring's growth (size_ring) keeps it; after a wrap, the row
+#: written over the slot takes it. A draw per row seeds on it (CHEQ's masks).
+REPLAY_SLOT = "replay_slot"
+
+
+def ring_slots(buffer_state: Any) -> jax.Array:
+    """Each slot's REPLAY_SLOT, [n_envs, C], laid out as the ring's rows."""
+    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+    return jnp.arange(held)[None, :] * n_envs + jnp.arange(n_envs)[:, None]
+
+
 def get_buffer(
     buffer_size: int,
     batch_size: int,
@@ -222,6 +238,7 @@ def get_buffer(
     (batch_size, sequence_length, ...). Rows alone, a TwoBufferState also
     draws from its retained ring (:func:`sample_two_buffers`); no window
     reads one, as a run with memory refuses the extensions that write it.
+    Rows alone also hold their REPLAY_SLOT, a retained row's below 0.
 
     n_step above 1 samples rows as well, each one n_step steps long
     (:func:`n_step_rows`, at gamma), both rings' alike: a window never crosses
@@ -259,14 +276,23 @@ def get_buffer(
             return add_rows(state, jax.tree.map(lambda x: jnp.expand_dims(x, 1), row))
         return add_with_time_axis(state, row)
 
-    def sample_ring(state: Any, key: jax.Array) -> TrajectoryBufferSample:
-        # A ring in host memory: flashbax's draws, the rows read there.
+    def sample_ring(
+        state: Any, key: jax.Array, numbered: bool = False
+    ) -> TrajectoryBufferSample:
+        # numbered: each row also holds its REPLAY_SLOT, read by the draw
+        # that reads the row (a second draw would reuse the key).
         if not rows_on_host(state):
+            if numbered:  # a field of the slots, gathered with the rows
+                slots = {REPLAY_SLOT: ring_slots(state)}
+                state = state.replace(experience={**state.experience, **slots})
             return buffer.sample(state, key)
+        # A ring in host memory: flashbax's draws, the rows read there.
         rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
         experience = jax.tree.map(
             lambda ring: host_gather(ring, rows), state.experience
         )
+        if numbered:
+            experience[REPLAY_SLOT] = ring_slots(state).reshape(-1)[rows]
         return TrajectoryBufferSample(experience=experience)
 
     if sequence_length is not None:
@@ -277,11 +303,14 @@ def get_buffer(
 
         return buffer.replace(add=add_fn, sample=sample_windows)  # type: ignore[attr-defined]
 
+    def numbered_ring(state: Any, key: jax.Array) -> TrajectoryBufferSample:
+        return sample_ring(state, key, numbered=True)
+
     def sample_rows(
         state: Any, key: jax.Array, reward_stats: Optional[NormalizationInfo] = None
     ) -> TrajectoryBufferSample:
         # (B, n_step, ...)
-        experience = sample_two_buffers(sample_ring, state, key).experience
+        experience = sample_two_buffers(numbered_ring, state, key).experience
         if n_step > 1:
             rows = n_step_rows(experience, gamma, reward_stats)
         else:
@@ -514,6 +543,8 @@ class ReplayBatch(NamedTuple):
     policy_action: Optional[jax.Array] = None
     # An n-step row's gamma to the power of its steps (n_step_rows).
     bootstrap_discount: Optional[jax.Array] = None
+    # Each row's place in the replay (REPLAY_SLOT), a sample of rows alone's.
+    replay_slot: Optional[jax.Array] = None
 
 
 def mean_of_written_rows(buffer_state: Any, field: str) -> jax.Array:
@@ -592,6 +623,7 @@ def as_replay_batch(
         next_action=rows.get("next_action"),
         policy_action=rows.get("policy_action"),
         bootstrap_discount=rows.get("bootstrap_discount"),
+        replay_slot=rows.get(REPLAY_SLOT),
     )
 
 

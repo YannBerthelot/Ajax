@@ -3644,6 +3644,15 @@ terminations). It assumes the row collector: a resumed run starts at the
 tick of the rows it counted. <code>train_offline</code> refuses it.</p>
 <p>Do <strong>not</strong> add a field for a feature (<code>use_critic_blend=True</code>, ...): it
 belongs on an extension.</p>
+<p><strong>Sweeps.</strong> A field annotated as a number (<code>float</code>, <code>FloatOrCallable</code>,
+<code>Schedule</code>) is one <code>train(sweep=...)</code> varies, with nothing to declare. One
+that construction builds into something it keeps (an optimiser config) is
+rebuilt for each member through <code>derived_at_construction</code>; one that cannot
+vary is listed in <code>unsweepable</code> with the reason a refusal gives. A bool
+sweeps once its code computes both levels (<code>ajax.agents.sweep.switch</code>) and
+it is declared in <code>sweepable</code>, as are an <code>Optional</code> bound whose "none" is
+<code>+inf</code>. <code>tests/agents/test_sweepable_by_default.py</code> traces every sweepable
+field and names any that construction keeps.</p>
 <p><strong>2. Export and document.</strong> Import it in <code>src/ajax/__init__.py</code> and add it
 to <code>__all__</code>. Give it a page under <code>docs/algorithms/</code> (and in <code>mkdocs.yml</code>'s
 nav), and name it where the documentation lists the agents: the README's
@@ -3705,7 +3714,10 @@ probe cell. Then build out the rest one piece at a time.</p>
 </code></pre></div>
 <ol>
 <li><strong>Test it</strong> in <code>tests/extensions/</code>: the feature fires and does what its
-   paper says (a metric appears, a term moves the loss the right way).</li>
+   paper says (a metric appears, a term moves the loss the right way). Its
+   numbers sweep as an agent's do (see Adding an agent, "Sweeps"): give it a
+   builder in <code>tests/agents/test_option_smoke.py</code>'s <code>EXTENSIONS</code>, where the
+   sweep tests find it.</li>
 </ol>
 <p><strong>Callable hooks.</strong> A few <code>Optional[Callable]</code> keywords predate extensions and
 stay: TD3's <code>action_pipeline</code> (AjaxExperiments' TD3 variants), DQN's

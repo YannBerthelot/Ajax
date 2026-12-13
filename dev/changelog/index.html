@@ -3385,7 +3385,27 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>A replay agent's run in calls compiles its programs once.</strong> SAC, TD3,
+<li><strong>Every number an agent or an extension takes sweeps unless its class
+  says why not.</strong> A field annotated <code>float</code> (or a float or a schedule) joins
+  <code>train(sweep=...)</code> with no declaration; one that cannot sweep is listed in
+  <code>unsweepable</code> with the reason a refusal gives. Bools, ints and
+  <code>Optional</code> settings stay declared, since each needs code before it can
+  vary. This adds APO's <code>ent_coef</code>, <code>clip_range</code> and <code>alpha</code>, ASAC's <code>p_0</code>,
+  PQN's <code>epsilon_end</code>, TQC's <code>gamma</code> and 13 numbers of 7 extensions
+  (<code>ConservativeQ.alpha</code>, <code>ResetCost.gain</code> and others). APG, DreamerV3,
+  TD-MPC2 and TD-JEPA say once why they take no sweep (<code>refuses_sweeps</code>).</li>
+<li>
+<p><strong><code>train</code> checks a sweep by tracing its members before compiling them.</strong>
+  A swept field must trace as a number, reach what the members train, and
+  leave nothing of the value the agent was built with in their program;
+  otherwise <code>train</code> refuses it before training and says which of the three
+  failed. This catches a value construction keeps in a configuration no
+  declaration foresaw, as an n-step replay keeps <code>gamma</code>. It takes well
+  under a second for the agents on the shared loop. A resumed sweep is not
+  checked again.</p>
+</li>
+<li>
+<p><strong>A replay agent's run in calls compiles its programs once.</strong> SAC, TD3,
   DQN and every agent on the shared replay size their replay for the run's
   horizon (<code>total_timesteps</code>), as DreamerV3 and TD-MPC2 already did: a run
   trained in resumed calls allocates the replay in its first call and never
@@ -3396,7 +3416,8 @@ PyPI as <code>ajax-rl</code>.</p>
   more, which lowered the GPU's peak for 30 SAC seeds on Hopper at 270,000
   steps from 2.15 to 1.46 GB. A run told a far horizon now holds that
   horizon's replay from its first call; a run whose horizon is its call's
-  end is unchanged. The numbers are the same.</li>
+  end is unchanged. The numbers are the same.</p>
+</li>
 <li><strong>A replay agent can keep its replay in host memory.</strong> With
   <code>replay_on_host=True</code> (SAC, TD3, DQN and every agent on the shared
   replay), the replay's rows live in pinned host memory, as DreamerV3's

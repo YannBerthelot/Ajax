@@ -3628,11 +3628,11 @@ each with every seed:</p>
   configurations, so 8 members; a list of dicts trains those
   configurations. The returned arrays have a row per member, configuration
   by configuration, each over the seeds, as <code>agent.members</code> lists them.</li>
-<li><strong>What can vary.</strong> The numbers the agent's training reads as numbers,
-  such as SAC's learning rates, <code>gamma</code> and <code>tau</code>, or PPO's <code>ent_coef</code> and
-  <code>clip_range</code>: <code>print(agent.sweepable_fields())</code> lists them, and a refused
-  field's message gives the reason. On/off settings vary too, as 0 and 1,
-  when both levels compute arrays of the same shapes. Every agent on the
+<li><strong>What can vary.</strong> Every number an agent takes, such as SAC's learning
+  rates, <code>gamma</code> and <code>tau</code>, or PPO's <code>ent_coef</code> and <code>clip_range</code>, unless
+  the agent says why not: <code>print(agent.sweepable_fields())</code> lists them, and
+  a refused field's message gives the reason. On/off settings vary too, as
+  0 and 1, when both levels compute arrays of the same shapes. Every agent on the
   shared training loop sweeps these implementation details: <code>adam_eps</code>,
   <code>max_grad_norm</code>, <code>normalize_observations</code>, <code>normalize_rewards</code>,
   <code>bootstrap_truncations</code> and <code>torch_linear_init</code>, with <code>observation_clip</code>
@@ -3642,7 +3642,12 @@ each with every seed:</p>
   which keeps its statistics for every configuration. A setting that
   changes array shapes or the program (the network sizes, <code>n_envs</code>,
   <code>batch_size</code>, <code>buffer_size</code>) takes one <code>train</code> call per value.</li>
-<li><strong>Extensions.</strong> An extension's sweepable fields vary too, named by its
+<li><strong>Checked before compiling.</strong> <code>train</code> traces a member with the swept
+  values as inputs, which takes well under a second, and refuses a field
+  that sets a shape or a branch, that the members' training never reads, or
+  whose value the agent also kept when it was built (an n-step replay sums
+  rewards with the <code>gamma</code> it was built with). The message says which.</li>
+<li><strong>Extensions.</strong> An extension's numbers vary too, named by its
   class and the field: <code>sweep={"MEW.speed": [1e-6, 1e-4]}</code> on an agent
   built with <code>extensions=(MEW(),)</code>. Each value passes the extension's own
   checks before training. Adding or removing an extension, or one built

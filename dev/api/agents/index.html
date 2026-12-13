@@ -4128,6 +4128,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.number_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        number_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.sweep.configurations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4231,6 +4242,39 @@
     <span class="md-ellipsis">
       
         member_values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.inputs_reaching_outputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        inputs_reaching_outputs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.computation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        computation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.traced_refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        traced_refusals
       
     </span>
   </a>
@@ -6908,6 +6952,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.number_settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        number_settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.sweep.configurations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7011,6 +7066,39 @@
     <span class="md-ellipsis">
       
         member_values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.inputs_reaching_outputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        inputs_reaching_outputs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.computation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        computation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.sweep.traced_refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        traced_refusals
       
     </span>
   </a>
@@ -13620,12 +13708,20 @@ Members run configuration-major: member <code>k * n_seeds + s</code> is
 configuration <code>k</code> with seed <code>s</code>, and draws the keys a run of that
 configuration with seed <code>s</code> draws.</p>
 <p>Only an agent's sweepable fields (<code>ActorCritic.sweepable</code>) vary: numbers
-its training reads as numbers. A setting that sets a shape, a loop's length
-or which code is built needs a program of its own: one train call per value.
-An on/off setting can vary too when its two levels compute arrays of the same
-shapes: the program computes both and each member reads its own (<code>switch</code>).
-An extension's sweepable fields (<code>Extension.sweepable</code>) vary the same way,
-named by the extension's class and the field: <code>"MEW.speed"</code>.</p>
+its training reads as numbers. Every setting annotated as a number
+(:data:<code>NUMBERS</code>) is one unless its class refuses it with a reason
+(<code>unsweepable</code>). A setting that sets a shape, a loop's length or which code
+is built needs a program of its own: one train call per value. An on/off
+setting can vary too when its two levels compute arrays of the same shapes:
+the program computes both and each member reads its own (<code>switch</code>); its
+class declares it. An extension's sweepable fields (<code>Extension.sweepable</code>)
+vary the same way, named by the extension's class and the field:
+<code>"MEW.speed"</code>.</p>
+<p>Before training, a sweep's members are traced, not compiled
+(:func:<code>traced_refusals</code>): a swept field must trace as a number, reach what
+the members train, and leave nothing of the agent's own value in their
+program. That catches a value construction keeps, in configurations no
+declaration foresaw (an n-step replay summing rewards with the built gamma).</p>
 
 
 
@@ -13646,6 +13742,28 @@ named by the extension's class and the field: <code>"MEW.speed"</code>.</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.sweep.number_settings" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">number_settings</span>
+
+
+<a href="#ajax.agents.sweep.number_settings" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">number_settings</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The constructor settings cls and its bases annotate as numbers
+(:data:<code>NUMBERS</code>). Read from the annotations: while cls is created
+(<code>__init_subclass__</code>), @dataclass has not yet made fields of its own.</p>
+
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-function">
 
@@ -13858,6 +13976,85 @@ empty configuration.</p>
 
         <p>Each swept field's values, one per member: float32, the precision of
 the arrays they multiply, as a separate run's Python number takes it.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.sweep.inputs_reaching_outputs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">inputs_reaching_outputs</span>
+
+
+<a href="#ajax.agents.sweep.inputs_reaching_outputs" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">inputs_reaching_outputs</span><span class="p">(</span><span class="n">program</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether each swept input reaches what the program returns.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.sweep.computation" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">computation</span>
+
+
+<a href="#ajax.agents.sweep.computation" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">computation</span><span class="p">(</span><span class="n">program</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>What a program computes, apart from its inputs: each step's operation,
+plain parameters, literals and output shapes, and its constants.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.sweep.traced_refusals" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">traced_refusals</span>
+
+
+<a href="#ajax.agents.sweep.traced_refusals" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">traced_refusals</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">names</span><span class="p">,</span> <span class="n">program</span><span class="p">,</span> <span class="n">built_with</span><span class="p">,</span> <span class="n">program_built_with</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The swept fields a sweep cannot vary in one program, each with why,
+found by tracing members, not compiling them.</p>
+<p><code>program(names)</code> traces a member with those fields as inputs.
+<code>program_built_with(changes, names)</code> traces the same member of the
+agent built with <code>changes</code>, the values in <code>built_with</code> other than the
+agent's own
+(fields whose program differs with the built value by design, a
+normaliser built on, are left out of it). A field is refused when:</p>
+<ol>
+<li>the member does not trace with it as an input: Python reads its value
+   while the program is built (a shape, a loop's length, a branch or a
+   check);</li>
+<li>it reaches nothing the member returns: construction keeps the agent's
+   own value, or this configuration does not read it;</li>
+<li>the member's program depends on the value the agent was built with:
+   construction keeps a copy that training reads beside the member's.</li>
+</ol>
 
 
     </div>

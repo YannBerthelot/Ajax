@@ -3398,8 +3398,8 @@ and steps its environments from Python.</p>
   one: it has no <code>pmap</code> or sharding. Brax's training agents and Stoix train
   across devices (<a href="https://github.com/google/brax/tree/main/brax/training/agents">Brax</a>, <a href="https://github.com/EdanToledo/Stoix">Stoix</a>).</li>
 <li><strong>You want to sweep any hyperparameter of any agent in one program.</strong>
-  <code>train(sweep=...)</code> varies only the numbers an agent declares sweepable,
-  and APG, DreamerV3 and TD-MPC2 declare none
+  <code>train(sweep=...)</code> varies an agent's numbers, not the settings that set
+  shapes or code, and APG, DreamerV3, TD-MPC2 and TD-JEPA take no sweep
   (<a href="../../guide/training/#hyperparameter-sweeps">Hyperparameter sweeps</a>). Any
   other value compiles a program of its own. Rejax vmaps over
   hyperparameters as well as seeds (<a href="https://github.com/keraJLi/rejax">README</a>).</li>

@@ -132,8 +132,9 @@ def test_a_resumed_replay_moves_where_it_is_kept_and_grows_there():
 
 
 def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
-    """The option changes no number: two seeds of SAC, a call and a resumed
-    call that grows the ring, end in the device run's state, leaf by leaf
+    """The option changes no number: two seeds of SAC, a call given no
+    further horizon and a resumed call that grows the ring to the run's,
+    end in the device run's state, leaf by leaf
     (NaN where both are NaN: the returns of episodes not yet ended), the
     ring in pinned host memory; the device run's state resumed with the
     option moves there. Catches the run's replay left on the device (the
@@ -149,7 +150,8 @@ def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
     }
     on_device = SAC("Pendulum-v1", **options)
     on_host = SAC("Pendulum-v1", replay_on_host=True, **options)
-    run = {"seed": [0, 1], "logging_config": None, "total_timesteps": 200}
+    first = {"seed": [0, 1], "logging_config": None}
+    run = {**first, "total_timesteps": 200}
 
     def ring(state):
         return state.collector_state.buffer_state.experience["obs"]
@@ -160,8 +162,8 @@ def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
         ):
             np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
 
-    host, _ = on_host.train(n_timesteps=40, **run)
-    device, _ = on_device.train(n_timesteps=40, **run)
+    host, _ = on_host.train(n_timesteps=40, **first)
+    device, _ = on_device.train(n_timesteps=40, **first)
     assert is_on_host(ring(host))
     assert_same(host, device)
 
@@ -172,4 +174,4 @@ def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
 
     moved, _ = on_host.train(n_timesteps=40, initial_state=device, **run)
     assert is_on_host(ring(moved))
-    assert jnp.shape(ring(moved)) == (2, 2, 71, 3)  # 50 rows per env, 20 more
+    assert jnp.shape(ring(moved)) == (2, 2, 100, 3)  # buffer_size // n_envs

@@ -404,13 +404,16 @@ state, _ = agent.train(seed=0, n_timesteps=96, logging_config=None)
 ```
 
 On an NVIDIA L40S shared under MPS, 30 seeds of SAC on Hopper (MuJoCo Warp)
-went from 230,000 to 270,000 steps in four resumed calls of 10,000. With the
-replay on the device, the GPU held 1.25 GB after the last call and peaked at
-2.15 GB: a resumed call lengthens the replay by copying it, so the peak is
-about one replay more than the memory in use, and both grow with the run.
-With `replay_on_host=True`, it held 0.32 GB and peaked at 0.45 GB after
-every call. Side by side on the same card, the four calls took 436 s with
-the option and 426 s without, 2% longer.
+went from 230,000 to 270,000 steps in four resumed calls of 10,000, each
+replay sized for its call (as Ajax did then). With the replay on the device,
+the GPU held 1.25 GB after the last call and peaked at 2.15 GB: a resumed
+call lengthened the replay by copying it, so the peak was about one replay
+more than the memory in use. With the ring at its full 300,000 rows from the
+start, as a run told its horizon now allocates it, it held 1.33 GB and
+peaked at 1.46 GB after every call. With `replay_on_host=True`, it held
+0.32 GB and peaked at 0.45 GB after every call. Side by side on the same
+card, the four calls took 436 s with the option and 426 s without, 2%
+longer.
 
 A run resumed with the option moves its replay to the host, and one resumed
 without it moves the replay back. Code reading the replay's rows outside its

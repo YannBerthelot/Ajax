@@ -6,6 +6,15 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **`train` checks a sweep by tracing its members before compiling them.**
+  A swept field must trace as a number, reach what the members train, and
+  leave nothing of the value the agent was built with in their program;
+  otherwise `train` refuses it before training and says which of the three
+  failed. This catches a value construction keeps in a configuration no
+  declaration foresaw, as an n-step replay keeps `gamma`. It takes well
+  under a second for the agents on the shared loop. A resumed sweep is not
+  checked again.
+
 - **A replay agent's run in calls compiles its programs once.** SAC, TD3,
   DQN and every agent on the shared replay size their replay for the run's
   horizon (`total_timesteps`), as DreamerV3 and TD-MPC2 already did: a run

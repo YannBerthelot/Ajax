@@ -29,6 +29,7 @@ from ajax.agents.sweep import (
     extensions_with,
     member_row,
     member_values,
+    traced_refusals,
 )
 from ajax.agents.sweep import check as check_sweep
 from ajax.agents.sweep import configurations as sweep_configurations
@@ -437,6 +438,11 @@ class ActorCritic:
     # The fields a base declares sweepable that this agent's sweep refuses,
     # each with the reason the refusal gives.
     unsweepable: ClassVar[Mapping[str, str]] = {}
+    # On/off settings a member switches off only on an agent built with them
+    # on, whose program keeps what both levels read (a normaliser's
+    # statistics). Their program differs with the built value by design, so
+    # the traced check of what construction keeps leaves them out.
+    switched_off_when_built_on: ClassVar[frozenset[str]] = frozenset()
     # What construction builds from a field and keeps: the field's name, then
     # each attribute built and the field of it that holds the value. A sweep
     # member's copy rebuilds each one it sets (member). Declared where the
@@ -874,13 +880,16 @@ class ActorCritic:
         super().__init_subclass__(**kwargs)
         declared: set[str] = set()
         refused: dict[str, str] = {}
+        switched: set[str] = set()
         derived: dict[str, tuple[tuple[str, str], ...]] = {}
         for base in reversed(cls.__mro__):
             declared.update(vars(base).get("sweepable", ()))
             refused.update(vars(base).get("unsweepable", {}))
+            switched.update(vars(base).get("switched_off_when_built_on", ()))
             for name, targets in vars(base).get("derived_at_construction", {}).items():
                 derived[name] = tuple(dict.fromkeys((*derived.get(name, ()), *targets)))
         cls.derived_at_construction = MappingProxyType(derived)
+        cls.switched_off_when_built_on = frozenset(switched)
         cls.unsweepable = refused
         cls.sweepable = frozenset(declared.difference(refused))
 
@@ -916,6 +925,87 @@ class ActorCritic:
                 rebuilt = getattr(member, built).replace(**{held: values[name]})
                 object.__setattr__(member, built, rebuilt)
         return member
+
+    def _rebuilt(self, values: Mapping[str, Any]) -> "ActorCritic":
+        """This agent constructed again from its arguments (its run config)
+        with the fields named in values set to them, an extension's too: as
+        a separate run of a sweep's configuration is built."""
+        takes = inspect.signature(type(self)).parameters
+        arguments = {k: v for k, v in self.config.items() if k in takes}
+        missing = [
+            name
+            for name, parameter in takes.items()
+            if name not in arguments and parameter.kind is not parameter.VAR_KEYWORD
+        ]
+        if missing:
+            raise TypeError(f"{type(self).__name__}'s run config lacks {missing}")
+        extensions = arguments.get("extensions", ())
+        own = extension_fields(extensions)
+        arguments.update({k: v for k, v in values.items() if k not in own})
+        if own.keys() & values.keys():
+            arguments["extensions"] = extensions_with(extensions, values)
+        return type(self)(**arguments)
+
+    def _check_traced_members(
+        self,
+        configurations: Sequence[Mapping[str, float]],
+        call_options: Mapping[str, Any],
+        train_options: Mapping[str, Any],
+        dtype: str,
+    ) -> None:
+        """Refuse a sweep whose fields tracing its members shows it cannot
+        vary in one program (ajax.agents.sweep.traced_refusals), before any
+        compilation: one trace of a member, and one of a member of the agent
+        built with other values from the sweep."""
+        first = configurations[0]
+        extensions = self.extension_stack.extensions
+        places = extension_fields(extensions)
+        key, index = jax.random.PRNGKey(0), jnp.asarray(0)
+
+        def program(agent: ActorCritic, names: Sequence[str]) -> Any:
+            values = {name: jnp.asarray(first[name], jnp.float32) for name in names}
+            run = agent._make_member_runner(True, call_options, train_options)
+            return jax.make_jaxpr(run)(key, index, values), 2
+
+        def own_value(name: str) -> Any:
+            if name in places:
+                place, field = places[name]
+                return getattr(extensions[place], field)
+            return getattr(self, name)
+
+        def as_built(own: Any, value: float) -> Any:
+            # A separate run's argument: the type the agent was given.
+            if isinstance(own, bool):
+                return bool(value)
+            if isinstance(own, int) and float(value).is_integer():
+                return int(value)
+            return value
+
+        built_with: dict[str, Any] = {}
+        for name in first:
+            if name in self.switched_off_when_built_on:
+                continue
+            own = own_value(name)
+            others = [c[name] for c in configurations if c[name] != own]
+            if others:
+                built_with[name] = as_built(own, others[0])
+
+        def program_built_with(changes: Mapping[str, Any], names: Sequence[str]) -> Any:
+            agent = self._rebuilt(changes)
+            agent.set_compute_dtype(dtype)
+            agent.unrolls_ticks = self.unrolls_ticks
+            return program(agent, names)
+
+        refused = traced_refusals(
+            list(first), partial(program, self), built_with, program_built_with
+        )
+        if refused:
+            reasons = "".join(f"\n- {name}: {why}." for name, why in refused.items())
+            raise ValueError(
+                f"{type(self).__name__} cannot sweep {', '.join(refused)} in one"
+                f" program, as tracing its members shows:{reasons}\nA setting the"
+                " program keeps fixed takes one train call per value."
+            )
 
     def use_precision(self, precision: Optional[str], devices: Any = None) -> str:
         """Set this call's compute dtype from train's ``precision`` (None:
@@ -1101,7 +1191,7 @@ class ActorCritic:
         )
         devices = checked_devices(devices, in_python, logging_config)
         runs_at_once = checked_runs_at_once(runs_at_once, devices, in_python)
-        self.use_precision(precision, devices)
+        dtype = self.use_precision(precision, devices)
         # The next make_train builds its loop with it (TrainLoop.unroll_ticks).
         self.unrolls_ticks = bool(unroll_ticks)
         swept, pairs = self._plan_members(
@@ -1126,24 +1216,31 @@ class ActorCritic:
         )
         if given is not None:
             release_replaced(given, initial_state)
-        logging_config, printer = self._start_logging(
-            logging_config, pairs, n_timesteps, end, in_python, runs_at_once
-        )
-        if on_ids_ready is not None:
-            on_ids_ready(self.run_ids)
         # The start and the end are passed only when they differ from 0 and
         # the horizon, so other calls are unchanged.
         call_options: dict[str, Any] = {
             "total_timesteps": horizon,
             "num_episode_test": num_episode_test,
-            "run_ids": self.run_ids,
-            "logging_config": logging_config,
         }
         if start:
             call_options["start_timestep"] = start
         if end != horizon:
             call_options["end_timestep"] = end
         call_options.update(call_arguments)
+        # Checked when the sweep started: a resumed one keeps its fields.
+        if swept and given is None:
+            self._check_traced_members(
+                [configuration for configuration, _ in pairs],
+                {**call_options, "run_ids": [], "logging_config": None},
+                kwargs,
+                dtype,
+            )
+        logging_config, printer = self._start_logging(
+            logging_config, pairs, n_timesteps, end, in_python, runs_at_once
+        )
+        if on_ids_ready is not None:
+            on_ids_ready(self.run_ids)
+        call_options.update(run_ids=self.run_ids, logging_config=logging_config)
         run = self._make_member_runner(swept, call_options, kwargs)
 
         values = member_values([configuration for configuration, _ in pairs])

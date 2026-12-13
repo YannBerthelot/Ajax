@@ -371,6 +371,9 @@ class ObservationNormalization:
     sweepable: ClassVar[frozenset[str]] = frozenset(
         {"normalize_observations", "observation_clip"}
     )
+    switched_off_when_built_on: ClassVar[frozenset[str]] = frozenset(
+        {"normalize_observations"}
+    )
 
     def sweepable_fields(self) -> frozenset[str]:
         fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
@@ -416,6 +419,9 @@ class RewardNormalization:
     #: A sweep switches it per member (0 or 1), every member keeping the
     #: statistics.
     sweepable: ClassVar[frozenset[str]] = frozenset({"normalize_rewards"})
+    switched_off_when_built_on: ClassVar[frozenset[str]] = frozenset(
+        {"normalize_rewards"}
+    )
 
     def sweepable_fields(self) -> frozenset[str]:
         # The env wrapper discounts the return it divides by with the gamma

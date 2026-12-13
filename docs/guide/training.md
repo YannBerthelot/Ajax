@@ -219,6 +219,11 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
   which keeps its statistics for every configuration. A setting that
   changes array shapes or the program (the network sizes, `n_envs`,
   `batch_size`, `buffer_size`) takes one `train` call per value.
+- **Checked before compiling.** `train` traces a member with the swept
+  values as inputs, which takes well under a second, and refuses a field
+  that sets a shape or a branch, that the members' training never reads, or
+  whose value the agent also kept when it was built (an n-step replay sums
+  rewards with the `gamma` it was built with). The message says which.
 - **Extensions.** An extension's sweepable fields vary too, named by its
   class and the field: `sweep={"MEW.speed": [1e-6, 1e-4]}` on an agent
   built with `extensions=(MEW(),)`. Each value passes the extension's own

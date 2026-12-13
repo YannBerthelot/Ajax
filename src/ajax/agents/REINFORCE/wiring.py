@@ -47,10 +47,6 @@ class REINFORCEWiring(
     # -- Declarations: what the framework and the extensions read ------------
     name = "REINFORCE"
     action_space = "any"
-    #: The numbers a sweep may vary in one program (ActorCritic.train's sweep).
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {"actor_learning_rate", "critic_learning_rate", "gamma", "gae_lambda"}
-    )
     #: Declared by its family, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {"torch_linear_init": "its layers start as torch's nn.Linear already."}

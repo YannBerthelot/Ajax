@@ -29,6 +29,7 @@ from ajax.agents.sweep import (
     extensions_with,
     member_row,
     member_values,
+    number_settings,
     traced_refusals,
 )
 from ajax.agents.sweep import check as check_sweep
@@ -431,18 +432,22 @@ class ActorCritic:
     # construction check reads. Each is covered by a test that a sweep trains
     # as separate runs of its configurations would.
     #
-    # Declared where the field is: an agent's class names its own, a mixin
-    # (EntropyTemperature) the ones it brings, and each class's sweepable is
-    # the union over its bases (__init_subclass__), less its unsweepable.
+    # Every setting annotated as a number is one (sweep.number_settings).
+    # Others are declared where the field is: an agent's class names its own
+    # on/off switches and bounds, a mixin (TimeLimits) the ones it brings,
+    # and each class's sweepable is the union over its bases
+    # (__init_subclass__), less its unsweepable.
     sweepable: ClassVar[frozenset[str]] = frozenset()
-    # The fields a base declares sweepable that this agent's sweep refuses,
-    # each with the reason the refusal gives.
+    # The settings this agent's sweep refuses, numbers included, each with
+    # the reason the refusal gives.
     unsweepable: ClassVar[Mapping[str, str]] = {}
     # On/off settings a member switches off only on an agent built with them
     # on, whose program keeps what both levels read (a normaliser's
     # statistics). Their program differs with the built value by design, so
     # the traced check of what construction keeps leaves them out.
     switched_off_when_built_on: ClassVar[frozenset[str]] = frozenset()
+    # Why this agent's train refuses every sweep; None when it takes one.
+    refuses_sweeps: ClassVar[Optional[str]] = None
     # What construction builds from a field and keeps: the field's name, then
     # each attribute built and the field of it that holds the value. A sweep
     # member's copy rebuilds each one it sets (member). Declared where the
@@ -878,7 +883,7 @@ class ActorCritic:
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        declared: set[str] = set()
+        declared: set[str] = set(number_settings(cls))
         refused: dict[str, str] = {}
         switched: set[str] = set()
         derived: dict[str, tuple[tuple[str, str], ...]] = {}
@@ -890,6 +895,8 @@ class ActorCritic:
                 derived[name] = tuple(dict.fromkeys((*derived.get(name, ()), *targets)))
         cls.derived_at_construction = MappingProxyType(derived)
         cls.switched_off_when_built_on = frozenset(switched)
+        if cls.refuses_sweeps is not None:
+            declared.clear()
         cls.unsweepable = refused
         cls.sweepable = frozenset(declared.difference(refused))
 
@@ -1342,12 +1349,18 @@ class ActorCritic:
         """Whether a sweep varies the call's members, and the members:
         (configuration, seed) pairs, which self.members records."""
         found = sweep_configurations(sweep)
+        if found and self.refuses_sweeps is not None:
+            raise ValueError(
+                f"{type(self).__name__} trains no sweep: {self.refuses_sweeps}"
+                " Train one call per configuration."
+            )
         if found:
+            reasons = dict(self.unsweepable)
+            for extension in self.extension_stack.extensions:
+                for field, why in type(extension).unsweepable.items():
+                    reasons[f"{type(extension).__name__}.{field}"] = why
             check_sweep(
-                type(self).__name__,
-                self.sweepable_fields(),
-                list(found[0]),
-                self.unsweepable,
+                type(self).__name__, self.sweepable_fields(), list(found[0]), reasons
             )
             # Each extension's own checks read its swept values, as a separate
             # run's construction would (MEW: a speed not negative).

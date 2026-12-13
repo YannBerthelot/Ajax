@@ -46,17 +46,6 @@ class ASACWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "ASAC"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "reward_scale",
-            "tau",
-            "tau_theta",
-        }
-    )
     #: Declared by a base, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {

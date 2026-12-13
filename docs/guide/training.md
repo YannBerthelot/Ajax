@@ -205,11 +205,11 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
   configurations, so 8 members; a list of dicts trains those
   configurations. The returned arrays have a row per member, configuration
   by configuration, each over the seeds, as `agent.members` lists them.
-- **What can vary.** The numbers the agent's training reads as numbers,
-  such as SAC's learning rates, `gamma` and `tau`, or PPO's `ent_coef` and
-  `clip_range`: `print(agent.sweepable_fields())` lists them, and a refused
-  field's message gives the reason. On/off settings vary too, as 0 and 1,
-  when both levels compute arrays of the same shapes. Every agent on the
+- **What can vary.** Every number an agent takes, such as SAC's learning
+  rates, `gamma` and `tau`, or PPO's `ent_coef` and `clip_range`, unless
+  the agent says why not: `print(agent.sweepable_fields())` lists them, and
+  a refused field's message gives the reason. On/off settings vary too, as
+  0 and 1, when both levels compute arrays of the same shapes. Every agent on the
   shared training loop sweeps these implementation details: `adam_eps`,
   `max_grad_norm`, `normalize_observations`, `normalize_rewards`,
   `bootstrap_truncations` and `torch_linear_init`, with `observation_clip`
@@ -224,7 +224,7 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
   that sets a shape or a branch, that the members' training never reads, or
   whose value the agent also kept when it was built (an n-step replay sums
   rewards with the `gamma` it was built with). The message says which.
-- **Extensions.** An extension's sweepable fields vary too, named by its
+- **Extensions.** An extension's numbers vary too, named by its
   class and the field: `sweep={"MEW.speed": [1e-6, 1e-4]}` on an agent
   built with `extensions=(MEW(),)`. Each value passes the extension's own
   checks before training. Adding or removing an extension, or one built

@@ -8,10 +8,8 @@ docs/algorithms/tdjepa.md gives each default's source.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
@@ -43,14 +41,7 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
     supported_extension_phases = LOOP_PHASES.union({"actor_loss"}).difference(
         {"optimizer_settings"}
     )
-    sweepable: ClassVar[frozenset[str]] = frozenset()
-    #: Declared by its bases, refused here (ActorCritic.unsweepable).
-    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
-        dict.fromkeys(
-            ("max_grad_norm", "adam_eps", "bootstrap_truncations", "torch_linear_init"),
-            "TD-JEPA trains offline only, its fields fixed when built.",
-        )
-    )
+    refuses_sweeps = "TD-JEPA trains offline only, its fields fixed when built."
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:

@@ -24,6 +24,8 @@ from ajax.agents.critics import (
     q_network_value_readers,
 )
 from ajax.agents.families import (
+    KEPT_IN_OPTIMISERS,
+    SCHEDULE_LENGTH,
     ExpertGuided,
     GradientClipping,
     ImageObservations,
@@ -54,20 +56,13 @@ class DQNWiring(
     # -- Declarations: what the framework and the extensions read ------------
     name = "DQN"
     action_space = "discrete"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "epsilon_end",
-            "epsilon_start",
-            "gamma",
-            "reward_scale",
-            "tau",
-        }
-    )
     #: Declared by its family, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
-        {"torch_linear_init": "its layers start as torch's nn.Linear already."}
+        {
+            "torch_linear_init": "its layers start as torch's nn.Linear already.",
+            "learning_rate": KEPT_IN_OPTIMISERS,
+            "epsilon_decay_frac": SCHEDULE_LENGTH,
+        }
     )
     capabilities = frozenset(
         {

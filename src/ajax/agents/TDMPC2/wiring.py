@@ -56,6 +56,10 @@ class TDMPC2Wiring(OwnReplayAgent):
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "TDMPC2"
+    refuses_sweeps = (
+        "its settings are copied into model_config when it is built"
+        " (TDMPC2Config.from_arguments), which no member rebuilds yet."
+    )
     capabilities = frozenset(
         {
             "actor",

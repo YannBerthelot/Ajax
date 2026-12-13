@@ -9,7 +9,7 @@ gives each default's source.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
@@ -57,16 +57,6 @@ class SACWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "SAC"
-    #: The numbers a sweep may vary in one program (ActorCritic.train's sweep).
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "gamma",
-            "tau",
-            "reward_scale",
-        }
-    )
     capabilities = frozenset(
         {
             "actor",

@@ -11,12 +11,15 @@ configuration ``k`` with seed ``s``, and draws the keys a run of that
 configuration with seed ``s`` draws.
 
 Only an agent's sweepable fields (``ActorCritic.sweepable``) vary: numbers
-its training reads as numbers. A setting that sets a shape, a loop's length
-or which code is built needs a program of its own: one train call per value.
-An on/off setting can vary too when its two levels compute arrays of the same
-shapes: the program computes both and each member reads its own (``switch``).
-An extension's sweepable fields (``Extension.sweepable``) vary the same way,
-named by the extension's class and the field: ``"MEW.speed"``.
+its training reads as numbers. Every setting annotated as a number
+(:data:`NUMBERS`) is one unless its class refuses it with a reason
+(``unsweepable``). A setting that sets a shape, a loop's length or which code
+is built needs a program of its own: one train call per value. An on/off
+setting can vary too when its two levels compute arrays of the same shapes:
+the program computes both and each member reads its own (``switch``); its
+class declares it. An extension's sweepable fields (``Extension.sweepable``)
+vary the same way, named by the extension's class and the field:
+``"MEW.speed"``.
 
 Before training, a sweep's members are traced, not compiled
 (:func:`traced_refusals`): a swept field must trace as a number, reach what
@@ -49,6 +52,27 @@ from jax._src.interpreters.partial_eval import dce_jaxpr
 #: A sweep: a dict of value lists, whose grid is trained, or a list of
 #: configurations.
 Sweep = Union[Mapping[str, Sequence[float]], Sequence[Mapping[str, float]]]
+
+#: The annotations of the settings a sweep varies unless their class refuses
+#: them: a number, or a number or a schedule of the timestep. A bool, an int
+#: or an Optional needs code before it can vary (a switch, a number for
+#: None), so its class declares it.
+NUMBERS = frozenset({"float", "FloatOrCallable", "Schedule", "LearningRate"})
+
+
+def number_settings(cls: type) -> frozenset[str]:
+    """The constructor settings cls and its bases annotate as numbers
+    (:data:`NUMBERS`). Read from the annotations: while cls is created
+    (``__init_subclass__``), @dataclass has not yet made fields of its own."""
+    found: dict[str, bool] = {}
+    for base in reversed(cls.__mro__):
+        made = vars(base).get("__dataclass_fields__")
+        for name, annotation in vars(base).get("__annotations__", {}).items():
+            spec = vars(base).get(name) if made is None else made.get(name)
+            setting = not isinstance(spec, dataclasses.Field) or spec.init
+            written = getattr(annotation, "__name__", annotation)
+            found[name] = setting and written in NUMBERS
+    return frozenset(name for name, number in found.items() if number)
 
 
 def configurations(sweep: Optional[Sweep]) -> list[dict[str, float]]:

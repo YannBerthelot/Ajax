@@ -11,10 +11,9 @@ gives each default's source.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import partial
-from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Union
 
 import flax.linen as nn
@@ -97,14 +96,9 @@ class APGWiring(GradientClipping, ExpertGuided, OwnIterationAgent):
     # discrete one with that reason.
     action_space = "any"
     capabilities = frozenset({"actor", "obs_networks", "reward_learning"})
-    #: Declared by GradientClipping, refused here (ActorCritic.unsweepable).
-    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
-        {
-            "max_grad_norm": (
-                "APG differentiates through the simulator on its own loop, which"
-                " no sweep test covers."
-            )
-        }
+    refuses_sweeps = (
+        "APG differentiates through the simulator on its own loop, which no"
+        " sweep test covers."
     )
     # Its rollout acts through the run's transform (transform_action,
     # actuate) and observes the features (observe) itself.

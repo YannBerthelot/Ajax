@@ -131,6 +131,18 @@ ACTOR_CRITIC_ARGS = frozenset(
 ).difference({"self"})
 #: What an agent gives BellmanPretrain: its discount, its memory flag and
 #: its family's critic step without extensions (ReplayAgent.extension_values).
+#: Why a sweep refuses a number construction builds into the optimisers
+#: (ActorCritic.unsweepable): a member would step with the agent's own.
+KEPT_IN_OPTIMISERS = (
+    "construction builds it into the optimisers, which no member rebuilds yet"
+    " (derived_at_construction)."
+)
+#: Why a sweep refuses the length of a linear schedule.
+SCHEDULE_LENGTH = (
+    "the schedule clamps its length with Python's max while the program is"
+    " built (ajax.schedule)."
+)
+
 BELLMAN_CONTEXT = frozenset(
     {"gamma", "recurrent", "reward_scale", "update_target_fn", "update_value_fn"}
 )
@@ -294,7 +306,6 @@ class AdamEpsilon:
 
     adam_eps: float = 1e-8
 
-    sweepable: ClassVar[frozenset[str]] = frozenset({"adam_eps"})
     derived_at_construction: ClassVar[Mapping[str, tuple]] = MappingProxyType(
         {
             "adam_eps": (
@@ -562,10 +573,9 @@ class EntropyTemperature:
     alpha_init: float = 1.0
     target_entropy_per_dim: Schedule = -1.0
     alpha_update_start: int = 0
-    #: The numbers a sweep may vary (ActorCritic.sweepable).
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {"alpha_learning_rate", "alpha_init", "target_entropy_per_dim"}
-    )
+    #: Beside its numbers, the learning rate a sweep may vary
+    #: (ActorCritic.sweepable): None, the actor's, is no number to sweep.
+    sweepable: ClassVar[frozenset[str]] = frozenset({"alpha_learning_rate"})
     #: Set on ReplayAgent.before_env_steps's copy alone.
     ignores_update_starts: ClassVar[bool] = False
     #: The timestep before which the loop calling this copy's update runs
@@ -739,6 +749,16 @@ class DeclaredAgent(ActorCritic):
     #: Arguments an agent no longer takes, each with what replaces it: passing
     #: one raises with that, not as an unknown argument.
     removed_arguments: ClassVar[Mapping[str, str]] = MappingProxyType({})
+
+    #: Numbers a sweep refuses (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "weight_decay": (
+                "construction builds it into the optimisers, whose chain takes a"
+                " decay step only above 0; no member rebuilds them yet."
+            )
+        }
+    )
 
     def __new__(cls, *positional: Any, **kwargs: Any) -> Self:
         # Python's own TypeError names an unknown argument and nothing else.

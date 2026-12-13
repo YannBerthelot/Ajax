@@ -6,6 +6,15 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Every number an agent or an extension takes sweeps unless its class
+  says why not.** A field annotated `float` (or a float or a schedule) joins
+  `train(sweep=...)` with no declaration; one that cannot sweep is listed in
+  `unsweepable` with the reason a refusal gives. Bools, ints and
+  `Optional` settings stay declared, since each needs code before it can
+  vary. This adds APO's `ent_coef`, `clip_range` and `alpha`, ASAC's `p_0`,
+  PQN's `epsilon_end`, TQC's `gamma` and 13 numbers of 7 extensions
+  (`ConservativeQ.alpha`, `ResetCost.gain` and others). APG, DreamerV3,
+  TD-MPC2 and TD-JEPA say once why they take no sweep (`refuses_sweeps`).
 - **`train` checks a sweep by tracing its members before compiling them.**
   A swept field must trace as a number, reach what the members train, and
   leave nothing of the value the agent was built with in their program;

@@ -412,6 +412,16 @@ tick of the rows it counted. `train_offline` refuses it.
 Do **not** add a field for a feature (`use_critic_blend=True`, ...): it
 belongs on an extension.
 
+**Sweeps.** A field annotated as a number (`float`, `FloatOrCallable`,
+`Schedule`) is one `train(sweep=...)` varies, with nothing to declare. One
+that construction builds into something it keeps (an optimiser config) is
+rebuilt for each member through `derived_at_construction`; one that cannot
+vary is listed in `unsweepable` with the reason a refusal gives. A bool
+sweeps once its code computes both levels (`ajax.agents.sweep.switch`) and
+it is declared in `sweepable`, as are an `Optional` bound whose "none" is
+`+inf`. `tests/agents/test_sweepable_by_default.py` traces every sweepable
+field and names any that construction keeps.
+
 **2. Export and document.** Import it in `src/ajax/__init__.py` and add it
 to `__all__`. Give it a page under `docs/algorithms/` (and in `mkdocs.yml`'s
 nav), and name it where the documentation lists the agents: the README's
@@ -477,7 +487,10 @@ print(evaluations["Counter/updates"])  # a row per seed: [[2. 4. 6. 8.] [2. 4. 6
 ```
 
 3. **Test it** in `tests/extensions/`: the feature fires and does what its
-   paper says (a metric appears, a term moves the loss the right way).
+   paper says (a metric appears, a term moves the loss the right way). Its
+   numbers sweep as an agent's do (see Adding an agent, "Sweeps"): give it a
+   builder in `tests/agents/test_option_smoke.py`'s `EXTENSIONS`, where the
+   sweep tests find it.
 
 **Callable hooks.** A few `Optional[Callable]` keywords predate extensions and
 stay: TD3's `action_pipeline` (AjaxExperiments' TD3 variants), DQN's

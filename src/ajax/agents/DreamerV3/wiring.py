@@ -61,6 +61,10 @@ class DreamerV3Wiring(OwnReplayAgent):
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "DreamerV3"
+    refuses_sweeps = (
+        "its settings are copied into model_config when it is built"
+        " (DreamerV3Config.from_arguments), which no member rebuilds yet."
+    )
     action_space = "any"
     capabilities = frozenset(
         {

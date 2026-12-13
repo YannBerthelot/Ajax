@@ -8,7 +8,9 @@ gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Union
 
 import jax
@@ -66,22 +68,19 @@ class PPOWiring(
     #: The rollout keeps 0/1 images as bool; the minibatch loop reads them
     #: back in float32.
     reads_compact_observations = True
-    #: The numbers a sweep may vary in one program (ActorCritic.train's
-    #: sweep), its on/off settings as 0 and 1. The implementation details
-    #: among them (Andrychowicz et al., 2021) take +inf for "none" where they
-    #: are a bound: max_grad_norm, observation_clip.
+    #: Beside its numbers, what a sweep may vary in one program
+    #: (ActorCritic.train's sweep): its on/off settings as 0 and 1, and the
+    #: clip, whose "none" is +inf. They are implementation details
+    #: (Andrychowicz et al., 2021), as observation_clip is.
     sweepable: ClassVar[frozenset[str]] = frozenset(
+        {"clip_value_loss", "max_grad_norm", "normalize_advantage"}
+    )
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "gamma",
-            "gae_lambda",
-            "ent_coef",
-            "vf_coef",
-            "clip_range",
-            "max_grad_norm",
-            "clip_value_loss",
-            "normalize_advantage",
+            "log_std_init": (
+                "construction builds it into the networks' settings, which no"
+                " member rebuilds yet."
+            )
         }
     )
     capabilities = frozenset(

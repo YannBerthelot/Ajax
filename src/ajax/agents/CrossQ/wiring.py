@@ -18,6 +18,7 @@ from flax import struct
 
 from ajax.agents.critics import CoreCriticAux
 from ajax.agents.families import (
+    KEPT_IN_OPTIMISERS,
     EntropyTemperature,
     ExpertGuided,
     GradientClipping,
@@ -52,19 +53,14 @@ class CrossQWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "CrossQ"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: with the temperature's from EntropyTemperature. A CrossQ sweep rounds
-    #: apart from separate runs sooner than the other agents' (its moments
-    #: are of order 10, and no target network damps a difference), so
-    #: tests/agents/test_sweep_every_agent.py checks each against a sweep of
-    #: the agent built with the value.
-    sweepable: ClassVar[frozenset[str]] = frozenset({"gamma", "reward_scale"})
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
             "alpha_learning_rate": (
                 "CrossQ steps its temperature at the actor's rate unless given"
                 " one (None), and a sweep varies numbers."
             ),
+            "learning_rate": KEPT_IN_OPTIMISERS,
+            "adam_beta_1": KEPT_IN_OPTIMISERS,
         }
     )
     capabilities = frozenset(

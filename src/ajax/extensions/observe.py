@@ -8,6 +8,7 @@ are stored with it, so the actor, the critics and the replay all read them.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar, Optional
 
@@ -32,7 +33,7 @@ from ajax.environments.utils import (
     get_action_dim,
     get_state_action_shapes,
 )
-from ajax.extensions.base import Extension
+from ajax.extensions.base import BUILT_INTO_THE_CONTROLLER, Extension
 from ajax.schedule import progress
 
 
@@ -114,6 +115,10 @@ class PIDTermsInput(Extension):
     so gains acting on them are a PID's; a :class:`PIDPolicy` actor reads
     them where the observation holds them (:func:`pid_terms_at`). Every
     episode starts afresh: no term carries over."""
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "dt": BUILT_INTO_THE_CONTROLLER,
+    }
 
     current_idx: tuple[int, ...]
     target_idx: tuple[int, ...]

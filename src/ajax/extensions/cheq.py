@@ -158,6 +158,25 @@ class CHEQ(Extension):
     paper's E = 5.
     """
 
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "scale_rate": (
+            "a sweep of an agent with CHEQ trains apart from its separate runs,"
+            " whatever it varies (not explained yet)."
+        ),
+        **dict.fromkeys(
+            ("lambda_min", "lambda_max", "u_low", "u_high"),
+            "its range is checked again while the program is built, where a"
+            " member's value is traced.",
+        ),
+        "mask_rate": (
+            "a Python branch reads it while the program is built (mask_rate >= 1)."
+        ),
+        "warmup_lambda_max": (
+            "read only while warming up (adaptation_start above 0), which no sweep "
+            "test covers yet."
+        ),
+    }
+
     lambda_min: float = 0.2
     lambda_max: float = 1.0
     u_low: float = 0.005

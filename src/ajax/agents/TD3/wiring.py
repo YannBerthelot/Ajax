@@ -57,20 +57,6 @@ class TD3Wiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "TD3"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "exploration_noise",
-            "gamma",
-            "reward_scale",
-            "target_noise_clip",
-            "target_policy_noise",
-            "tau",
-        }
-    )
     #: Declared by its family, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {"torch_linear_init": "its layers start as torch's nn.Linear already."}

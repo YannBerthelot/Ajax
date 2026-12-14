@@ -13,7 +13,7 @@ code (the paper's Alg. 1), each line one function below::
     z = sphere(N(0, I)), or with prob. p_goal sphere(psi(s'_perm))   sample_tasks
     a' = clip_noise(pi(phi-(s'), z))                                  bootstrap
     T_phi <- argmin |T_phi(phi(s), a, z) - psi-(s') - g T_phi-(phi-(s'), a', z)|^2
-             + lambda_phi orthonormality(phi(s))          compute_representation_losses
+             + lambda_phi orthonormality(phi(s))                     step_predictor
     T_psi <- argmin |T_psi(psi(s), a, z) - phi-(s') - g T_psi-(psi-(s'), a', z)|^2
              + lambda_psi orthonormality(psi(s))
     pi    <- argmax T_phi(phi(s), clip_noise(pi(phi(s), z)), z)^T z   compute_actor_loss
@@ -61,7 +61,8 @@ from ajax.agents.TDJEPA.wiring import (
     task_encoder_state,
 )
 from ajax.environments.utils import get_state_action_shapes
-from ajax.latent import latent_td_loss, orthonormality_loss
+from ajax.latent import orthonormality_loss
+from ajax.latent.losses import latent_regression_loss, latent_td_target
 from ajax.networks.distributions import clipped_noise_action
 from ajax.networks.ensembles import pessimistic_mean
 from ajax.networks.sharing import _borrow_encoder
@@ -265,46 +266,20 @@ class TDJEPA(TDJEPAWiring):
         next_actions = bootstrap_actions(
             agent_state, batch, tasks, key, self.action_noise, self.action_noise_clip
         )
-        phi_state = agent_state.critic_state
-        psi_state = task_encoder_state(agent_state)
+        step = partial(self.step_predictor, batch, tasks, next_actions, discount)
         # Each predictor regresses on the other encoder's next latent.
-        phi_target = compute_bootstrap(
-            phi_state, psi_state, batch, next_actions, tasks, self.predictor_pessimism
+        phi_state, (phi_loss, phi_ortho, phi_latents) = step(
+            agent_state.critic_state,
+            task_encoder_state(agent_state),
+            self.phi_orthonormality,
         )
-        phi_state, (phi_loss, phi_ortho, phi_latents) = update_steps.gradient_step(
-            phi_state,
-            partial(
-                compute_representation_losses,
-                phi_state,
-                batch,
-                tasks,
-                phi_target,
-                discount,
-                self.phi_orthonormality,
-            ),
-        )[:2]
         psi_loss, psi_ortho, psi_latents = phi_loss * 0.0, phi_ortho * 0.0, phi_latents
         if agent_state.task_state is not None:
-            psi_target = compute_bootstrap(
-                psi_state,
+            psi_state, (psi_loss, psi_ortho, psi_latents) = step(
+                agent_state.task_state,
                 agent_state.critic_state,
-                batch,
-                next_actions,
-                tasks,
-                self.predictor_pessimism,
+                self.psi_orthonormality,
             )
-            psi_state, (psi_loss, psi_ortho, psi_latents) = update_steps.gradient_step(
-                psi_state,
-                partial(
-                    compute_representation_losses,
-                    psi_state,
-                    batch,
-                    tasks,
-                    psi_target,
-                    discount,
-                    self.psi_orthonormality,
-                ),
-            )[:2]
             agent_state = agent_state.replace(task_state=psi_state)
         covariance = 0.995 * agent_state.task_covariance + 0.005 * (
             psi_latents.T @ psi_latents / psi_latents.shape[0]
@@ -320,6 +295,34 @@ class TDJEPA(TDJEPAWiring):
             phi_norm=jnp.mean(jnp.linalg.norm(phi_latents, axis=-1)),
             task_norm=jnp.mean(jnp.linalg.norm(tasks, axis=-1)),
         )
+
+    def step_predictor(
+        self,
+        batch: Transition,
+        tasks: jax.Array,
+        next_actions: jax.Array,
+        discount: jax.Array,
+        state: LoadedTrainState,
+        other: LoadedTrainState,
+        orthonormality_weight: float,
+    ) -> tuple[LoadedTrainState, tuple[jax.Array, jax.Array, jax.Array]]:
+        """One encoder and its predictor's step (state), regressed on the
+        other encoder's next latent plus the predictor's own bootstrap, with
+        the encoder's orthonormality term; returns the stepped state and
+        (TD loss, orthonormality, the latents enc(s))."""
+        target_latent, bootstrap = compute_bootstrap(
+            state, other, batch, next_actions, tasks, self.predictor_pessimism
+        )
+        targets = latent_td_target(target_latent, bootstrap, discount)
+        loss = partial(
+            compute_representation_losses,
+            state,
+            batch,
+            tasks,
+            targets,
+            orthonormality_weight,
+        )
+        return update_steps.gradient_step(state, loss)[:2]
 
 
 # -- TD-JEPA's equations, in the order update calls them ---------------------
@@ -389,18 +392,16 @@ def compute_representation_losses(
     state: LoadedTrainState,
     batch: Transition,
     tasks: jax.Array,
-    target: tuple[jax.Array, jax.Array],
-    discount: jax.Array,
+    targets: jax.Array,
     orthonormality_weight: float,
     params: FrozenDict,
 ) -> tuple[jax.Array, tuple[jax.Array, jax.Array, jax.Array]]:
-    """The latent TD loss of the predictor at (enc(s), a, z) and the
-    encoder's orthonormality term; returns the loss and (TD loss,
-    orthonormality, the latents enc(s))."""
+    """The latent TD loss of the predictor at (enc(s), a, z) against targets,
+    held constant, and the encoder's orthonormality term; returns the loss
+    and (TD loss, orthonormality, the latents enc(s))."""
     latents = state.apply_fn(params, batch.obs, method="encode")
     predictions = state.apply_fn(params, latents, batch.action, tasks, method="predict")
-    target_latent, bootstrap = target
-    td_loss = latent_td_loss(predictions, target_latent, bootstrap, discount)
+    td_loss = latent_regression_loss(predictions, targets)
     orthonormality = orthonormality_loss(latents)[0]
     total = td_loss + orthonormality_weight * orthonormality
     return total, (td_loss, orthonormality, jax.lax.stop_gradient(latents))

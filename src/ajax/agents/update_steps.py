@@ -103,20 +103,27 @@ def derive_actor_key(agent_state: Any) -> jax.Array:
 
 
 def scan_on_indexed_keys(
-    step: Callable[[Any, Any], tuple[Any, Any]], agent_state: Any, length: int
+    step: Callable[[Any, Any], tuple[Any, Any]],
+    agent_state: Any,
+    length: int,
+    last: Optional[Callable[[Any, Any], tuple[Any, Any]]] = None,
 ) -> tuple[Any, Any]:
     """length steps of step(agent_state, None) -> (agent_state, aux) and the
     last one's aux, the i-th step on the updates' stream restarted from one
     of its keys folded with i; then the stream goes on after that one key. It
     advances once whatever the length, so a count of steps (SAC's and REDQ's
-    critic updates, DQN's gradient steps) moves no later draw."""
+    critic updates, DQN's gradient steps) moves no later draw. last, by
+    default step, is the last step's function (a replay agent's gradient
+    steps, whose earlier ones may leave the actor out)."""
     if length < 1:
         raise ValueError(f"A count of steps is at least 1, got {length}.")
     steps_key, agent_state = agent_state.get_keys_and_new_state()
     indices = jnp.arange(length)
 
-    def step_on_its_key(state: Any, index: jax.Array) -> tuple[Any, Any]:
-        return step(state.replace(rng=fold_index(steps_key, index)), None)
+    def step_on_its_key(
+        state: Any, index: jax.Array, run: Callable = step
+    ) -> tuple[Any, Any]:
+        return run(state.replace(rng=fold_index(steps_key, index)), None)
 
     def step_keeping_no_aux(state: Any, index: jax.Array) -> tuple[Any, None]:
         return step_on_its_key(state, index)[0], None
@@ -128,7 +135,7 @@ def scan_on_indexed_keys(
     state = agent_state
     if length > 1:
         state, _ = jax.lax.scan(step_keeping_no_aux, state, indices[:-1])
-    stepped, aux = step_on_its_key(state, indices[-1])
+    stepped, aux = step_on_its_key(state, indices[-1], last or step)
     return stepped.replace(rng=agent_state.rng), aux
 
 
@@ -189,7 +196,10 @@ def reaches_multiple(every: int, before: Any, count: int) -> Union[bool, Any]:
 
 def all_of(*conditions: Union[bool, jax.Array]) -> Union[bool, jax.Array]:
     """Whether every condition holds; the Python Trues among them (no gate)
-    add nothing to the program, and with nothing else left it is True."""
+    add nothing to the program, and with nothing else left it is True. A
+    Python False among them (a step left out before the run) is False."""
+    if any(condition is False for condition in conditions):
+        return False
     gates = [condition for condition in conditions if condition is not True]
     if not gates:
         return True
@@ -215,7 +225,9 @@ def run_actor_if(
     runs as it is, its metrics kept only with keep: an agent that keeps
     them (keeps_actor_metrics) and whose gate is open at every update
     (ReplayAgent.from_update_start) keeps the state's slot, so its state,
-    and a checkpoint of it, has the gated run's structure."""
+    and a checkpoint of it, has the gated run's structure. The Python
+    False (a gradient step leaving the actor out) skips the step with no
+    gate and leaves the state as it is."""
     if condition is True:
         stepped, metrics = update(agent_state)
         if keep:
@@ -224,6 +236,8 @@ def run_actor_if(
     kept = agent_state.last_actor_metrics
     if kept is None:  # a state the loop gave no slot (a direct call)
         kept = unevaluated(jax.eval_shape(update, agent_state)[1])
+    if condition is False:
+        return agent_state, kept
 
     def step_and_keep() -> tuple[Any, Any]:
         stepped, metrics = update(agent_state)

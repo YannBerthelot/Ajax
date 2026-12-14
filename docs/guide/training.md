@@ -269,6 +269,43 @@ The defaults differ by agent:
 | 16 | DreamerV3 |
 | 128 | PQN |
 
+### Gradient steps
+
+Every agent on a replay of transitions (<!-- agents: replay -->SAC, ASAC,
+RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA<!-- /agents -->)
+takes two more arguments from its family:
+
+| Argument | Default | What it does |
+| --- | --- | --- |
+| `gradient_steps` | `1` | updates on each iteration that updates, each on a replay batch sampled for it |
+| `gradient_steps_repeat` | `"update"` | what the updates before the iteration's last repeat: `"update"`, the whole update; `"critic"`, the update without the actor's and the temperature's steps |
+
+With one environment and `train_frequency=1`,
+`gradient_steps` is the update-to-data ratio, or replay ratio, of the
+methods that update many times per environment step. `"update"` repeats the
+whole update, as Stable-Baselines3's `gradient_steps` and D'Oro et al. (2023)
+do. `"critic"` steps the critics `gradient_steps` times and the actor once,
+on the last batch, as REDQ does (Chen et al., 2021); only the actor-critics
+take it.
+
+```python
+from ajax import SAC
+
+# 20 critic steps per environment step, each on its own batch, then one actor step.
+agent = SAC("Pendulum-v1", gradient_steps=20, gradient_steps_repeat="critic")
+```
+
+Each update samples its own batch, where SAC's `num_critic_updates` steps
+share one. The critics' targets follow the agent's own rule: SAC's move after
+every critic step; TD3's move with its actor, whose `policy_delay` counts
+every update. The logs keep the iteration's last update, and the extensions'
+`post_update` runs once per iteration, after it. An extension's `on_target`
+and `critic_objective` run on every update, and the state `on_target`
+returns carries over to the next one; so an extension that measures in
+`on_target` and acts in `post_update` acts once per iteration, on the last
+update's measurement. The extensions' pretraining and
+[offline training](#training-offline) update once per iteration.
+
 ### Evaluation
 
 With a `logging_config`, the agent is evaluated every `log_frequency` steps

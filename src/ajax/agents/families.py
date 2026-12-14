@@ -51,7 +51,13 @@ from ajax.agents.base import (
     unknown_argument,
     warn_widths_without_activation,
 )
-from ajax.agents.loop import LOOP_PHASES, Evaluation, TrainLoop
+from ajax.agents.loop import (
+    LOOP_PHASES,
+    Evaluation,
+    TrainLoop,
+    Update,
+    with_actor_metrics_slot,
+)
 from ajax.agents.presets import presets_of
 from ajax.agents.recurrent import (
     NI_FEATURES,
@@ -111,6 +117,7 @@ from ajax.networks.networks import (
     state_value,
     with_torch_linear_layers,
 )
+from ajax.networks.sharing import mirror_shared_encoder
 from ajax.policy import Policy, PolicyParts, evaluation_policy
 from ajax.random_keys import split_by_index
 from ajax.render import animation_suffix, render_episode
@@ -582,6 +589,8 @@ class EntropyTemperature:
     #: none (ReplayAgent.from_update_start): a start at or before it is
     #: reached at every update.
     first_update_timestep: ClassVar[int] = 0
+    #: Set on ReplayAgent.without_actor_steps's copy alone.
+    leaves_actor_out: ClassVar[bool] = False
 
     @property
     def alpha_args(self: Any) -> AlphaConfig:
@@ -609,8 +618,9 @@ class EntropyTemperature:
     ) -> Union[bool, jax.Array]:
         """Whether the temperature's step counts at timestep: from
         alpha_update_start on (update_steps.reached), never while an
-        extension sets the temperature itself (MEW)."""
-        if extensions.sets_temperature:
+        extension sets the temperature itself (MEW) or on a gradient step
+        leaving the actor out (ReplayAgent.without_actor_steps)."""
+        if extensions.sets_temperature or self.leaves_actor_out:
             return False
         if self.ignores_update_starts:
             return True
@@ -634,11 +644,16 @@ class PolicyUpdateStart:
     ignores_update_starts: ClassVar[bool] = False
     #: As EntropyTemperature's (ReplayAgent.from_update_start).
     first_update_timestep: ClassVar[int] = 0
+    #: As EntropyTemperature's (ReplayAgent.without_actor_steps).
+    leaves_actor_out: ClassVar[bool] = False
 
     def policy_update_due(self, timestep: Any) -> Union[bool, jax.Array]:
         """Whether the actor's step counts at timestep: from
         policy_update_start on (update_steps.reached); the Python True, with
-        no gate, where every update comes after it."""
+        no gate, where every update comes after it; the Python False on a
+        gradient step leaving the actor out (ReplayAgent.without_actor_steps)."""
+        if self.leaves_actor_out:
+            return False
         if self.ignores_update_starts:
             return True
         if self.policy_update_start <= self.first_update_timestep:
@@ -1368,8 +1383,9 @@ class ReplayAgent(
 ):
     """An off-policy agent on a replay of transitions
     (TrainLoop.off_policy): one step per env per iteration and, from
-    learning_starts, one update every train_frequency steps; offline
-    (train_offline) one update per iteration on a replay of the dataset.
+    learning_starts, gradient_steps updates every train_frequency steps;
+    offline (train_offline) one update per iteration on a replay of the
+    dataset.
 
     Beyond DeclaredAgent's names, the family reads
     buffer_size, batch_size and learning_starts, which every
@@ -1390,6 +1406,22 @@ class ReplayAgent(
             each tick whose steps collected reach a multiple of it
             (update_steps.reaches_multiple); 1, the default, every tick. An
             evaluation between two updates logs the last one's metrics.
+        gradient_steps: The updates on each tick that trains, each on a
+            batch it samples on a key of its own, as SB3's gradient_steps:
+            at train_frequency 1 and one env, the updates per env step, the
+            replay ratio of D'Oro et al. (2023) and REDQ's G. The logs keep
+            the tick's last update's metrics, and the extensions'
+            post_update runs once a tick, after it, as after DQN's
+            n_gradient_steps. Pretraining and an offline iteration update
+            once.
+        gradient_steps_repeat: What a tick's gradient steps before its last
+            repeat: "update", the whole update; "critic", the update with
+            the actor's and the temperature's steps left out
+            (without_actor_steps), so that the actor steps once a tick, as
+            in REDQ (Chen et al., 2021). The critics' targets then follow
+            the agent's own rule: SAC's step after every critic step, TD3's
+            with its actor, whose policy_delay counts every update. Only an
+            actor-critic gating its actor (policy_update_due) takes it.
         replay_on_host: Keep the replay's rows in pinned host memory
             instead of the accelerator's (ajax.buffers.host): the same
             batches for the same keys, each copied to the device as it is
@@ -1403,6 +1435,8 @@ class ReplayAgent(
     batch_size: int
     learning_starts: int
     train_frequency: int = 1
+    gradient_steps: int = 1
+    gradient_steps_repeat: Literal["update", "critic"] = "update"
     replay_on_host: bool = False
 
     replays_transitions = True
@@ -1466,7 +1500,74 @@ class ReplayAgent(
         online.first_update_timestep = self.update_start()
         return online
 
+    def without_actor_steps(self) -> Any:
+        """The agent as a tick's gradient steps before its last update it
+        under gradient_steps_repeat "critic": policy_update_due and
+        temperature_update_due are the Python False, so its update steps
+        the critics alone and keeps no actor step (one computed for the
+        temperature, as SAC's, is dropped). A copy, as before_env_steps's."""
+        critics_alone: Any = copy.copy(self)
+        critics_alone.leaves_actor_out = True
+        return critics_alone
+
+    def tick_update(
+        self, online: Any, context: TrainContext, gradient_steps: int
+    ) -> Update:
+        """The update of a tick that trains: online's, gradient_steps times
+        (update_steps.scan_on_indexed_keys), the steps before the last on
+        without_actor_steps's copy under gradient_steps_repeat "critic",
+        each followed by the actor's copy of a shared encoder taken from
+        the critic (the loop's post_update follows the last)."""
+
+        def updating(agent: Any) -> Callable[[Any, Any], tuple[Any, Any]]:
+            return lambda agent_state, _: agent.update(agent_state, context)
+
+        if gradient_steps == 1:
+            return updating(online)
+        earlier = online
+        if self.gradient_steps_repeat == "critic":
+            earlier = online.without_actor_steps()
+
+        def earlier_step(agent_state: Any, _: Any) -> tuple[Any, Any]:
+            agent_state, aux = earlier.update(agent_state, context)
+            return mirror_shared_encoder(agent_state), aux
+
+        def update(agent_state: Any, _transition: Any) -> tuple[Any, Any]:
+            # The steps' scan carries one structure, but an update skipping
+            # its actor's step (a policy delay, each earlier step under
+            # "critic") writes the slot of the actor's last metrics
+            # (update_steps.run_actor_if): the state gets it first, as the
+            # loop's one_update reads it, and an agent keeping no actor
+            # metrics drops it after.
+            slotted = with_actor_metrics_slot(
+                agent_state, lambda state: earlier.update(state, context)[0]
+            )
+            stepped, aux = update_steps.scan_on_indexed_keys(
+                earlier_step, slotted, gradient_steps, updating(online)
+            )
+            if agent_state.last_actor_metrics is None:
+                if not online.keeps_actor_metrics():
+                    stepped = stepped.replace(last_actor_metrics=None)
+            return stepped, aux
+
+        return update
+
     def _build_family(self) -> None:
+        if self.gradient_steps < 1:
+            raise ValueError(
+                f"gradient_steps is at least 1, got {self.gradient_steps}."
+            )
+        repeat = self.gradient_steps_repeat
+        if repeat not in ("update", "critic"):
+            raise ValueError(
+                f"gradient_steps_repeat is 'update' or 'critic', got {repeat!r}."
+            )
+        if repeat == "critic" and not isinstance(self, PolicyUpdateStart):
+            raise ValueError(
+                f"{self.name} has no actor step to leave out of its gradient"
+                " steps: gradient_steps_repeat='critic' takes an actor-critic;"
+                " 'update' repeats its whole update."
+            )
         self.buffer = self.make_replay_buffer()
 
     def evaluation_kwargs(self) -> dict[str, Any]:
@@ -1596,11 +1697,12 @@ class ReplayAgent(
         )
         recurrent = context.recurrent
         offline = self.before_env_steps()
-        # Offline, every tick updates and the timestep counts the updates.
+        # Offline, every tick updates once and the timestep counts the updates.
         online = self.from_update_start() if loop.offline_data is None else self
+        steps = self.gradient_steps if loop.offline_data is None else 1
         return loop.off_policy(
             partial(self.init, context=context),
-            lambda agent_state, _transition: online.update(agent_state, context),
+            self.tick_update(online, context, steps),
             self.update_start(),
             uniform_steps=self.uniform_steps(),
             recurrent=recurrent,

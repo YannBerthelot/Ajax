@@ -103,20 +103,27 @@ def derive_actor_key(agent_state: Any) -> jax.Array:
 
 
 def scan_on_indexed_keys(
-    step: Callable[[Any, Any], tuple[Any, Any]], agent_state: Any, length: int
+    step: Callable[[Any, Any], tuple[Any, Any]],
+    agent_state: Any,
+    length: int,
+    last: Optional[Callable[[Any, Any], tuple[Any, Any]]] = None,
 ) -> tuple[Any, Any]:
     """length steps of step(agent_state, None) -> (agent_state, aux) and the
     last one's aux, the i-th step on the updates' stream restarted from one
     of its keys folded with i; then the stream goes on after that one key. It
     advances once whatever the length, so a count of steps (SAC's and REDQ's
-    critic updates, DQN's gradient steps) moves no later draw."""
+    critic updates, DQN's gradient steps) moves no later draw. last, by
+    default step, is the last step's function (a replay agent's gradient
+    steps, whose earlier ones may leave the actor out)."""
     if length < 1:
         raise ValueError(f"A count of steps is at least 1, got {length}.")
     steps_key, agent_state = agent_state.get_keys_and_new_state()
     indices = jnp.arange(length)
 
-    def step_on_its_key(state: Any, index: jax.Array) -> tuple[Any, Any]:
-        return step(state.replace(rng=fold_index(steps_key, index)), None)
+    def step_on_its_key(
+        state: Any, index: jax.Array, run: Callable = step
+    ) -> tuple[Any, Any]:
+        return run(state.replace(rng=fold_index(steps_key, index)), None)
 
     def step_keeping_no_aux(state: Any, index: jax.Array) -> tuple[Any, None]:
         return step_on_its_key(state, index)[0], None
@@ -128,7 +135,7 @@ def scan_on_indexed_keys(
     state = agent_state
     if length > 1:
         state, _ = jax.lax.scan(step_keeping_no_aux, state, indices[:-1])
-    stepped, aux = step_on_its_key(state, indices[-1])
+    stepped, aux = step_on_its_key(state, indices[-1], last or step)
     return stepped.replace(rng=agent_state.rng), aux
 
 

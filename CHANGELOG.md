@@ -21,6 +21,15 @@ PyPI as `ajax-rl`.
   last chunk saved. `--max-chunks N` stops after N chunks with exit code 3.
   `agent_suite.AjaxTrainer` now takes the agent it trains instead of a
   benchmark label.
+- **A replay agent can take several gradient steps per tick.** Every agent
+  on a replay (SAC, TD3, TQC, CrossQ, REDQ, ASAC, RVI-SAC, IQL, DQN, DAgger,
+  TD-JEPA) takes `gradient_steps` (default 1): the updates on each tick that
+  trains, each on a batch sampled for it, as Stable-Baselines3's
+  `gradient_steps`, and with one environment the replay ratio of the
+  high-ratio methods. `gradient_steps_repeat="critic"` leaves the actor and
+  the temperature out of all but the tick's last update, so the critics step
+  `gradient_steps` times and the actor once, as in REDQ. The default trains
+  as before.
 - **Every number an agent or an extension takes sweeps unless its class
   says why not.** A field annotated `float` (or a float or a schedule) joins
   `train(sweep=...)` with no declaration; one that cannot sweep is listed in

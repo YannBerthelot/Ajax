@@ -112,7 +112,8 @@ SB3_ARGUMENTS = {
 }
 
 #: Stable-Baselines3 arguments whose spelling resembles an unrelated Ajax one
-#: (gradient_steps and n_step): the SB3 page answers them, not the spelling.
+#: (gradient_steps and n_steps, on an agent without the replay family's
+#: gradient_steps): the SB3 page answers them, not the spelling.
 SB3_ONLY_ARGUMENTS = frozenset(
     {
         "gradient_steps",

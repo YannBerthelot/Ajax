@@ -448,7 +448,7 @@ def test_the_instrumentation_finds_the_critic_on_its_own(
             CriticDiagnostics(buffer=buffer),
             BiasVoreDecomposition(buffer=buffer),
         ]
-        with pytest.raises(MissingCapability, match="needs critic"):
+        with pytest.raises(MissingCapability, match="needs value_critic"):
             case.cls(**kwargs, extensions=extensions)
         return
     out = extended_run(name).out

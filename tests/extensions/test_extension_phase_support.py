@@ -241,6 +241,7 @@ def test_run_capabilities_follow_the_environment_expert_and_critics():
         "q_critic",
         "critic_ensemble",
         "critic",
+        "value_critic",
         "scalar_target",
         "discrete_actions",
     }
@@ -250,10 +251,22 @@ def test_run_capabilities_follow_the_environment_expert_and_critics():
     assert one == {
         "v_critic",
         "critic",
+        "value_critic",
         "scalar_target",
         "continuous_actions",
         "agent_expert",
     }
+
+
+def test_a_vector_critic_is_a_critic_without_one_value_per_row():
+    """Catches TD-JEPA's predictors given value_critic or scalar_target: the
+    extensions reading one value per row (EVarEst's pooled bias, the
+    critic diagnostics) would then run on vector targets."""
+    caps = run_capabilities(
+        {"actor", "vector_critic"}, continuous=True, has_expert=False
+    )
+    assert "critic" in caps
+    assert not caps.intersection({"value_critic", "scalar_target"})
 
 
 def test_a_distributional_critic_refuses_what_reads_one_target_per_row():

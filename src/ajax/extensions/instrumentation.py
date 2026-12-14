@@ -274,7 +274,7 @@ class CriticDiagnostics(Extension):
     critic_loc: str = "auto"  # 'auto' | 'critic' | 'actor'
     concat_action: Any = "auto"  # bool | 'auto'
     name: str = "conditioning_metrics"
-    requires: ClassVar[frozenset[str]] = frozenset({"critic", "stored_steps"})
+    requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "stored_steps"})
     reads_last_rollout: ClassVar[bool] = True
 
     def bind_to_agent(self, **agent_context: Any) -> "CriticDiagnostics":
@@ -393,7 +393,7 @@ class BiasVoreDecomposition(Extension):
     # ``(agent_state, batch_dict, rng) -> (target, q_preds)``.
     value_target_fn: Optional[Callable] = None
     name: str = "bias_vore_decomposition"
-    requires: ClassVar[frozenset[str]] = frozenset({"critic", "stored_steps"})
+    requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "stored_steps"})
     reads_last_rollout: ClassVar[bool] = True
 
     def bind_to_agent(self, **agent_context: Any) -> "BiasVoreDecomposition":

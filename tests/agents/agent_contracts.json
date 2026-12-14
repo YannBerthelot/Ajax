@@ -1244,7 +1244,8 @@
    "actor",
    "discounted",
    "off_policy",
-   "replay"
+   "replay",
+   "vector_critic"
   ],
   "extension_context": [
    "actor_optimizer_args",
@@ -1267,33 +1268,20 @@
     "pi_mean",
     "raw_observations"
    ],
-   "critic_loss": [
-    "actions",
-    "actor_state",
-    "critic_params",
-    "critic_state",
-    "next_observations",
-    "observations",
-    "replay_slots",
-    "return_to_go",
-    "targets"
-   ],
    "on_target": [
     "actions",
-    "critic_subset",
     "dones",
     "gamma",
-    "next_a_expert",
-    "next_action",
+    "member_features",
+    "member_predictions",
     "next_actions",
     "next_observations",
     "next_values",
     "observations",
-    "predictions",
-    "raw_next_observations",
-    "reward_scale",
+    "predictor",
     "rewards",
-    "target_value_at",
+    "target_latents",
+    "tasks",
     "terminated"
    ]
   },
@@ -1311,9 +1299,12 @@
   "supported_extension_phases": [
    "action",
    "actor_loss",
+   "critic_objective",
    "eval_action",
    "eval_metrics",
    "observe",
+   "on_target",
+   "optimizer_settings",
    "post_update",
    "pretrain",
    "track_memory"

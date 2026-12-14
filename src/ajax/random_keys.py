@@ -145,6 +145,10 @@ NAMES: tuple[str, ...] = (
     # An extension's critic objective, off its update's extensions' key
     # (ajax.agents.update_steps.bind_critic_objective).
     "critic_objective",
+    # TD-JEPA's on_target folds, one per predictor, off its update's
+    # extensions' key (ajax.agents.TDJEPA.adjust_predictor_targets).
+    "phi_target",
+    "psi_target",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

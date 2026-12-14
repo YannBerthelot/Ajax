@@ -74,7 +74,7 @@ receives. There are sixteen: `pretrain`, `reward`, `observe`, `on_target`,
 The phases an agent runs are those its code declares, in
 `supported_extension_phases`, which this table and each agent's page list.
 All run the shared loop's `pretrain`, `post_update` and `eval_metrics`, and
-all but the world models and TD-JEPA `optimizer_settings`, which sets a
+all but the world models `optimizer_settings`, which sets a
 network's optimiser (a critic-only Adam `eps`); the others depend on what
 the agent's update and collection have:
 
@@ -89,6 +89,7 @@ the agent's update and collection have:
 | DQN | all but `reward`, `critic_objective`, `actor_loss`, `transform_action` and `actuate` |
 | PQN | `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `track_memory` |
 | DAgger | `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` |
+| TD-JEPA | `observe`, `on_target` and `critic_objective` (at its predictors, [Extension phases](../developer/extension-phases.md#td-jepas-predictors)), `actor_loss`, `action`, `eval_action`, `track_memory` |
 | UDRL | `observe`, `actor_loss`, `action`, `transform_action`, `actuate`, `choose_replay_action` |
 | APG | `observe`, `actor_loss`, `transform_action`, `actuate` |
 | REINFORCE | `observe`, `action`, `eval_action`, `track_memory` |
@@ -113,6 +114,7 @@ Each agent declares what its algorithm has, in `capabilities`:
 | `actor` | a policy network trained by gradient | all but DQN, PQN |
 | `q_critic` | a learned action value Q(s, a) | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG, IQL, DQN, PQN, TDMPC2, TDMPC2MultiTask |
 | `v_critic` | a learned state value V(s) | PPO, APO, REINFORCE, IQL, DreamerV3 |
+| `vector_critic` | a learned vector per row, regressed on a vector target plus its own bootstrap | TD-JEPA (its predictors) |
 | `discounted` | it maximises a discounted return, not the average reward | all but ASAC, RVISAC, APO, UDRL, DAgger, APG |
 | `entropy_temperature` | a maximum-entropy objective, whose temperature the agent's state holds | SAC, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG |
 | `policy_density` | a stochastic policy, with a density over its actions | all with an actor but TD3, DAgger, APG |
@@ -132,7 +134,8 @@ A run adds what its configuration and its stack give:
 
 | Capability | Given by |
 | --- | --- |
-| `critic` | a `q_critic` or a `v_critic` |
+| `critic` | a `q_critic`, a `v_critic` or a `vector_critic` |
+| `value_critic` | a `q_critic` or a `v_critic`: one value per row |
 | `scalar_target` | a critic that regresses on one target per row (every critic but TQC's) |
 | `continuous_actions`, `discrete_actions` | the environment's actions |
 | `agent_expert` | an `expert_policy` |

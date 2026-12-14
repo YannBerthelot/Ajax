@@ -15,9 +15,9 @@ where it may act. Every other phase keeps a default that changes nothing.
 | `init_state` | once, on a fresh run | build the extension's state | one state per extension |
 | `pretrain` | once, before training, on a fresh run | change the agent's state (clone the actor, pre-train a critic) | in list order, the replay's seeders (`ExpertPrefill`, `PriorData`, `RetainedDemonstrations`, `RLPD`) first |
 | `reward` | after each rollout, before the agent's targets | replace the rollout's rewards, and update the extension's own state | in list order, each sees the previous result |
-| `on_target` | at each critic update | change the TD or value target, and log metrics | in list order, each sees the previous result |
+| `on_target` | at each critic update; on TD-JEPA at each predictor's (T_phi's, then T_psi's) | change the TD or value target, and log metrics | in list order, each sees the previous result |
 | `critic_loss` | at each critic update | add a term to the critic loss, and log metrics | summed |
-| `critic_objective` | at each critic update, on SAC, TD3, CrossQ and PPO | replace the critics' mean squared error by another regression loss of their predictions on the targets (`EVarEst`), reading the extension's state as the previous update left it and the collector's step (a schedule, a temperature or a dual, which its `on_target` steps); the agent keeps its own factors around it | one per stack |
+| `critic_objective` | at each critic update, on SAC, TD3, CrossQ, PPO and TD-JEPA (both predictors) | replace the critics' mean squared error by another regression loss of their predictions on the targets (`EVarEst`), reading the extension's state as the previous update left it and the collector's step (a schedule, a temperature or a dual, which its `on_target` steps); the agent keeps its own factors around it | one per stack |
 | `actor_loss` | at each actor update | add a term to the actor loss, and log metrics | summed |
 | `action` | at each collection step | replace the action the agent would take; after the warm-up's choice it may also write `replay_action`, the action the replay stores (`CHEQ`'s RL action) | the last proposal wins |
 | `eval_action` | at each evaluation step, on the agents evaluating through the shared loop | replace the executed action | the last proposal wins |
@@ -29,7 +29,7 @@ where it may act. Every other phase keeps a default that changes nothing.
 | `post_update` | after each update; on a replay agent, after each iteration's last (`gradient_steps`) | change the agent's state (schedules, refreshes) | in list order |
 | `eval_metrics` | at each evaluation | add metrics to the log | merged |
 | `observe` | whenever an observation arrives, in collection and evaluation | append columns to it, stored with it (an observation feature) | in column order: the normalised ones, then the raw ones |
-| `optimizer_settings` | when the agent is built and when a train call binds its extensions, on every agent but TD-JEPA and the world models (their optimisers are their own) | set `OptimizerConfig` fields of one network's optimiser, over the agent's reference: `{"critic": {"eps": 1e-3}}`, or the critic's `rate_scales` (`CRITIC_OUTPUT_BIAS` at 0 freezes its output bias); a network the agent lacks is refused | merged; two setting one field differently raise |
+| `optimizer_settings` | when the agent is built and when a train call binds its extensions, on every agent but the world models (their optimisers are their own) | set `OptimizerConfig` fields of one network's optimiser, over the agent's reference: `{"critic": {"eps": 1e-3}}`, or the critic's `rate_scales` (`CRITIC_OUTPUT_BIAS` at 0 freezes its output bias; on TD-JEPA, whose "critic" is its predictors, `PREDICTOR_OUTPUT_BIAS`); a network the agent lacks is refused | merged; two setting one field differently raise |
 
 The agent hands its stack (an `ExtensionStack`) to its training step, which
 makes one call per phase: `apply_init` (every initial state, then every
@@ -61,7 +61,48 @@ theirs:
 PPO and APO add `terminated`, `truncated`, `gae` and `values` to `on_target`;
 DQN and PQN add `actions`, `dones`, `reward_scale` and their `q_state`; APG's
 `actor_loss` holds its `rollout` and `returns`. `pi_mean` is None for a
-discrete policy.
+discrete policy. TD-JEPA's `on_target` is its predictors' (next section).
+
+### TD-JEPA's predictors
+
+TD-JEPA's predictors are critics of vector targets (the `vector_critic`
+capability): T_phi(phi(s), a, z) regresses on psi-(s') + gamma (1 - d)
+T_phi-(phi-(s'), a', z), and T_psi likewise with the encoders' roles swapped.
+Its `on_target` runs once per predictor and update, T_phi's then T_psi's (T_phi's
+alone in the symmetric variant), before that predictor's step, so at the
+parameters the step starts from. Its `target` is the predictor's regression
+target, `[B, D]`, and the predictor regresses on the one `on_target` returns.
+Its batch (`ajax.agents.TDJEPA.wiring.PREDICTOR_TARGET_KEYS`) holds:
+
+| Key | What it is |
+| --- | --- |
+| `predictor` | `"phi"` (T_phi, on `agent_state.critic_state`) or `"psi"` (T_psi, on `agent_state.task_state`) |
+| `observations`, `next_observations`, `actions` | the batch's rows |
+| `rewards` | None: no target reads a reward |
+| `gamma`, `dones`, `terminated` | the discount, and where the bootstrap is cut (the terminations) |
+| `tasks` | the rows' task vectors z, `[B, task_dim]` |
+| `next_actions` | a' = clip_noise(pi(phi-(s'), z)) |
+| `target_latents` | the other encoder's next latent at its target parameters, `[B, D]` |
+| `next_values` | the predictor's bootstrap T-(enc-(s'), a', z) before the discount, `[B, D]`; `target` is `target_latents + gamma (1 - dones) next_values` |
+| `member_predictions()` | each member's prediction, `[members, B, D]` |
+| `member_features()` | the hidden features each member's output layer reads, `[members, B, hidden]` |
+
+The two readers run the predictor at the step's parameters, without a
+gradient, only when called. Each member's output layer maps
+`member_features()` to `member_predictions()`: its kernel and bias sit at
+`ajax.agents.TDJEPA.networks.PREDICTOR_OUTPUT_BIAS` (`"predictor/net/head/bias"`,
+`[members, D]`) and the kernel beside it. A metric both predictors' folds log
+under one name is their mean; name it by `batch["predictor"]` to log each.
+
+`critic_objective(predictions, targets)` gets the predictions with the members
+first, `[members, B, D]`, and the targets `[B, D]`, and replaces both predictors'
+regression loss, the squared error summed over the latent and averaged over
+the members and rows; the encoders' orthonormality terms stay. The objective
+is bound once per update, before T_phi's `on_target`. `optimizer_settings`'
+`"critic"` entry reaches both predictors' optimisers, not the encoders', and
+`"actor"` the policy's. With `rate_scales` at 0 on `PREDICTOR_OUTPUT_BIAS`, an
+extension can step the output bias itself in `post_update`, from what its
+`on_target` measured (each member's mean residual per dimension, in its state).
 
 `gamma` is `None` for an average-reward agent. `dones` marks where the
 target cut the bootstrap. `targets` is the target, held constant. The critic

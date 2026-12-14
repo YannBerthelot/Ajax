@@ -65,8 +65,8 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `BellmanPretrain` needs off_policy, replay, target_critic: not on PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete
 - `BellmanPretrain` needs replay, target_critic: not on AVG, PQN
 - `BellmanPretrain` needs target_critic: not on CrossQ, DreamerV3, DreamerV3/discrete
-- `BiasVoreDecomposition` needs critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete
-- `BiasVoreDecomposition` needs critic, stored_steps: not on APG
+- `BiasVoreDecomposition` needs stored_steps, value_critic: not on APG
+- `BiasVoreDecomposition` needs value_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `BiasVorePenalty` needs critic, scalar_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `BiasVorePenalty` needs scalar_target: not on TQC
 - `BumplessTracking` needs obs_networks: not on TDMPC2, DreamerV3, DreamerV3/discrete, TDMPC2MultiTask
@@ -107,16 +107,16 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `ConservativeQ` needs critic, q_critic: not on UDRL
 - `ConservativeQ` needs policy_density: not on TD3
 - `ConservativeQ` needs q_critic: not on PPO, APO, REINFORCE, DreamerV3
-- `CriticBlend` needs critic, discounted, q_critic, scalar_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
+- `CriticBlend` needs critic, discounted, q_critic, scalar_target, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `CriticBlend` needs discounted: not on ASAC, RVISAC
 - `CriticBlend` needs discounted, q_critic: not on APO, APO/discrete
 - `CriticBlend` needs q_critic: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete, DreamerV3, DreamerV3/discrete
 - `CriticBlend` needs scalar_target: not on TQC
-- `CriticDiagnostics` needs critic, stored_steps: not on APG
+- `CriticDiagnostics` needs stored_steps, value_critic: not on APG
 - `EDGEExploration` needs continuous_actions: not on UDRL/discrete, DAgger/discrete, DreamerV3/discrete, DQN, PQN
 - `EDGEExploration` needs continuous_actions, off_policy: not on PPO/discrete, APO/discrete, REINFORCE/discrete
 - `EDGEExploration` needs off_policy: not on APG, PPO, APO, REINFORCE
-- `EVarEst` needs critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
+- `EVarEst` needs critic, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `EpsilonGreedyPresample` needs actor, continuous_actions: not on DQN
 - `EpsilonGreedyPresample` needs actor, continuous_actions, replay: not on PQN
 - `EpsilonGreedyPresample` needs continuous_actions: not on UDRL/discrete, DAgger/discrete, DreamerV3/discrete
@@ -172,9 +172,9 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `LCBGatedBootstrap` needs critic_ensemble, target_critic: not on AVG
 - `LCBGatedBootstrap` needs discounted: not on ASAC, RVISAC
 - `LCBGatedBootstrap` needs target_critic: not on CrossQ
-- `MCPretrain` needs critic, discounted: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `MCPretrain` needs discounted: not on ASAC, RVISAC, APO, APO/discrete
-- `MCVarianceCorrection` needs critic, critic_ensemble, discounted, q_critic, scalar_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
+- `MCPretrain` needs discounted, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
+- `MCVarianceCorrection` needs critic, critic_ensemble, discounted, q_critic, scalar_target, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `MCVarianceCorrection` needs critic_ensemble: not on AVG, DQN, PQN
 - `MCVarianceCorrection` needs critic_ensemble, discounted, q_critic: not on APO, APO/discrete
 - `MCVarianceCorrection` needs critic_ensemble, q_critic: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete, DreamerV3, DreamerV3/discrete
@@ -182,22 +182,22 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `MCVarianceCorrection` needs scalar_target: not on TQC
 - `MEW` needs entropy_temperature: not on TD3, IQL, APG, TDMPC2, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete, UDRL, UDRL/discrete, DAgger, DAgger/discrete, DreamerV3, DreamerV3/discrete, DQN, PQN, TDMPC2MultiTask
 - `OnlineBC` needs actor, continuous_actions: not on DQN, PQN
-- `OnlineBC` needs continuous_actions, critic, discounted, q_critic: not on UDRL/discrete, DAgger/discrete
 - `OnlineBC` needs continuous_actions, discounted, q_critic: not on APO/discrete
+- `OnlineBC` needs continuous_actions, discounted, q_critic, value_critic: not on UDRL/discrete, DAgger/discrete
 - `OnlineBC` needs continuous_actions, q_critic: not on PPO/discrete, REINFORCE/discrete, DreamerV3/discrete
-- `OnlineBC` needs critic, discounted, q_critic: not on APG, UDRL, DAgger
 - `OnlineBC` needs discounted: not on ASAC, RVISAC
 - `OnlineBC` needs discounted, q_critic: not on APO
+- `OnlineBC` needs discounted, q_critic, value_critic: not on APG, UDRL, DAgger
 - `OnlineBC` needs q_critic: not on PPO, REINFORCE, DreamerV3
 - `OuterLoopReference` needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DQN, PQN
 - `OuterLoopReference` needs continuous_actions, obs_networks: not on DreamerV3/discrete
 - `OuterLoopReference` needs continuous_actions, reward_learning: not on DAgger/discrete
 - `OuterLoopReference` needs obs_networks: not on TDMPC2, DreamerV3, TDMPC2MultiTask
 - `OuterLoopReference` needs reward_learning: not on DAgger
-- `PhiRefresh` needs critic, discounted, one_step_target, q_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete
-- `PhiRefresh` needs critic, discounted, one_step_target, q_critic, replay: not on APG
 - `PhiRefresh` needs discounted: not on ASAC, RVISAC
 - `PhiRefresh` needs discounted, one_step_target, q_critic, replay: not on APO, APO/discrete
+- `PhiRefresh` needs discounted, one_step_target, q_critic, replay, value_critic: not on APG
+- `PhiRefresh` needs discounted, one_step_target, q_critic, value_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `PhiRefresh` needs one_step_target: not on TDMPC2, TDMPC2MultiTask
 - `PhiRefresh` needs one_step_target, q_critic: not on DreamerV3, DreamerV3/discrete
 - `PhiRefresh` needs one_step_target, q_critic, replay: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete
@@ -241,10 +241,10 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `TargetBC` needs next_action_target, q_critic: not on DreamerV3
 - `TargetBC` needs next_action_target, q_critic, replay: not on PPO, REINFORCE
 - `TargetBC` needs replay: not on AVG
-- `ValueBox` needs critic, discounted, off_policy, q_critic: not on APG
-- `ValueBox` needs critic, discounted, q_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `ValueBox` needs discounted: not on ASAC, RVISAC
 - `ValueBox` needs discounted, off_policy, q_critic: not on APO, APO/discrete
+- `ValueBox` needs discounted, off_policy, q_critic, value_critic: not on APG
+- `ValueBox` needs discounted, q_critic, value_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `ValueBox` needs off_policy, q_critic: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete
 - `ValueBox` needs q_critic: not on DreamerV3, DreamerV3/discrete
 - `ValueCentering` needs critic, discounted, one_step_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete

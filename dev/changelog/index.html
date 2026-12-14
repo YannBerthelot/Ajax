@@ -3385,6 +3385,21 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>A resumed run of several seeds runs the fresh run's program.</strong> A
+  resume handed every leaf of the state back batched per seed, while a
+  fresh run keeps the leaves its seeds share (step and Adam counts)
+  unbatched; the two programs rounded apart by an ulp, which training
+  amplified. SAC resumed exactly at <code>learning_starts</code> on Hopper returned
+  216 where the uninterrupted run returned 202, 5,000 steps later. A resume
+  now hands the leaves equal on every seed back unbatched, and SAC's split
+  runs match the uninterrupted run bit for bit. Fresh runs are unchanged;
+  a run of one seed resumes as before.</li>
+<li><strong><code>benchmarks/mujoco_curves.py train</code> checkpoints its runs.</strong> It trains in
+  chunks of <code>--chunk</code> steps (100,000 by default), saving the state after
+  each; the same command run again after an interruption goes on from the
+  last chunk saved. <code>--max-chunks N</code> stops after N chunks with exit code 3.
+  <code>agent_suite.AjaxTrainer</code> now takes the agent it trains instead of a
+  benchmark label.</li>
 <li><strong>A replay agent can take several gradient steps per tick.</strong> Every agent
   on a replay (SAC, TD3, TQC, CrossQ, REDQ, ASAC, RVI-SAC, IQL, DQN, DAgger,
   TD-JEPA) takes <code>gradient_steps</code> (default 1): the updates on each tick that

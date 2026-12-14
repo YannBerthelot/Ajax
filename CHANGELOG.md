@@ -96,6 +96,16 @@ PyPI as `ajax-rl`.
   and returns what the uninterrupted call returns, then removes the file.
   A second signal stops at once. It takes no `runs_at_once` or `devices`
   (Checkpoints and resuming, "Stopping on a signal").
+
+- **`train(..., checkpoint_path=path)` saves the run as it goes and on
+  SIGINT or SIGTERM.** Every `checkpoint_every` seconds (15 minutes) the
+  call saves its state and evaluations over the one file at `path` and goes
+  on; on Ctrl-C, a stopped job or a reboot it saves within about 30 s and
+  raises `ajax.interrupt.TrainingInterrupted`. The same call made again
+  resumes and returns what the uninterrupted call returns, then removes the
+  file. A second signal stops at once. Training runs in pieces of about
+  30 s for this, the evaluations on their ticks. It takes no
+  `runs_at_once` or `devices` (Checkpoints and resuming).
 - **A run on a Gymnasium environment resumes.** Training on
   `"gymnasium:<task>"` refused a saved state, whose copies' simulators live
   in Python. Each train call now ends by saving, in the environment state's

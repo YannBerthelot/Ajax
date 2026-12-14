@@ -4,7 +4,7 @@ drawn on once, and never also split or folded at an index its draw spans
 (the conformance kit's key-use tape, tests/conformance/kit.py). The runs
 cover the gates that leave a draw out or put one in: the warm-up, an actor
 waiting for policy_update_start (before and after it), a policy delay,
-several gradient steps per update, forced resets, the extensions'
+several gradient steps per update or per tick, forced resets, the extensions'
 post_update, pretraining, the action stage, an evaluation chooser and the
 world models' row collector.
 
@@ -74,6 +74,9 @@ CROSSQ.update({"critic_width": 8, "buffer_size": 64, "batch_size": 4})
 DQN: dict[str, Any] = {"env_id": "CartPole-v1", "n_envs": 2, "buffer_size": 64}
 DQN.update({"architecture": ("8", "relu"), "batch_size": 4, "n_gradient_steps": 2})
 TWO_DRAWING = (DrawEveryPhase(), DrawEveryPhase(name="second"))
+# Two gradient steps a tick, the first leaving the actor out, every phase drawing.
+CRITIC_STEPS: dict[str, Any] = {"gradient_steps": 2, "gradient_steps_repeat": "critic"}
+CRITIC_STEPS.update({"extensions": TWO_DRAWING})
 PPO: dict[str, Any] = {"env_id": "Pendulum-v1", "n_envs": 2, "n_steps": 8}
 PPO.update({"batch_size": 8, "num_resets_per_eval": 1, "num_evals": 3})
 PPO.update({"actor_architecture": ("8", "tanh"), "critic_architecture": ("8", "tanh")})
@@ -100,6 +103,8 @@ CASES: dict[str, tuple[Any, dict[str, Any], set]] = {
     "TD3-delay": (ajax.TD3, {**REPLAY, "policy_delay": 2}, set()),
     "CrossQ-delay": (ajax.CrossQ, {**CROSSQ, "learning_starts": 4}, set()),
     "DQN-gradient-steps": (ajax.DQN, {**DQN, "learning_starts": 4}, set()),
+    "SAC-gradient-steps-critic": (ajax.SAC, {**SAC, **CRITIC_STEPS}, set()),
+    "TD3-gradient-steps": (ajax.TD3, {**REPLAY, "gradient_steps": 2}, set()),
     "PPO-forced-reset": (ajax.PPO, {**PPO, "extensions": TWO_DRAWING}, set()),
     "SAC-every-phase": (ajax.SAC, {**SAC, "extensions": TWO_DRAWING}, set()),
     "SAC-prior-data-bellman": (ajax.SAC, {**SAC, "extensions": PRETRAINING}, set()),

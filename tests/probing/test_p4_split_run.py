@@ -154,6 +154,17 @@ def test_a_resumed_run_equals_the_uninterrupted_run(name: str, tmp_path: Path) -
     assert not differing, (f"first leg ended at {ended}", steps, differing[:20])
 
 
+def test_a_run_split_where_its_updates_start_is_the_uninterrupted_run_exactly(
+    tmp_path: Path,
+) -> None:
+    """Catches seed-shared leaves (step, Adam counts) resumed batched per seed: a
+    program apart from the fresh run's, an ulp apart, amplified (SAC at Hopper's
+    learning_starts: return 216 against 202). Same machine, same program: equal."""
+    at_50 = dataclasses.replace(EQUIVALENT["SAC"], first=50, second=350)
+    full, ended, split = split_run(at_50, str(tmp_path))
+    assert not (d := R.differing_leaves(full, split, 0.0, 0.0)), (ended, d[:20])
+
+
 @pytest.mark.parametrize("name", COUNTED)
 def test_the_agent_resumes_from_a_checkpoint(name: str, tmp_path: Path) -> None:
     """On the bookkeeping preset (D2), resumed after 64 of 128 steps, the call

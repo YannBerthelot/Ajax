@@ -127,7 +127,7 @@ from . import readouts as R
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 537})
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 375, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 376, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -341,14 +341,15 @@ def test_the_directory_keeps_to_its_budget() -> None:
     4 for the replay ring sized to its call, two faults and notes (12-12).
     2 for the sweep's traced check: a rate its optimiser keeps (12-13).
     4 for CHEQ's masks drawn on a row's replay slot: two faults, two notes (12-13).
-    4 for a replay agent's gradient steps: two faults, two notes (12-14)."""
+    4 for a replay agent's gradient steps: two faults, two notes (12-14).
+    13 for SAC's exact split at its learning_starts and this line (12-09)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9519, total
+    assert total <= 9532, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

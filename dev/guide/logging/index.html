@@ -3379,7 +3379,9 @@ metrics. The world models log their own sets: see their pages.</p>
 <li><strong>NaN.</strong> A metric that is NaN (an agent that has not started updating
   yet, an expert metric without an expert) is dropped from W&amp;B and
   TensorBoard, but kept as NaN in the returned evaluations.</li>
-<li><strong>The last update.</strong> An evaluation logs the update just before it. On an
+<li><strong>The last update.</strong> An evaluation logs the update just before it: with
+  <code>gradient_steps</code>, the last of its iteration's updates
+  (<a href="../training/#gradient-steps">Training</a>). On an
   update whose actor step is skipped (TD3's and CrossQ's <code>policy_delay</code>,
   any agent's <code>policy_update_start</code>), the actor's metrics are those of its
   last step that ran: NaN before its first.</li>

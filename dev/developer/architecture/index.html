@@ -3627,7 +3627,7 @@ instead.</p>
 </tr>
 <tr>
 <td><code>apply_post_update</code></td>
-<td>after every update: the loop's <code>maybe_update</code>, <code>repeat_update</code> and <code>on_policy</code>; APG, UDRL and <code>TDMPC2MultiTask</code> in their own iterations</td>
+<td>after every update (a replay agent's iteration's last, with <code>gradient_steps</code>): the loop's <code>maybe_update</code>, <code>repeat_update</code> and <code>on_policy</code>; APG, UDRL and <code>TDMPC2MultiTask</code> in their own iterations</td>
 </tr>
 <tr>
 <td><code>apply_eval_metrics</code></td>

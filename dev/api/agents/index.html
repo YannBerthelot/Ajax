@@ -3421,6 +3421,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.families.ReplayAgent.without_actor_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        without_actor_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.families.ReplayAgent.tick_update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tick_update
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.families.ReplayAgent.evaluation_kwargs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6238,6 +6260,28 @@
     <span class="md-ellipsis">
       
         from_update_start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.families.ReplayAgent.without_actor_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        without_actor_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.families.ReplayAgent.tick_update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tick_update
       
     </span>
   </a>
@@ -10464,7 +10508,8 @@ mode's gains), at each timestep for a schedule.</p>
 
         <p>Whether the temperature's step counts at timestep: from
 alpha_update_start on (update_steps.reached), never while an
-extension sets the temperature itself (MEW).</p>
+extension sets the temperature itself (MEW) or on a gradient step
+leaving the actor out (ReplayAgent.without_actor_steps).</p>
 
 
     </div>
@@ -10570,7 +10615,8 @@ steps are kept (0: from the first update).</p>
 
         <p>Whether the actor's step counts at timestep: from
 policy_update_start on (update_steps.reached); the Python True, with
-no gate, where every update comes after it.</p>
+no gate, where every update comes after it; the Python False on a
+gradient step leaving the actor out (ReplayAgent.without_actor_steps).</p>
 
 
     </div>
@@ -11352,8 +11398,10 @@ own.</p>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">batch_size</span><span class="p">,</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">learning_starts</span><span class="p">,</span>
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">train_frequency</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">replay_on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="p">)</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">gradient_steps</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">gradient_steps_repeat</span><span class="o">=</span><span class="s2">&quot;update&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">replay_on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -11389,8 +11437,9 @@ own.</p>
 
         <p>An off-policy agent on a replay of transitions
 (TrainLoop.off_policy): one step per env per iteration and, from
-learning_starts, one update every train_frequency steps; offline
-(train_offline) one update per iteration on a replay of the dataset.</p>
+learning_starts, gradient_steps updates every train_frequency steps;
+offline (train_offline) one update per iteration on a replay of the
+dataset.</p>
 <p>Beyond DeclaredAgent's names, the family reads
 buffer_size, batch_size and learning_starts, which every
 member declares with its paper's values. An agent writes init
@@ -11479,6 +11528,52 @@ evaluation between two updates logs the last one's metrics.</p>
             </td>
             <td>
                   <code>1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>gradient_steps</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The updates on each tick that trains, each on a
+batch it samples on a key of its own, as SB3's gradient_steps:
+at train_frequency 1 and one env, the updates per env step, the
+replay ratio of D'Oro et al. (2023) and REDQ's G. The logs keep
+the tick's last update's metrics, and the extensions'
+post_update runs once a tick, after it, as after DQN's
+n_gradient_steps. Pretraining and an offline iteration update
+once.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>gradient_steps_repeat</code>
+            </td>
+            <td>
+                  <code><span title="typing.Literal">Literal</span>[&#39;update&#39;, &#39;critic&#39;]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>What a tick's gradient steps before its last
+repeat: "update", the whole update; "critic", the update with
+the actor's and the temperature's steps left out
+(without_actor_steps), so that the actor steps once a tick, as
+in REDQ (Chen et al., 2021). The critics' targets then follow
+the agent's own rule: SAC's step after every critic step, TD3's
+with its actor, whose policy_delay counts every update. Only an
+actor-critic gating its actor (policy_update_due) takes it.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;update&#39;</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -11649,6 +11744,54 @@ a wait for a timestep at or before it (policy_update_start,
 alpha_update_start; SAC's 2,000 under its 10,000 learning_starts) is
 over at every update, so its gate, a lax.cond in every update, goes.
 A copy, as before_env_steps's.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.agents.families.ReplayAgent.without_actor_steps" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">without_actor_steps</span>
+
+
+<a href="#ajax.agents.families.ReplayAgent.without_actor_steps" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">without_actor_steps</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The agent as a tick's gradient steps before its last update it
+under gradient_steps_repeat "critic": policy_update_due and
+temperature_update_due are the Python False, so its update steps
+the critics alone and keeps no actor step (one computed for the
+temperature, as SAC's, is dropped). A copy, as before_env_steps's.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.agents.families.ReplayAgent.tick_update" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">tick_update</span>
+
+
+<a href="#ajax.agents.families.ReplayAgent.tick_update" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">tick_update</span><span class="p">(</span><span class="n">online</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">gradient_steps</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The update of a tick that trains: online's, gradient_steps times
+(update_steps.scan_on_indexed_keys), the steps before the last on
+without_actor_steps's copy under gradient_steps_repeat "critic",
+each followed by the actor's copy of a shared encoder taken from
+the critic (the loop's post_update follows the last).</p>
 
 
     </div>
@@ -11885,12 +12028,14 @@ carries, context) -&gt; (agent_state, aux with critic_loss, metrics).</p>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">batch_size</span><span class="p">,</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">learning_starts</span><span class="p">,</span>
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">train_frequency</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">replay_on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">memory</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">burn_in</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">sequence_length</span><span class="o">=</span><span class="n">NI_WINDOW_STEPS</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">stored_state</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="p">)</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">gradient_steps</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">gradient_steps_repeat</span><span class="o">=</span><span class="s2">&quot;update&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">replay_on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">memory</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">burn_in</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">sequence_length</span><span class="o">=</span><span class="n">NI_WINDOW_STEPS</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">stored_state</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">

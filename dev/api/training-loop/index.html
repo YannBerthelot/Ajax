@@ -6201,7 +6201,7 @@ or ran and was dropped, and a dropped step's keys are never drawn again.</p>
 
 
 <a href="#ajax.agents.update_steps.scan_on_indexed_keys" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">scan_on_indexed_keys</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">length</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">scan_on_indexed_keys</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">length</span><span class="p">,</span> <span class="n">last</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6210,7 +6210,9 @@ or ran and was dropped, and a dropped step's keys are never drawn again.</p>
 last one's aux, the i-th step on the updates' stream restarted from one
 of its keys folded with i; then the stream goes on after that one key. It
 advances once whatever the length, so a count of steps (SAC's and REDQ's
-critic updates, DQN's gradient steps) moves no later draw.</p>
+critic updates, DQN's gradient steps) moves no later draw. last, by
+default step, is the last step's function (a replay agent's gradient
+steps, whose earlier ones may leave the actor out).</p>
 
 
     </div>

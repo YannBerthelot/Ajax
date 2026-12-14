@@ -3093,7 +3093,7 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 </tr>
 <tr>
 <td><code>post_update</code></td>
-<td>after each update</td>
+<td>after each update; on a replay agent, after each iteration's last (<code>gradient_steps</code>)</td>
 <td>change the agent's state (schedules, refreshes)</td>
 <td>in list order</td>
 </tr>

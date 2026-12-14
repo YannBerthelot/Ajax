@@ -3385,6 +3385,15 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>A replay agent can take several gradient steps per tick.</strong> Every agent
+  on a replay (SAC, TD3, TQC, CrossQ, REDQ, ASAC, RVI-SAC, IQL, DQN, DAgger,
+  TD-JEPA) takes <code>gradient_steps</code> (default 1): the updates on each tick that
+  trains, each on a batch sampled for it, as Stable-Baselines3's
+  <code>gradient_steps</code>, and with one environment the replay ratio of the
+  high-ratio methods. <code>gradient_steps_repeat="critic"</code> leaves the actor and
+  the temperature out of all but the tick's last update, so the critics step
+  <code>gradient_steps</code> times and the actor once, as in REDQ. The default trains
+  as before.</li>
 <li><strong>Every number an agent or an extension takes sweeps unless its class
   says why not.</strong> A field annotated <code>float</code> (or a float or a schedule) joins
   <code>train(sweep=...)</code> with no declaration; one that cannot sweep is listed in

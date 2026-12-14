@@ -299,9 +299,12 @@ Each update samples its own batch, where SAC's `num_critic_updates` steps
 share one. The critics' targets follow the agent's own rule: SAC's move after
 every critic step; TD3's move with its actor, whose `policy_delay` counts
 every update. The logs keep the iteration's last update, and the extensions'
-`post_update` runs once per iteration, after it. The extensions'
-pretraining and [offline training](#training-offline) update once per
-iteration.
+`post_update` runs once per iteration, after it. An extension's `on_target`
+and `critic_objective` run on every update, and the state `on_target`
+returns carries over to the next one; so an extension that measures in
+`on_target` and acts in `post_update` acts once per iteration, on the last
+update's measurement. The extensions' pretraining and
+[offline training](#training-offline) update once per iteration.
 
 ### Evaluation
 

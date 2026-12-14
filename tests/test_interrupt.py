@@ -27,13 +27,13 @@ from ajax.perf_utils import build_chunked_train
 class StopAfter(StopRequest):
     """A signal arriving during the ``piece``-th piece."""
 
-    def __init__(self, piece: int, **kw: object) -> None:
+    def __init__(self, at: int, **kw: object) -> None:
         super().__init__(**kw)  # type: ignore[arg-type]
-        self.piece, self.seen = piece, 0
+        self.at, self.seen = at, 0
 
     def trained(self, state: object, length: int) -> bool:
         self.seen += 1
-        if self.seen == self.piece:
+        if self.seen == self.at:
             self.signum = signal.SIGINT
         return super().trained(state, length)
 
@@ -89,11 +89,13 @@ def test_a_loop_stopped_after_any_piece_resumes_to_the_uninterrupted_run(piece):
     np.testing.assert_allclose(joined, rows, rtol=1e-6)
 
 
-def test_pieces_tile_the_ticks_and_shrink_to_the_time_aimed_at():
-    """Catches pieces that skip, repeat or reorder ticks, and pieces that
-    stay long once a tick is timed (a stop would miss a reboot's grace)."""
-    times = iter(np.arange(0.0, 100.0, 1.0))  # each piece: 1 s
+def test_pieces_tile_the_ticks_and_keep_the_length_chosen_once():
+    """Catches pieces that skip, repeat or reorder ticks, pieces that stay
+    long once a tick is timed (a stop would miss a reboot's grace), and a
+    resumed call cutting other lengths (each a new compile)."""
+    times = iter(np.arange(0.0, 100.0, 1.0))  # each clock read: 1 s on
     stop = StopRequest(piece_seconds=0.25, clock=lambda: float(next(times)))
+    stop.plan([64, 64, 10])
     covered, lengths = [], []
     for begin, end in stop.pieces(0, 63):
         stop.begin()
@@ -103,6 +105,8 @@ def test_pieces_tile_the_ticks_and_shrink_to_the_time_aimed_at():
     assert covered == list(range(64))
     # 16 untimed (compiling), 16 timed at 1/16 s a tick, then 0.25 s: 4 ticks.
     assert lengths[:2] == [16, 16] and set(lengths[2:]) == {4}
+    resumed = StopRequest(piece=stop.piece)
+    assert [e - b + 1 for b, e in resumed.pieces(36, 63)] == [4] * 7
 
 
 def test_a_second_signal_stops_at_once_and_the_handlers_come_back():
@@ -174,3 +178,41 @@ def test_checkpoint_path_refuses_runs_trained_in_groups(tmp_path):
             runs_at_once=1,
             checkpoint_path=str(tmp_path / "x"),
         )
+
+
+def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(tmp_path):
+    """Catches periodic saves that stop the run, that record only their own
+    segment's evaluations, or that a crash (no signal, no chance to save)
+    loses: the run resumed from the last save ends as the uninterrupted one."""
+    path = str(tmp_path / "run.ckpt")
+    options = {"seed": [0, 1], "n_timesteps": 32 * 12}
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
+    whole, whole_out = agent.train(**options, logging_config=evaluations())
+
+    seen = []
+
+    def crash_at_the_fourth(metrics, index):
+        seen.append(index)
+        if seen.count(0) == 4 and index == 0:
+            raise RuntimeError("the process died")
+
+    with pytest.raises(Exception, match="the process died"):
+        agent.train(
+            **options,
+            logging_config=evaluations(crash_at_the_fourth),
+            checkpoint_path=path,
+            checkpoint_every=0.0,  # a save at every stop point
+        )
+    assert os.path.exists(path)
+    state, out = agent.train(
+        **options,
+        logging_config=evaluations(),
+        checkpoint_path=path,
+        checkpoint_every=0.0,
+    )
+
+    assert not os.path.exists(path)
+    close = {"rtol": 1e-5, "atol": 1e-6}  # as in the test above
+    for name, values in whole_out.items():
+        np.testing.assert_allclose(out[name], values, **close, err_msg=name)
+    np.testing.assert_array_equal(state.rng, whole.rng)

@@ -26,6 +26,8 @@ import numpy as np
 PIECE_SECONDS = 30.0
 #: The ticks of a piece before its ticks are timed (the first runs compile).
 PROBE_TICKS = 16
+#: train's checkpoint_every by default: the training time between saves.
+SAVE_SECONDS = 900.0
 
 
 class TrainingInterrupted(KeyboardInterrupt):
@@ -40,46 +42,55 @@ class TrainingInterrupted(KeyboardInterrupt):
 
 
 class StopRequest:
-    """What a signal asks of a training loop, and the loop's pieces.
+    """When a training loop stops, and the pieces it trains in.
 
-    ``signum`` is the signal received (None: none). ``stopped_at`` is the
-    last tick trained when the loop stopped early (None: it trained the whole
-    call)."""
+    The loop stops after a piece once a signal came (``signum``) or once
+    ``save_every`` seconds of the clock passed since the last save
+    (:meth:`saved`); ``stopped_at`` is then the last tick trained (None: it
+    trained the whole call). ``piece`` is the piece length in ticks: chosen
+    once, then kept, by the resumed calls too (stored with the state), so
+    every piece of a chunk of the usual length is one program."""
 
     def __init__(
         self,
-        piece_seconds: float = PIECE_SECONDS,
+        save_every: float = SAVE_SECONDS,
+        piece: Optional[int] = None,
+        piece_seconds: Optional[float] = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self.piece_seconds, self.clock = piece_seconds, clock
-        self._started = 0.0
+        self.save_every, self.piece, self.clock = save_every, piece, clock
+        self.piece_seconds = PIECE_SECONDS if piece_seconds is None else piece_seconds
         self.signum: Optional[int] = None
         self.stopped_at: Optional[int] = None
-        self._tick_seconds: Optional[float] = None
+        self._saved = self._started = clock()
+        self._spacing: Optional[int] = None
         self._compiled: set[int] = set()
+
+    def plan(self, chunks: list[int]) -> None:
+        """The call's chunk lengths: the piece divides the usual one."""
+        self._spacing = max(set(chunks), key=chunks.count) if chunks else None
 
     def pieces(self, first: int, last: int) -> Iterator[tuple[int, int]]:
         """Ticks ``first`` to ``last`` as consecutive ``(begin, end)`` pieces:
         :data:`PROBE_TICKS` ticks until a piece of a length already compiled
-        is timed, then pieces of about ``piece_seconds`` at that tick time, a
-        divisor of the chunk near it when there is one. Timed once, so each
-        chunk length keeps one piece length (and a remainder): timing every
-        piece would shrink them, a piece's fixed cost weighing more on a
-        short one, and compile each new length."""
+        is timed, then pieces of :attr:`piece` ticks, the last shorter."""
         begin = first
         while begin <= last:
-            length = self._length(last - first + 1)
+            length = PROBE_TICKS if self.piece is None else self.piece
             end = min(begin + length - 1, last)
             yield begin, end
             begin = end + 1
 
-    def _length(self, chunk: int) -> int:
-        if self._tick_seconds is None:
-            return min(chunk, PROBE_TICKS)
-        target = max(1, int(self.piece_seconds / max(self._tick_seconds, 1e-9)))
-        if target >= chunk:
-            return chunk
-        near = [d for d in range(target // 2, target + 1) if d and chunk % d == 0]
+    def _choose(self, tick_seconds: float) -> int:
+        """About piece_seconds of ticks, a divisor of the usual chunk near
+        it when there is one. Chosen from one timing: timing every piece
+        would shrink them (a piece's fixed cost weighs more on a short one)
+        and compile each new length."""
+        target = max(1, int(self.piece_seconds / max(tick_seconds, 1e-9)))
+        spacing = self._spacing or target
+        if target >= spacing:
+            return spacing
+        near = [d for d in range(target // 2, target + 1) if d and spacing % d == 0]
         return max(near) if near else target
 
     def begin(self) -> None:
@@ -90,10 +101,15 @@ class StopRequest:
         """Wait for the piece of ``length`` ticks begun last to train, time
         it, and whether to stop after it."""
         jax.block_until_ready(state)
-        if self._tick_seconds is None and length in self._compiled:
-            self._tick_seconds = (self.clock() - self._started) / length
+        if self.piece is None and length in self._compiled:
+            self.piece = self._choose((self.clock() - self._started) / length)
         self._compiled.add(length)
-        return self.signum is not None
+        due = self.clock() - self._saved >= self.save_every
+        return self.signum is not None or due
+
+    def saved(self) -> None:
+        """A save was made: the next is due save_every from now."""
+        self._saved, self.stopped_at = self.clock(), None
 
 
 @contextlib.contextmanager
@@ -144,4 +160,10 @@ def joined_evaluations(saved: Any, new: Any) -> Any:
     return type(new)(joined)
 
 
-__all__ = ["PIECE_SECONDS", "StopRequest", "TrainingInterrupted", "stop_on_signals"]
+__all__ = [
+    "PIECE_SECONDS",
+    "SAVE_SECONDS",
+    "StopRequest",
+    "TrainingInterrupted",
+    "stop_on_signals",
+]

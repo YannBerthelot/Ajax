@@ -495,6 +495,13 @@ def main(argv: list[str] | None = None) -> None:
         help="train through checkpoint_path: in pieces a signal can stop",
     )
     ap.add_argument(
+        "--piece-seconds",
+        type=float,
+        default=None,
+        help="with --checkpoint: the training time a piece aims at"
+        " (ajax.interrupt.PIECE_SECONDS)",
+    )
+    ap.add_argument(
         "--compare",
         nargs=2,
         metavar=("BASELINE", "NEW"),
@@ -513,6 +520,10 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(compare(args.compare[0], args.compare[1], args.tol))
     if args.out is None:
         ap.error("--out is required when capturing")
+    if args.piece_seconds is not None:
+        import ajax.interrupt
+
+        ajax.interrupt.PIECE_SECONDS = args.piece_seconds
     capture(
         args.tag,
         args.out,

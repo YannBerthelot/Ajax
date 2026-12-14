@@ -105,6 +105,7 @@ from ajax.environments.utils import (
 )
 from ajax.evaluate import ValueEstimate, policy_returns
 from ajax.extensions.base import Extension, ExtensionStack, holds_expert
+from ajax.interrupt import SAVE_SECONDS
 from ajax.logging.progress import Evaluations
 from ajax.networks.memory import (
     MemoryConfig,
@@ -2420,6 +2421,7 @@ class OwnReplayAgent(DeclaredAgent):
         runs_at_once: Optional[int] = None,
         unroll_ticks: bool = False,
         checkpoint_path: Optional[str] = None,
+        checkpoint_every: float = SAVE_SECONDS,
         **kwargs: Any,
     ) -> tuple[Any, Any]:
         """ActorCritic.train, then check_run at the tick the call ended at:
@@ -2440,6 +2442,7 @@ class OwnReplayAgent(DeclaredAgent):
             runs_at_once=runs_at_once,
             unroll_ticks=unroll_ticks,
             checkpoint_path=checkpoint_path,
+            checkpoint_every=checkpoint_every,
             **kwargs,
         )
         # A checkpointed call's own calls check (an interrupted one ended early).

@@ -60,6 +60,7 @@ from ajax.extensions.base import (
 )
 from ajax.extensions.capabilities import NotWired, run_capabilities
 from ajax.interrupt import (
+    SAVE_SECONDS,
     StopRequest,
     TrainingInterrupted,
     joined_evaluations,
@@ -1285,6 +1286,7 @@ class ActorCritic:
         runs_at_once: Optional[int] = None,
         unroll_ticks: bool = False,
         checkpoint_path: Optional[str] = None,
+        checkpoint_every: float = SAVE_SECONDS,
         **kwargs,
     ) -> tuple[BaseAgentState, Any]:
         """
@@ -1357,17 +1359,20 @@ class ActorCritic:
                 for DQN on CartPole, but each call compiles longer (about
                 16 s on bob's L40S). For long runs on a GPU; nothing changes
                 on a CPU or on other agents.
-            checkpoint_path: a file that makes the call survive SIGINT and
-                SIGTERM (Ctrl-C, a job stopped, a reboot): on one, training
-                stops within about ``ajax.interrupt.PIECE_SECONDS``, saves
-                its state and evaluations there and raises
-                ``ajax.interrupt.TrainingInterrupted``; the same call made
-                again resumes from the file and returns what the call would
-                have returned uninterrupted (but for float32 rounding), then
-                removes the file. A
-                second signal stops at once, saving nothing. Takes no
-                ``runs_at_once``, ``devices`` or Gymnasium environment
+            checkpoint_path: a file the run saves itself to, over the one
+                file, every ``checkpoint_every`` seconds of training and on
+                SIGINT or SIGTERM (Ctrl-C, a job stopped, a reboot), each at
+                the end of a piece of ticks (``ajax.interrupt``). After a
+                save that came due training goes on; after a signal it
+                raises ``ajax.interrupt.TrainingInterrupted``. The same call
+                made again resumes from the file, returns what the call
+                would have returned uninterrupted (but for float32
+                rounding) and removes the file. A second signal stops at
+                once, saving nothing. Takes no ``runs_at_once``,
+                ``devices`` or Gymnasium environment
                 (docs/guide/checkpoints.md).
+            checkpoint_every: seconds of training between two saves to
+                ``checkpoint_path`` (15 minutes).
 
         Returns ``(state, out)``, each leaf with a leading axis over the
         members: the seeds, or the sweep's configurations, each over the
@@ -1379,9 +1384,17 @@ class ActorCritic:
         """
         if checkpoint_path is not None:
             options = dict(locals())
-            for name in ("self", "checkpoint_path", "kwargs", "__class__"):
+            for name in (
+                "self",
+                "checkpoint_path",
+                "checkpoint_every",
+                "kwargs",
+                "__class__",
+            ):
                 options.pop(name, None)
-            return self._train_with_checkpoint(checkpoint_path, options, kwargs)
+            return self._train_with_checkpoint(
+                checkpoint_path, checkpoint_every, options, kwargs
+            )
         seeds = checked_seeds(seed)
         in_python = steps_in_python(self.env_args.env)
         initial_state = self._check_call(num_episode_test, initial_state, kwargs)
@@ -1539,11 +1552,11 @@ class ActorCritic:
     stops_between_chunks: ClassVar[bool] = False
 
     def _train_with_checkpoint(
-        self, path: str, options: dict, kwargs: dict
+        self, path: str, every: float, options: dict, kwargs: dict
     ) -> tuple[Any, Any]:
         """train(**options, **kwargs) through the file at path (train's
-        checkpoint_path): resumed from it when it is there, saved to it on
-        a signal."""
+        checkpoint_path): resumed from it when it is there, saved to it
+        every ``every`` seconds and on a signal."""
         if options["runs_at_once"] is not None or options["devices"] is not None:
             raise ValueError(
                 "checkpoint_path stops every member at one tick: it takes no"
@@ -1551,7 +1564,8 @@ class ActorCritic:
             )
         if steps_in_python(self.env_args.env):
             raise ValueError(
-                "A Gymnasium environment cannot resume: no checkpoint_path."
+                "A Gymnasium environment trains its seeds one after another:"
+                " no checkpoint_path."
             )
         if not self.stops_between_chunks or getattr(self, "returns_iterations", False):
             raise ValueError(
@@ -1562,17 +1576,16 @@ class ActorCritic:
             given = given[0]
         start = 0 if given is None else int(shared_counters(given).get("timestep", 0))
         end = start + options["n_timesteps"]
+        horizon = run_horizon(start, options["n_timesteps"], options["total_timesteps"])
         call = {
             "start": start,
             "end": end,
-            "horizon": run_horizon(
-                start, options["n_timesteps"], options["total_timesteps"]
-            ),
+            "horizon": horizon,
             "seeds": list(checked_seeds(options["seed"])),
             "sweep": repr(options["sweep"]),
         }
-        saved_out = None
-        with stop_on_signals(StopRequest()) as stop:
+        out = None
+        with stop_on_signals(StopRequest(save_every=every)) as stop:
             if os.path.exists(path):
                 saved = read_call(path)
                 if saved["call"] != call:
@@ -1584,31 +1597,37 @@ class ActorCritic:
                     seed=options["seed"],
                     n_timesteps=0,
                     logging_config=None,
-                    total_timesteps=call["horizon"],
+                    total_timesteps=horizon,
                     sweep=options["sweep"],
                     precision=options["precision"],
                     **kwargs,
                 )
-                state = restore_into(skeleton, path)
-                saved_out = saved["out"]
-                timestep = int(shared_counters(state)["timestep"])
-                options.update(
-                    initial_state=state,
-                    n_timesteps=end - timestep,
-                    total_timesteps=call["horizon"],
-                )
-            self.stops_on = stop
-            try:
-                state, out = self.train(**options, **kwargs)
-            finally:
-                self.stops_on = None
-            out = joined_evaluations(saved_out, out)
-            if stop.stopped_at is not None:
-                save_checkpoint(state, path, self, call={"call": call, "out": out})
-                assert stop.signum is not None
-                raise TrainingInterrupted(path, stop.signum)
-        if os.path.exists(path):
-            os.remove(path)
+                options["initial_state"] = restore_into(skeleton, path)
+                out, stop.piece = saved["out"], saved["piece"]
+            # Each stop saves the run over the one file; a save that came
+            # due (no signal) goes on from the state it saved.
+            while True:
+                state = options["initial_state"]
+                if state is not None and not isinstance(state, tuple):
+                    timestep = int(shared_counters(state)["timestep"])
+                    options.update(n_timesteps=end - timestep, total_timesteps=horizon)
+                self.stops_on = stop
+                try:
+                    state, new = self.train(**options, **kwargs)
+                finally:
+                    self.stops_on = None
+                out = joined_evaluations(out, new)
+                if stop.stopped_at is None:
+                    break
+                record = {"call": call, "out": out, "piece": stop.piece}
+                save_checkpoint(state, path, self, call=record)
+                if stop.signum is not None:
+                    raise TrainingInterrupted(path, stop.signum)
+                stop.saved()
+                options["initial_state"] = state
+        for leftover in (path, path + ".tmp"):
+            if os.path.exists(leftover):
+                os.remove(leftover)
         return state, out
 
     def _check_call(

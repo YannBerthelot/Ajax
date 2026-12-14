@@ -387,8 +387,8 @@ def build_chunked_train(
     length; the loop (:func:`ticks_in_a_loop`) runs ``tick_fn``'s ticks.
 
     With ``stop`` (:class:`ajax.interrupt.StopRequest`) each chunk trains in
-    pieces of about its ``piece_seconds``, each one waited for, and the train
-    returns after the first piece to end once a signal came, its last tick
+    its pieces, each one waited for, and the train returns after the first
+    piece the stop asks to stop after (a signal, a save due), its last tick
     ``stop.stopped_at``, the evaluation due on that tick done: a call
     resuming the state goes on as the run would have.
 
@@ -506,6 +506,8 @@ def build_chunked_train(
             piece = piece if length % piece == 0 else length
             return reporting(agent_state, index, begin, end, piece, first, train_ticks)
 
+        if stop is not None:
+            stop.plan(lengths)
         for begin, end, piece in zip(begins, ends, pieces, strict=False):
             cuts = [(begin, end)] if stop is None else stop.pieces(begin, end)
             for cut_begin, cut_end in cuts:

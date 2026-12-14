@@ -6,6 +6,17 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A run on a Gymnasium environment resumes.** Training on
+  `"gymnasium:<task>"` refused a saved state, whose copies' simulators live
+  in Python. Each train call now ends by saving, in the environment state's
+  new `saved` bytes, what every training copy's next step reads: its
+  wrappers' counters (TimeLimit's elapsed steps), its generator, and MuJoCo's
+  integration state (`mj_getState`) with the state before its last step. A
+  resume puts them back first and replays that step, so the quantities
+  MuJoCo derives (Ant's reward reads its torso position before stepping)
+  are the uncut run's too. A run cut, checkpointed and resumed on Hopper or
+  Ant computes the uncut run's evaluations and state exactly, and
+  `benchmarks/mujoco_curves.py train --side gymnasium` now runs in chunks.
 - **A resumed run of several seeds runs the fresh run's program.** A
   resume handed every leaf of the state back batched per seed, while a
   fresh run keeps the leaves its seeds share (step and Adam counts)

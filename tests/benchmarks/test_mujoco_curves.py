@@ -3,10 +3,12 @@
 The contract (the owner's, 2026-12-09, after two reboots of bob lost runs
 without checkpoints): a run stopped after a chunk and run again goes on from
 that chunk's state and records the evaluations the run never interrupted
-records.
+records, on Gymnasium's side too (the owner, 2026-12-14: its simulators
+resume with the run).
 """
 
 import numpy as np
+import pytest
 from agent_suite import AjaxTrainer
 from mujoco_curves import train_in_chunks
 
@@ -26,21 +28,25 @@ TINY_SAC = {
 }
 
 
-def curves(folder, chunk, max_chunks=0):
-    """train_in_chunks on a tiny SAC on Pendulum, a new agent each call (as a
-    new process builds it)."""
-    agent = ajax.SAC("Pendulum-v1", **TINY_SAC)
+def curves(folder, chunk, max_chunks=0, task="Pendulum-v1"):
+    """train_in_chunks on a tiny SAC on ``task``, a new agent each call (as
+    a new process builds it)."""
+    agent = ajax.SAC(task, **TINY_SAC)
     trainer = AjaxTrainer(agent, SEEDS, BUDGET, EVERY, folder / "ckpt")
     return train_in_chunks(trainer, chunk, folder / "chunks.jsonl", max_chunks)
 
 
-def test_a_run_stopped_after_a_chunk_resumes_as_the_run_never_stopped(tmp_path):
+@pytest.mark.filterwarnings(
+    "ignore::ajax.environments.gymnasium.PythonEnvironmentWarning"
+)
+@pytest.mark.parametrize("task", ["Pendulum-v1", "gymnasium:Hopper-v5"])
+def test_a_run_stopped_after_a_chunk_resumes_as_the_run_never_stopped(tmp_path, task):
     """Catches a resume that restarts from step 0, loses the trained state
     (networks, optimiser, replay) or records the first chunk twice."""
-    (whole,) = curves(tmp_path / "whole", chunk=BUDGET)
+    (whole,) = curves(tmp_path / "whole", chunk=BUDGET, task=task)
 
-    stopped = curves(tmp_path / "split", CHUNK, max_chunks=1)
-    resumed = curves(tmp_path / "split", CHUNK)
+    stopped = curves(tmp_path / "split", CHUNK, max_chunks=1, task=task)
+    resumed = curves(tmp_path / "split", CHUNK, task=task)
 
     assert stopped is None
     assert [(r["start"], r["end"]) for r in resumed] == [(0, 64), (64, 128)]

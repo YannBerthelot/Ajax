@@ -109,10 +109,19 @@ class BranchedPredictor(nn.Module):
         action: Optional[jax.Array] = None,
         condition: Optional[jax.Array] = None,
     ) -> jax.Array:
+        x = self.head_features(z, action, condition)
+        return x if self.head is None else self.head(x)
+
+    def head_features(
+        self,
+        z: jax.Array,
+        action: Optional[jax.Array] = None,
+        condition: Optional[jax.Array] = None,
+    ) -> jax.Array:
+        """The trunk's output, which the head reads."""
         with_action = self.action_embedding(concat_inputs(z, action=action))
         with_condition = self.condition_embedding(concat_inputs(z, condition))
-        x = self.trunk(jnp.concatenate([with_action, with_condition], axis=-1))
-        return x if self.head is None else self.head(x)
+        return self.trunk(jnp.concatenate([with_action, with_condition], axis=-1))
 
 
 __all__ = ["BranchedPredictor", "LatentEncoder", "LatentPredictor", "concat_inputs"]

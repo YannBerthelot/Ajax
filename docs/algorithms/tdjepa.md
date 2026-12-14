@@ -33,7 +33,7 @@ rewards is better served by an offline agent of that task ([IQL](iql.md),
 | Image observations | no |
 | Several seeds in one call | yes, `train_offline(seed=[...])` |
 | Offline training | only: `train_offline` ([Training](../guide/training.md#training-offline)); `train` refuses it |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target` and `critic_objective` (its predictors'), `optimizer_settings`, `actor_loss`, `action`, `eval_action`, `track_memory` ([what the predictors hand an extension](../developer/extension-phases.md#td-jepas-predictors)) |
 
 ## Example
 

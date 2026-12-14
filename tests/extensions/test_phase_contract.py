@@ -281,9 +281,13 @@ def test_each_fold_gets_a_key_of_its_own(name: str) -> None:
     assert not drawn, f"the agent draws on {drawn} of {len(keys)} fold keys itself"
 
 
-@pytest.mark.parametrize("name", [n for n in AGENTS if "on_target" in _phases(n)])
+@pytest.mark.parametrize(
+    "name", [n for n in AGENTS if {"on_target", "critic_loss"} <= _phases(n)]
+)
 def test_critic_loss_gets_the_target_on_target_returns(name: str) -> None:
-    """As a multiset over each update (a step of the collector)."""
+    """As a multiset over each update (a step of the collector). TD-JEPA folds
+    no critic_loss: its predictors' regression on on_target's target is in
+    tests/agents/TDJEPA/test_TDJEPA_extensions.py."""
     by_step: dict[int, tuple[list, list]] = defaultdict(lambda: ([], []))
     for phase, step, _, _, *values in _run(name).rows:
         if phase in ("on_target", "critic_loss"):

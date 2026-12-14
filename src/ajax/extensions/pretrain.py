@@ -587,7 +587,7 @@ class MCPretrain(Extension):
     reward_scale: Optional[float] = None
     use_phi_refresh: bool = False
     name: str = "mc_pretrain"
-    requires: ClassVar[frozenset[str]] = frozenset({"critic", "discounted"})
+    requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "discounted"})
     provides: ClassVar[frozenset[str]] = frozenset({"phi_star"})
     context: ClassVar[frozenset[str]] = frozenset(
         {"critic_optimizer_args", "env_args", "gamma", "network_args", "reward_scale"}

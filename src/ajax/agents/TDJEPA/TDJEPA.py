@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import jax
 import jax.numpy as jnp
@@ -61,6 +61,7 @@ from ajax.agents.TDJEPA.wiring import (
     task_encoder_state,
 )
 from ajax.environments.utils import get_state_action_shapes
+from ajax.extensions.base import merge_metrics
 from ajax.latent import orthonormality_loss
 from ajax.latent.losses import latent_regression_loss, latent_td_target
 from ajax.networks.distributions import clipped_noise_action
@@ -145,7 +146,9 @@ class TDJEPA(TDJEPAWiring):
 
     def init(self, key: jax.Array, context: TrainContext) -> TDJEPAState:
         """phi with T_phi, psi with T_psi (none in the symmetric variant),
-        each with its EMA target, and the policy, which reads phi's copy."""
+        each with its EMA target, and the policy, which reads phi's copy. The
+        extensions' optimiser settings reach the predictors' optimisers
+        ("critic") and the policy's ("actor"); the encoders keep their own."""
         training_key, networks_key = (
             derive_key(key, "updates"),
             derive_key(key, "networks"),
@@ -161,12 +164,15 @@ class TDJEPA(TDJEPAWiring):
         task_dim = output_width(self.task_architecture())
         task = jnp.zeros((1, task_dim))
         symmetric = self.psi_architecture is None
+        settings = context.extensions.optimizer_settings()
+        predictor_settings = settings.get("critic", {})
         phi_state = self.make_encoder_and_predictor(
             phi_key,
             (obs, action, task),
             self.phi_architecture,
             task_dim,
             self.phi_learning_rate,
+            predictor_settings,
         )
         psi_state = None
         if not symmetric:
@@ -176,6 +182,7 @@ class TDJEPA(TDJEPAWiring):
                 self.task_architecture(),
                 output_width(self.phi_architecture),
                 self.psi_learning_rate,
+                predictor_settings,
             )
         actor = TaskConditionedActor(
             self.phi_architecture,
@@ -190,7 +197,12 @@ class TDJEPA(TDJEPAWiring):
             LoadedTrainState.create(
                 params=params,
                 tx=get_adam_tx(
-                    self.actor_learning_rate, self.max_grad_norm, eps=self.adam_eps
+                    **{
+                        "learning_rate": self.actor_learning_rate,
+                        "max_grad_norm": self.max_grad_norm,
+                        "eps": self.adam_eps,
+                        **settings.get("actor", {}),
+                    }
                 ),
                 apply_fn=actor.apply,
                 target_params=params,
@@ -214,14 +226,13 @@ class TDJEPA(TDJEPAWiring):
         step_key, agent_state = agent_state.get_keys_and_new_state()
         sample_key = derive_key(step_key, "replay_batch")
         task_key = derive_key(step_key, "training_tasks")
-        next_key = derive_key(step_key, "next_actions")
         actor_key = derive_key(step_key, "policy_noise")
         batch, _ = sample_replay(agent_state, context.buffer, sample_key)
         tasks = sample_tasks(
             agent_state, batch, task_key, self.goal_ratio, self.whiten_goals
         )
-        agent_state, representation = self.update_representations(
-            agent_state, batch, tasks, next_key
+        agent_state, representation, target_metrics = self.update_representations(
+            agent_state, batch, tasks, step_key, context
         )
         actor_state, policy, _, metrics = update_steps.actor_step(
             agent_state,
@@ -249,7 +260,9 @@ class TDJEPA(TDJEPAWiring):
             self.predictor_tau,
         )
         return agent_state, AuxiliaryLogs(
-            representation=representation, policy=policy, extensions=metrics
+            representation=representation,
+            policy=policy,
+            extensions=merge_metrics(target_metrics, metrics),
         )
 
     def update_representations(
@@ -258,28 +271,56 @@ class TDJEPA(TDJEPAWiring):
         batch: Transition,
         tasks: jax.Array,
         key: jax.Array,
-    ) -> tuple[TDJEPAState, RepresentationAuxiliaries]:
+        context: TrainContext,
+    ) -> tuple[TDJEPAState, RepresentationAuxiliaries, dict]:
         """phi and T_phi's step and psi and T_psi's, each on its own loss,
         from the state before either; then psi's covariance, on the batch's
-        task features before the step."""
+        task features before the step. key is the update's; returns the
+        state, the losses and the extensions' on_target metrics."""
         discount = self.gamma * (1.0 - batch.terminated)
         next_actions = bootstrap_actions(
-            agent_state, batch, tasks, key, self.action_noise, self.action_noise_clip
+            agent_state,
+            batch,
+            tasks,
+            derive_key(key, "next_actions"),
+            self.action_noise,
+            self.action_noise_clip,
         )
-        step = partial(self.step_predictor, batch, tasks, next_actions, discount)
+        # One objective for both predictors, bound at the extension's state
+        # as the previous update left it (SAC's order).
+        objective = update_steps.bind_critic_objective(
+            context.extensions, agent_state, key, context.total_timesteps
+        )
+        step = partial(
+            self.step_predictor,
+            context,
+            key,
+            batch,
+            tasks,
+            next_actions,
+            discount,
+            objective,
+        )
         # Each predictor regresses on the other encoder's next latent.
-        phi_state, (phi_loss, phi_ortho, phi_latents) = step(
+        agent_state, phi_state, (phi_loss, phi_ortho, phi_latents), metrics = step(
+            agent_state,
+            "phi",
             agent_state.critic_state,
             task_encoder_state(agent_state),
             self.phi_orthonormality,
         )
         psi_loss, psi_ortho, psi_latents = phi_loss * 0.0, phi_ortho * 0.0, phi_latents
         if agent_state.task_state is not None:
-            psi_state, (psi_loss, psi_ortho, psi_latents) = step(
-                agent_state.task_state,
-                agent_state.critic_state,
-                self.psi_orthonormality,
+            agent_state, psi_state, (psi_loss, psi_ortho, psi_latents), psi_metrics = (
+                step(
+                    agent_state,
+                    "psi",
+                    agent_state.task_state,
+                    agent_state.critic_state,
+                    self.psi_orthonormality,
+                )
             )
+            metrics = merge_predictor_metrics(metrics, psi_metrics)
             agent_state = agent_state.replace(task_state=psi_state)
         covariance = 0.995 * agent_state.task_covariance + 0.005 * (
             psi_latents.T @ psi_latents / psi_latents.shape[0]
@@ -287,33 +328,61 @@ class TDJEPA(TDJEPAWiring):
         agent_state = agent_state.replace(
             critic_state=phi_state, task_covariance=covariance
         )
-        return agent_state, RepresentationAuxiliaries(
-            phi_loss=phi_loss,
-            psi_loss=psi_loss,
-            phi_orthonormality=phi_ortho,
-            psi_orthonormality=psi_ortho,
-            phi_norm=jnp.mean(jnp.linalg.norm(phi_latents, axis=-1)),
-            task_norm=jnp.mean(jnp.linalg.norm(tasks, axis=-1)),
+        return (
+            agent_state,
+            RepresentationAuxiliaries(
+                phi_loss=phi_loss,
+                psi_loss=psi_loss,
+                phi_orthonormality=phi_ortho,
+                psi_orthonormality=psi_ortho,
+                phi_norm=jnp.mean(jnp.linalg.norm(phi_latents, axis=-1)),
+                task_norm=jnp.mean(jnp.linalg.norm(tasks, axis=-1)),
+            ),
+            metrics,
         )
 
     def step_predictor(
         self,
+        context: TrainContext,
+        key: jax.Array,
         batch: Transition,
         tasks: jax.Array,
         next_actions: jax.Array,
         discount: jax.Array,
+        objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]],
+        agent_state: TDJEPAState,
+        predictor: str,
         state: LoadedTrainState,
         other: LoadedTrainState,
         orthonormality_weight: float,
-    ) -> tuple[LoadedTrainState, tuple[jax.Array, jax.Array, jax.Array]]:
-        """One encoder and its predictor's step (state), regressed on the
-        other encoder's next latent plus the predictor's own bootstrap, with
-        the encoder's orthonormality term; returns the stepped state and
-        (TD loss, orthonormality, the latents enc(s))."""
+    ) -> tuple[
+        TDJEPAState, LoadedTrainState, tuple[jax.Array, jax.Array, jax.Array], dict
+    ]:
+        """One encoder and its predictor's step (state; predictor "phi" or
+        "psi"), regressed on the other encoder's next latent plus the
+        predictor's own bootstrap, as the extensions' on_target adjusts that
+        target (adjust_predictor_targets), by their objective where one
+        replaces the regression loss, with the encoder's orthonormality term.
+        key is the update's. Returns agent_state with the extensions' states
+        as on_target left them, the stepped state, (TD loss, orthonormality,
+        the latents enc(s)) and on_target's metrics."""
         target_latent, bootstrap = compute_bootstrap(
             state, other, batch, next_actions, tasks, self.predictor_pessimism
         )
         targets = latent_td_target(target_latent, bootstrap, discount)
+        targets, metrics, agent_state = adjust_predictor_targets(
+            context,
+            agent_state,
+            predictor,
+            state,
+            batch,
+            tasks,
+            next_actions,
+            (target_latent, bootstrap),
+            targets,
+            self.gamma,
+            key,
+        )
         loss = partial(
             compute_representation_losses,
             state,
@@ -321,8 +390,10 @@ class TDJEPA(TDJEPAWiring):
             tasks,
             targets,
             orthonormality_weight,
+            objective,
         )
-        return update_steps.gradient_step(state, loss)[:2]
+        state, aux = update_steps.gradient_step(state, loss)[:2]
+        return agent_state, state, aux, metrics
 
 
 # -- TD-JEPA's equations, in the order update calls them ---------------------
@@ -388,20 +459,99 @@ def compute_bootstrap(
     return target_latent, pessimistic_mean(predictions, pessimism)
 
 
+def adjust_predictor_targets(
+    context: TrainContext,
+    agent_state: TDJEPAState,
+    predictor: str,
+    state: LoadedTrainState,
+    batch: Transition,
+    tasks: jax.Array,
+    next_actions: jax.Array,
+    bootstrap: tuple[jax.Array, jax.Array],
+    targets: jax.Array,
+    gamma: float,
+    key: jax.Array,
+) -> tuple[jax.Array, dict, TDJEPAState]:
+    """targets [B, D] of predictor ("phi": T_phi, on state = critic_state;
+    "psi": T_psi, on task_state) as the extensions' on_target adjusts them,
+    no gradient flowing back, their metrics, and agent_state with their
+    states as on_target left them. Their batch holds
+    wiring.PREDICTOR_TARGET_KEYS: bootstrap is compute_bootstrap's
+    (target_latents, next_values), and the readers run the predictor at
+    state's parameters, those its step starts from, only where an extension
+    calls them. The phase draws on a key derived from key, the update's,
+    and the predictor's name."""
+    target_latents, next_values = bootstrap
+
+    def reader(method: str) -> Callable[[], jax.Array]:
+        def read() -> jax.Array:
+            latents = state.apply_fn(state.params, batch.obs, method="encode")
+            out = state.apply_fn(
+                state.params, latents, batch.action, tasks, method=method
+            )
+            return jax.lax.stop_gradient(out)
+
+        return read
+
+    target_batch = {
+        "observations": batch.obs,
+        "next_observations": batch.next_obs,
+        "rewards": None,  # no target reads a reward
+        "gamma": gamma,
+        "actions": batch.action,
+        "dones": batch.terminated,
+        "terminated": batch.terminated,
+        "tasks": tasks,
+        "next_actions": next_actions,
+        "target_latents": target_latents,
+        "next_values": next_values,
+        "member_predictions": reader("predict"),
+        "member_features": reader("head_features"),
+        "predictor": predictor,
+    }
+    phase_key = derive_key(
+        update_steps.derive_extensions_key(key), f"{predictor}_target"
+    )
+    targets, metrics, ext_state = context.extensions.adjust_value_targets(
+        agent_state,
+        target_batch,
+        targets,
+        agent_state.collector_state.timestep,
+        phase_key,
+        context.total_timesteps,
+    )
+    agent_state = agent_state.replace(ext_state=ext_state)
+    return jax.lax.stop_gradient(targets), metrics, agent_state
+
+
+def merge_predictor_metrics(phi: dict, psi: dict) -> dict:
+    """The on_target metrics of both predictors' folds in one dict. A name
+    both log is their mean, as an update logs its minibatches' folds (PPO);
+    an extension naming a metric by its batch's "predictor" logs each."""
+    shared = {name: (phi[name] + psi[name]) / 2 for name in set(phi) & set(psi)}
+    return {**phi, **psi, **shared}
+
+
 def compute_representation_losses(
     state: LoadedTrainState,
     batch: Transition,
     tasks: jax.Array,
     targets: jax.Array,
     orthonormality_weight: float,
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]],
     params: FrozenDict,
 ) -> tuple[jax.Array, tuple[jax.Array, jax.Array, jax.Array]]:
     """The latent TD loss of the predictor at (enc(s), a, z) against targets,
-    held constant, and the encoder's orthonormality term; returns the loss
-    and (TD loss, orthonormality, the latents enc(s))."""
+    held constant, or objective(predictions, targets) in its place (an
+    extension's critic_objective; predictions [members, B, D]), and the
+    encoder's orthonormality term; returns the loss and (TD loss,
+    orthonormality, the latents enc(s))."""
     latents = state.apply_fn(params, batch.obs, method="encode")
     predictions = state.apply_fn(params, latents, batch.action, tasks, method="predict")
-    td_loss = latent_regression_loss(predictions, targets)
+    if objective is None:
+        td_loss = latent_regression_loss(predictions, targets)
+    else:
+        td_loss = objective(predictions, targets)
     orthonormality = orthonormality_loss(latents)[0]
     total = td_loss + orthonormality_weight * orthonormality
     return total, (td_loss, orthonormality, jax.lax.stop_gradient(latents))

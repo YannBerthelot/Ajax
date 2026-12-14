@@ -6,6 +6,23 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Extensions reach TD-JEPA's predictors as they reach SAC's critics.**
+  TD-JEPA now folds `on_target` once per predictor and update (T_phi's, then
+  T_psi's), before its step: the batch holds the predictor's name, its
+  bootstrap and the other encoder's target latent, and readers of each
+  member's predictions and of the hidden features its output layer reads.
+  A `critic_objective` replaces both predictors' regression loss, and
+  `optimizer_settings`' `"critic"` reaches their optimisers
+  (`PREDICTOR_OUTPUT_BIAS` names their output bias for `rate_scales`).
+  Without extensions it trains bit for bit as before. The predictors are a
+  new algorithm capability, `vector_critic`, which gives a run `critic`;
+  `CriticDiagnostics`, `BiasVoreDecomposition`, `MCPretrain` and `EVarEst`,
+  which read or fit one value per row, now need the new run capability
+  `value_critic` (a `q_critic` or a `v_critic`) instead, so every agent
+  takes them as before and TD-JEPA refuses them.
+  `ajax.latent.losses.latent_td_target` and `latent_regression_loss` are
+  `latent_td_loss`'s two halves.
+
 - **A run on a Gymnasium environment resumes.** Training on
   `"gymnasium:<task>"` refused a saved state, whose copies' simulators live
   in Python. Each train call now ends by saving, in the environment state's

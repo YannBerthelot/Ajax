@@ -18,6 +18,11 @@ from ajax.networks.networks import Encoder
 
 #: torch's LayerNorm (epsilon 1e-5, two-pass variance), the reference's.
 TORCH_LAYER_NORM = "layernorm(1e-5, two_pass=True)"
+#: The predictors' output-layer bias, (members, width) in an
+#: EncoderAndPredictor's parameters: a path suffix for
+#: OptimizerConfig.rate_scales, which an extension's optimizer_settings
+#: reaches as the critic's (TDJEPA.init).
+PREDICTOR_OUTPUT_BIAS = "predictor/net/head/bias"
 
 
 def output_width(architecture: tuple[str, ...]) -> int:
@@ -51,10 +56,17 @@ class SuccessorFeatures(nn.Module):
     ) -> jax.Array:
         return self.net(latent, action, task)
 
+    def head_features(
+        self, latent: jax.Array, action: jax.Array, task: jax.Array
+    ) -> jax.Array:
+        """The hidden features the linear output reads."""
+        return self.net.head_features(latent, action, task)
+
 
 class EncoderAndPredictor(nn.Module):
     """An encoder (phi or psi) and its ensemble of predictors, which read
-    its latent; parameters under ``encoder`` and ``predictor``."""
+    its latent; parameters under ``encoder`` and ``predictor``, the
+    members' on a leading axis."""
 
     encoder_architecture: tuple[str, ...]
     embedding: tuple[str, ...]
@@ -64,9 +76,9 @@ class EncoderAndPredictor(nn.Module):
 
     def setup(self) -> None:
         self.encoder = Encoder(self.encoder_architecture, kernel_init=orthogonal(1.0))
-        self.predictor = stacked(SuccessorFeatures, self.members)(
-            self.embedding, self.hidden, self.features
-        )
+        self.predictor = stacked(
+            SuccessorFeatures, self.members, methods=("__call__", "head_features")
+        )(self.embedding, self.hidden, self.features)
 
     def encode(self, obs: jax.Array) -> jax.Array:
         return self.encoder(obs)
@@ -75,6 +87,14 @@ class EncoderAndPredictor(nn.Module):
         self, latent: jax.Array, action: jax.Array, task: jax.Array
     ) -> jax.Array:
         return self.predictor(latent, action, task)
+
+    def head_features(
+        self, latent: jax.Array, action: jax.Array, task: jax.Array
+    ) -> jax.Array:
+        """Each member's hidden features, which its output layer reads
+        (members, batch, width): predict is head_features times each
+        member's kernel plus its bias (PREDICTOR_OUTPUT_BIAS)."""
+        return self.predictor.head_features(latent, action, task)
 
     def __call__(self, obs: jax.Array, action: jax.Array, task: jax.Array) -> jax.Array:
         return self.predict(self.encode(obs), action, task)

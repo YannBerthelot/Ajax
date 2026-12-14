@@ -2840,6 +2840,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.environments.gymnasium.with_copies_saved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_copies_saved
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.gymnasium.restore_copies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        restore_copies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.environments.gymnasium.with_own_copies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4366,6 +4388,28 @@
     <span class="md-ellipsis">
       
         warning_text
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.gymnasium.with_copies_saved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_copies_saved
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.gymnasium.restore_copies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        restore_copies
       
     </span>
   </a>
@@ -5918,10 +5962,16 @@ is its slot in the pool of Gymnasium environments. JAX cannot batch such a
 callback inside a <code>lax.cond</code>, where Ajax's training runs its evaluations, so
 the seeds of a run train one after another (<code>ajax.agents.base</code>).</p>
 <p>The pool lives in Python, outside the JAX state: evaluation steps copies of
-its own (:func:<code>with_own_copies</code>), a saved state cannot resume
-the episodes it was in, gradients cannot flow through a step, and resets
-follow each copy's own Gymnasium generator, seeded at its reset from the
-run's key, rather than Ajax's episode keys.</p>
+its own (:func:<code>with_own_copies</code>), gradients cannot flow through a step, and
+resets follow each copy's own Gymnasium generator, seeded at its reset from
+the run's key, rather than Ajax's episode keys. A train call ends by saving
+what each training copy's next step reads into its state's <code>saved</code> bytes
+(:func:<code>with_copies_saved</code>), and a resume puts it back first
+(:func:<code>restore_copies</code>), so a run cut, saved and resumed computes the uncut
+run: its wrappers' counters (TimeLimit's elapsed steps), its generator, and
+the MuJoCo simulator's integration state with the step that led there,
+replayed so that the quantities MuJoCo derives from it are the uncut run's
+too (Ant's reward reads its torso position before stepping).</p>
 
 
 
@@ -6145,6 +6195,49 @@ draw from theirs.</p>
     <div class="doc doc-contents ">
 
         <p>What :class:<code>PythonEnvironmentWarning</code> says for <code>env_id</code>.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.environments.gymnasium.with_copies_saved" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">with_copies_saved</span>
+
+
+<a href="#ajax.environments.gymnasium.with_copies_saved" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">with_copies_saved</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">tree</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>tree</code> (one seed's state, as a train call returns it) with each
+Gymnasium state's <code>saved</code> bytes what <code>env</code>'s copies would read next,
+once the call has run to its end.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.environments.gymnasium.restore_copies" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">restore_copies</span>
+
+
+<a href="#ajax.environments.gymnasium.restore_copies" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">restore_copies</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">tree</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Put <code>env</code>'s copies back where <code>tree</code> (one seed's state) saved
+them (:func:<code>with_copies_saved</code>), before a train call resumes it.</p>
 
 
     </div>

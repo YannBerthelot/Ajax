@@ -227,12 +227,31 @@ def warn_widths_without_activation(owner: str, name: str, layers: Any) -> None:
     )
 
 
-def _seed_by_seed(train: Callable, keys: jax.Array, index: jax.Array) -> Any:
+def _seed_by_seed(
+    train: Callable,
+    keys: jax.Array,
+    index: jax.Array,
+    env: Any,
+    states: Any = None,
+) -> Any:
     """``jax.vmap(train)(keys, index)``, one seed after another, for an env
     that steps in Python: JAX cannot batch its callback inside the ``cond``
     that gates evaluations ("IO effect not supported in vmap-of-cond").
-    The seeds share the compilations of train's jitted programs."""
-    runs = [train(keys[i], index[i]) for i in range(len(index))]
+    The seeds share the compilations of train's jitted programs, and the
+    env's copies: each seed's run ends by saving them into its state
+    (``with_copies_saved``). ``states`` (a leading seed axis): each seed
+    resumes its own, its copies put back first (``restore_copies``)."""
+    from ajax.environments.gymnasium import restore_copies, with_copies_saved
+
+    runs = []
+    for i in range(len(index)):
+        options = {}
+        if states is not None:
+            state = jax.tree.map(lambda x, i=i: x[i], states)
+            restore_copies(env, state)
+            options = {"initial_state": state}
+        result = jax.block_until_ready(train(keys[i], index[i], **options))
+        runs.append(with_copies_saved(env, result))
     return jax.tree.map(lambda *leaves: jnp.stack(leaves), *runs)
 
 
@@ -1233,9 +1252,7 @@ class ActorCritic:
         """
         seeds = checked_seeds(seed)
         in_python = steps_in_python(self.env_args.env)
-        initial_state = self._check_call(
-            num_episode_test, initial_state, in_python, kwargs
-        )
+        initial_state = self._check_call(num_episode_test, initial_state, kwargs)
         devices = checked_devices(devices, in_python, logging_config)
         runs_at_once = checked_runs_at_once(runs_at_once, devices, in_python)
         dtype = self.use_precision(precision, devices)
@@ -1329,8 +1346,23 @@ class ActorCritic:
             )
 
         try:
-            if in_python:
-                result = _seed_by_seed(partial(run, values={}), keys, index)
+            if in_python and initial_state is not None:
+                result = _seed_by_seed(
+                    partial(
+                        run,
+                        values={},
+                        resume_from_state=True,
+                        **self.resume_offset_kwargs(initial_state),
+                    ),
+                    keys,
+                    index,
+                    self.env_args.env,
+                    initial_state,
+                )
+            elif in_python:
+                result = _seed_by_seed(
+                    partial(run, values={}), keys, index, self.env_args.env
+                )
             elif runs_at_once is not None:
                 result = train_in_groups(train_members, batched, runs_at_once)
             else:
@@ -1352,7 +1384,6 @@ class ActorCritic:
         self,
         num_episode_test: int,
         initial_state: Any,
-        in_python: bool,
         train_options: Mapping[str, Any],
     ) -> Optional[BaseAgentState]:
         """The state train resumes (None: a fresh run), once the call's
@@ -1373,12 +1404,6 @@ class ActorCritic:
         # ``agent.train()`` returns ``(state, out)``: accept either form.
         if isinstance(initial_state, tuple) and len(initial_state) == 2:
             initial_state = initial_state[0]
-        if initial_state is not None and in_python:
-            raise ValueError(
-                "A Gymnasium environment cannot resume from a saved state: its"
-                " simulator's state lives in Python, outside the state, so the"
-                " episodes it was in cannot continue."
-            )
         return initial_state
 
     def _plan_members(

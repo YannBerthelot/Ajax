@@ -15,14 +15,21 @@ Contract (the owner's request of 2026-10-29, the approved plan, Gymnasium's
   own: the training copies' episodes go on where they were.
 - Building one warns (``PythonEnvironmentWarning``) and names the closest
   JAX tasks of the comparison table, which are registered in their backends.
-- Refused, each with an inherent reason: gradients through the env (APG), a
-  resume from a saved state, action repeat, spaces Ajax's networks cannot
-  take, an env without a time limit.
+- Refused, each with an inherent reason: gradients through the env (APG),
+  action repeat, spaces Ajax's networks cannot take, an env without a time
+  limit.
+- A run cut, saved and resumed (in the same process, or through a checkpoint
+  into a new agent whose copies were never stepped) computes the uncut run
+  exactly: the same evaluations and the same final state. The owner's request
+  of 2026-12-14: save what a resumed step reads, the simulator's state
+  (MuJoCo's integration state), each copy's generator and its wrappers'
+  counters (TimeLimit's elapsed steps).
 - Agents train on it end to end, the seeds one after another, each seed the
   run it would be alone (slow tier).
 """
 
 import warnings
+from typing import Any
 
 import brax.envs
 import gymnasium
@@ -35,6 +42,7 @@ from gymnasium_mjx import TASKS as MUJOCO_TASKS
 from mujoco_playground import registry as playground_registry
 
 from ajax import APG, PPO, SAC
+from ajax.checkpoint import load_checkpoint, save_checkpoint
 from ajax.environments.create import build_env_from_id
 from ajax.environments.gymnasium import (
     COUNTERPARTS,
@@ -231,12 +239,70 @@ def test_gradients_through_the_env_are_refused():
         APG("gymnasium:Pendulum-v1")
 
 
-def test_resuming_from_a_saved_state_is_refused():
+# SAC, two seeds of two copies, episodes truncated at 40 steps so that
+# TimeLimit's counter matters. Hopper terminates, so its copies reset from
+# their generators; Ant's reward reads its torso position before the step,
+# which MuJoCo derived from the state before the last one. The cut, at 336 env steps (168 a copy),
+# falls after learning_starts (128), between evaluations (every 128) and, on a
+# 40-step limit, inside an episode of every copy that has not terminated.
+SAC_KW: dict[str, Any] = {
+    "n_envs": 2,
+    "actor_architecture": ("32", "relu"),
+    "critic_architecture": ("32", "relu"),
+    "buffer_size": 1000,
+    "batch_size": 32,
+    "learning_starts": 128,
+}
+TOTAL, CUT = 512, 336
+
+
+def _sac(task: str) -> SAC:
     with pytest.warns(PythonEnvironmentWarning):
-        agent = SAC("gymnasium:Pendulum-v1", learning_starts=100)
-    state, _ = agent.train(seed=0, n_timesteps=4, logging_config=None)
-    with pytest.raises(ValueError, match="cannot resume"):
-        agent.train(seed=0, n_timesteps=4, initial_state=state, logging_config=None)
+        return SAC(GymnasiumEnv(task, max_episode_steps=40), **SAC_KW)
+
+
+def _leg(agent: SAC, n_timesteps: int, **kwargs) -> tuple:
+    logging = LoggingConfig(log_frequency=128, backends=())
+    return agent.train(
+        seed=[0, 1],
+        n_timesteps=n_timesteps,
+        total_timesteps=TOTAL,
+        logging_config=logging,
+        num_episode_test=2,
+        **kwargs,
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "task,through_checkpoint",
+    [("Hopper-v5", False), ("Hopper-v5", True), ("Ant-v5", True)],
+)
+def test_a_cut_run_resumes_as_the_uncut_run(tmp_path, task, through_checkpoint):
+    agent = _sac(task)
+    cut_state, first_out = _leg(agent, CUT)
+    path = str(tmp_path / "cut.pkl")
+    save_checkpoint(cut_state, path)
+    # The uncut run steps the agent's copies on past where the cut left them.
+    uncut_state, uncut_out = _leg(agent, TOTAL)
+    if through_checkpoint:
+        agent = _sac(task)  # copies never stepped, as in a new process
+        cut_state = load_checkpoint(agent, path, total_timesteps=TOTAL)
+    resumed_state, second_out = _leg(agent, TOTAL - CUT, initial_state=cut_state)
+
+    np.testing.assert_array_equal(
+        np.concatenate([first_out.timesteps, second_out.timesteps]),
+        uncut_out.timesteps,
+    )
+    np.testing.assert_array_equal(
+        np.concatenate([first_out.returns, second_out.returns], axis=1),
+        uncut_out.returns,
+    )
+    leaves = zip(
+        jax.tree.leaves(resumed_state), jax.tree.leaves(uncut_state), strict=True
+    )
+    for resumed, uncut in leaves:
+        np.testing.assert_array_equal(np.asarray(resumed), np.asarray(uncut))
 
 
 def test_action_repeat_is_refused():

@@ -569,9 +569,11 @@ gymnax's. What changes with a Gymnasium environment:
 - **Resets follow Gymnasium's generator**: each copy is seeded at its first
   reset from the run's key, and Ajax's [episode keys](#episode-keys) do not
   apply. The same seed gives the same run.
-- **Refused**: resuming from a saved state (the simulator's state lives in
-  Python, outside the agent's state), gradients through the environment
-  (APG), `action_repeat` above 1, observation spaces other than a Box,
+- **A saved state resumes** as the run never cut, in the same process or
+  from a checkpoint: each train call ends by saving what every copy's next
+  step reads (its wrappers' counters, its generator and MuJoCo's
+  integration state with the step that led there) into the agent's state.
+- **Refused**: gradients through the environment (APG), `action_repeat` above 1, observation spaces other than a Box,
   action spaces other than a Discrete starting at 0 or a one-dimensional Box,
   and environments without a time limit (pass `max_episode_steps`).
 - **No state fields.** The environment state Ajax sees holds only the last

@@ -341,7 +341,7 @@ instead.
 | Call | Where it is made |
 | --- | --- |
 | `apply_init` (each `init_state`, then each `pretrain`) | `fresh_state`, fresh runs only (a resumed state already carries both) |
-| `apply_post_update` | after every update: the loop's `maybe_update`, `repeat_update` and `on_policy`; APG, UDRL and `TDMPC2MultiTask` in their own iterations |
+| `apply_post_update` | after every update (a replay agent's iteration's last, with `gradient_steps`): the loop's `maybe_update`, `repeat_update` and `on_policy`; APG, UDRL and `TDMPC2MultiTask` in their own iterations |
 | `apply_eval_metrics` | at every evaluation, merged into the logged metrics (`compose_eval_metrics` in `log.py`) |
 | `apply_reward` | PPO's update, after each rollout and before its targets |
 | `adjust_value_targets`, `compute_extensions_critic_loss` | in the agent's critic step; `critic_step` for SAC, TD3, TQC, REDQ, ASAC, RVISAC, AVG and IQL |

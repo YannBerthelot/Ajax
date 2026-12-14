@@ -762,6 +762,8 @@ class DeclaredAgent(ActorCritic):
 
     #: The action spaces the algorithm acts in: "continuous", "discrete", "any".
     action_space: ClassVar[str] = "continuous"
+    #: Its loop (make_context's TrainLoop) stops on train's checkpoint_path.
+    stops_between_chunks: ClassVar[bool] = True
 
     #: Arguments an agent no longer takes, each with what replaces it: passing
     #: one raises with that, not as an unknown argument.
@@ -1322,6 +1324,7 @@ class DeclaredAgent(ActorCritic):
             expert_policy=self.expert,
             offline_data=offline_data,
             unroll_ticks=getattr(self, "unrolls_ticks", False),
+            stop=getattr(self, "stops_on", None),
         )
         context = TrainContext(
             **configs,
@@ -2416,6 +2419,7 @@ class OwnReplayAgent(DeclaredAgent):
         precision: Optional[str] = None,
         runs_at_once: Optional[int] = None,
         unroll_ticks: bool = False,
+        checkpoint_path: Optional[str] = None,
         **kwargs: Any,
     ) -> tuple[Any, Any]:
         """ActorCritic.train, then check_run at the tick the call ended at:
@@ -2435,9 +2439,13 @@ class OwnReplayAgent(DeclaredAgent):
             precision=precision,
             runs_at_once=runs_at_once,
             unroll_ticks=unroll_ticks,
+            checkpoint_path=checkpoint_path,
             **kwargs,
         )
-        self.check_run(state, self.call_end_tick)
+        # A checkpointed call's own calls check (an interrupted one ended early).
+        stopped = self.stops_on is not None and self.stops_on.stopped_at is not None
+        if checkpoint_path is None and not stopped:
+            self.check_run(state, self.call_end_tick)
         return state, out
 
     def make_train(

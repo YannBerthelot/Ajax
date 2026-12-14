@@ -286,10 +286,17 @@ def _time_agent(
     timesteps: int,
     trials: int,
     logging: str = "none",
+    checkpoint: bool = False,
 ) -> list[dict]:
     """Warm the JIT cache, then time `trials` measured runs of `timesteps`,
-    each training `n_seeds` seeds at once (one vmapped program)."""
+    each training `n_seeds` seeds at once (one vmapped program); with
+    `checkpoint`, through train's checkpoint_path (pieces of ticks)."""
+    import tempfile
+
     import jax
+
+    folder = tempfile.mkdtemp()
+    stops = {"checkpoint_path": os.path.join(folder, "run.ckpt")} if checkpoint else {}
 
     rows: list[dict] = []
     t0 = time.perf_counter()
@@ -298,6 +305,7 @@ def _time_agent(
         seed=list(range(n_seeds)),
         n_timesteps=warmup,
         logging_config=_logging_config(logging, agent, warmup),
+        **stops,
     )
     jax.block_until_ready(out)
     compile_s = time.perf_counter() - t0
@@ -311,7 +319,9 @@ def _time_agent(
         t0 = time.perf_counter()
         seeds = [1 + trial * n_seeds + i for i in range(n_seeds)]
         config = _logging_config(logging, agent, timesteps)
-        out = agent.train(seed=seeds, n_timesteps=timesteps, logging_config=config)
+        out = agent.train(
+            seed=seeds, n_timesteps=timesteps, logging_config=config, **stops
+        )
         jax.block_until_ready(out)
         measured_s = time.perf_counter() - t0
         exec_s = measured_s - covered_seconds(spans)
@@ -348,6 +358,7 @@ def capture(
     trials: int,
     only: list[str] | None,
     logging: str = "none",
+    checkpoint: bool = False,
 ) -> None:
     import jax
 
@@ -374,6 +385,7 @@ def capture(
                 timesteps=timesteps,
                 trials=trials,
                 logging=logging,
+                checkpoint=checkpoint,
             )
         except Exception as exc:  # - one agent must not abort all
             print(
@@ -478,6 +490,11 @@ def main(argv: list[str] | None = None) -> None:
         " evaluations between chunks; bar: with the progress bar's reports",
     )
     ap.add_argument(
+        "--checkpoint",
+        action="store_true",
+        help="train through checkpoint_path: in pieces a signal can stop",
+    )
+    ap.add_argument(
         "--compare",
         nargs=2,
         metavar=("BASELINE", "NEW"),
@@ -506,6 +523,7 @@ def main(argv: list[str] | None = None) -> None:
         trials=args.trials,
         only=args.only,
         logging=args.logging,
+        checkpoint=args.checkpoint,
     )
 
 

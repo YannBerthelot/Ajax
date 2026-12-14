@@ -14,6 +14,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from ajax.interrupt import StopRequest
+
 #: About how many times a call reports its progress (build_chunked_train's
 #: progress) from inside its chunks, on accelerators: a bar that moves every
 #: hundredth of the run.
@@ -335,6 +337,7 @@ def build_chunked_train(
     progress_reports: Optional[int] = None,
     loops: Optional[bool] = None,
     planned: Optional[PlannedTicks] = None,
+    stop: Optional[StopRequest] = None,
 ) -> Callable:
     """:func:`build_resumable_train`'s train with the evaluations between
     chunks of ticks, as Brax trains: the ticks up to the next one that
@@ -382,6 +385,12 @@ def build_chunked_train(
     With ``planned`` (:class:`PlannedTicks`), a chunk or a piece of one
     whose ticks it lays out runs them so, its layout compiled with its
     length; the loop (:func:`ticks_in_a_loop`) runs ``tick_fn``'s ticks.
+
+    With ``stop`` (:class:`ajax.interrupt.StopRequest`) each chunk trains in
+    pieces of about its ``piece_seconds``, each one waited for, and the train
+    returns after the first piece to end once a signal came, its last tick
+    ``stop.stopped_at``, the evaluation due on that tick done: a call
+    resuming the state goes on as the run would have.
 
     The train function has build_resumable_train's signature but ``shared``,
     and returns ``(agent_state, out)``. It is a Python loop over jitted
@@ -489,22 +498,34 @@ def build_chunked_train(
             )
             return chunk(agent_state, index, first_tick, length, layout)
 
+        def trained(agent_state: Any, begin: int, end: int, piece: int) -> Any:
+            if reporting is None:
+                return train_ticks(agent_state, begin, end)
+            # A stop's piece reports in the report's pieces where they divide it.
+            length = end - begin + 1
+            piece = piece if length % piece == 0 else length
+            return reporting(agent_state, index, begin, end, piece, first, train_ticks)
+
         for begin, end, piece in zip(begins, ends, pieces, strict=False):
-            with warnings.catch_warnings():
-                # A leaf a chunk or an evaluation leaves as it was (the
-                # parameters before the first update) is passed through, not
-                # copied, so its donated buffer has no use: nothing is lost.
-                warnings.filterwarnings(
-                    "ignore", message="Some donated buffers were not usable"
-                )
-                if reporting is not None:
-                    agent_state, aux = reporting(
-                        agent_state, index, begin, end, piece, first, train_ticks
+            cuts = [(begin, end)] if stop is None else stop.pieces(begin, end)
+            for cut_begin, cut_end in cuts:
+                with warnings.catch_warnings():
+                    # A leaf a chunk or an evaluation leaves as it was (the
+                    # parameters before the first update) is passed through,
+                    # not copied, so its donated buffer has no use.
+                    warnings.filterwarnings(
+                        "ignore", message="Some donated buffers were not usable"
                     )
-                else:
-                    agent_state, aux = train_ticks(agent_state, begin, end)
-                if end in evaluates:
-                    agent_state, out = log(agent_state, aux, out, index, end)
+                    if stop is not None:
+                        stop.begin()
+                    agent_state, aux = trained(agent_state, cut_begin, cut_end, piece)
+                    length = cut_end - cut_begin + 1
+                    stops = stop is not None and stop.trained(agent_state, length)
+                    if cut_end in evaluates:
+                        agent_state, out = log(agent_state, aux, out, index, cut_end)
+                if stop is not None and stops and cut_end < ticks[-1]:
+                    stop.stopped_at = cut_end
+                    return agent_state, out
         return agent_state, out
 
     return train

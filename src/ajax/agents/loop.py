@@ -85,6 +85,7 @@ from ajax.environments.interaction import (
 from ajax.environments.obs_norm import mirror_obs_norm, update_obs_norm
 from ajax.environments.utils import raw_obs_columns, steps_in_python
 from ajax.extensions.base import Extension, ExtensionStack
+from ajax.interrupt import StopRequest
 from ajax.log import (
     compose_eval_metrics,
     evaluate_and_log,
@@ -426,6 +427,9 @@ class TrainLoop:
     #: update a computation of its own, inside its cond's branch, which ran
     #: SAC, TD3, REDQ and ASAC 5%, IQL 7% and DAgger 13% faster there.
     plans_ticks: Optional[bool] = None
+    #: train's checkpoint_path: the signals' request the chunks stop on
+    #: (ajax.interrupt), which then trains in pieces even without logging.
+    stop: Optional[StopRequest] = None
 
     @classmethod
     def create(
@@ -441,6 +445,7 @@ class TrainLoop:
         expert_policy: Any = None,
         offline_data: Optional[TransitionDataset] = None,
         unroll_ticks: bool = False,
+        stop: Optional[StopRequest] = None,
     ) -> TrainLoop:
         """The loop of one ``make_train`` call; starts the logging worker
         when ``logging_config`` names a backend."""
@@ -484,7 +489,17 @@ class TrainLoop:
             evaluator=evaluator,
             progress=getattr(logging_config, "on_progress", None),
             unroll_ticks=unroll_ticks,
+            stop=stop,
         )
+
+    def check_stop(self, returns_iterations: bool) -> None:
+        """Refuse a stop (train's checkpoint_path) a train function cannot
+        honour."""
+        if returns_iterations:
+            raise ValueError(
+                "An agent returning every iteration's output trains in one"
+                " program: it takes no checkpoint_path."
+            )
 
     @property
     def mode(self) -> str:
@@ -928,6 +943,20 @@ class TrainLoop:
             agent_state = with_slot(self.continued(agent_state))
             return agent_state if resume is None else resume(agent_state)
 
+        if self.stop is not None:
+            self.check_stop(returns_iterations)
+            if not records:  # chunks of no evaluation, for the stop's pieces
+                return build_chunked_train(
+                    init_fn=init_fn,
+                    tick_fn=iteration,
+                    log_fn=lambda state, _aux, out, _index, _tick: (state, out),
+                    due=lambda ticks: np.zeros(ticks.shape, dtype=bool),
+                    num_updates=num_updates,
+                    carry_out=lambda _state, _index: None,
+                    resume_transform=resume_transform,
+                    planned=planned,
+                    stop=self.stop,
+                )
         if not records:
 
             def make_scan_fn(_state: Any, _resume: bool, _key: Any, index: Any) -> Any:
@@ -978,6 +1007,7 @@ class TrainLoop:
             resume_transform=resume_transform,
             progress=self.progress,
             planned=planned,
+            stop=self.stop,
         )
 
         def train_with_evaluations(

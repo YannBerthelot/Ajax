@@ -1,0 +1,147 @@
+"""Stopping a training run on SIGINT or SIGTERM, between two compiled
+pieces of its ticks, so that ``train(..., checkpoint_path=path)`` saves it
+and a later call resumes it (docs/guide/checkpoints.md).
+
+A signal only sets a flag; the training loop, a Python loop over jitted
+chunks (:func:`ajax.perf_utils.build_chunked_train`), reads it after each
+piece. Pieces are cut inside the chunks, the ticks between two evaluations,
+to about :data:`PIECE_SECONDS` of training each, so that a stop and its
+save fit a reboot's grace (about 90 s on bob); the evaluations stay on
+their ticks. A second signal stops at once, as it would without Ajax.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import signal
+import threading
+import time
+from collections.abc import Iterator
+from typing import Any, Callable, Optional
+
+import jax
+import numpy as np
+
+#: The training time a piece aims at: a stop waits for the running piece.
+PIECE_SECONDS = 30.0
+#: The ticks of a piece before its ticks are timed (the first runs compile).
+PROBE_TICKS = 16
+
+
+class TrainingInterrupted(KeyboardInterrupt):
+    """Raised by ``train(..., checkpoint_path=path)`` once a signal stopped it
+    and its state is saved at ``path``: the same call resumes it. A
+    KeyboardInterrupt, so a script stops instead of taking the half run for
+    its result."""
+
+    def __init__(self, path: str, signum: int) -> None:
+        self.path, self.signum = path, signum
+        super().__init__(f"{signal.Signals(signum).name}: training saved at {path}")
+
+
+class StopRequest:
+    """What a signal asks of a training loop, and the loop's pieces.
+
+    ``signum`` is the signal received (None: none). ``stopped_at`` is the
+    last tick trained when the loop stopped early (None: it trained the whole
+    call)."""
+
+    def __init__(
+        self,
+        piece_seconds: float = PIECE_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.piece_seconds, self.clock = piece_seconds, clock
+        self._started = 0.0
+        self.signum: Optional[int] = None
+        self.stopped_at: Optional[int] = None
+        self._tick_seconds: Optional[float] = None
+        self._compiled: set[int] = set()
+
+    def pieces(self, first: int, last: int) -> Iterator[tuple[int, int]]:
+        """Ticks ``first`` to ``last`` as consecutive ``(begin, end)`` pieces:
+        :data:`PROBE_TICKS` ticks until a piece of a length already compiled
+        is timed, then pieces of about ``piece_seconds`` at that tick time, a
+        divisor of the chunk near it when there is one. Timed once, so each
+        chunk length keeps one piece length (and a remainder): timing every
+        piece would shrink them, a piece's fixed cost weighing more on a
+        short one, and compile each new length."""
+        begin = first
+        while begin <= last:
+            length = self._length(last - first + 1)
+            end = min(begin + length - 1, last)
+            yield begin, end
+            begin = end + 1
+
+    def _length(self, chunk: int) -> int:
+        if self._tick_seconds is None:
+            return min(chunk, PROBE_TICKS)
+        target = max(1, int(self.piece_seconds / max(self._tick_seconds, 1e-9)))
+        if target >= chunk:
+            return chunk
+        near = [d for d in range(target // 2, target + 1) if d and chunk % d == 0]
+        return max(near) if near else target
+
+    def begin(self) -> None:
+        """Mark a piece's start."""
+        self._started = self.clock()
+
+    def trained(self, state: Any, length: int) -> bool:
+        """Wait for the piece of ``length`` ticks begun last to train, time
+        it, and whether to stop after it."""
+        jax.block_until_ready(state)
+        if self._tick_seconds is None and length in self._compiled:
+            self._tick_seconds = (self.clock() - self._started) / length
+        self._compiled.add(length)
+        return self.signum is not None
+
+
+@contextlib.contextmanager
+def stop_on_signals(request: StopRequest) -> Iterator[StopRequest]:
+    """SIGINT and SIGTERM set ``request.signum``; a second one restores the
+    handlers there were and delivers itself to them, stopping at once. Those
+    handlers come back on leaving. Outside the main thread, where Python
+    takes no handler, nothing is installed."""
+    if threading.current_thread() is not threading.main_thread():
+        yield request
+        return
+    previous = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+
+    def restore() -> None:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+
+    def handle(signum: int, frame: Any) -> None:
+        del frame
+        if request.signum is None:
+            request.signum = signum
+            return
+        restore()
+        signal.raise_signal(signum)
+
+    for signum in previous:
+        signal.signal(signum, handle)
+    try:
+        yield request
+    finally:
+        restore()
+
+
+def joined_evaluations(saved: Any, new: Any) -> Any:
+    """The evaluations of an interrupted call (``saved``, a row per member
+    and a column per evaluation, its last columns unfilled) followed by those
+    of the call resuming it (``new``), in ``saved``'s columns: the
+    evaluations of the call had it not stopped."""
+    if saved is None or new is None:
+        return new
+    done = int(np.sum(np.asarray(saved["timestep"])[0] >= 0))
+    joined = {}
+    for name, columns in saved.items():
+        columns = np.array(columns)
+        more = np.asarray(new[name])[:, : columns.shape[1] - done]
+        columns[:, done : done + more.shape[1]] = more
+        joined[name] = columns
+    return type(new)(joined)
+
+
+__all__ = ["PIECE_SECONDS", "StopRequest", "TrainingInterrupted", "stop_on_signals"]

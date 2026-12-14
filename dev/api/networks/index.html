@@ -4261,6 +4261,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="BranchedPredictor">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.BranchedPredictor.head_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        head_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4410,6 +4427,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="BranchedPredictor">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.modules.BranchedPredictor.head_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        head_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4506,6 +4540,28 @@
     <span class="md-ellipsis">
       
         latent_td_loss
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.losses.latent_td_target" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        latent_td_target
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.losses.latent_regression_loss" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        latent_regression_loss
       
     </span>
   </a>
@@ -6624,6 +6680,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="BranchedPredictor">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.BranchedPredictor.head_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        head_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -6773,6 +6846,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="BranchedPredictor">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.modules.BranchedPredictor.head_features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        head_features
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -6869,6 +6959,28 @@
     <span class="md-ellipsis">
       
         latent_td_loss
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.losses.latent_td_target" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        latent_td_target
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.latent.losses.latent_regression_loss" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        latent_regression_loss
       
     </span>
   </a>
@@ -11958,6 +12070,26 @@ other's width. Without an action the first embedding reads <code>z</code> alone
 
 
 
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.latent.BranchedPredictor.head_features" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">head_features</span>
+
+
+<a href="#ajax.latent.BranchedPredictor.head_features" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">head_features</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">condition</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The trunk's output, which the head reads.</p>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -12091,7 +12223,9 @@ ensemble's members on leading axes) regresses on the next state's encoding
 times <code>bootstrap [B, D]</code>, the target predictor at the next state and
 action. The target carries no gradient. The squared error is summed over
 the latent and averaged over the rest, the code's scale: twice the
-paper's <code>1/(2B)</code>.</p>
+paper's <code>1/(2B)</code>. It is :func:<code>latent_regression_loss</code> on
+:func:<code>latent_td_target</code>, which an agent calls apart to hand the target
+to its extensions first (TD-JEPA).</p>
 
 
     </div>
@@ -12455,6 +12589,26 @@ other's width. Without an action the first embedding reads <code>z</code> alone
 
 
 
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.latent.modules.BranchedPredictor.head_features" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">head_features</span>
+
+
+<a href="#ajax.latent.modules.BranchedPredictor.head_features" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">head_features</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">condition</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The trunk's output, which the head reads.</p>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -12633,7 +12787,8 @@ has mean square 1 whatever <code>d</code>; a zero vector stays zero.</p>
 <ul>
 <li>:func:<code>latent_td_loss</code>: a predictor regressed on a latent target plus its
   own discounted bootstrap, so it learns the discounted sum of future latents
-  (successor features in latent space; TD-JEPA).</li>
+  (successor features in latent space; TD-JEPA); :func:<code>latent_td_target</code> and
+  :func:<code>latent_regression_loss</code> are its two halves.</li>
 <li>:func:<code>orthonormality_loss</code>: pushes a batch of features towards
   orthonormality, which keeps them from collapsing (forward-backward
   representations, TD-JEPA).</li>
@@ -12711,7 +12866,52 @@ ensemble's members on leading axes) regresses on the next state's encoding
 times <code>bootstrap [B, D]</code>, the target predictor at the next state and
 action. The target carries no gradient. The squared error is summed over
 the latent and averaged over the rest, the code's scale: twice the
-paper's <code>1/(2B)</code>.</p>
+paper's <code>1/(2B)</code>. It is :func:<code>latent_regression_loss</code> on
+:func:<code>latent_td_target</code>, which an agent calls apart to hand the target
+to its extensions first (TD-JEPA).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.latent.losses.latent_td_target" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">latent_td_target</span>
+
+
+<a href="#ajax.latent.losses.latent_td_target" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">latent_td_target</span><span class="p">(</span><span class="n">target_latent</span><span class="p">,</span> <span class="n">bootstrap</span><span class="p">,</span> <span class="n">discount</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>sg(target_latent + discount * bootstrap)</code>, :func:<code>latent_td_loss</code>'s
+target <code>[B, D]</code>, which carries no gradient.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.latent.losses.latent_regression_loss" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">latent_regression_loss</span>
+
+
+<a href="#ajax.latent.losses.latent_regression_loss" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">latent_regression_loss</span><span class="p">(</span><span class="n">prediction</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>mean(sum_last((prediction - target)^2))</code>: :func:<code>latent_td_loss</code>'s
+squared error of <code>prediction [..., B, D]</code> against <code>target [B, D]</code>,
+summed over the latent and averaged over the rest.</p>
 
 
     </div>

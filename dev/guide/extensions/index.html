@@ -3188,7 +3188,7 @@ receives. There are sixteen: <code>pretrain</code>, <code>reward</code>, <code>o
 <p>The phases an agent runs are those its code declares, in
 <code>supported_extension_phases</code>, which this table and each agent's page list.
 All run the shared loop's <code>pretrain</code>, <code>post_update</code> and <code>eval_metrics</code>, and
-all but the world models and TD-JEPA <code>optimizer_settings</code>, which sets a
+all but the world models <code>optimizer_settings</code>, which sets a
 network's optimiser (a critic-only Adam <code>eps</code>); the others depend on what
 the agent's update and collection have:</p>
 <table>
@@ -3234,6 +3234,10 @@ the agent's update and collection have:</p>
 <tr>
 <td>DAgger</td>
 <td><code>observe</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code></td>
+</tr>
+<tr>
+<td>TD-JEPA</td>
+<td><code>observe</code>, <code>on_target</code> and <code>critic_objective</code> (at its predictors, <a href="../../developer/extension-phases/#td-jepas-predictors">Extension phases</a>), <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code></td>
 </tr>
 <tr>
 <td>UDRL</td>
@@ -3289,6 +3293,11 @@ refusal names the phase.</p>
 <td><code>v_critic</code></td>
 <td>a learned state value V(s)</td>
 <td>PPO, APO, REINFORCE, IQL, DreamerV3</td>
+</tr>
+<tr>
+<td><code>vector_critic</code></td>
+<td>a learned vector per row, regressed on a vector target plus its own bootstrap</td>
+<td>TD-JEPA (its predictors)</td>
 </tr>
 <tr>
 <td><code>discounted</code></td>
@@ -3373,7 +3382,11 @@ refusal names the phase.</p>
 <tbody>
 <tr>
 <td><code>critic</code></td>
-<td>a <code>q_critic</code> or a <code>v_critic</code></td>
+<td>a <code>q_critic</code>, a <code>v_critic</code> or a <code>vector_critic</code></td>
+</tr>
+<tr>
+<td><code>value_critic</code></td>
+<td>a <code>q_critic</code> or a <code>v_critic</code>: one value per row</td>
 </tr>
 <tr>
 <td><code>scalar_target</code></td>

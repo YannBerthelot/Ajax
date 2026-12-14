@@ -2118,6 +2118,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a phase hands an extension">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#td-jepas-predictors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TD-JEPA's predictors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2951,6 +2968,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a phase hands an extension">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#td-jepas-predictors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TD-JEPA's predictors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3027,7 +3061,7 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 </tr>
 <tr>
 <td><code>on_target</code></td>
-<td>at each critic update</td>
+<td>at each critic update; on TD-JEPA at each predictor's (T_phi's, then T_psi's)</td>
 <td>change the TD or value target, and log metrics</td>
 <td>in list order, each sees the previous result</td>
 </tr>
@@ -3039,7 +3073,7 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 </tr>
 <tr>
 <td><code>critic_objective</code></td>
-<td>at each critic update, on SAC, TD3, CrossQ and PPO</td>
+<td>at each critic update, on SAC, TD3, CrossQ, PPO and TD-JEPA (both predictors)</td>
 <td>replace the critics' mean squared error by another regression loss of their predictions on the targets (<code>EVarEst</code>), reading the extension's state as the previous update left it and the collector's step (a schedule, a temperature or a dual, which its <code>on_target</code> steps); the agent keeps its own factors around it</td>
 <td>one per stack</td>
 </tr>
@@ -3111,8 +3145,8 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 </tr>
 <tr>
 <td><code>optimizer_settings</code></td>
-<td>when the agent is built and when a train call binds its extensions, on every agent but TD-JEPA and the world models (their optimisers are their own)</td>
-<td>set <code>OptimizerConfig</code> fields of one network's optimiser, over the agent's reference: <code>{"critic": {"eps": 1e-3}}</code>, or the critic's <code>rate_scales</code> (<code>CRITIC_OUTPUT_BIAS</code> at 0 freezes its output bias); a network the agent lacks is refused</td>
+<td>when the agent is built and when a train call binds its extensions, on every agent but the world models (their optimisers are their own)</td>
+<td>set <code>OptimizerConfig</code> fields of one network's optimiser, over the agent's reference: <code>{"critic": {"eps": 1e-3}}</code>, or the critic's <code>rate_scales</code> (<code>CRITIC_OUTPUT_BIAS</code> at 0 freezes its output bias; on TD-JEPA, whose "critic" is its predictors, <code>PREDICTOR_OUTPUT_BIAS</code>); a network the agent lacks is refused</td>
 <td>merged; two setting one field differently raise</td>
 </tr>
 </tbody>
@@ -3164,7 +3198,81 @@ theirs:</p>
 <p>PPO and APO add <code>terminated</code>, <code>truncated</code>, <code>gae</code> and <code>values</code> to <code>on_target</code>;
 DQN and PQN add <code>actions</code>, <code>dones</code>, <code>reward_scale</code> and their <code>q_state</code>; APG's
 <code>actor_loss</code> holds its <code>rollout</code> and <code>returns</code>. <code>pi_mean</code> is None for a
-discrete policy.</p>
+discrete policy. TD-JEPA's <code>on_target</code> is its predictors' (next section).</p>
+<h3 id="td-jepas-predictors">TD-JEPA's predictors<a class="headerlink" href="#td-jepas-predictors" title="Permanent link">&para;</a></h3>
+<p>TD-JEPA's predictors are critics of vector targets (the <code>vector_critic</code>
+capability): T_phi(phi(s), a, z) regresses on psi-(s') + gamma (1 - d)
+T_phi-(phi-(s'), a', z), and T_psi likewise with the encoders' roles swapped.
+Its <code>on_target</code> runs once per predictor and update, T_phi's then T_psi's (T_phi's
+alone in the symmetric variant), before that predictor's step, so at the
+parameters the step starts from. Its <code>target</code> is the predictor's regression
+target, <code>[B, D]</code>, and the predictor regresses on the one <code>on_target</code> returns.
+Its batch (<code>ajax.agents.TDJEPA.wiring.PREDICTOR_TARGET_KEYS</code>) holds:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>predictor</code></td>
+<td><code>"phi"</code> (T_phi, on <code>agent_state.critic_state</code>) or <code>"psi"</code> (T_psi, on <code>agent_state.task_state</code>)</td>
+</tr>
+<tr>
+<td><code>observations</code>, <code>next_observations</code>, <code>actions</code></td>
+<td>the batch's rows</td>
+</tr>
+<tr>
+<td><code>rewards</code></td>
+<td>None: no target reads a reward</td>
+</tr>
+<tr>
+<td><code>gamma</code>, <code>dones</code>, <code>terminated</code></td>
+<td>the discount, and where the bootstrap is cut (the terminations)</td>
+</tr>
+<tr>
+<td><code>tasks</code></td>
+<td>the rows' task vectors z, <code>[B, task_dim]</code></td>
+</tr>
+<tr>
+<td><code>next_actions</code></td>
+<td>a' = clip_noise(pi(phi-(s'), z))</td>
+</tr>
+<tr>
+<td><code>target_latents</code></td>
+<td>the other encoder's next latent at its target parameters, <code>[B, D]</code></td>
+</tr>
+<tr>
+<td><code>next_values</code></td>
+<td>the predictor's bootstrap T-(enc-(s'), a', z) before the discount, <code>[B, D]</code>; <code>target</code> is <code>target_latents + gamma (1 - dones) next_values</code></td>
+</tr>
+<tr>
+<td><code>member_predictions()</code></td>
+<td>each member's prediction, <code>[members, B, D]</code></td>
+</tr>
+<tr>
+<td><code>member_features()</code></td>
+<td>the hidden features each member's output layer reads, <code>[members, B, hidden]</code></td>
+</tr>
+</tbody>
+</table>
+<p>The two readers run the predictor at the step's parameters, without a
+gradient, only when called. Each member's output layer maps
+<code>member_features()</code> to <code>member_predictions()</code>: its kernel and bias sit at
+<code>ajax.agents.TDJEPA.networks.PREDICTOR_OUTPUT_BIAS</code> (<code>"predictor/net/head/bias"</code>,
+<code>[members, D]</code>) and the kernel beside it. A metric both predictors' folds log
+under one name is their mean; name it by <code>batch["predictor"]</code> to log each.</p>
+<p><code>critic_objective(predictions, targets)</code> gets the predictions with the members
+first, <code>[members, B, D]</code>, and the targets <code>[B, D]</code>, and replaces both predictors'
+regression loss, the squared error summed over the latent and averaged over
+the members and rows; the encoders' orthonormality terms stay. The objective
+is bound once per update, before T_phi's <code>on_target</code>. <code>optimizer_settings</code>'
+<code>"critic"</code> entry reaches both predictors' optimisers, not the encoders', and
+<code>"actor"</code> the policy's. With <code>rate_scales</code> at 0 on <code>PREDICTOR_OUTPUT_BIAS</code>, an
+extension can step the output bias itself in <code>post_update</code>, from what its
+<code>on_target</code> measured (each member's mean residual per dimension, in its state).</p>
 <p><code>gamma</code> is <code>None</code> for an average-reward agent. <code>dones</code> marks where the
 target cut the bootstrap. <code>targets</code> is the target, held constant. The critic
 (<code>critic_params</code>, or DQN's and PQN's <code>q_state</code>) and the actor

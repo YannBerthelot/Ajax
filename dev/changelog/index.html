@@ -3385,7 +3385,26 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>A run on a Gymnasium environment resumes.</strong> Training on
+<li>
+<p><strong>Extensions reach TD-JEPA's predictors as they reach SAC's critics.</strong>
+  TD-JEPA now folds <code>on_target</code> once per predictor and update (T_phi's, then
+  T_psi's), before its step: the batch holds the predictor's name, its
+  bootstrap and the other encoder's target latent, and readers of each
+  member's predictions and of the hidden features its output layer reads.
+  A <code>critic_objective</code> replaces both predictors' regression loss, and
+  <code>optimizer_settings</code>' <code>"critic"</code> reaches their optimisers
+  (<code>PREDICTOR_OUTPUT_BIAS</code> names their output bias for <code>rate_scales</code>).
+  Without extensions it trains bit for bit as before. The predictors are a
+  new algorithm capability, <code>vector_critic</code>, which gives a run <code>critic</code>;
+  <code>CriticDiagnostics</code>, <code>BiasVoreDecomposition</code>, <code>MCPretrain</code> and <code>EVarEst</code>,
+  which read or fit one value per row, now need the new run capability
+  <code>value_critic</code> (a <code>q_critic</code> or a <code>v_critic</code>) instead, so every agent
+  takes them as before and TD-JEPA refuses them.
+  <code>ajax.latent.losses.latent_td_target</code> and <code>latent_regression_loss</code> are
+  <code>latent_td_loss</code>'s two halves.</p>
+</li>
+<li>
+<p><strong>A run on a Gymnasium environment resumes.</strong> Training on
   <code>"gymnasium:&lt;task&gt;"</code> refused a saved state, whose copies' simulators live
   in Python. Each train call now ends by saving, in the environment state's
   new <code>saved</code> bytes, what every training copy's next step reads: its
@@ -3395,7 +3414,8 @@ PyPI as <code>ajax-rl</code>.</p>
   MuJoCo derives (Ant's reward reads its torso position before stepping)
   are the uncut run's too. A run cut, checkpointed and resumed on Hopper or
   Ant computes the uncut run's evaluations and state exactly, and
-  <code>benchmarks/mujoco_curves.py train --side gymnasium</code> now runs in chunks.</li>
+  <code>benchmarks/mujoco_curves.py train --side gymnasium</code> now runs in chunks.</p>
+</li>
 <li><strong>A resumed run of several seeds runs the fresh run's program.</strong> A
   resume handed every leaf of the state back batched per seed, while a
   fresh run keeps the leaves its seeds share (step and Adam counts)

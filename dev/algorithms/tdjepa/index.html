@@ -1540,6 +1540,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.step_predictor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        step_predictor
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3169,6 +3180,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.step_predictor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        step_predictor
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3258,7 +3280,7 @@ rewards is better served by an offline agent of that task (<a href="../iql/">IQL
 </tr>
 <tr>
 <td>Extension phases</td>
-<td><code>pretrain</code>, <code>post_update</code>, <code>eval_metrics</code>, <code>observe</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code> (<a href="../../guide/compatibility/">which extensions run</a>)</td>
+<td><code>pretrain</code>, <code>post_update</code>, <code>eval_metrics</code>, <code>observe</code>, <code>on_target</code> and <code>critic_objective</code> (its predictors'), <code>optimizer_settings</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code> (<a href="../../developer/extension-phases/#td-jepas-predictors">what the predictors hand an extension</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -3904,7 +3926,9 @@ from.</p>
     <div class="doc doc-contents ">
 
         <p>phi with T_phi, psi with T_psi (none in the symmetric variant),
-each with its EMA target, and the policy, which reads phi's copy.</p>
+each with its EMA target, and the policy, which reads phi's copy. The
+extensions' optimiser settings reach the predictors' optimisers
+("critic") and the policy's ("actor"); the encoders keep their own.</p>
 
 
     </div>
@@ -3939,14 +3963,57 @@ each with its EMA target, and the policy, which reads phi's copy.</p>
 
 
 <a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.update_representations" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">update_representations</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">tasks</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">update_representations</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">agent_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">tasks</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">context</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>phi and T_phi's step and psi and T_psi's, each on its own loss,
 from the state before either; then psi's covariance, on the batch's
-task features before the step.</p>
+task features before the step. key is the update's; returns the
+state, the losses and the extensions' on_target metrics.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.TDJEPA.TDJEPA.TDJEPA.step_predictor" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">step_predictor</span>
+
+
+<a href="#ajax.agents.TDJEPA.TDJEPA.TDJEPA.step_predictor" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">step_predictor</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">context</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">key</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">batch</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">tasks</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">next_actions</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">discount</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">objective</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">agent_state</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">predictor</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">state</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">other</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">orthonormality_weight</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>One encoder and its predictor's step (state; predictor "phi" or
+"psi"), regressed on the other encoder's next latent plus the
+predictor's own bootstrap, as the extensions' on_target adjusts that
+target (adjust_predictor_targets), by their objective where one
+replaces the regression loss, with the encoder's orthonormality term.
+key is the update's. Returns agent_state with the extensions' states
+as on_target left them, the stepped state, (TD loss, orthonormality,
+the latents enc(s)) and on_target's metrics.</p>
 
 
     </div>

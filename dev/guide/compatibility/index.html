@@ -4463,8 +4463,8 @@
 <li><code>BellmanPretrain</code> needs off_policy, replay, target_critic: not on PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete</li>
 <li><code>BellmanPretrain</code> needs replay, target_critic: not on AVG, PQN</li>
 <li><code>BellmanPretrain</code> needs target_critic: not on CrossQ, DreamerV3, DreamerV3/discrete</li>
-<li><code>BiasVoreDecomposition</code> needs critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
-<li><code>BiasVoreDecomposition</code> needs critic, stored_steps: not on APG</li>
+<li><code>BiasVoreDecomposition</code> needs stored_steps, value_critic: not on APG</li>
+<li><code>BiasVoreDecomposition</code> needs value_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>BiasVorePenalty</code> needs critic, scalar_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>BiasVorePenalty</code> needs scalar_target: not on TQC</li>
 <li><code>BumplessTracking</code> needs obs_networks: not on TDMPC2, DreamerV3, DreamerV3/discrete, TDMPC2MultiTask</li>
@@ -4505,16 +4505,16 @@
 <li><code>ConservativeQ</code> needs critic, q_critic: not on UDRL</li>
 <li><code>ConservativeQ</code> needs policy_density: not on TD3</li>
 <li><code>ConservativeQ</code> needs q_critic: not on PPO, APO, REINFORCE, DreamerV3</li>
-<li><code>CriticBlend</code> needs critic, discounted, q_critic, scalar_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
+<li><code>CriticBlend</code> needs critic, discounted, q_critic, scalar_target, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>CriticBlend</code> needs discounted: not on ASAC, RVISAC</li>
 <li><code>CriticBlend</code> needs discounted, q_critic: not on APO, APO/discrete</li>
 <li><code>CriticBlend</code> needs q_critic: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete, DreamerV3, DreamerV3/discrete</li>
 <li><code>CriticBlend</code> needs scalar_target: not on TQC</li>
-<li><code>CriticDiagnostics</code> needs critic, stored_steps: not on APG</li>
+<li><code>CriticDiagnostics</code> needs stored_steps, value_critic: not on APG</li>
 <li><code>EDGEExploration</code> needs continuous_actions: not on UDRL/discrete, DAgger/discrete, DreamerV3/discrete, DQN, PQN</li>
 <li><code>EDGEExploration</code> needs continuous_actions, off_policy: not on PPO/discrete, APO/discrete, REINFORCE/discrete</li>
 <li><code>EDGEExploration</code> needs off_policy: not on APG, PPO, APO, REINFORCE</li>
-<li><code>EVarEst</code> needs critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
+<li><code>EVarEst</code> needs critic, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>EpsilonGreedyPresample</code> needs actor, continuous_actions: not on DQN</li>
 <li><code>EpsilonGreedyPresample</code> needs actor, continuous_actions, replay: not on PQN</li>
 <li><code>EpsilonGreedyPresample</code> needs continuous_actions: not on UDRL/discrete, DAgger/discrete, DreamerV3/discrete</li>
@@ -4570,9 +4570,9 @@
 <li><code>LCBGatedBootstrap</code> needs critic_ensemble, target_critic: not on AVG</li>
 <li><code>LCBGatedBootstrap</code> needs discounted: not on ASAC, RVISAC</li>
 <li><code>LCBGatedBootstrap</code> needs target_critic: not on CrossQ</li>
-<li><code>MCPretrain</code> needs critic, discounted: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>MCPretrain</code> needs discounted: not on ASAC, RVISAC, APO, APO/discrete</li>
-<li><code>MCVarianceCorrection</code> needs critic, critic_ensemble, discounted, q_critic, scalar_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
+<li><code>MCPretrain</code> needs discounted, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
+<li><code>MCVarianceCorrection</code> needs critic, critic_ensemble, discounted, q_critic, scalar_target, value_critic: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>MCVarianceCorrection</code> needs critic_ensemble: not on AVG, DQN, PQN</li>
 <li><code>MCVarianceCorrection</code> needs critic_ensemble, discounted, q_critic: not on APO, APO/discrete</li>
 <li><code>MCVarianceCorrection</code> needs critic_ensemble, q_critic: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete, DreamerV3, DreamerV3/discrete</li>
@@ -4580,22 +4580,22 @@
 <li><code>MCVarianceCorrection</code> needs scalar_target: not on TQC</li>
 <li><code>MEW</code> needs entropy_temperature: not on TD3, IQL, APG, TDMPC2, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete, UDRL, UDRL/discrete, DAgger, DAgger/discrete, DreamerV3, DreamerV3/discrete, DQN, PQN, TDMPC2MultiTask</li>
 <li><code>OnlineBC</code> needs actor, continuous_actions: not on DQN, PQN</li>
-<li><code>OnlineBC</code> needs continuous_actions, critic, discounted, q_critic: not on UDRL/discrete, DAgger/discrete</li>
 <li><code>OnlineBC</code> needs continuous_actions, discounted, q_critic: not on APO/discrete</li>
+<li><code>OnlineBC</code> needs continuous_actions, discounted, q_critic, value_critic: not on UDRL/discrete, DAgger/discrete</li>
 <li><code>OnlineBC</code> needs continuous_actions, q_critic: not on PPO/discrete, REINFORCE/discrete, DreamerV3/discrete</li>
-<li><code>OnlineBC</code> needs critic, discounted, q_critic: not on APG, UDRL, DAgger</li>
 <li><code>OnlineBC</code> needs discounted: not on ASAC, RVISAC</li>
 <li><code>OnlineBC</code> needs discounted, q_critic: not on APO</li>
+<li><code>OnlineBC</code> needs discounted, q_critic, value_critic: not on APG, UDRL, DAgger</li>
 <li><code>OnlineBC</code> needs q_critic: not on PPO, REINFORCE, DreamerV3</li>
 <li><code>OuterLoopReference</code> needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DQN, PQN</li>
 <li><code>OuterLoopReference</code> needs continuous_actions, obs_networks: not on DreamerV3/discrete</li>
 <li><code>OuterLoopReference</code> needs continuous_actions, reward_learning: not on DAgger/discrete</li>
 <li><code>OuterLoopReference</code> needs obs_networks: not on TDMPC2, DreamerV3, TDMPC2MultiTask</li>
 <li><code>OuterLoopReference</code> needs reward_learning: not on DAgger</li>
-<li><code>PhiRefresh</code> needs critic, discounted, one_step_target, q_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
-<li><code>PhiRefresh</code> needs critic, discounted, one_step_target, q_critic, replay: not on APG</li>
 <li><code>PhiRefresh</code> needs discounted: not on ASAC, RVISAC</li>
 <li><code>PhiRefresh</code> needs discounted, one_step_target, q_critic, replay: not on APO, APO/discrete</li>
+<li><code>PhiRefresh</code> needs discounted, one_step_target, q_critic, replay, value_critic: not on APG</li>
+<li><code>PhiRefresh</code> needs discounted, one_step_target, q_critic, value_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>PhiRefresh</code> needs one_step_target: not on TDMPC2, TDMPC2MultiTask</li>
 <li><code>PhiRefresh</code> needs one_step_target, q_critic: not on DreamerV3, DreamerV3/discrete</li>
 <li><code>PhiRefresh</code> needs one_step_target, q_critic, replay: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete</li>
@@ -4639,10 +4639,10 @@
 <li><code>TargetBC</code> needs next_action_target, q_critic: not on DreamerV3</li>
 <li><code>TargetBC</code> needs next_action_target, q_critic, replay: not on PPO, REINFORCE</li>
 <li><code>TargetBC</code> needs replay: not on AVG</li>
-<li><code>ValueBox</code> needs critic, discounted, off_policy, q_critic: not on APG</li>
-<li><code>ValueBox</code> needs critic, discounted, q_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>ValueBox</code> needs discounted: not on ASAC, RVISAC</li>
 <li><code>ValueBox</code> needs discounted, off_policy, q_critic: not on APO, APO/discrete</li>
+<li><code>ValueBox</code> needs discounted, off_policy, q_critic, value_critic: not on APG</li>
+<li><code>ValueBox</code> needs discounted, q_critic, value_critic: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>ValueBox</code> needs off_policy, q_critic: not on PPO, PPO/discrete, REINFORCE, REINFORCE/discrete</li>
 <li><code>ValueBox</code> needs q_critic: not on DreamerV3, DreamerV3/discrete</li>
 <li><code>ValueCentering</code> needs critic, discounted, one_step_target: not on APG, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>

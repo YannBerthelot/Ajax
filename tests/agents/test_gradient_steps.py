@@ -9,8 +9,13 @@ gradient_steps; the replay ratio of D'Oro et al., 2023; REDQ, Chen et al.,
   times; under "update" the actor and the temperature step G times too,
   under "critic" once, on the tick's last update;
 - the tick's G updates read G batches, each sampled for its own update;
+- each update is a whole update for the extensions: their on_target and
+  critic_objective run on every one, and the state on_target returns
+  carries over to the next (an objective or a KPI with memory, the EVarEst
+  study's T14);
+- an evaluation logs the tick's last update;
 - the extensions' post_update runs once a tick, after its last update;
-- a run split in two calls trains as the uninterrupted run;
+- a run checkpointed mid-run and resumed trains as the uninterrupted run;
 - gradient_steps below 1, and "critic" on an agent with no actor step to
   leave out (DQN), are refused as the agent is built.
 
@@ -31,7 +36,9 @@ import numpy as np
 import pytest
 
 import ajax
+from ajax.checkpoint import restore_into, save_checkpoint
 from ajax.extensions.base import Extension
+from ajax.logging.wandb_logging import LoggingConfig
 from tests.probing.readouts import differing_leaves
 
 G = 3
@@ -136,14 +143,86 @@ def test_the_extensions_post_update_runs_once_a_tick_after_its_last_update(
     assert post_updates == [16]
 
 
-def test_a_run_split_in_two_calls_trains_as_the_uninterrupted_run() -> None:
-    """Catches a tick's gradient steps drawing on a stream the call restarts
-    (a resumed run then samples other batches)."""
-    agent = ajax.SAC(**SAC, gradient_steps=2, gradient_steps_repeat="critic")
+@dataclass(frozen=True)
+class Tally(Extension):
+    """Counts its on_target calls in its own state, which it logs, and
+    records each critic_objective call; the targets and the loss stay the
+    agent's."""
+
+    name: str = "tally"
+
+    def init_state(self, agent_state: Any, rng: jax.Array) -> Any:
+        return jnp.zeros(())
+
+    def on_target(self, agent_state, ext_state, batch, target, context):  # type: ignore[no-untyped-def]
+        return target, {"tally/on_target": ext_state + 1}, ext_state + 1
+
+    def critic_objective(self, predictions, targets, ext_state, context):  # type: ignore[no-untyped-def]
+        jax.debug.callback(lambda: OBJECTIVES.append(1), ordered=True)
+        return jnp.mean((predictions - targets) ** 2)
+
+
+OBJECTIVES: list[int] = []
+
+
+def tallied(gradient_steps: int) -> tuple[float, int, np.ndarray]:
+    """After 12 env steps, evaluated every 4: Tally's count, its objective's
+    calls and the counts the evaluations logged."""
+    OBJECTIVES.clear()
+    agent = ajax.SAC(
+        **SAC,
+        extensions=(Tally(),),
+        gradient_steps=gradient_steps,
+        gradient_steps_repeat="critic",
+    )
+    logging = LoggingConfig(log_frequency=4, backends=())
+    state, out = agent.train(seed=[0], n_timesteps=12, logging_config=logging)
+    jax.effects_barrier()
+    count = float(np.asarray(state.ext_state[0]).ravel()[0])
+    return count, len(OBJECTIVES), np.asarray(out["tally/on_target"]).ravel()
+
+
+@pytest.fixture(scope="module")
+def tallies() -> dict[int, tuple[float, int, np.ndarray]]:
+    return {1: tallied(1), G: tallied(G)}
+
+
+def test_every_gradient_step_runs_the_extensions_with_their_state_carried(
+    tallies: dict[int, tuple[float, int, np.ndarray]],
+) -> None:
+    """Catches an extension seeing one update a tick (its target or loss left
+    out of the earlier steps), or its state reset between the steps."""
+    count, objectives, _ = tallies[1]
+    assert count == objectives > 0  # one of each per update at G = 1
+    assert tallies[G][:2] == (G * count, G * objectives)
+
+
+def test_an_evaluation_logs_the_ticks_last_update(
+    tallies: dict[int, tuple[float, int, np.ndarray]],
+) -> None:
+    """Catches the logs keeping a tick's first update (or an earlier step's
+    metrics): the count logged would then be G (n - 1) + 1, not G n."""
+    logged_once, logged = tallies[1][2], tallies[G][2]
+    np.testing.assert_array_equal(logged, G * logged_once)
+
+
+def test_a_run_checkpointed_mid_run_resumes_as_the_uninterrupted_run(
+    tmp_path: Any,
+) -> None:
+    """Catches a tick's gradient steps drawing on a stream the call restarts,
+    or extension state a checkpoint drops (a resumed run then samples other
+    batches or counts from zero)."""
+    agent = ajax.SAC(
+        **SAC, extensions=(Tally(),), gradient_steps=2, gradient_steps_repeat="critic"
+    )
     options: dict[str, Any] = {"logging_config": None, "total_timesteps": 12}
     full, _ = agent.train(seed=[0], n_timesteps=12, **options)
     first, _ = agent.train(seed=[0], n_timesteps=6, **options)
-    split, _ = agent.train(seed=[0], n_timesteps=6, initial_state=first, **options)
+    path = str(tmp_path / "checkpoint.pkl")
+    save_checkpoint(first, path)
+    skeleton, _ = agent.train(seed=[0], n_timesteps=0, **options)
+    restored = restore_into(skeleton, path)
+    split, _ = agent.train(seed=[0], n_timesteps=6, initial_state=restored, **options)
     assert not differing_leaves(full, split)
 
 

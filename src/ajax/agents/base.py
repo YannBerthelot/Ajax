@@ -2,6 +2,8 @@ import copy
 import difflib
 import inspect
 import os
+import time
+import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
 from types import MappingProxyType
@@ -61,6 +63,7 @@ from ajax.extensions.base import (
 from ajax.extensions.capabilities import NotWired, run_capabilities
 from ajax.interrupt import (
     SAVE_SECONDS,
+    SLOW_SAVE_SECONDS,
     StopRequest,
     TrainingInterrupted,
     joined_evaluations,
@@ -1620,7 +1623,15 @@ class ActorCritic:
                 if stop.stopped_at is None:
                     break
                 record = {"call": call, "out": out, "piece": stop.piece}
+                began = time.monotonic()
                 save_checkpoint(state, path, self, call=record)
+                if time.monotonic() - began > SLOW_SAVE_SECONDS:
+                    warnings.warn(
+                        f"Saving {path} took {time.monotonic() - began:.0f} s: a"
+                        " stop on SIGTERM may not finish within a reboot's grace"
+                        " (about 90 s on bob).",
+                        stacklevel=2,
+                    )
                 if stop.signum is not None:
                     raise TrainingInterrupted(path, stop.signum)
                 stop.saved()

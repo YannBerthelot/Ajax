@@ -28,6 +28,9 @@ PIECE_SECONDS = 30.0
 PROBE_TICKS = 16
 #: train's checkpoint_every by default: the training time between saves.
 SAVE_SECONDS = 900.0
+#: A save slower than this warns: half a reboot's grace (about 90 s on bob).
+#: Measured on bob, 12-14: 4 GB save in 0.9 s, 2.1 s with fsync.
+SLOW_SAVE_SECONDS = 45.0
 
 
 class TrainingInterrupted(KeyboardInterrupt):
@@ -163,6 +166,7 @@ def joined_evaluations(saved: Any, new: Any) -> Any:
 __all__ = [
     "PIECE_SECONDS",
     "SAVE_SECONDS",
+    "SLOW_SAVE_SECONDS",
     "StopRequest",
     "TrainingInterrupted",
     "stop_on_signals",

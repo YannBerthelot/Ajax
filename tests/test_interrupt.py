@@ -216,3 +216,20 @@ def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(tmp_pa
     for name, values in whole_out.items():
         np.testing.assert_allclose(out[name], values, **close, err_msg=name)
     np.testing.assert_array_equal(state.rng, whole.rng)
+
+
+def test_a_save_slower_than_the_grace_allows_warns(tmp_path, monkeypatch):
+    """Catches a save too slow for a reboot's grace passing silently: the
+    owner then learns only after a reboot that the run was lost."""
+    import ajax.agents.base as base
+
+    monkeypatch.setattr(base, "SLOW_SAVE_SECONDS", -1.0)  # any save is slow
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
+    with pytest.warns(UserWarning, match="grace"):
+        agent.train(
+            seed=[0],
+            n_timesteps=32 * 4,
+            logging_config=evaluations(),
+            checkpoint_path=str(tmp_path / "run.ckpt"),
+            checkpoint_every=0.0,
+        )

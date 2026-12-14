@@ -196,10 +196,7 @@ def reaches_multiple(every: int, before: Any, count: int) -> Union[bool, Any]:
 
 def all_of(*conditions: Union[bool, jax.Array]) -> Union[bool, jax.Array]:
     """Whether every condition holds; the Python Trues among them (no gate)
-    add nothing to the program, and with nothing else left it is True. A
-    Python False among them (a step left out before the run) is False."""
-    if any(condition is False for condition in conditions):
-        return False
+    add nothing to the program, and with nothing else left it is True."""
     gates = [condition for condition in conditions if condition is not True]
     if not gates:
         return True
@@ -225,9 +222,7 @@ def run_actor_if(
     runs as it is, its metrics kept only with keep: an agent that keeps
     them (keeps_actor_metrics) and whose gate is open at every update
     (ReplayAgent.from_update_start) keeps the state's slot, so its state,
-    and a checkpoint of it, has the gated run's structure. The Python
-    False (a gradient step leaving the actor out) skips the step with no
-    gate and leaves the state as it is."""
+    and a checkpoint of it, has the gated run's structure."""
     if condition is True:
         stepped, metrics = update(agent_state)
         if keep:
@@ -236,8 +231,6 @@ def run_actor_if(
     kept = agent_state.last_actor_metrics
     if kept is None:  # a state the loop gave no slot (a direct call)
         kept = unevaluated(jax.eval_shape(update, agent_state)[1])
-    if condition is False:
-        return agent_state, kept
 
     def step_and_keep() -> tuple[Any, Any]:
         stepped, metrics = update(agent_state)

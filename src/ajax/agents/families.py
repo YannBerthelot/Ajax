@@ -1504,8 +1504,8 @@ class ReplayAgent(
         """The agent as a tick's gradient steps before its last update it
         under gradient_steps_repeat "critic": policy_update_due and
         temperature_update_due are the Python False, so its update steps
-        the critics alone and keeps no actor step (SAC's, computed for its
-        temperature, is then dropped). A copy, as before_env_steps's."""
+        the critics alone and keeps no actor step (one computed for the
+        temperature, as SAC's, is dropped). A copy, as before_env_steps's."""
         critics_alone: Any = copy.copy(self)
         critics_alone.leaves_actor_out = True
         return critics_alone
@@ -1533,16 +1533,22 @@ class ReplayAgent(
             return mirror_shared_encoder(agent_state), aux
 
         def update(agent_state: Any, _transition: Any) -> tuple[Any, Any]:
-            if online.keeps_actor_metrics():
-                # The loop reads the slot's structure off one tick's update
-                # on a state without it (one_update); the steps' scan keeps
-                # one structure.
-                agent_state = with_actor_metrics_slot(
-                    agent_state, lambda state: online.update(state, context)[0]
-                )
-            return update_steps.scan_on_indexed_keys(
-                earlier_step, agent_state, gradient_steps, updating(online)
+            # The steps' scan carries one structure, but an update skipping
+            # its actor's step (a policy delay, each earlier step under
+            # "critic") writes the slot of the actor's last metrics
+            # (update_steps.run_actor_if): the state gets it first, as the
+            # loop's one_update reads it, and an agent keeping no actor
+            # metrics drops it after.
+            slotted = with_actor_metrics_slot(
+                agent_state, lambda state: earlier.update(state, context)[0]
             )
+            stepped, aux = update_steps.scan_on_indexed_keys(
+                earlier_step, slotted, gradient_steps, updating(online)
+            )
+            if agent_state.last_actor_metrics is None:
+                if not online.keeps_actor_metrics():
+                    stepped = stepped.replace(last_actor_metrics=None)
+            return stepped, aux
 
         return update
 

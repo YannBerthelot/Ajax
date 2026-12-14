@@ -566,11 +566,12 @@ def test_a_stable_baselines3_argument_says_where_ajax_takes_it(argument, where):
 
 
 def test_a_stable_baselines3_name_like_no_ajax_one_points_to_the_sb3_page():
-    """SAC's gradient_steps resembles n_step (n-step returns), which it is not."""
+    """PPO's gradient_steps resembles n_steps (the rollout's length), which it
+    is not (the replay agents take gradient_steps itself)."""
     with pytest.raises(TypeError) as refusal:
-        SAC("Pendulum-v1", gradient_steps=1)
+        PPO("CartPole-v1", gradient_steps=1)
     assert SB3_PAGE in str(refusal.value)
-    assert "n_step" not in str(refusal.value)
+    assert "n_steps" not in str(refusal.value)
 
 
 @pytest.mark.parametrize(

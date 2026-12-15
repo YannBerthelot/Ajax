@@ -17,6 +17,7 @@ from ajax.agents.devices import (
     cpu_device_count_chosen,
     cpu_devices_to_split,
     cpu_split_hint,
+    member_batched,
     train_in_groups,
     train_on_devices,
     usable_cores,
@@ -351,25 +352,6 @@ def check_seeded_env(in_python: bool, logging_config: Any) -> None:
             "An env varying with the seed (for_seed) evaluates each seed in"
             " its own program: it takes no evaluation_device."
         )
-
-
-def member_batched(state: Any) -> list[bool]:
-    """Whether each leaf of a state train returned holds a row per member
-    (its leading axis), by vmap's own rule: what a member sees of the leaf
-    under ``jax.vmap`` is one dimension smaller. A pytree may keep leaves
-    every member shares, which vmap never batches: MuJoCo Warp's DataWarp
-    keeps one contact buffer and its counters for all worlds
-    (mujoco.mjx.warp.types.DATA_NON_VMAP)."""
-    leaves = jax.tree.leaves(state)
-    seen: list[tuple] = []
-
-    def record(member: Any) -> int:
-        seen.extend(np.shape(leaf) for leaf in jax.tree.leaves(member))
-        return 0
-
-    if leaves:
-        jax.eval_shape(jax.vmap(record), state)
-    return [np.shape(leaf) != shape for leaf, shape in zip(leaves, seen, strict=True)]
 
 
 def one_member(state: Any, member: int) -> Any:

@@ -43,9 +43,14 @@ def host_gather(ring: jax.Array, rows: jax.Array) -> jax.Array:
     )
     index = jax.device_put(rows.reshape(-1, 1), HOST)
     out = lax.gather(flat, index, dims, (1, *flat.shape[1:]), mode="promise_in_bounds")
-    return jax.device_put(out, jax.memory.Space.Device).reshape(
-        *rows.shape, *flat.shape[1:]
-    )
+    # A workaround for XLA's GPU host offloading: a reshape after the move
+    # that only adds or drops unit axes (a [B, 1] field read as [B], or the
+    # reverse) becomes a bitcast of the gather itself, still in host memory,
+    # which layout assignment then refuses ("Bitcast cannot have different
+    # memory spaces"). The barrier keeps the moved rows a device array of
+    # their own; the values are the same.
+    out = lax.optimization_barrier(jax.device_put(out, jax.memory.Space.Device))
+    return out.reshape(*rows.shape, *flat.shape[1:])
 
 
 def host_scatter(

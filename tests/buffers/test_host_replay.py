@@ -9,7 +9,9 @@ Contract (the option's docstring: "the same batches for the same keys"):
 - a resumed run's replay goes where the agent keeps it and grows there,
   keeping its rows;
 - an agent trained with the option ends in the state its device run does,
-  its ring in pinned host memory.
+  its ring in pinned host memory;
+- a sampled field reads as any device array: on a GPU, a [B, 1] field
+  reshaped to [B], indexed or kept compiles (large tests, skipped without one).
 The reference is flashbax's add and sample on a device ring, the code every
 replay agent ran before the option.
 """
@@ -24,8 +26,9 @@ import numpy as np
 import pytest
 
 from ajax import SAC
-from ajax.buffers.host import is_on_host
+from ajax.buffers.host import HOST, host_gather, is_on_host
 from ajax.buffers.utils import (
+    BEHAVIOUR_FIELDS,
     add_rows,
     get_buffer,
     grow_replay,
@@ -33,6 +36,7 @@ from ajax.buffers.utils import (
     placed_replay,
 )
 from ajax.environments.create import build_env_from_id
+from ajax.extensions.base import Extension
 from ajax.state import EnvironmentConfig
 
 #: Rows per env each ring holds: 5 steps fill part of it, 13 wrap it.
@@ -175,3 +179,77 @@ def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
     moved, _ = on_host.train(n_timesteps=40, initial_state=device, **run)
     assert is_on_host(ring(moved))
     assert jnp.shape(ring(moved)) == (2, 2, 100, 3)  # buffer_size // n_envs
+
+
+#: Ways an agent or an extension reads a [B, 1] field: as [B], by its one
+#: column, as it is.
+READS = {
+    "reshaped": lambda rows: rows.reshape(rows.shape[0]),
+    "indexed": lambda rows: rows[..., 0],
+    "kept": lambda rows: rows * jnp.ones((rows.shape[0], 1)),
+}
+
+
+@pytest.mark.parametrize("read", list(READS))
+@pytest.mark.parametrize("members", [1, 4], ids=["one", "vmapped"])
+def test_a_one_wide_field_from_a_host_ring_reads_like_a_device_array(
+    read: str, members: int
+) -> None:
+    """Catches the GPU compile error of a [B, 1] field read as [B] (the
+    behaviour log-probability, read so by the EVarEst study's RatioMSE:
+    "Bitcast cannot have different memory spaces"): the reshape became a
+    bitcast of the gather still in host memory. On the CPU, which compiled
+    it, it checks the rows."""
+    # Member m's ring holds m * 64 + r in row r; each member reads rows
+    # 0, 2, ..., 62, whose sum is 32 * 64 * m + 992.
+    ring = np.arange(members * 64.0, dtype=np.float32).reshape(members, 1, 64, 1)
+    rows = jnp.tile(jnp.arange(0, 64, 2), (members, 1))
+
+    def total(ring: jax.Array, rows: jax.Array) -> jax.Array:
+        return jnp.sum(READS[read](host_gather(ring, rows)))
+
+    got = jax.jit(jax.vmap(total))(jax.device_put(ring, HOST), rows)
+
+    np.testing.assert_array_equal(np.asarray(got), 2048.0 * np.arange(members) + 992)
+
+
+class ReadsTheBehaviourLogProb(Extension):
+    """A critic loss of zero times the stored log-probability, read as [B]
+    as the EVarEst study's RatioMSE reads it, so that its gather stays in
+    the program."""
+
+    name = "reads_behaviour_log_prob"
+    buffer_fields = BEHAVIOUR_FIELDS
+    keys = frozenset({"actions", "critic_params", *BEHAVIOUR_FIELDS})
+    batch_keys = {"critic_loss": keys}
+
+    def critic_loss(self, agent_state, ext_state, batch, context):
+        log_b = batch["behaviour_log_prob"].reshape(batch["actions"].shape[0])
+        known = jnp.where(jnp.isfinite(log_b), log_b, 0.0)
+        params = sum(jnp.sum(x) for x in jax.tree.leaves(batch["critic_params"]))
+        return 0.0 * jax.lax.stop_gradient(jnp.mean(known)) * params
+
+
+@pytest.mark.large
+@pytest.mark.skipif(jax.default_backend() != "gpu", reason="needs a GPU")
+def test_sac_reading_a_behaviour_field_from_a_host_replay_trains_on_a_gpu() -> None:
+    """Catches the study's failure itself: SAC with its replay on the host,
+    two seeds and an extension reading behaviour_log_prob as [B] did not
+    compile on a GPU. Its warm-up rows hold the uniform density's log."""
+    agent = SAC(
+        "Pendulum-v1",
+        n_envs=1,
+        buffer_size=200,
+        batch_size=8,
+        learning_starts=20,
+        replay_on_host=True,
+        extensions=(ReadsTheBehaviourLogProb(),),
+    )
+
+    state, _ = agent.train(seed=[0, 1], n_timesteps=40, logging_config=None)
+
+    replay = state.collector_state.buffer_state
+    assert replay is not None
+    ring = replay.experience["behaviour_log_prob"]
+    uniform = np.float32(-np.log(2.0))  # Pendulum's one action dimension on [-1, 1]
+    np.testing.assert_array_equal(np.asarray(ring)[:, 0, :20, 0], uniform)

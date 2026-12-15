@@ -240,6 +240,23 @@ def test_an_array_kept_for_the_whole_batch_passes_through_the_reset():
     np.testing.assert_array_equal(state.data["contacts"], np.full((2, 5), 7.0))
 
 
+def test_each_trace_of_a_step_stages_the_same_program():
+    """Catches the first trace of a step holding ops the later ones lack:
+    the reset the wrapper reads its shapes from was made, on the step's
+    first trace, with a key built in that trace. The one-program sweep's
+    check compares two traces of a member, so it refused every field on
+    the Playground and gymnasium-mjx tasks (SAC on CartpoleBalance, and on
+    Hopper with Warp physics)."""
+    wrapper = FreshAutoResetWrapper(_BatchBufferEnv())
+    state = wrapper.reset(jax.random.split(jax.random.PRNGKey(0), N_ENVS))
+    ends_first_episode = jnp.array([1.0, 0.0])
+
+    first = jax.make_jaxpr(wrapper.step)(state, ends_first_episode)
+    second = jax.make_jaxpr(wrapper.step)(state, ends_first_episode)
+
+    assert str(first) == str(second)
+
+
 def _fn(keys):
     """Deterministic in ``keys``; returns a pytree to exercise the zeros."""
     return {"a": keys.astype(jnp.float32).sum(-1), "b": jnp.ones(keys.shape[0])}

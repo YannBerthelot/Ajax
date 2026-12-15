@@ -3392,7 +3392,16 @@ PyPI as <code>ajax-rl</code>.</p>
   seeds holds leaves without a row per seed. Resuming it failed with an
   IndexError, and <code>agent.policy(state, seed_index)</code> sliced those leaves as
   if they had one. Both now ask vmap which leaves hold a row per member
-  (<code>ajax.agents.base.member_batched</code>) and keep the others whole.</p>
+  (<code>ajax.agents.devices.member_batched</code>) and keep the others whole.</p>
+</li>
+<li>
+<p><strong>A run on MuJoCo Warp trains and resumes in groups or over devices.</strong>
+  With <code>runs_at_once</code> or <code>devices</code>, train joined the parts' results leaf by
+  leaf: two groups of one seed returned Warp's shared contact buffer twice
+  its size (and its counters twice), and a resume cut it by seed, which
+  Warp refused ("does not match naconmax"). The parts now take the rows of
+  the leaves vmap batches and a copy of the others, and the joined state
+  keeps one shared buffer, shaped as in a run of all the seeds at once.</p>
 </li>
 <li>
 <p><strong>An environment can vary with the run's seed.</strong> Under train's seed vmap

@@ -2146,6 +2146,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What an extension declares">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-behaviour-distribution-of-a-row" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The behaviour distribution of a row
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -2996,6 +3013,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What an extension declares">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-behaviour-distribution-of-a-row" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The behaviour distribution of a row
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -3181,12 +3215,12 @@ theirs:</p>
 <tr>
 <td><code>on_target</code></td>
 <td><code>observations</code>, <code>next_observations</code>, <code>rewards</code>, <code>gamma</code></td>
-<td><code>actions</code>, <code>dones</code>, <code>reward_scale</code>, <code>raw_next_observations</code>, <code>next_a_expert</code>, <code>next_action</code> (None where nothing stores them), <code>next_actions</code>, <code>critic_subset</code></td>
+<td><code>actions</code>, <code>dones</code>, <code>reward_scale</code>, <code>raw_next_observations</code>, <code>next_a_expert</code>, <code>next_action</code>, <code>behaviour_loc</code>, <code>behaviour_log_scale</code>, <code>behaviour_log_prob</code> (None where nothing stores them), <code>next_actions</code>, <code>critic_subset</code></td>
 </tr>
 <tr>
 <td><code>critic_loss</code></td>
 <td><code>observations</code>, <code>targets</code></td>
-<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code></td>
+<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code>, <code>behaviour_loc</code>, <code>behaviour_log_scale</code>, <code>behaviour_log_prob</code></td>
 </tr>
 <tr>
 <td><code>actor_loss</code></td>
@@ -3286,7 +3320,9 @@ the indices of the target critics whose minimum the target took, where it
 took a random subset of them (REDQ's), and None where it took all of them.
 <code>replay_slots</code> is each row's place in the replay
 (<code>ajax.buffers.utils.REPLAY_SLOT</code>), the same each time the row is drawn,
-whatever its values round to (None without a replay).
+whatever its values round to (None without a replay). The <code>behaviour_*</code>
+keys hold, per row, the distribution its stored action was drawn from (the
+<code>buffer_fields</code> below).
 An agent's own keys are in its <code>phase_batch_keys</code>.</p>
 <p>An extension never falls back to adding nothing, so a misplaced extension
 cannot look like a result. One declaring the keys it reads (<code>batch_keys</code>) is
@@ -3306,7 +3342,7 @@ which the agent reads when it is built:</p>
 <tbody>
 <tr>
 <td><code>buffer_fields</code></td>
-<td>replay fields beyond the agent's own that the extension reads: <code>raw_next_obs</code> (the environment's own next observation), <code>next_action</code> or <code>return_to_go</code>. An agent stores one only when an extension declares it, and refuses an extension needing one it cannot store; SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store <code>raw_next_obs</code>.</td>
+<td>replay fields beyond the agent's own that the extension reads: <code>raw_next_obs</code> (the environment's own next observation), <code>next_action</code> or <code>return_to_go</code>. An agent stores one only when an extension declares it, and refuses an extension needing one it cannot store; SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store <code>raw_next_obs</code>. SAC, ASAC, RVISAC, REDQ, CrossQ and TQC, whose actor is a tanh-squashed Gaussian, also store <code>behaviour_loc</code>, <code>behaviour_log_scale</code> and <code>behaviour_log_prob</code> (below).</td>
 </tr>
 <tr>
 <td><code>expert_fields</code></td>
@@ -3324,40 +3360,78 @@ which the agent reads when it is built:</p>
 <td><code>uses_expert_actions_as_policy_actions()</code></td>
 <td>the extension puts an expert's actions where the policy's go: as the actor's target, or as an action its critics score. Gain mode refuses it, since there the policy chooses gains.</td>
 </tr>
+</tbody>
+</table>
+<h3 id="the-behaviour-distribution-of-a-row">The behaviour distribution of a row<a class="headerlink" href="#the-behaviour-distribution-of-a-row" title="Permanent link">&para;</a></h3>
+<p>An off-policy correction (Retrace, ReF-ER, V-trace) reweights a row by how
+likely its action was under the policy that acted. The agents with a
+tanh-squashed Gaussian actor record that policy per row when an extension
+declares the fields (<code>ajax.buffers.utils.BEHAVIOUR_FIELDS</code>), in agent units,
+as the actor that drew the action built them:</p>
+<table>
+<thead>
 <tr>
-<td><code>requires</code></td>
-<td>the capabilities it needs beyond those its phases imply (<code>needs()</code> returns them all; an extension whose needs depend on its options overrides it).</td>
+<th>Field</th>
+<th>Shape</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>behaviour_loc</code></td>
+<td><code>[action_dim]</code></td>
+<td>the pre-tanh Gaussian's mean</td>
 </tr>
 <tr>
-<td><code>provides</code></td>
-<td>the capabilities it gives the rest of its stack: <code>MCPretrain</code> provides <code>phi_star</code>.</td>
+<td><code>behaviour_log_scale</code></td>
+<td><code>[action_dim]</code></td>
+<td>its log standard deviation</td>
 </tr>
 <tr>
-<td><code>context</code></td>
-<td>the agent-context keys it cannot work without (<code>bind_to_agent</code>); an agent's <code>extension_context</code> lists those it binds.</td>
-</tr>
-<tr>
-<td><code>pretrain_context</code></td>
-<td>the <code>ExtensionContext</code> fields its <code>pretrain</code> reads (<code>update</code>, <code>buffer</code>: <code>PriorData</code>); an agent's <code>pretrain_context</code> lists those its loop fills.</td>
-</tr>
-<tr>
-<td><code>batch_keys</code></td>
-<td>per phase, the batch keys it reads beyond those every agent folding the phase passes (<code>reads()</code> returns them).</td>
-</tr>
-<tr>
-<td><code>reads_step_in_episode</code></td>
-<td>the extension reads each copy's step within its episode, which the agent then counts.</td>
-</tr>
-<tr>
-<td><code>reads_last_rollout</code></td>
-<td>the extension reads the agent's latest rollout (<code>state.last_rollout</code>), which an on-policy or incremental agent then keeps.</td>
-</tr>
-<tr>
-<td><code>action_slot</code></td>
-<td>where in the shared collector's action stage its <code>action</code> runs, before or after the warm-up's choice.</td>
+<td><code>behaviour_log_prob</code></td>
+<td><code>[1]</code></td>
+<td>the log-density of the stored action, the tanh's Jacobian included, summed over the action's dimensions</td>
 </tr>
 </tbody>
 </table>
+<p>A row whose stored action is not the actor's draw holds:</p>
+<table>
+<thead>
+<tr>
+<th>The row stores</th>
+<th><code>behaviour_loc</code>, <code>behaviour_log_scale</code></th>
+<th><code>behaviour_log_prob</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the uniform warm-up's draw</td>
+<td>NaN</td>
+<td><code>-action_dim * log 2</code>, the uniform density on <code>[-1, 1]^action_dim</code></td>
+</tr>
+<tr>
+<td>an expert's or a warm-up chooser's action, one an <code>action</code>, <code>transform_action</code> or <code>choose_replay_action</code> extension put there, a prefill's or a dataset's row</td>
+<td>NaN</td>
+<td>NaN</td>
+</tr>
+</tbody>
+</table>
+<p>Which draw a row stores is read off its bits: two continuous draws are never
+equal. Gain mode, a residual policy and CHEQ store the draw itself (the
+actor's, or the warm-up's) and execute another action made from it, so their
+rows hold that draw's values.
+The fields cost <code>2 * action_dim + 1</code> floats per row. An agent refuses them
+where a row holds no single draw: with memory (replayed windows) or with
+SAC's <code>n_step</code> above 1. Each is a <code>None</code> key in the <code>on_target</code> and
+<code>critic_loss</code> batches of a run that does not store it.
+| <code>requires</code> | the capabilities it needs beyond those its phases imply (<code>needs()</code> returns them all; an extension whose needs depend on its options overrides it). |
+| <code>provides</code> | the capabilities it gives the rest of its stack: <code>MCPretrain</code> provides <code>phi_star</code>. |
+| <code>context</code> | the agent-context keys it cannot work without (<code>bind_to_agent</code>); an agent's <code>extension_context</code> lists those it binds. |
+| <code>pretrain_context</code> | the <code>ExtensionContext</code> fields its <code>pretrain</code> reads (<code>update</code>, <code>buffer</code>: <code>PriorData</code>); an agent's <code>pretrain_context</code> lists those its loop fills. |
+| <code>batch_keys</code> | per phase, the batch keys it reads beyond those every agent folding the phase passes (<code>reads()</code> returns them). |
+| <code>reads_step_in_episode</code> | the extension reads each copy's step within its episode, which the agent then counts. |
+| <code>reads_last_rollout</code> | the extension reads the agent's latest rollout (<code>state.last_rollout</code>), which an on-policy or incremental agent then keeps. |
+| <code>action_slot</code> | where in the shared collector's action stage its <code>action</code> runs, before or after the warm-up's choice. |</p>
 <p><code>φ*</code> is a separate critic fitted to an expert's returns before training.
 <code>MCPretrain</code> fits it (it provides <code>phi_star</code>); <code>OnlineBC</code>, <code>CriticBlend</code>,
 <code>MCVarianceCorrection</code>, <code>ValueBox</code> and <code>PhiRefresh</code> read it (they require

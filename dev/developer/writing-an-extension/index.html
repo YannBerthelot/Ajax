@@ -3437,12 +3437,12 @@ lists:</p>
 <tr>
 <td><code>on_target</code></td>
 <td><code>observations</code>, <code>next_observations</code>, <code>rewards</code>, <code>gamma</code></td>
-<td><code>actions</code>, <code>dones</code>, <code>reward_scale</code>, <code>raw_next_observations</code>, <code>next_a_expert</code>, <code>next_action</code> (<code>TARGET_KEYS</code>)</td>
+<td><code>actions</code>, <code>dones</code>, <code>reward_scale</code>, <code>raw_next_observations</code>, <code>next_a_expert</code>, <code>next_action</code>, the <code>behaviour_*</code> fields (<code>TARGET_KEYS</code>)</td>
 </tr>
 <tr>
 <td><code>critic_loss</code></td>
 <td><code>observations</code>, <code>targets</code></td>
-<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code> (<code>CRITIC_LOSS_KEYS</code>)</td>
+<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code>, the <code>behaviour_*</code> fields (<code>CRITIC_LOSS_KEYS</code>)</td>
 </tr>
 <tr>
 <td><code>actor_loss</code></td>
@@ -3462,7 +3462,7 @@ target <code>on_target</code> returned, held constant. The critic and actor para
 (<code>critic_params</code>, <code>q_state</code>, <code>actor_params</code>) are the ones being
 differentiated. <code>raw_observations</code> is <code>None</code> in a replay agent's run without
 an expert, whose replay does not keep them, and so are the stored fields
-(<code>next_action</code>, <code>return_to_go</code>, ...) a run does not store. <code>replay_slots</code> is
+(<code>next_action</code>, <code>return_to_go</code>, the <code>behaviour_*</code> fields, ...) a run does not store. <code>replay_slots</code> is
 each row's place in the replay (<code>ajax.buffers.utils.REPLAY_SLOT</code>), the same
 each time the row is drawn, whatever its values round to: what a draw per
 row seeds on (CHEQ's masks); None for an agent without a replay. An agent may add
@@ -3636,7 +3636,7 @@ context it binds, its batches and replay fields;
 <tr>
 <td><code>buffer_fields</code> (class attribute, a frozenset)</td>
 <td>replay fields beyond the agent's own that the extension reads, such as <code>raw_next_obs</code>, the environment's own next observation</td>
-<td>stores them only when an extension declares them; rejects the ones it cannot store (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store <code>raw_next_obs</code>)</td>
+<td>stores them only when an extension declares them; rejects the ones it cannot store (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store <code>raw_next_obs</code>; the six with a tanh-squashed Gaussian actor store the distribution each row's action was drawn from, <code>behaviour_loc</code>, <code>behaviour_log_scale</code> and <code>behaviour_log_prob</code>, see <a href="../extension-phases/#the-behaviour-distribution-of-a-row">the extension phases</a>)</td>
 </tr>
 <tr>
 <td><code>expert_fields</code> (class attribute) and <code>experts()</code></td>

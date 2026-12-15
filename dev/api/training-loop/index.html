@@ -3148,6 +3148,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.behaviour_of" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        behaviour_of
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.update_steps.compute_extensions_critic_loss" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4461,6 +4472,17 @@
     <span class="md-ellipsis">
       
         adjust_value_targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.behaviour_of" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        behaviour_of
       
     </span>
   </a>
@@ -6476,6 +6498,27 @@ target_value_at(observations, actions) their mean value at the target's
 parameters (the step's where there is no target critic), each run only
 by an extension reading it. The phase draws on a key derived from key,
 the step's (derive_extensions_key).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.update_steps.behaviour_of" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">behaviour_of</span>
+
+
+<a href="#ajax.agents.update_steps.behaviour_of" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">behaviour_of</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The distribution each of batch's rows' actions was drawn from, as the
+replay keeps it (BEHAVIOUR_FIELDS): None where it does not.</p>
 
 
     </div>

@@ -28,6 +28,7 @@ from ajax.agents.families import (
     RewardNormalization,
 )
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.buffers.utils import BEHAVIOUR_FIELDS
 
 #: The authors' layers are flax's defaults: lecun-normal kernels, zero biases.
 LECUN = "lecun_normal"
@@ -84,7 +85,7 @@ class CrossQWiring(
     stores_expert_actions = True
     supported_buffer_fields = ReplayAgent.supported_buffer_fields.union(
         {"raw_next_obs", "return_to_go"}
-    )
+    ).union(BEHAVIOUR_FIELDS)
 
     def keeps_actor_metrics(self: Any) -> bool:
         """The policy delay skips the actor on some updates."""

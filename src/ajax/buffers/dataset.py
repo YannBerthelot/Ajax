@@ -229,6 +229,10 @@ def _replay_rows(
         "return_to_go": col(data.return_to_go),
         "next_action": next_actions(data),
         "seam": np.zeros((len(data.reward), 1), np.float32),
+        # No policy of the agent's drew a dataset's actions (BEHAVIOUR_FIELDS).
+        "behaviour_loc": np.full(data.action.shape, np.nan, np.float32),
+        "behaviour_log_scale": np.full(data.action.shape, np.nan, np.float32),
+        "behaviour_log_prob": col(np.full(len(data.reward), np.nan)),
     }
 
 

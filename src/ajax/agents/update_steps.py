@@ -17,6 +17,7 @@ import jax.numpy as jnp
 import optax
 
 from ajax.agents.recurrent import q_values
+from ajax.buffers.utils import BEHAVIOUR_FIELDS
 from ajax.extensions.base import ExtensionStack, merge_metrics
 from ajax.log import unevaluated
 from ajax.networks.convolution import MIN_MULTIPLY_ADDS, one_seed_at_a_time
@@ -48,7 +49,7 @@ TARGET_KEYS = frozenset(
         "predictions",
         "target_value_at",
     }
-)
+).union(BEHAVIOUR_FIELDS)
 
 
 CRITIC_LOSS_KEYS = frozenset(
@@ -63,7 +64,7 @@ CRITIC_LOSS_KEYS = frozenset(
         "return_to_go",
         "replay_slots",
     }
-)
+).union(BEHAVIOUR_FIELDS)
 
 
 ACTOR_STEP_KEYS = frozenset({"pi_mean", "actor_params", "actor_state", "agent_loss"})
@@ -346,6 +347,7 @@ def adjust_value_targets(
         "terminated": batch.terminated,
         "predictions": predictions,
         "target_value_at": target_value_at,
+        **behaviour_of(batch),
     }
     target_key, _ = jax.random.split(derive_extensions_key(key))
     timestep = agent_state.collector_state.timestep
@@ -354,6 +356,12 @@ def adjust_value_targets(
     )
     agent_state = agent_state.replace(ext_state=ext_state)
     return jax.lax.stop_gradient(target_q), metrics, agent_state
+
+
+def behaviour_of(batch: Any) -> dict:
+    """The distribution each of batch's rows' actions was drawn from, as the
+    replay keeps it (BEHAVIOUR_FIELDS): None where it does not."""
+    return {name: getattr(batch, name) for name in sorted(BEHAVIOUR_FIELDS)}
 
 
 def compute_extensions_critic_loss(
@@ -380,6 +388,7 @@ def compute_extensions_critic_loss(
         "actor_state": agent_state.actor_state,
         "return_to_go": batch.return_to_go,
         "replay_slots": batch.replay_slot,
+        **behaviour_of(batch),
     }
     _, loss_key = jax.random.split(derive_extensions_key(key))
     timestep = agent_state.collector_state.timestep

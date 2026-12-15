@@ -28,6 +28,7 @@ from ajax.agents.families import (
 )
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.buffers.utils import BEHAVIOUR_FIELDS
 from ajax.networks.utils import TORCH_LINEAR
 
 
@@ -75,7 +76,7 @@ class ASACWiring(
     stores_expert_actions = True
     supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
         {"raw_next_obs"}
-    )
+    ).union(BEHAVIOUR_FIELDS)
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self: Any) -> dict[str, Any]:

@@ -413,6 +413,31 @@ def placed_replay(buffer_state: Any, on_host: bool) -> Any:
     )
 
 
+#: The fields a replay row may keep of the distribution its stored action was
+#: drawn from, the behaviour policy an off-policy correction reweights
+#: (Retrace's traces, ReF-ER's and V-trace's ratios). An agent whose actor is
+#: a tanh-squashed diagonal Gaussian stores those an extension names in its
+#: buffer_fields, in agent units, as the actor that acted built them:
+#: - behaviour_loc, behaviour_log_scale: the pre-tanh Gaussian's mean and log
+#:   standard deviation, [action_dim] each (gSDE's: the Gaussian of one step,
+#:   whose log-prob it trains on);
+#: - behaviour_log_prob: the actor's log-density of the stored action, the
+#:   tanh's Jacobian included (REDQ's and ASAC's guarded one), summed over the
+#:   action's dimensions, [1].
+#: A row stores an action the actor drew, the uniform warm-up's draw, or
+#: another, and holds respectively the actor's three values; NaN, NaN and
+#: -action_dim * log 2 (the uniform density on [-1, 1]^action_dim); or NaN in
+#: all three. Which draw a row stores is read off its bits, a continuous draw
+#: being unique: an expert's or a warm-up chooser's action, one an action,
+#: transform_action or choose_replay_action extension put there, and the
+#: rows of a prefill or a dataset hold NaN. Gain mode, a residual policy and
+#: CHEQ store the draw itself, executing another action made from it: that
+#: draw's values.
+BEHAVIOUR_FIELDS = frozenset(
+    {"behaviour_loc", "behaviour_log_scale", "behaviour_log_prob"}
+)
+
+
 def init_buffer(
     buffer: fbx.flat_buffer.TrajectoryBuffer,
     env_args: EnvironmentConfig,
@@ -425,6 +450,7 @@ def init_buffer(
     include_next_action: bool = False,
     include_policy_action: bool = False,
     include_seam: bool = False,
+    include_behaviour: frozenset = frozenset(),
     rows_per_env: Optional[int] = None,
     on_host: bool = False,
 ) -> fbx.flat_buffer.TrajectoryBufferState:
@@ -451,6 +477,8 @@ def init_buffer(
       not follow in time: the last row a prefill or a dataset writes, which
       the first step collected comes after. For a replay reading a row's
       successors (:func:`n_step_rows`).
+    include_behaviour: the BEHAVIOUR_FIELDS to keep, the distribution each
+      row's action was drawn from.
     rows_per_env: the ring's length, the rows a run writes to it
       (ajax.buffers.ring); None: the buffer's capacity.
     on_host: keep the rows in pinned host memory (ajax.buffers.host); the
@@ -502,6 +530,9 @@ def init_buffer(
         schema["policy_action"] = action
     if include_seam:
         schema["seam"] = jnp.zeros((1,), dtype=jnp.float32)
+    for name in sorted(include_behaviour):
+        width = (1,) if name == "behaviour_log_prob" else action.shape
+        schema[name] = jnp.zeros(width, dtype=jnp.float32)
     if actor_carry_dim > 0:
         # R2D2-style stored-state replay: the actor's flattened carry at
         # each step (see ajax.networks.memory.flatten_carry).
@@ -545,6 +576,10 @@ class ReplayBatch(NamedTuple):
     bootstrap_discount: Optional[jax.Array] = None
     # Each row's place in the replay (REPLAY_SLOT), a sample of rows alone's.
     replay_slot: Optional[jax.Array] = None
+    # The distribution the row's action was drawn from (BEHAVIOUR_FIELDS).
+    behaviour_loc: Optional[jax.Array] = None
+    behaviour_log_scale: Optional[jax.Array] = None
+    behaviour_log_prob: Optional[jax.Array] = None
 
 
 def mean_of_written_rows(buffer_state: Any, field: str) -> jax.Array:
@@ -624,6 +659,9 @@ def as_replay_batch(
         policy_action=rows.get("policy_action"),
         bootstrap_discount=rows.get("bootstrap_discount"),
         replay_slot=rows.get(REPLAY_SLOT),
+        behaviour_loc=rows.get("behaviour_loc"),
+        behaviour_log_scale=rows.get("behaviour_log_scale"),
+        behaviour_log_prob=rows.get("behaviour_log_prob"),
     )
 
 

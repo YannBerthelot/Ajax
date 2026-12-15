@@ -79,6 +79,11 @@ class Transition(Replaceable):
     bootstrap_discount: Optional[jnp.ndarray] = None
     # A replayed row's place in the replay (ajax.buffers.utils.REPLAY_SLOT).
     replay_slot: Optional[jnp.ndarray] = None
+    # The distribution a replayed row's action was drawn from
+    # (ajax.buffers.utils.BEHAVIOUR_FIELDS).
+    behaviour_loc: Optional[jnp.ndarray] = None
+    behaviour_log_scale: Optional[jnp.ndarray] = None
+    behaviour_log_prob: Optional[jnp.ndarray] = None
     # Q(s_t, .) from the acting pass of a greedy Q-network policy
     # (ActionPipelineResult.q_values), for an on-policy value agent's
     # bootstrap (PQN's bootstrap_q_max).

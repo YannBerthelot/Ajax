@@ -376,22 +376,17 @@ def maybe_add_axis(arr: jax.Array, recurrent: bool) -> jax.Array:
     return arr[jnp.newaxis, :] if recurrent else arr
 
 
-@partial(jax.jit, static_argnames=["recurrent"])
-def get_action_and_new_agent_state(
+def sample_policy(
     rng,
     agent_state: BaseAgentState,
     obs: jnp.ndarray,
     done: Optional[jax.Array] = None,
     recurrent: bool = False,
 ):
-    """Get the action and updated agent state based on the current observation.
-
-    Args:
-        done: Done flags for recurrent mode.
-
-    Returns:
-        ``(action, log_probs, raw_action, agent_state)``.
-    """
+    """The policy at the current observation and a sample of it:
+    ``(pi, action, log_probs, raw_action, agent_state)``, those of
+    :func:`get_action_and_new_agent_state` after the distribution sampled
+    (over a single-step sequence, (1, B, ...), when recurrent)."""
     if recurrent:
         chex.assert_tree_no_nones(done)
 
@@ -415,11 +410,31 @@ def get_action_and_new_agent_state(
         raw_action = raw_action.squeeze(0)
 
     return (
+        pi,
         action,
         log_probs,
         raw_action,
         agent_state.replace(actor_state=new_actor_state),
     )
+
+
+@partial(jax.jit, static_argnames=["recurrent"])
+def get_action_and_new_agent_state(
+    rng,
+    agent_state: BaseAgentState,
+    obs: jnp.ndarray,
+    done: Optional[jax.Array] = None,
+    recurrent: bool = False,
+):
+    """Get the action and updated agent state based on the current observation.
+
+    Args:
+        done: Done flags for recurrent mode.
+
+    Returns:
+        ``(action, log_probs, raw_action, agent_state)``.
+    """
+    return sample_policy(rng, agent_state, obs, done, recurrent)[1:]
 
 
 def update_episodic_return(
@@ -463,19 +478,20 @@ def get_action_and_log_probs(
     agent_state: BaseAgentState,
     recurrent: bool,
     acting: ActingState,
-) -> Tuple[jax.Array, jax.Array, jax.Array, BaseAgentState]:
+) -> Tuple[Any, jax.Array, jax.Array, jax.Array, BaseAgentState]:
     """Sample an action from the policy at ``acting``'s observation, from
     its carry.
 
-    Returns (action, log_probs, raw_action, agent_state). raw_action is
-    the pre-tanh sample (PPO/APO recompute log_prob without arctanh).
+    Returns (pi, action, log_probs, raw_action, agent_state): pi the
+    distribution sampled (:func:`sample_policy`), raw_action the pre-tanh
+    sample (PPO/APO recompute log_prob without arctanh).
     The updated agent state must be kept by callers: recurrent actors
     advance their hidden state on every forward pass, and dropping it
     would freeze the policy's memory at zero for the whole collection
     phase.
     """
     actor = agent_state.actor_state.replace(hidden_state=acting.carry)
-    return get_action_and_new_agent_state(
+    return sample_policy(
         action_key,
         agent_state.replace(actor_state=actor),
         acting.obs,
@@ -626,7 +642,7 @@ def policy_pipeline(
     flags the steps the expert took. rng, the collection's carry, is the
     action stage's (apply_action_extensions)."""
     del rng
-    action, log_probs, raw_action, agent_state = get_action_and_log_probs(
+    _, action, log_probs, raw_action, agent_state = get_action_and_log_probs(
         action_key=action_key,
         agent_state=agent_state,
         recurrent=recurrent,

@@ -426,6 +426,21 @@ def with_shared_leaves(state: Any, shared: dict[int, jax.Array]) -> Any:
     return jax.tree.unflatten(structure, leaves)
 
 
+def strongly_typed(state: Any) -> Any:
+    """``state`` with its weakly typed leaves made strong. A fresh run can
+    return some weakly typed (a value built from a Python number that its
+    training keeps so); a resumed one, and a checkpoint read back as NumPy,
+    returns them strong. Given weak, the first resume's program differed from
+    every later one's by a conversion, and compiled on its own."""
+
+    def strong(leaf: Any) -> Any:
+        if getattr(leaf, "weak_type", False):
+            return jax.lax.convert_element_type(leaf, leaf.dtype)
+        return leaf
+
+    return jax.tree.map(strong, state)
+
+
 def kept_unbatched(train: Callable, *batched: Any) -> Optional[list[bool]]:
     """Whether ``jax.vmap(train)(*batched)`` returns each leaf of its state
     (the first of its outputs) unbatched, one value its members share, asked
@@ -1422,6 +1437,7 @@ class ActorCritic:
         train_members: Callable = jax.vmap(run)
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
+            initial_state = strongly_typed(initial_state)
 
             def resume(unbatched: tuple, *member: Any) -> Any:
                 # Copies: the training program takes over the buffers of the

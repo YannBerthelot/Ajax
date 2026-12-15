@@ -317,6 +317,12 @@ What to know about it:
   avoids this for the fields it covers
   ([Hyperparameter sweeps](training.md#hyperparameter-sweeps)). The budget, the
   agent's settings and the shapes are all part of the program.
+- **A run in several calls compiles its resume once.** The first resume
+  compiles the program it trains with, and each later call of the same
+  length loads it from the cache. On MuJoCo Warp, a program that traces a
+  Warp call again in the same process, outside a function JAX has already
+  traced, compiles again: Warp numbers each traced call anew. A fresh
+  process numbers them as the last one did, and loads them.
 - **A logged run is cached from JAX 0.11.** The [logging worker](logging.md)
   is fed by a host callback, and JAX 0.10 never stores a program that
   contains one, so on 0.10 a run with a `LoggingConfig` compiles in every

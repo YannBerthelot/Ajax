@@ -6,6 +6,21 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A run trained in several calls compiles its resume once.** A resume
+  of several seeds hands back unbatched the leaves equal on every seed, so
+  that it runs the program the uninterrupted run runs. Equal values alone
+  decided it, and a leaf the training batches can be equal by chance (on
+  MuJoCo Warp, the constraint solver's buffers often are): the program then
+  changed from one call to the next and compiled again each time (SAC on
+  Hopper, two seeds, 8.6 s of a 16.6 s call). A resume now keeps unbatched
+  only the equal leaves its program keeps so, which vmap tells in an
+  abstract trace of the call (`ajax.agents.base.kept_unbatched`). It also
+  makes weakly typed leaves strong, as a resumed run returns them, so the
+  first resume no longer compiles a program of its own. A later resume
+  then reads its programs back from the persistent compile cache. A leaf
+  that is equal by chance now resumes batched, as it trains: such a resume
+  can round apart from before by an ulp.
+
 - **A packed run on MuJoCo Warp resumes.** Warp's `DataWarp` keeps a few
   fields (one contact buffer and its counters for all worlds, some
   zero-size) that vmap never batches, so the state of a run of several

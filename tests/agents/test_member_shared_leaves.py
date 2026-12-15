@@ -5,11 +5,13 @@ fields (one contact buffer and its counters for all worlds, some of them
 zero-size: mujoco.mjx.warp.types.DATA_NON_VMAP) are never batched, so the
 state train returns holds leaves without a row per seed.
 
-Contract (ajax.agents.base.member_batched, ActorCritic.train, policy):
+Contract (ajax.agents.devices.member_batched, ActorCritic.train, policy):
 
 - a packed run on such an env resumes: seed_shared_leaves took row 0 of every
   leaf, an IndexError on a zero-size one (5 packed Meta-World seeds on bob,
   2026-12-15);
+- a run in parts (runs_at_once, devices) returns a state shaped as the run of
+  every member at once, one shared buffer whole, and resumes in parts;
 - policy(state, seed_index) acts with that seed's rows, the shared leaves
   whole.
 
@@ -26,6 +28,7 @@ from ajax import PPO
 from ajax.environments.create import WARP_MIN_MUJOCO, warp_supported
 
 SEEDS = [0, 1]
+CPU = jax.devices("cpu")[0]
 
 
 @pytest.fixture(scope="module")
@@ -55,6 +58,11 @@ def trained(agent):
     return state
 
 
+def shapes(state) -> dict[str, tuple]:
+    leaves = jax.tree_util.tree_flatten_with_path(state)[0]
+    return {jax.tree_util.keystr(path): np.shape(leaf) for path, leaf in leaves}
+
+
 def test_a_packed_warp_run_resumes(warp_reacher_ppo):
     first = trained(warp_reacher_ppo)
 
@@ -62,6 +70,30 @@ def test_a_packed_warp_run_resumes(warp_reacher_ppo):
         seed=SEEDS, n_timesteps=8, logging_config=None, initial_state=first
     )
 
+    np.testing.assert_array_equal(state.collector_state.timestep, [16, 16])
+
+
+@pytest.mark.parametrize(
+    "parts", [{"runs_at_once": 1}, {"devices": [CPU, CPU]}], ids=["groups", "devices"]
+)
+def test_a_warp_run_in_parts_holds_one_shared_buffer_and_resumes(
+    warp_reacher_ppo, parts
+):
+    """Catches the parts' results joined leaf by leaf, and the members cut
+    row by row: two parts of one seed stacked the contact buffer every world
+    shares into one twice its size, and the resume cut it by seed, which
+    MuJoCo Warp refused ("does not match naconmax"; SAC on Hopper on bob,
+    2026-12-15)."""
+    packed = trained(warp_reacher_ppo)
+
+    first, _ = warp_reacher_ppo.train(
+        seed=SEEDS, n_timesteps=8, logging_config=None, **parts
+    )
+    state, _ = warp_reacher_ppo.train(
+        seed=SEEDS, n_timesteps=8, logging_config=None, initial_state=first, **parts
+    )
+
+    assert shapes(first) == shapes(packed)
     np.testing.assert_array_equal(state.collector_state.timestep, [16, 16])
 
 

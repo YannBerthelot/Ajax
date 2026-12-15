@@ -6,6 +6,16 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **An environment can vary with the run's seed.** Under train's seed vmap
+  an environment receives only PRNG keys. A task env defining
+  `for_seed(self, seed)` now trains and evaluates each run on
+  `task.for_seed(s)`, `s` the integer the run trains with (a traced int32
+  scalar): seed 3 gets the same task alone or packed with other seeds, and
+  a sweep's configurations share each seed's. A Brax or Playground
+  evaluation, which builds its env again, keeps the seed. Such an env takes
+  no `evaluation_device`. Environments without `for_seed` train as before.
+  See "A task per seed" in the environments guide.
+
 - **Extensions reach TD-JEPA's predictors as they reach SAC's critics.**
   TD-JEPA now folds `on_target` once per predictor and update (T_phi's, then
   T_psi's), before its step: the batch holds the predictor's name, its

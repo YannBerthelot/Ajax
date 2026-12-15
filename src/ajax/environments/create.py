@@ -297,15 +297,17 @@ def _patch_playground_reacher(reacher: Any) -> bool:
 @dataclasses.dataclass(frozen=True)
 class _EnvBuild:
     """How Ajax built an env's stack, which _rebuild_for_evaluation repeats: its
-    id, the MuJoCo physics, the auto-reset (fresh_reset, episode_keys) and a
-    bare env object given in place of an id. The builders record it on the
-    stack's outermost layer; the defaults describe an env none built."""
+    id, the MuJoCo physics, the auto-reset (fresh_reset, episode_keys), a
+    bare env object given in place of an id and the seed its task env was
+    given (with_seed). The builders record it on the stack's outermost
+    layer; the defaults describe an env none built."""
 
     env_id: Optional[str] = None
     physics: str = "jax"
     fresh_reset: bool = True
     episode_keys: bool = True
     prebuilt: Any = None
+    seed: Any = None
 
 
 def _record_build(env: Any, build: _EnvBuild) -> Any:
@@ -881,11 +883,57 @@ def _rebuild_for_evaluation(
         )
     else:
         rebuilt = _build_brax_env(env_id, **shared)
+    if build.seed is not None:
+        rebuilt = with_seed(rebuilt, build.seed)
     for layer in reversed(users):
         user_layer = copy.copy(layer)
         user_layer.env = rebuilt
         rebuilt = user_layer
     return rebuilt
+
+
+def takes_seed(env: EnvType) -> bool:
+    """Whether env's task env (under every wrapper) varies with the run's
+    seed: it defines ``for_seed`` (:func:`with_seed`)."""
+    return callable(getattr(get_raw_env(env), "for_seed", None))
+
+
+def with_seed(env: EnvType, seed: Any) -> EnvType:
+    """env for the run of seed ``seed``: its task env (under every wrapper)
+    replaced by ``task.for_seed(seed)``, each wrapper over it copied onto the
+    new one. train calls it once per member, inside the member's program:
+    ``seed`` is the integer the member trains with (``train(seed=[0, 3])``
+    gives 0 and 3), a scalar int32 array, traced under the seed vmap.
+
+    Under the seed vmap an env receives only PRNG keys, which cannot say
+    which seed a member is. A task whose episodes depend on the seed
+    (Meta-World's ``MT1(task, seed)`` gives each seed its own goals) defines
+    ``for_seed(self, seed)``, returning a copy of itself whose reset and
+    step read ``seed`` as an array (to pick its row of a table of task
+    parameters, say), never as a Python int. The seed, not the member's
+    index: the index depends on how the members are packed (the seeds of a
+    call, a sweep's configurations), while seed 3 is seed 3 alone or with
+    others, and two configurations of a sweep on one seed share its tasks.
+
+    A brax or playground stack's build record keeps the seed, so the
+    evaluation's rebuild (_rebuild_for_evaluation) seeds the env it builds;
+    a gymnax evaluation keeps the training env's task."""
+    layers = list(wrapper_chain(env))
+    seeded = layers[-1].for_seed(seed)
+    copies = []
+    for layer in reversed(layers[:-1]):
+        layer_copy = copy.copy(layer)
+        held = layer_copy.__dict__
+        held["_env" if "_env" in held else "env"] = seeded
+        copies.append(layer_copy)
+        seeded = layer_copy
+    if get_env_type(env) == "brax":
+        # The record on its own layer, or a new one on the outermost when no
+        # layer holds one (a deeper record would be shadowed).
+        recorded = [c for c in copies if "_ajax_build" in c.__dict__] or [seeded]
+        build = recorded[-1].__dict__.get("_ajax_build", _EnvBuild())
+        recorded[-1].__dict__["_ajax_build"] = dataclasses.replace(build, seed=seed)
+    return seeded
 
 
 def _over_the_built_stack(env: Any) -> list:

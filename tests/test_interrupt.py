@@ -89,24 +89,56 @@ def test_a_loop_stopped_after_any_piece_resumes_to_the_uninterrupted_run(piece):
     np.testing.assert_allclose(joined, rows, rtol=1e-6)
 
 
+class TickClock:
+    """A clock that a piece of n ticks moves on by n times the tick time."""
+
+    def __init__(self, tick_seconds: float) -> None:
+        self.now, self.tick_seconds = 0.0, tick_seconds
+
+    def __call__(self) -> float:
+        return self.now
+
+    def train(self, stop: StopRequest, begin: int, end: int) -> int:
+        stop.begin()
+        self.now += (end - begin + 1) * self.tick_seconds
+        stop.trained(jnp.zeros(()), end - begin + 1)
+        return end - begin + 1
+
+
 def test_pieces_tile_the_ticks_and_keep_the_length_chosen_once():
     """Catches pieces that skip, repeat or reorder ticks, pieces that stay
     long once a tick is timed (a stop would miss a reboot's grace), and a
     resumed call cutting other lengths (each a new compile)."""
-    times = iter(np.arange(0.0, 100.0, 1.0))  # each clock read: 1 s on
-    stop = StopRequest(piece_seconds=0.25, clock=lambda: float(next(times)))
+    clock = TickClock(tick_seconds=1 / 16)
+    stop = StopRequest(piece_seconds=0.25, clock=clock)
     stop.plan([64, 64, 10])
     covered, lengths = [], []
     for begin, end in stop.pieces(0, 63):
-        stop.begin()
-        stop.trained(jnp.zeros(()), end - begin + 1)
+        lengths.append(clock.train(stop, begin, end))
         covered += list(range(begin, end + 1))
-        lengths.append(end - begin + 1)
     assert covered == list(range(64))
     # 16 untimed (compiling), 16 timed at 1/16 s a tick, then 0.25 s: 4 ticks.
     assert lengths[:2] == [16, 16] and set(lengths[2:]) == {4}
     resumed = StopRequest(piece=stop.piece)
     assert [e - b + 1 for b, e in resumed.pieces(36, 63)] == [4] * 7
+
+
+def test_pieces_shrink_once_ticks_slow_down():
+    """Catches a piece chosen while ticks were fast (an off-policy agent
+    before learning_starts) kept once updates make them slow: SAC on bob
+    trained 180 s pieces for a 30 s target, past a reboot's grace."""
+    clock = TickClock(tick_seconds=1 / 64)
+    stop = StopRequest(piece_seconds=1.0, clock=clock)
+    stop.plan([1024])
+    lengths = []
+    for begin, end in stop.pieces(0, 1023):
+        if begin >= 128:  # updates start: ticks 16 times slower
+            clock.tick_seconds = 1 / 4
+        lengths.append(clock.train(stop, begin, end))
+    # 64-tick pieces (1 s at 1/64 s) until the slow ticks; the first slow 64
+    # is timed (compiled already): 16 s for 1 s, so 4 ticks from then on.
+    assert lengths[2] == 64 and lengths[-2:] == [4, 4]
+    assert stop.piece == 4
 
 
 def test_a_second_signal_stops_at_once_and_the_handlers_come_back():

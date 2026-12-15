@@ -102,10 +102,18 @@ class StopRequest:
 
     def trained(self, state: Any, length: int) -> bool:
         """Wait for the piece of ``length`` ticks begun last to train, time
-        it, and whether to stop after it."""
+        it (the first run of a length compiles: untimed), and whether to stop
+        after it."""
         jax.block_until_ready(state)
-        if self.piece is None and length in self._compiled:
-            self.piece = self._choose((self.clock() - self._started) / length)
+        took = self.clock() - self._started
+        # Timed again when a piece runs past twice its target: ticks slow
+        # down once updates start (learning_starts), and a piece chosen from
+        # the faster ticks would outlast the grace. Pieces only shrink.
+        if length in self._compiled and (
+            self.piece is None or took > 2 * self.piece_seconds
+        ):
+            chosen = self._choose(took / length)
+            self.piece = chosen if self.piece is None else min(chosen, self.piece)
         self._compiled.add(length)
         due = self.clock() - self._saved >= self.save_every
         return self.signum is not None or due

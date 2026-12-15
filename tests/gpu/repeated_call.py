@@ -38,7 +38,17 @@ def main(env_name: str) -> None:
             initial_state=state,
         )
         counts.append(len(compiled) - before)
-    print(json.dumps(dict(zip(["fresh", "resumed", "from_resumed", "repeated"], counts, strict=True))))
+    print(
+        json.dumps(
+            dict(
+                zip(
+                    ["fresh", "resumed", "from_resumed", "repeated"],
+                    counts,
+                    strict=True,
+                )
+            )
+        )
+    )
 
 
 if __name__ == "__main__":

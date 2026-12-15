@@ -67,9 +67,15 @@ def tiny_sac(env: object, **options) -> SAC:
 
 
 def trained_then_resumed(agent: SAC, **options) -> object:
-    first, _ = agent.train(seed=SEEDS, n_timesteps=STEPS, logging_config=None, **options)
+    first, _ = agent.train(
+        seed=SEEDS, n_timesteps=STEPS, logging_config=None, **options
+    )
     state, _ = agent.train(
-        seed=SEEDS, n_timesteps=STEPS, logging_config=None, initial_state=first, **options
+        seed=SEEDS,
+        n_timesteps=STEPS,
+        logging_config=None,
+        initial_state=first,
+        **options,
     )
     return state
 

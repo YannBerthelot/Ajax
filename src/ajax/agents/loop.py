@@ -995,6 +995,7 @@ class TrainLoop:
                 rows[name] = rows[name].at[:done].set(jnp.asarray(scores)[index])
             return agent_state, rows
 
+        train_with_evaluations.init_fn = init_fn  # type: ignore[attr-defined]
         return train_with_evaluations
 
     def off_policy(

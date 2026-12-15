@@ -353,20 +353,46 @@ def check_seeded_env(in_python: bool, logging_config: Any) -> None:
         )
 
 
-def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
-    """The leaves of a resumed ``state`` (leading seed axis) equal on every
-    seed, by their index among its leaves, without the seed axis.
+def seed_axis_leaves(state: Any, member: Any) -> list[bool]:
+    """Whether each leaf of a resumed ``state``, the members of a train call
+    stacked, carries the member axis: one dimension more than the leaf in
+    ``member``, the shapes of one member's fresh state (jax.eval_shape).
 
-    A fresh run builds them from constants (a step count, an optimiser's
-    count, a network the agent never trains), unbatched under the seed
-    vmap, and its training keeps them so. Handed back unbatched, they give
-    the resumed run the program the fresh run compiled; batched, what is
-    computed from them per seed rounded apart from the shared computation
-    by an ulp, which training amplified (SAC resumed at learning_starts on
-    Hopper: return 216 against 202, 5,000 steps later). A leaf the training
-    batches is batched again by the scan that carries the state. One seed
-    alone tells nothing: none. A ring in host memory (replay_on_host) holds
-    each seed's rows and stays where it is, uncompared."""
+    A leaf an env shares between every world of a batch has none: MuJoCo
+    Warp's contact buffer and counters (``data._impl``), which its vmap
+    rule leaves unbatched, come back from a call of any number of members
+    as one member's, some of them empty. Their values and leading sizes
+    cannot tell them apart (a contact buffer as long as the members are
+    many); their rank in one member's state can. Leaves are paired by
+    their path: one the fresh state lacks (a field an older checkpoint's
+    replay stored) is a member's own, as every leaf was taken before."""
+    paths = jax.tree_util.tree_flatten_with_path
+    own = {jax.tree_util.keystr(path): leaf.shape for path, leaf in paths(member)[0]}
+
+    def has_axis(path: Any, leaf: Any) -> bool:
+        shape = own.get(jax.tree_util.keystr(path))
+        return shape is None or np.ndim(leaf) == len(shape) + 1
+
+    return [has_axis(path, leaf) for path, leaf in paths(state)[0]]
+
+
+def seed_shared_leaves(state: Any, seeded: list[bool]) -> dict[int, jax.Array]:
+    """The leaves a resumed ``state`` hands its members unbatched, by their
+    index among its leaves: those without the member axis (``seeded``,
+    :func:`seed_axis_leaves`) as they are, and those equal on every member
+    without it.
+
+    A fresh run builds the second from constants (a step count, an
+    optimiser's count, a network the agent never trains), unbatched under
+    the seed vmap, and its training keeps them so. Handed back unbatched,
+    they give the resumed run the program the fresh run compiled; batched,
+    what is computed from them per seed rounded apart from the shared
+    computation by an ulp, which training amplified (SAC resumed at
+    learning_starts on Hopper: return 216 against 202, 5,000 steps later).
+    A leaf the training batches is batched again by the scan that carries
+    the state. One member alone tells nothing. A ring in host memory
+    (replay_on_host) holds each seed's rows and stays where it is,
+    uncompared."""
 
     def equal(leaf: jax.Array) -> jax.Array:
         if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
@@ -376,19 +402,28 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
         return jnp.all((leaf == leaf[:1]) | nan)
 
     leaves = jax.tree.leaves(state)
-    if not leaves or leaves[0].shape[0] < 2:
-        return {}
-    on_device = [i for i, x in enumerate(leaves) if not is_on_host(x)]
+    shared = {i: leaf for i, leaf in enumerate(leaves) if not seeded[i]}
+    members = next((x.shape[0] for x, s in zip(leaves, seeded, strict=False) if s), 0)
+    if members < 2:
+        return shared
+    on_device = [i for i, x in enumerate(leaves) if seeded[i] and not is_on_host(x)]
     compared = [leaves[i] for i in on_device]
-    shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
-    return {i: leaves[i][0] for i, same in zip(on_device, shared, strict=False) if same}
+    same = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
+    shared.update(
+        {i: leaves[i][0] for i, alike in zip(on_device, same, strict=True) if alike}
+    )
+    return shared
 
 
-def with_shared_leaves(state: Any, shared: dict[int, jax.Array]) -> Any:
-    """``state`` with the leaves of :func:`seed_shared_leaves`."""
-    leaves, structure = jax.tree.flatten(state)
-    leaves = [shared.get(i, leaf) for i, leaf in enumerate(leaves)]
-    return jax.tree.unflatten(structure, leaves)
+def with_shared_leaves(
+    structure: Any, shared: dict[int, jax.Array], batched: dict[int, jax.Array]
+) -> Any:
+    """The state of ``structure`` (its pytree structure) whose leaves are
+    ``shared`` (:func:`seed_shared_leaves`) and ``batched``, by index."""
+    count = structure.num_leaves
+    return jax.tree.unflatten(
+        structure, [shared[i] if i in shared else batched[i] for i in range(count)]
+    )
 
 
 def with_shared_counters(state: Any, counters: dict[str, jax.Array]) -> Any:
@@ -1338,19 +1373,26 @@ class ActorCritic:
         keys = jax.vmap(jax.random.PRNGKey)(member_seeds)
         batched: tuple = (keys, index, values, member_seeds)
         train_members: Callable = jax.vmap(run)
-        if initial_state is not None:
+        if initial_state is not None and not in_python:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
 
-            def resume(
-                counters, offset_kwargs, shared, key, index, values, seed, state
-            ):
+            structure = jax.tree.structure(initial_state)
+            one_member = jax.tree.map(lambda x: x[0], batched)
+            init_fn = run.init_fn  # type: ignore[attr-defined]
+            member = jax.eval_shape(init_fn, *one_member)
+            seeded = seed_axis_leaves(initial_state, member)
+            shared = seed_shared_leaves(initial_state, seeded)
+            leaves = jax.tree.leaves(initial_state)
+            seeds_own = {i: x for i, x in enumerate(leaves) if i not in shared}
+
+            def resume(counters, offset_kwargs, shared, key, index, values, seed, own):
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
                 # passes through here.
                 counters, offset_kwargs, shared = jax.tree.map(
                     jnp.copy, (counters, offset_kwargs, shared)
                 )
-                state = with_shared_leaves(state, shared)
+                state = with_shared_leaves(structure, shared, own)
                 state = with_shared_counters(state, counters)
                 return run(
                     key,
@@ -1365,13 +1407,14 @@ class ActorCritic:
             # The offset and the shared counters are unbatched (in_axes
             # None): every schedule and gate derived from them must stay
             # unbatched under the vmap. So are the leaves the seeds share,
-            # as in the fresh run (seed_shared_leaves).
-            batched = (keys, index, values, member_seeds, initial_state)
+            # as in the fresh run, and those with no seed axis
+            # (seed_shared_leaves): the members' batch holds the others.
+            batched = (keys, index, values, member_seeds, seeds_own)
             train_members = partial(
                 jax.vmap(resume, in_axes=(None, None, None, 0, 0, 0, 0, 0)),
                 counters,
                 offset_kwargs,
-                seed_shared_leaves(initial_state),
+                shared,
             )
 
         try:
@@ -1542,7 +1585,8 @@ class ActorCritic:
         """run(key, index, values, seed, **options), one member's training:
         its train function takes the call's options and train's own. An env
         varying with the seed (takes_seed) trains each member on its own
-        (with_seed)."""
+        (with_seed). run.init_fn(key, index, values, seed) is the member's
+        fresh state (its train function's init_fn)."""
         seeded = takes_seed(self.env_args.env)
 
         def make_train(agent: ActorCritic) -> Callable:
@@ -1560,25 +1604,29 @@ class ActorCritic:
         # own values (member) and env; otherwise it is built once, here.
         if swept or seeded:
 
-            def run(
-                key: Any, index: Any, values: dict, seed: Any, **options: Any
-            ) -> Any:
+            def train_function(values: dict, seed: Any) -> Callable:
                 agent = self.member(values) if swept else copy.copy(self)
                 if seeded:
                     env = with_seed(self.env_args.env, seed)
                     env_args = self.env_args.replace(env=env)
                     object.__setattr__(agent, "env_args", env_args)
-                return make_train(agent)(key, index, **options)
+                return make_train(agent)
 
         else:
             train_jit = make_train(self)
 
-            def run(
-                key: Any, index: Any, values: dict, seed: Any, **options: Any
-            ) -> Any:
+            def train_function(values: dict, seed: Any) -> Callable:
                 del values, seed  # no sweep, an env the same for every seed
-                return train_jit(key, index, **options)
+                return train_jit
 
+        def run(key: Any, index: Any, values: dict, seed: Any, **options: Any) -> Any:
+            return train_function(values, seed)(key, index, **options)
+
+        def init_fn(key: Any, index: Any, values: dict, seed: Any) -> Any:
+            train = train_function(values, seed)
+            return train.init_fn(key, index)  # type: ignore[attr-defined]
+
+        run.init_fn = init_fn  # type: ignore[attr-defined]
         return run
 
     def _check_train_options(self, options: Mapping[str, Any]) -> None:

@@ -227,6 +227,8 @@ def build_resumable_train(
     ``initial_state`` donated: XLA reuses the incoming agent-state buffers
     on the resume path, saving one agent state of peak memory (donating
     ``None``, the init path, is a no-op).
+    Its ``init_fn`` is ``init_fn``: a resume reads one member's fresh
+    shapes from it (``ajax.agents.base.seed_axis_leaves``).
 
     The scan input is the iteration index ``iteration_offset +
     arange(num_updates)``: a resumed run passes the number of iterations
@@ -318,6 +320,7 @@ def build_resumable_train(
         carry, _ = jax.lax.scan(body, carry, iterations, length=num_updates)
         return carry
 
+    train.init_fn = init_fn  # type: ignore[attr-defined]
     return train
 
 
@@ -507,6 +510,7 @@ def build_chunked_train(
                     agent_state, out = log(agent_state, aux, out, index, end)
         return agent_state, out
 
+    train.init_fn = init_fn  # type: ignore[attr-defined]
     return train
 
 

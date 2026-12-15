@@ -207,3 +207,20 @@ def test_tdmpc2s_episodic_mode_returns_a_state_that_saves_on_warp(tmp_path):
     save_checkpoint(state, str(tmp_path / "state.pkl"))
     returns = np.asarray(evaluations["Eval/episodic mean reward"])
     assert np.all(np.isfinite(returns[:, -1]))
+
+
+@pytest.mark.slow
+def test_sac_resumes_two_seeds_on_warp():
+    """Catches a resume reading a member row of the buffers MuJoCo Warp shares
+    between every world of a batch (its contact buffer, empty here, and its
+    counters): SAC on Hopper with two seeds failed on the first resumed call
+    with an IndexError (EVarEst's T15 smoke, 2026-12-15)."""
+    env, _ = build_env_from_id("mujoco:Hopper-v5", n_envs=2, physics="warp")
+    agent = SAC(env, n_envs=2, learning_starts=64, replay_on_host=True)
+
+    state, _ = agent.train(seed=[0, 1], n_timesteps=128, logging_config=None)
+    state, _ = agent.train(
+        seed=[0, 1], n_timesteps=128, logging_config=None, initial_state=state
+    )
+
+    np.testing.assert_array_equal(np.asarray(state.collector_state.timestep), 256)

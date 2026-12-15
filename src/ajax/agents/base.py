@@ -42,7 +42,7 @@ from ajax.controller import (
     warmups_of,
 )
 from ajax.environments.action_stage import check_action_slots
-from ajax.environments.create import prepare_env
+from ajax.environments.create import prepare_env, takes_seed, with_seed
 from ajax.environments.system_class import env_params_is_batched
 from ajax.environments.utils import (
     ACTION_UNITS,
@@ -334,6 +334,23 @@ def checked_seeds(seed: Any) -> list[int]:
                 " train one run per seed, such as seed=0 or seed=[0, 1, 2]."
             )
     return [int(one) for one in seeds]
+
+
+def check_seeded_env(in_python: bool, logging_config: Any) -> None:
+    """Refuse what would train or evaluate a seed on another seed's env
+    (ajax.environments.create.with_seed): each member's env is bound in its
+    own program, which neither a Python-stepped env nor an evaluation device
+    (whose thread scores every seed on one env) runs in."""
+    if in_python:
+        raise ValueError(
+            "An environment stepped in Python (Gymnasium) seeds each of its"
+            " copies itself: its task env takes no for_seed."
+        )
+    if getattr(logging_config, "evaluation_device", None) is not None:
+        raise ValueError(
+            "An env varying with the seed (for_seed) evaluates each seed in"
+            " its own program: it takes no evaluation_device."
+        )
 
 
 def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
@@ -1031,7 +1048,13 @@ class ActorCritic:
         def program(agent: ActorCritic, names: Sequence[str]) -> Any:
             values = {name: jnp.asarray(first[name], jnp.float32) for name in names}
             run = agent._make_member_runner(True, call_options, train_options)
-            return jax.make_jaxpr(run)(key, index, values), 2
+
+            # The values last: the program's inputs past the first three
+            # (key, index, seed) are the swept fields.
+            def traced(key: Any, index: Any, seed: Any, values: dict) -> Any:
+                return run(key, index, values, seed)
+
+            return jax.make_jaxpr(traced)(key, index, index, values), 3
 
         def own_value(name: str) -> Any:
             if name in places:
@@ -1254,6 +1277,8 @@ class ActorCritic:
         in_python = steps_in_python(self.env_args.env)
         initial_state = self._check_call(num_episode_test, initial_state, kwargs)
         devices = checked_devices(devices, in_python, logging_config)
+        if takes_seed(self.env_args.env):
+            check_seeded_env(in_python, logging_config)
         runs_at_once = checked_runs_at_once(runs_at_once, devices, in_python)
         dtype = self.use_precision(precision, devices)
         # The next make_train builds its loop with it (TrainLoop.unroll_ticks).
@@ -1309,13 +1334,16 @@ class ActorCritic:
 
         values = member_values([configuration for configuration, _ in pairs])
         index = jnp.arange(len(pairs))
-        keys = jax.vmap(jax.random.PRNGKey)(jnp.array([s for _, s in pairs]))
-        batched: tuple = (keys, index, values)
+        member_seeds = jnp.array([s for _, s in pairs])
+        keys = jax.vmap(jax.random.PRNGKey)(member_seeds)
+        batched: tuple = (keys, index, values, member_seeds)
         train_members: Callable = jax.vmap(run)
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
 
-            def resume(counters, offset_kwargs, shared, key, index, values, state):
+            def resume(
+                counters, offset_kwargs, shared, key, index, values, seed, state
+            ):
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
                 # passes through here.
@@ -1328,6 +1356,7 @@ class ActorCritic:
                     key,
                     index,
                     values,
+                    seed,
                     initial_state=state,
                     resume_from_state=True,
                     **offset_kwargs,
@@ -1337,9 +1366,9 @@ class ActorCritic:
             # None): every schedule and gate derived from them must stay
             # unbatched under the vmap. So are the leaves the seeds share,
             # as in the fresh run (seed_shared_leaves).
-            batched = (keys, index, values, initial_state)
+            batched = (keys, index, values, member_seeds, initial_state)
             train_members = partial(
-                jax.vmap(resume, in_axes=(None, None, None, 0, 0, 0, 0)),
+                jax.vmap(resume, in_axes=(None, None, None, 0, 0, 0, 0, 0)),
                 counters,
                 offset_kwargs,
                 seed_shared_leaves(initial_state),
@@ -1351,6 +1380,7 @@ class ActorCritic:
                     partial(
                         run,
                         values={},
+                        seed=None,
                         resume_from_state=True,
                         **self.resume_offset_kwargs(initial_state),
                     ),
@@ -1361,7 +1391,10 @@ class ActorCritic:
                 )
             elif in_python:
                 result = _seed_by_seed(
-                    partial(run, values={}), keys, index, self.env_args.env
+                    partial(run, values={}, seed=None),
+                    keys,
+                    index,
+                    self.env_args.env,
                 )
             elif runs_at_once is not None:
                 result = train_in_groups(train_members, batched, runs_at_once)
@@ -1506,8 +1539,11 @@ class ActorCritic:
         call_options: Mapping[str, Any],
         train_options: Mapping[str, Any],
     ) -> Callable:
-        """run(key, index, values, **options), one member's training: its
-        train function takes the call's options and train's own."""
+        """run(key, index, values, seed, **options), one member's training:
+        its train function takes the call's options and train's own. An env
+        varying with the seed (takes_seed) trains each member on its own
+        (with_seed)."""
+        seeded = takes_seed(self.env_args.env)
 
         def make_train(agent: ActorCritic) -> Callable:
             return agent.get_make_train()(
@@ -1519,19 +1555,28 @@ class ActorCritic:
                 **train_options,
             )
 
-        # A sweep's members each build their train function while the vmap
-        # traces it, from their own values (member); without a sweep it is
-        # built once, here.
-        if swept:
+        # A sweep's members, or the seeds of an env varying with them, each
+        # build their train function while the vmap traces it, from their
+        # own values (member) and env; otherwise it is built once, here.
+        if swept or seeded:
 
-            def run(key: Any, index: Any, values: dict, **options: Any) -> Any:
-                return make_train(self.member(values))(key, index, **options)
+            def run(
+                key: Any, index: Any, values: dict, seed: Any, **options: Any
+            ) -> Any:
+                agent = self.member(values) if swept else copy.copy(self)
+                if seeded:
+                    env = with_seed(self.env_args.env, seed)
+                    env_args = self.env_args.replace(env=env)
+                    object.__setattr__(agent, "env_args", env_args)
+                return make_train(agent)(key, index, **options)
 
         else:
             train_jit = make_train(self)
 
-            def run(key: Any, index: Any, values: dict, **options: Any) -> Any:
-                del values  # none without a sweep
+            def run(
+                key: Any, index: Any, values: dict, seed: Any, **options: Any
+            ) -> Any:
+                del values, seed  # no sweep, an env the same for every seed
                 return train_jit(key, index, **options)
 
         return run

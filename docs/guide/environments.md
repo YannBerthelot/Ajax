@@ -397,6 +397,49 @@ What to know when writing one:
   agent's plain arguments; pass the environment again when loading:
   `ajax.load(path, env_id=Reach(), env_params=Params())`.
 
+### A task per seed
+
+`train(seed=[0, 1, 2])` trains its seeds in one program, and each
+environment receives only PRNG keys, which cannot say which seed it runs
+for. A task whose episodes depend on the seed, such as Meta-World's
+`MT1(task, seed)`, which gives each seed its own goals, defines
+`for_seed(self, seed)`: a copy of itself for that seed. Ajax calls it once
+per run, on the environment under every wrapper, and trains and evaluates
+the run on the copy. `seed` is the integer given to `train`, an int32 array
+traced in the compiled program, so the copy reads it as an array (to pick
+its row of a table), never as a Python number. A seed gets the same task
+whether it trains alone or with others, and a sweep's configurations share
+each seed's task.
+
+```python
+import copy
+
+
+class ReachPerSeed(Reach):
+    """Seed s draws its targets from TARGETS[s]."""
+
+    TARGETS = jnp.array([[-0.5, 0.5], [-0.9, 0.9]])  # seed 0's, seed 1's
+    seed = 0
+
+    def for_seed(self, seed):
+        env = copy.copy(self)
+        env.seed = seed
+        return env
+
+    def reset_env(self, key, params):
+        target = jax.random.choice(key, self.TARGETS[self.seed])
+        state = State(time=0, x=jnp.float32(0.0), target=target)
+        return self.get_obs(state), state
+
+
+agent = PPO(ReachPerSeed(), env_params=Params(), n_envs=8, n_steps=64)
+state, evaluations = agent.train(seed=[0, 1], n_timesteps=1_024)
+```
+
+A Brax or Playground task does the same, and its evaluation, which builds
+the environment again, gets the run's seed too. Such a task takes no
+`evaluation_device`, which scores every seed on one environment.
+
 ### TargetGym
 
 TargetGym's set-point tasks (aircraft, process control, industrial plants)

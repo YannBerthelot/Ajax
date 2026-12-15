@@ -1,4 +1,5 @@
 import inspect
+import math
 from typing import Any, Callable, NamedTuple, Optional, Tuple
 
 import chex
@@ -11,7 +12,11 @@ from gymnax.environments.environment import Environment, EnvParams, EnvState
 from jax.tree_util import Partial as partial
 
 from ajax.agents.sweep import switch
-from ajax.buffers.utils import init_buffer, stored_observation_dtype
+from ajax.buffers.utils import (
+    BEHAVIOUR_FIELDS,
+    init_buffer,
+    stored_observation_dtype,
+)
 from ajax.controller import (
     ActingState,
     TransformInputs,
@@ -50,7 +55,7 @@ from ajax.environments.utils import (
     raw_obs_columns,
 )
 from ajax.networks.convolution import one_seed_at_a_time
-from ajax.networks.distributions import sample_with_raw
+from ajax.networks.distributions import Squash, latent, sample_with_raw
 from ajax.networks.memory import flatten_carry, tree_where_reset
 from ajax.random_keys import derive_key, split_carry_first
 from ajax.schedule import Schedule, schedule_value_at
@@ -615,6 +620,9 @@ class ActionPipelineResult(NamedTuple):
     # the step before, which PQN reads instead of a pass on its rollout's
     # next observations. None: no such values kept.
     q_values: Optional[jax.Array] = None
+    # The actor's draw and the warm-up's, of which a replay may record the
+    # one a row stores (BEHAVIOUR_FIELDS). None: the pipeline keeps none.
+    behaviour: Optional["BehaviourDraws"] = None
 
 
 def policy_pipeline(
@@ -640,9 +648,10 @@ def policy_pipeline(
     ExpertWarmup) may take a warm-up step instead of the uniform action, the
     expert's action entering in the space the warm-up draws, and the replay
     flags the steps the expert took. rng, the collection's carry, is the
-    action stage's (apply_action_extensions)."""
+    action stage's (apply_action_extensions). The result keeps the actor's
+    draw and the warm-up's (behaviour_draws)."""
     del rng
-    _, action, log_probs, raw_action, agent_state = get_action_and_log_probs(
+    pi, action, log_probs, raw_action, agent_state = get_action_and_log_probs(
         action_key=action_key,
         agent_state=agent_state,
         recurrent=recurrent,
@@ -654,6 +663,10 @@ def policy_pipeline(
     # A discrete policy's action is stepped and stored as a float, the
     # uniform draw's dtype.
     action = action.astype(uniform_action.dtype)
+    # Before a warm-up chooser or a residual's choice replaces either draw.
+    draws = None
+    if not recurrent:
+        draws = behaviour_draws(pi, action, log_probs, uniform_action, uniform)
     # Traced only with a warm-up chooser: a run without one is unchanged.
     if warmups:
         expert_action = find_expert_action_in_choice_space(
@@ -694,7 +707,68 @@ def policy_pipeline(
         new_actor_hidden=agent_state.actor_state.hidden_state,
         raw_action=raw_action,
         policy_action_for_expert=policy_action_for_expert,
+        behaviour=draws,
     )
+
+
+class BehaviourDraws(NamedTuple):
+    """The draws a step's stored action may be, per env: the actor's, with
+    its tanh-squashed Gaussian's loc and log-scale and its log-prob summed
+    over the action's dimensions ([n_envs, 1]), and the warm-up's uniform
+    one where ``uniform`` (a step of the warm-up)."""
+
+    action: jax.Array
+    loc: jax.Array
+    log_scale: jax.Array
+    log_prob: jax.Array
+    uniform_action: jax.Array
+    uniform: jax.Array
+
+
+def behaviour_draws(
+    pi: Any,
+    action: jax.Array,
+    log_probs: jax.Array,
+    uniform_action: jax.Array,
+    uniform: jax.Array,
+) -> Optional[BehaviourDraws]:
+    """The step's draws, the actor ``pi``'s ``action`` (``log_probs`` per
+    dimension) and the warm-up's ``uniform_action``; None unless ``pi`` is a
+    tanh-squashed diagonal Gaussian, whose replay keeps none."""
+    gaussian = latent(pi)
+    if not (isinstance(pi, Squash) and isinstance(gaussian, distrax.Normal)):
+        return None
+    return BehaviourDraws(
+        action=action,
+        loc=gaussian.loc,
+        log_scale=jnp.log(gaussian.scale),
+        log_prob=jnp.sum(log_probs, axis=-1, keepdims=True),
+        uniform_action=uniform_action,
+        uniform=uniform,
+    )
+
+
+def stored_behaviour(draws: BehaviourDraws, stored: jax.Array) -> dict:
+    """The BEHAVIOUR_FIELDS of the rows storing ``stored``: the actor's
+    values where a row stores its draw, the uniform density where it stores
+    the warm-up's, NaN elsewhere. A row stores a draw where its action is
+    the draw's to the bit: two continuous draws, or an expert's action and
+    a draw, are never equal."""
+
+    def stores(draw: jax.Array) -> jax.Array:
+        return jnp.all(stored == draw, axis=-1, keepdims=True)
+
+    by_actor = stores(draws.action)
+    by_uniform = jnp.logical_and(draws.uniform, stores(draws.uniform_action))
+    # The uniform density on [-1, 1]^d, rounded once to float32.
+    uniform_log_prob = -stored.shape[-1] * math.log(2.0)
+    log_prob = jnp.where(by_uniform, uniform_log_prob, jnp.nan)
+    fields = {
+        "behaviour_loc": jnp.where(by_actor, draws.loc, jnp.nan),
+        "behaviour_log_scale": jnp.where(by_actor, draws.log_scale, jnp.nan),
+        "behaviour_log_prob": jnp.where(by_actor, draws.log_prob, log_prob),
+    }
+    return {name: value.astype(jnp.float32) for name, value in fields.items()}
 
 
 #: ``explore(pi, key, step) -> action``: a behaviour policy. From the
@@ -1112,11 +1186,14 @@ def replay_row(
     policy_action: jax.Array,
     actor_carry: Optional[jax.Array] = None,
     seam: Optional[jax.Array] = None,
+    behaviour: Optional[dict] = None,
 ) -> dict:
     """One replay row per env, as the live collector and the expert prefill
     store it, holding the fields the replay's schema keeps (init_buffer): the
-    action stored, the one the policy chose (policy_action), and the rest.
-    Raises, naming the field, when the schema holds one it cannot fill."""
+    action stored, the one the policy chose (policy_action), the distribution
+    the stored action was drawn from (behaviour, stored_behaviour's; NaN
+    where None), and the rest. Raises, naming the field, when the schema
+    holds one it cannot fill."""
     row = {
         "obs": obs,
         "action": action,
@@ -1136,6 +1213,11 @@ def replay_row(
         "policy_action": policy_action,
         # Live rows follow each other.
         "seam": jnp.zeros_like(reward) if seam is None else seam,
+        # No draw of the actor's known (BEHAVIOUR_FIELDS).
+        "behaviour_loc": jnp.full(action.shape, jnp.nan, jnp.float32),
+        "behaviour_log_scale": jnp.full(action.shape, jnp.nan, jnp.float32),
+        "behaviour_log_prob": jnp.full(reward.shape, jnp.nan, jnp.float32),
+        **(behaviour or {}),
     }
     if actor_carry is not None:
         row["actor_carry"] = actor_carry
@@ -1387,6 +1469,11 @@ def collect_experience(
 
     buffer_state = agent_state.collector_state.buffer_state
     if buffer_state is not None and buffer is not None:
+        behaviour = None
+        if result.behaviour is not None and BEHAVIOUR_FIELDS.intersection(
+            buffer_state.experience
+        ):
+            behaviour = stored_behaviour(result.behaviour, buffer_action)
         # The fields the buffer holds: those a reader asked for
         # (init_buffer), or all a checkpoint from before kept.
         row = replay_row(
@@ -1410,6 +1497,7 @@ def collect_experience(
             raw_next_obs=raw_final_obs.astype(jnp.float32),
             policy_action=kept_choice,
             actor_carry=_pre_actor_carry_flat if store_hidden else None,
+            behaviour=behaviour,
         )
         buffer_state = buffer.add(buffer_state, row)
 
@@ -1548,6 +1636,7 @@ def init_collector_state(
     include_next_action: bool = False,
     include_policy_action: bool = False,
     include_seam: bool = False,
+    include_behaviour: frozenset = frozenset(),
     count_episode_steps: bool = False,
     replay_rows: Optional[int] = None,
     replay_on_host: bool = False,
@@ -1621,6 +1710,7 @@ def init_collector_state(
             include_next_action=include_next_action,
             include_policy_action=include_policy_action,
             include_seam=include_seam,
+            include_behaviour=include_behaviour,
             rows_per_env=replay_rows,
             on_host=replay_on_host,
         )

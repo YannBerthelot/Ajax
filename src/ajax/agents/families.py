@@ -78,6 +78,7 @@ from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
 from ajax.buffers.utils import (
+    BEHAVIOUR_FIELDS,
     count_replay_rows,
     get_buffer,
     grow_replay,
@@ -1568,7 +1569,32 @@ class ReplayAgent(
                 " steps: gradient_steps_repeat='critic' takes an actor-critic;"
                 " 'update' repeats its whole update."
             )
+        self._refuse_unrecorded_behaviour()
         self.buffer = self.make_replay_buffer()
+
+    def _refuse_unrecorded_behaviour(self) -> None:
+        """Refuse an extension asking for the distribution each row's action
+        was drawn from (BEHAVIOUR_FIELDS, which supported_buffer_fields lists
+        where the actor is a tanh-squashed Gaussian) where a row holds no
+        single draw of it: a window replayed through the actor's memory, or
+        an n-step row, which sums the steps of several actions."""
+        asked = sorted(
+            BEHAVIOUR_FIELDS.intersection(self.extension_stack.buffer_fields())
+        )
+        n_step = getattr(self, "n_step", 1)
+        reasons = [
+            *(
+                ["its networks have memory"]
+                if self.network_args.memory is not None
+                else []
+            ),
+            *([f"its rows sum n_step={n_step} steps"] if n_step > 1 else []),
+        ]
+        if asked and reasons:
+            raise ValueError(
+                f"{self.name} cannot store {asked}, the distribution of each"
+                f" row's action: {' and '.join(reasons)}."
+            )
 
     def evaluation_kwargs(self) -> dict[str, Any]:
         """DeclaredAgent's, and what each evaluation logs of the replay
@@ -1659,6 +1685,7 @@ class ReplayAgent(
             include_raw_next_obs="raw_next_obs" in fields,
             include_return_to_go="return_to_go" in fields,
             include_next_action="next_action" in fields,
+            include_behaviour=BEHAVIOUR_FIELDS.intersection(fields),
             include_is_expert=stored,
             replay_on_host=self.replay_on_host,
             **options,

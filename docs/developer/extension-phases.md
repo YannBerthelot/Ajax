@@ -54,8 +54,8 @@ theirs:
 
 | Phase | Every agent folding it | The replay actor-critics add |
 | --- | --- | --- |
-| `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action` (None where nothing stores them), `next_actions`, `critic_subset` |
-| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go`, `replay_slots` |
+| `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action`, `behaviour_loc`, `behaviour_log_scale`, `behaviour_log_prob` (None where nothing stores them), `next_actions`, `critic_subset` |
+| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go`, `replay_slots`, `behaviour_loc`, `behaviour_log_scale`, `behaviour_log_prob` |
 | `actor_loss` | `actor_params` | `actor_state`, `observations`, `raw_observations`, `pi_mean`, `agent_loss`, `critic_state`; `actions` and `a_expert` on most (None without an `expert_policy`) |
 
 PPO and APO add `terminated`, `truncated`, `gae` and `values` to `on_target`;
@@ -117,7 +117,9 @@ the indices of the target critics whose minimum the target took, where it
 took a random subset of them (REDQ's), and None where it took all of them.
 `replay_slots` is each row's place in the replay
 (`ajax.buffers.utils.REPLAY_SLOT`), the same each time the row is drawn,
-whatever its values round to (None without a replay).
+whatever its values round to (None without a replay). The `behaviour_*`
+keys hold, per row, the distribution its stored action was drawn from (the
+`buffer_fields` below).
 An agent's own keys are in its `phase_batch_keys`.
 
 An extension never falls back to adding nothing, so a misplaced extension
@@ -133,11 +135,41 @@ which the agent reads when it is built:
 
 | Attribute | What it says |
 | --- | --- |
-| `buffer_fields` | replay fields beyond the agent's own that the extension reads: `raw_next_obs` (the environment's own next observation), `next_action` or `return_to_go`. An agent stores one only when an extension declares it, and refuses an extension needing one it cannot store; SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store `raw_next_obs`. |
+| `buffer_fields` | replay fields beyond the agent's own that the extension reads: `raw_next_obs` (the environment's own next observation), `next_action` or `return_to_go`. An agent stores one only when an extension declares it, and refuses an extension needing one it cannot store; SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store `raw_next_obs`. SAC, ASAC, RVISAC, REDQ, CrossQ and TQC, whose actor is a tanh-squashed Gaussian, also store `behaviour_loc`, `behaviour_log_scale` and `behaviour_log_prob` (below). |
 | `expert_fields` | the fields holding an expert. The agent converts each one to [agent units](../guide/expert-guidance.md#the-expert), and a run whose extensions hold an expert keeps the replay fields only experts read. |
 | `experts()` | the experts the extension calls itself, without a state, on the observations it is given. |
 | `reads_agent_expert_actions` | the extension reads the expert's actions the agent stored at collection when its expert is the agent's own `expert_policy` (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG, DQN, APO and DAgger store them). |
 | `uses_expert_actions_as_policy_actions()` | the extension puts an expert's actions where the policy's go: as the actor's target, or as an action its critics score. Gain mode refuses it, since there the policy chooses gains. |
+
+### The behaviour distribution of a row
+
+An off-policy correction (Retrace, ReF-ER, V-trace) reweights a row by how
+likely its action was under the policy that acted. The agents with a
+tanh-squashed Gaussian actor record that policy per row when an extension
+declares the fields (`ajax.buffers.utils.BEHAVIOUR_FIELDS`), in agent units,
+as the actor that drew the action built them:
+
+| Field | Shape | What it holds |
+| --- | --- | --- |
+| `behaviour_loc` | `[action_dim]` | the pre-tanh Gaussian's mean |
+| `behaviour_log_scale` | `[action_dim]` | its log standard deviation |
+| `behaviour_log_prob` | `[1]` | the log-density of the stored action, the tanh's Jacobian included, summed over the action's dimensions |
+
+A row whose stored action is not the actor's draw holds:
+
+| The row stores | `behaviour_loc`, `behaviour_log_scale` | `behaviour_log_prob` |
+| --- | --- | --- |
+| the uniform warm-up's draw | NaN | `-action_dim * log 2`, the uniform density on `[-1, 1]^action_dim` |
+| an expert's or a warm-up chooser's action, one an `action`, `transform_action` or `choose_replay_action` extension put there, a prefill's or a dataset's row | NaN | NaN |
+
+Which draw a row stores is read off its bits: two continuous draws are never
+equal. Gain mode, a residual policy and CHEQ store the draw itself (the
+actor's, or the warm-up's) and execute another action made from it, so their
+rows hold that draw's values.
+The fields cost `2 * action_dim + 1` floats per row. An agent refuses them
+where a row holds no single draw: with memory (replayed windows) or with
+SAC's `n_step` above 1. Each is a `None` key in the `on_target` and
+`critic_loss` batches of a run that does not store it.
 | `requires` | the capabilities it needs beyond those its phases imply (`needs()` returns them all; an extension whose needs depend on its options overrides it). |
 | `provides` | the capabilities it gives the rest of its stack: `MCPretrain` provides `phi_star`. |
 | `context` | the agent-context keys it cannot work without (`bind_to_agent`); an agent's `extension_context` lists those it binds. |

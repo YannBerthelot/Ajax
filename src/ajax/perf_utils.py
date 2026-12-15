@@ -507,7 +507,7 @@ def build_chunked_train(
             return reporting(agent_state, index, begin, end, piece, first, train_ticks)
 
         if stop is not None:
-            stop.plan(lengths)
+            stop.plan(lengths, first)
         for begin, end, piece in zip(begins, ends, pieces, strict=False):
             cuts = [(begin, end)] if stop is None else stop.pieces(begin, end)
             for cut_begin, cut_end in cuts:

@@ -124,13 +124,13 @@ from . import readouts as R
 # A replay ring sized to its call, fresh or resumed: faults/ + 2, this + 2.
 # CHEQ's masks drawn on a row's replay slot (two faults): faults/ + 2, this + 2.
 # A replay agent's gradient steps (two faults): faults/ + 2, this + 2.
-# A run saved on a signal or periodically (four faults): faults/ + 4, this + 2.
+# A run saved on a signal or periodically (five faults): faults/ + 5, this + 2.
 CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 # TD-JEPA's predictor hooks (three faults): faults/ + 3, this + 2.
 # A Gymnasium copy's MuJoCo model left unrestored: faults/ + 1, this + 2.
 # The behaviour distribution a replay row records (seven faults): faults/ + 7, this + 2.
 # FB's preset and five faults: agents.py + 14, faults/ + 5, this + 3.
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 557})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 558})
 CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
 CAPS.update({"test_framework.py": 387, "test_value_chains.py": 1163})
@@ -353,14 +353,14 @@ def test_the_directory_keeps_to_its_budget() -> None:
     3 for a Gymnasium copy's MuJoCo model left unrestored: a fault, two notes (12-15).
     9 for the behaviour distribution a replay row records: seven faults, two notes (12-15).
     13 for SAC's exact split at its learning_starts and this line (12-09).
-    6 for a run saved on a signal or periodically: 4 faults, 2 notes (12-14)."""
+    7 for a run saved on a signal or periodically: 5 faults, 2 notes (12-14)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9630, total
+    assert total <= 9631, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

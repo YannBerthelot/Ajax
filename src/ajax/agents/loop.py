@@ -1154,6 +1154,9 @@ class TrainLoop:
 
         if n_updates is None:
             self.warn_if_inside_warmup(learning_starts)
+            if self.stop is not None:
+                ahead = learning_starts - self.start_timestep
+                self.stop.updates_from = max(0, -(-ahead // self.env_args.n_envs))
         if num_ticks is None:
             self.warn_if_partial(self.env_args.n_envs, "n_envs")
             num_ticks = self.budget // self.env_args.n_envs

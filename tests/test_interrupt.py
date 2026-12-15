@@ -141,6 +141,27 @@ def test_pieces_shrink_once_ticks_slow_down():
     assert stop.piece == 4
 
 
+def test_pieces_are_timed_again_once_updates_start():
+    """Catches a piece chosen from the warmup's fast ticks (before an
+    off-policy agent's learning_starts) kept for the slow ticks that update:
+    SAC on bob trained one 200 s piece for a 30 s target, which a signal
+    could not stop within a reboot's grace."""
+    clock = TickClock(tick_seconds=1 / 64)
+    stop = StopRequest(piece_seconds=1.0, clock=clock)
+    stop.updates_from = 100
+    stop.plan([1024], first=10)  # a resumed call: its ticks start at 10
+    spans = []
+    for begin, end in stop.pieces(10, 1033):
+        if begin >= 110:  # updates start: ticks 16 times slower
+            clock.tick_seconds = 1 / 4
+        clock.train(stop, begin, end)
+        spans.append((begin, end))
+    assert not any(b < 110 <= e for b, e in spans)  # none across the update
+    after = [e - b + 1 for b, e in spans if b >= 110]
+    # 16 ticks timed at once (16 compiled in the warmup): 4 ticks of 1/4 s.
+    assert after[0] == 16 and set(after[1:-1]) == {4}
+
+
 def test_a_second_signal_stops_at_once_and_the_handlers_come_back():
     """Catches a handler that swallows every signal (a hung job labd must
     kill) or that stays installed after train returns."""

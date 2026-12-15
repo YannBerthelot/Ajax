@@ -68,19 +68,32 @@ class StopRequest:
         self._saved = self._started = clock()
         self._spacing: Optional[int] = None
         self._compiled: set[int] = set()
+        #: The ticks of the call before its first update (an off-policy
+        #: agent's learning_starts): the warmup's ticks are faster.
+        self.updates_from = 0
+        self._first = 0
 
-    def plan(self, chunks: list[int]) -> None:
-        """The call's chunk lengths: the piece divides the usual one."""
+    def plan(self, chunks: list[int], first: int = 0) -> None:
+        """The call's chunk lengths, from tick ``first``: the piece divides
+        the usual one."""
         self._spacing = max(set(chunks), key=chunks.count) if chunks else None
+        self._first = first
 
     def pieces(self, first: int, last: int) -> Iterator[tuple[int, int]]:
         """Ticks ``first`` to ``last`` as consecutive ``(begin, end)`` pieces:
         :data:`PROBE_TICKS` ticks until a piece of a length already compiled
-        is timed, then pieces of :attr:`piece` ticks, the last shorter."""
+        is timed, then pieces of :attr:`piece` ticks, the last shorter;
+        timed again from :attr:`updates_from` on, the warmup's ticks being
+        faster."""
+        updates = self._first + self.updates_from
         begin = first
         while begin <= last:
+            if begin == updates and self.updates_from > 0:
+                self.piece = None  # timed again, now that ticks update
             length = PROBE_TICKS if self.piece is None else self.piece
             end = min(begin + length - 1, last)
+            if begin < updates:  # no piece across the first update
+                end = min(end, updates - 1)
             yield begin, end
             begin = end + 1
 

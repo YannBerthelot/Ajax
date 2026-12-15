@@ -2767,6 +2767,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.takes_seed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        takes_seed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.with_seed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_seed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4316,6 +4338,28 @@
     <span class="md-ellipsis">
       
         strip_ajax_wrappers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.takes_seed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        takes_seed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.with_seed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_seed
       
     </span>
   </a>
@@ -5922,6 +5966,63 @@ the task: the user's wrappers, the flattening of
 :func:<code>build_env_from_id</code>, a brax stack's time limit. A
 MeasuredRewardWrapper comes off and stays off: it is what training reads,
 and an evaluation reports the true reward.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.environments.create.takes_seed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">takes_seed</span>
+
+
+<a href="#ajax.environments.create.takes_seed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">takes_seed</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether env's task env (under every wrapper) varies with the run's
+seed: it defines <code>for_seed</code> (:func:<code>with_seed</code>).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.environments.create.with_seed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">with_seed</span>
+
+
+<a href="#ajax.environments.create.with_seed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">with_seed</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">seed</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>env for the run of seed <code>seed</code>: its task env (under every wrapper)
+replaced by <code>task.for_seed(seed)</code>, each wrapper over it copied onto the
+new one. train calls it once per member, inside the member's program:
+<code>seed</code> is the integer the member trains with (<code>train(seed=[0, 3])</code>
+gives 0 and 3), a scalar int32 array, traced under the seed vmap.</p>
+<p>Under the seed vmap an env receives only PRNG keys, which cannot say
+which seed a member is. A task whose episodes depend on the seed
+(Meta-World's <code>MT1(task, seed)</code> gives each seed its own goals) defines
+<code>for_seed(self, seed)</code>, returning a copy of itself whose reset and
+step read <code>seed</code> as an array (to pick its row of a table of task
+parameters, say), never as a Python int. The seed, not the member's
+index: the index depends on how the members are packed (the seeds of a
+call, a sweep's configurations), while seed 3 is seed 3 alone or with
+others, and two configurations of a sweep on one seed share its tasks.</p>
+<p>A brax or playground stack's build record keeps the seed, so the
+evaluation's rebuild (_rebuild_for_evaluation) seeds the env it builds;
+a gymnax evaluation keeps the training env's task.</p>
 
 
     </div>

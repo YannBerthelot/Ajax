@@ -353,6 +353,36 @@ def check_seeded_env(in_python: bool, logging_config: Any) -> None:
         )
 
 
+def member_batched(state: Any) -> list[bool]:
+    """Whether each leaf of a state train returned holds a row per member
+    (its leading axis), by vmap's own rule: what a member sees of the leaf
+    under ``jax.vmap`` is one dimension smaller. A pytree may keep leaves
+    every member shares, which vmap never batches: MuJoCo Warp's DataWarp
+    keeps one contact buffer and its counters for all worlds
+    (mujoco.mjx.warp.types.DATA_NON_VMAP)."""
+    leaves = jax.tree.leaves(state)
+    seen: list[tuple] = []
+
+    def record(member: Any) -> int:
+        seen.extend(np.shape(leaf) for leaf in jax.tree.leaves(member))
+        return 0
+
+    if leaves:
+        jax.eval_shape(jax.vmap(record), state)
+    return [np.shape(leaf) != shape for leaf, shape in zip(leaves, seen, strict=True)]
+
+
+def one_member(state: Any, member: int) -> Any:
+    """Member ``member`` of a state train returned: its row of each leaf
+    with a row per member (member_batched), the others whole."""
+    leaves, structure = jax.tree.flatten(state)
+    rows = member_batched(state)
+    taken = [
+        leaf[member] if row else leaf for leaf, row in zip(leaves, rows, strict=True)
+    ]
+    return jax.tree.unflatten(structure, taken)
+
+
 def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     """The leaves of a resumed ``state`` (leading seed axis) equal on every
     seed, by their index among its leaves, without the seed axis.
@@ -366,7 +396,8 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     Hopper: return 216 against 202, 5,000 steps later). A leaf the training
     batches is batched again by the scan that carries the state. One seed
     alone tells nothing: none. A ring in host memory (replay_on_host) holds
-    each seed's rows and stays where it is, uncompared."""
+    each seed's rows and stays where it is, uncompared; a leaf without a
+    row per seed (member_batched) is shared already."""
 
     def equal(leaf: jax.Array) -> jax.Array:
         if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
@@ -376,9 +407,11 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
         return jnp.all((leaf == leaf[:1]) | nan)
 
     leaves = jax.tree.leaves(state)
-    if not leaves or leaves[0].shape[0] < 2:
+    rows = member_batched(state)
+    batched = [i for i, row in enumerate(rows) if row]
+    if not batched or leaves[batched[0]].shape[0] < 2:
         return {}
-    on_device = [i for i, x in enumerate(leaves) if not is_on_host(x)]
+    on_device = [i for i in batched if not is_on_host(leaves[i])]
     compared = [leaves[i] for i in on_device]
     shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
     return {i: leaves[i][0] for i, same in zip(on_device, shared, strict=False) if same}

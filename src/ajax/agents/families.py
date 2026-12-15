@@ -48,6 +48,7 @@ from ajax.agents.base import (
     ActorCritic,
     extra_positional_arguments,
     named_arguments,
+    one_member,
     unknown_argument,
     warn_widths_without_activation,
 )
@@ -1086,13 +1087,13 @@ class DeclaredAgent(ActorCritic):
         its (state, out)), acting in the environment's units exactly as the
         agent's evaluation acts (ajax.policy.Policy)."""
         agent_state = _train_state(agent_state)
-        seeds = int(jax.tree.leaves(agent_state)[0].shape[0])
+        seeds = int(jax.tree.leaves(agent_state.rng)[0].shape[0])
         if not 0 <= seed_index < seeds:
             raise IndexError(
                 f"seed_index={seed_index}, but the state holds {seeds} seed(s):"
                 f" 0 to {seeds - 1}."
             )
-        one_seed = jax.tree.map(lambda leaf: leaf[seed_index], agent_state)
+        one_seed = one_member(agent_state, seed_index)
         return Policy(self.policy_parts(), one_seed)
 
     @named_arguments

@@ -6,6 +6,15 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A sweep on a Playground or gymnasium-mjx task passes the one-program
+  check.** The check traces a member twice (the agent's own, and the agent
+  built with another value) and compares the programs. On these tasks the
+  first trace in a process held two ops the later ones lacked: the fresh
+  auto-reset made the reset it reads shapes from, on the step's first
+  trace, with a key built in that trace. Every swept field was refused
+  ("still holds the value the agent was built with"), on the CPU and on
+  MuJoCo Warp alike. The key is now made inside `eval_shape`.
+
 - **A packed run on MuJoCo Warp resumes.** Warp's `DataWarp` keeps a few
   fields (one contact buffer and its counters for all worlds, some
   zero-size) that vmap never batches, so the state of a run of several

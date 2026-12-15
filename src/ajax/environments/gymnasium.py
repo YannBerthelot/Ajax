@@ -21,10 +21,12 @@ the run's key, rather than Ajax's episode keys. A train call ends by saving
 what each training copy's next step reads into its state's ``saved`` bytes
 (:func:`with_copies_saved`), and a resume puts it back first
 (:func:`restore_copies`), so a run cut, saved and resumed computes the uncut
-run: its wrappers' counters (TimeLimit's elapsed steps), its generator, and
-the MuJoCo simulator's integration state with the step that led there,
-replayed so that the quantities MuJoCo derives from it are the uncut run's
-too (Ant's reward reads its torso position before stepping).
+run: its wrappers' counters (TimeLimit's elapsed steps), its generator, the
+MuJoCo model's numbers that differ from the model ``make`` builds (Meta-World's
+resets move bodies and sites in the model), and the MuJoCo simulator's
+integration state with the step that led there, replayed so that the
+quantities MuJoCo derives from it are the uncut run's too (Ant's reward reads
+its torso position before stepping).
 """
 
 import copy
@@ -229,11 +231,84 @@ def _model_of(owner: Any) -> Any:
     return next(v for v in vars(owner).values() if _is_mujoco(v, "MjModel"))
 
 
-def _object_state(owner: Any, seen: set, nested: bool = True) -> dict:
+def _model_fields(model: Any) -> dict[str, Any]:
+    """The numbers of a MuJoCo ``model`` a step reads, by name: its arrays
+    (views into it), and its options and statistics (the solver scales its
+    tolerance by ``stat.meaninertia``). Its sizes cannot change; ``vis``
+    only draws."""
+    fields: dict[str, Any] = {
+        name: value
+        for name in dir(model)
+        if not name.startswith("_")
+        and isinstance(value := getattr(model, name), np.ndarray)
+    }
+    for part in ("opt", "stat"):
+        struct = getattr(model, part)
+        for name in dir(struct):
+            value = getattr(struct, name)
+            if not name.startswith("_") and isinstance(value, (np.ndarray, float, int)):
+                fields[f"{part}.{name}"] = value
+    return fields
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Bit for bit, as a resumed run equals the uncut one."""
+    a, b = np.asarray(a), np.asarray(b)
+    return a.shape == b.shape and a.tobytes() == b.tobytes()
+
+
+def _copied_fields(model: Any, baseline: Optional[dict] = None) -> dict:
+    """Copies of ``model``'s fields, or of those that differ from ``baseline``."""
+    return {
+        name: np.copy(value) if isinstance(value, np.ndarray) else value
+        for name, value in _model_fields(model).items()
+        if baseline is None or not _same(value, baseline[name])
+    }
+
+
+def _baselines(env: Any) -> dict[int, dict]:
+    """The fields of each MuJoCo model of ``env`` as ``make`` built it
+    (before any reset), by its signature, which models of other sizes do not
+    share. A saved copy keeps only its model's fields that differ from these."""
+    found: dict[int, dict] = {}
+    for layer in _layers(env):
+        for owner in (layer, *vars(layer).values()):
+            for value in getattr(owner, "__dict__", {}).values():
+                if _is_mujoco(value, "MjModel") and value.signature not in found:
+                    found[value.signature] = _copied_fields(value)
+    return found
+
+
+def _restore_model(
+    model: Any, signature: int, changes: Optional[dict], baselines: dict
+) -> None:
+    """Put back the fields a copy saved (its model's ``changes`` from its
+    baseline), and the baseline's in every other field the restored copy's
+    own resets changed."""
+    baseline = baselines.get(signature)
+    if changes is None or baseline is None or model.signature != signature:
+        raise ValueError(
+            "A saved Gymnasium copy's MuJoCo model has other sizes than the model"
+            " its environment builds: Ajax puts a model's numbers back in place,"
+            " so it cannot resume this copy."
+        )
+    for name, value in _model_fields(model).items():
+        target = changes.get(name, baseline[name])
+        if _same(value, target):
+            continue
+        if isinstance(value, np.ndarray):
+            value[...] = target
+        else:
+            part, field = name.split(".")
+            setattr(getattr(model, part), field, target)
+
+
+def _object_state(owner: Any, seen: set, baselines: dict, nested: bool = True) -> dict:
     """The attributes of ``owner`` a step may read and change: numbers,
     flags, None, arrays, NumPy generators, and MuJoCo data (its integration
-    state), also on an attribute holding MuJoCo data of its own
-    (``DMCEnv.simulation``). Other objects are rebuilt alike by ``make``."""
+    state, with its model's changes from ``baselines``), also on an attribute
+    holding MuJoCo data of its own (``DMCEnv.simulation``). Other objects are
+    rebuilt alike by ``make``."""
     out: dict = {}
     for name, value in vars(owner).items():
         if value is None or isinstance(value, (bool, int, float, np.generic)):
@@ -247,18 +322,24 @@ def _object_state(owner: Any, seen: set, nested: bool = True) -> dict:
         elif _is_mujoco(value, "MjData"):
             if id(value) not in seen:
                 seen.add(id(value))
-                out[name] = ("mujoco", _integration(_model_of(owner), value))
+                model = _model_of(owner)
+                baseline = baselines.get(model.signature)
+                # None: the env replaced its model by one of other sizes.
+                changes = None if baseline is None else _copied_fields(model, baseline)
+                state = (_integration(model, value), model.signature, changes)
+                out[name] = ("mujoco", state)
         elif nested and any(
             _is_mujoco(v, "MjData") and id(v) not in seen
             for v in getattr(value, "__dict__", {}).values()
         ):
-            out[name] = ("object", _object_state(value, seen, nested=False))
+            out[name] = ("object", _object_state(value, seen, baselines, False))
     return out
 
 
-def _restore_object(owner: Any, saved: dict) -> None:
+def _restore_object(owner: Any, saved: dict, baselines: dict) -> None:
     """Put back what :func:`_object_state` took, arrays and generators in
-    place (another attribute may view them)."""
+    place (another attribute may view them), a MuJoCo model before its data
+    (``mj_forward`` reads it)."""
     fields = vars(owner)
     for name, value in saved.items():
         current = fields.get(name)
@@ -278,11 +359,13 @@ def _restore_object(owner: Any, saved: dict) -> None:
             elif kind == "mujoco":
                 import mujoco
 
+                integration, signature, changes = payload
                 model = _model_of(owner)
-                _set_integration(model, current, payload)
+                _restore_model(model, signature, changes, baselines)
+                _set_integration(model, current, integration)
                 mujoco.mj_forward(model, current)
             else:
-                _restore_object(current, payload)
+                _restore_object(current, payload, baselines)
         elif (
             isinstance(value, np.ndarray)
             and isinstance(current, np.ndarray)
@@ -316,11 +399,16 @@ def _gymnasium_mujoco(env: Any) -> Any:
 class _Copies:
     """The Gymnasium environments one :class:`GymnasiumEnv` steps, by slot.
     For a Gymnasium MuJoCo copy it keeps the integration state before its
-    last step (None after a reset), so that a restore replays that step."""
+    last step (None after a reset), so that a restore replays that step.
+    ``baselines`` (:func:`_baselines`) are the MuJoCo models ``make`` builds,
+    which a copy saves its model's differences from."""
 
-    def __init__(self, make: Callable[[], gymnasium.Env], discrete: bool):
+    def __init__(
+        self, make: Callable[[], gymnasium.Env], discrete: bool, baselines: dict
+    ):
         self.make = make
         self.discrete = discrete
+        self.baselines = baselines
         self.envs: list = []
         self.before: list = []
 
@@ -371,7 +459,7 @@ class _Copies:
         """What copy ``slot``'s next step reads, pickled."""
         env = self.envs[slot]
         seen: set = set()
-        layers = [_object_state(layer, seen) for layer in _layers(env)]
+        layers = [_object_state(layer, seen, self.baselines) for layer in _layers(env)]
         return pickle.dumps((layers, self.before[slot]), protocol=5)
 
     def restore_one(self, slot: int, blob: bytes) -> None:
@@ -383,7 +471,7 @@ class _Copies:
         env = self.envs[slot]
         layers, before = pickle.loads(blob)
         for layer, saved in zip(_layers(env), layers, strict=True):
-            _restore_object(layer, saved)
+            _restore_object(layer, saved, self.baselines)
         self.before[slot] = before
         base = _gymnasium_mujoco(env)
         if base is not None:
@@ -492,11 +580,13 @@ class GymnasiumEnv(environment.Environment):
         observation_space, action_space = sample.observation_space, sample.action_space
         try:
             self._check_spaces(env_id, max_steps, observation_space, action_space)
+            baselines = _baselines(sample)  # before the probe resets it
             # Probed once the spaces are known good: it resets and steps.
-            self.saved_bytes = _saved_capacity(sample, action_space)
+            self.saved_bytes = _saved_capacity(sample, action_space, baselines)
         finally:
             sample.close()
-        self._copies = _Copies(make, isinstance(self._action_space, spaces.Discrete))
+        discrete = isinstance(self._action_space, spaces.Discrete)
+        self._copies = _Copies(make, discrete, baselines)
         warn_user(warning_text(env_id), PythonEnvironmentWarning)
 
     def _check_spaces(
@@ -601,12 +691,13 @@ class GymnasiumEnv(environment.Environment):
         return obs, next_state, reward, terminated, truncated, info
 
 
-def _saved_capacity(sample: Any, action_space: Any) -> int:
+def _saved_capacity(sample: Any, action_space: Any, baselines: dict) -> int:
     """The bytes a copy's saved state takes, with room to spare: a sample
-    copy's after a reset and a step (which adds MuJoCo's state before it),
-    plus 1 KiB for numbers that grow (counters, generator words)."""
+    copy's after a reset (which may change its MuJoCo model) and a step
+    (which adds MuJoCo's state before it), plus 1 KiB for numbers that grow
+    (counters, generator words)."""
     discrete = isinstance(action_space, gymnasium.spaces.Discrete)
-    probe = _Copies(lambda: sample, discrete)
+    probe = _Copies(lambda: sample, discrete, baselines)
     probe.reset(np.zeros(1, np.uint32))
     probe.step(np.zeros(1, np.int32), np.asarray([action_space.sample()]))
     return 4 + len(probe.save_one(0)) + 1024
@@ -656,7 +747,8 @@ def with_own_copies(env: Any, **make_overrides: Any) -> Any:
     (``render_mode="rgb_array"``, to draw them)."""
     if isinstance(env, GymnasiumEnv):
         separate = copy.copy(env)
-        separate._copies = _Copies(env._copies.make, env._copies.discrete)
+        pool = env._copies
+        separate._copies = _Copies(pool.make, pool.discrete, pool.baselines)
         if make_overrides:
             separate._copies.make = partial(env._copies.make, **make_overrides)
         return separate

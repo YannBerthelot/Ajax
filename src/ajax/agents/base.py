@@ -43,6 +43,7 @@ from ajax.controller import (
 )
 from ajax.environments.action_stage import check_action_slots
 from ajax.environments.create import prepare_env, takes_seed, with_seed
+from ajax.environments.row_collector import seed_batched_leaves
 from ajax.environments.system_class import env_params_is_batched
 from ajax.environments.utils import (
     ACTION_UNITS,
@@ -353,7 +354,7 @@ def check_seeded_env(in_python: bool, logging_config: Any) -> None:
         )
 
 
-def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
+def seed_shared_leaves(state: Any, batched: Sequence[bool]) -> dict[int, jax.Array]:
     """The leaves of a resumed ``state`` (leading seed axis) equal on every
     seed, by their index among its leaves, without the seed axis.
 
@@ -366,7 +367,8 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     Hopper: return 216 against 202, 5,000 steps later). A leaf the training
     batches is batched again by the scan that carries the state. One seed
     alone tells nothing: none. A ring in host memory (replay_on_host) holds
-    each seed's rows and stays where it is, uncompared."""
+    each seed's rows and stays where it is, uncompared, as do the leaves
+    without the seed axis (``batched``: :func:`seed_batched_leaves`)."""
 
     def equal(leaf: jax.Array) -> jax.Array:
         if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
@@ -376,9 +378,10 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
         return jnp.all((leaf == leaf[:1]) | nan)
 
     leaves = jax.tree.leaves(state)
-    if not leaves or leaves[0].shape[0] < 2:
+    compared_at = [i for i, x in enumerate(leaves) if batched[i] and not is_on_host(x)]
+    if not compared_at or leaves[compared_at[0]].shape[0] < 2:
         return {}
-    on_device = [i for i, x in enumerate(leaves) if not is_on_host(x)]
+    on_device = compared_at
     compared = [leaves[i] for i in on_device]
     shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
     return {i: leaves[i][0] for i, same in zip(on_device, shared, strict=False) if same}
@@ -1341,8 +1344,10 @@ class ActorCritic:
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
 
+            leaves, structure = jax.tree.flatten(initial_state)
+
             def resume(
-                counters, offset_kwargs, shared, key, index, values, seed, state
+                counters, offset_kwargs, shared, key, index, values, seed, leaves
             ):
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
@@ -1350,6 +1355,7 @@ class ActorCritic:
                 counters, offset_kwargs, shared = jax.tree.map(
                     jnp.copy, (counters, offset_kwargs, shared)
                 )
+                state = jax.tree.unflatten(structure, leaves)
                 state = with_shared_leaves(state, shared)
                 state = with_shared_counters(state, counters)
                 return run(
@@ -1366,12 +1372,26 @@ class ActorCritic:
             # None): every schedule and gate derived from them must stay
             # unbatched under the vmap. So are the leaves the seeds share,
             # as in the fresh run (seed_shared_leaves).
-            batched = (keys, index, values, member_seeds, initial_state)
+            # MuJoCo Warp's pooled contact buffers have no seed axis: they
+            # go in unbatched (seed_batched_leaves).
+            seeded = seed_batched_leaves(initial_state)
+            if not all(seeded) and (devices is not None or runs_at_once):
+                raise ValueError(
+                    "A run on MuJoCo Warp physics resumes with its seeds"
+                    " trained at once: its contact buffers are pooled over"
+                    " all of them, so they cannot be split over devices or"
+                    " groups (devices, runs_at_once)."
+                )
+            # Over the state's leaves, not the state: an in_axes tree with
+            # MuJoCo Warp's DataWarp nodes is no prefix of the trained state
+            # (bob GPU, 12-15), a list always is.
+            state_axes = [0 if seed_axis else None for seed_axis in seeded]
+            batched = (keys, index, values, member_seeds, leaves)
             train_members = partial(
-                jax.vmap(resume, in_axes=(None, None, None, 0, 0, 0, 0, 0)),
+                jax.vmap(resume, in_axes=(None, None, None, 0, 0, 0, 0, state_axes)),
                 counters,
                 offset_kwargs,
-                seed_shared_leaves(initial_state),
+                seed_shared_leaves(initial_state, seeded),
             )
 
         try:

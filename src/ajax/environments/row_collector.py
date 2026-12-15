@@ -627,6 +627,35 @@ def _keep_warp_contact_counters(restored: Any, stepped: Any) -> Any:
     return jax.tree_util.tree_map_with_path(pick, restored, stepped)
 
 
+def seed_batched_leaves(state: Any) -> list[bool]:
+    """Whether each leaf of a state trained under the seed vmap, in
+    ``jax.tree.leaves`` order, carries the seed axis.
+
+    Every leaf does but MuJoCo Warp's unbatched Data fields: its contact
+    buffers (``contact__*``, ``efc__*``), pooled over every world of the
+    batch, and their counters and sizes. Its vmap rule keeps them out of
+    each vmap, so they leave a fresh run without a seed axis and a resumed
+    one must hand them back so. Read from MuJoCo Warp's own table (private:
+    the rule itself reads it); a MuJoCo without it has no such fields."""
+    try:
+        from mujoco.mjx._src.types import Data, tree_path_to_attr_str
+        from mujoco.mjx.warp.types import _BATCH_DIM, DataWarp
+    except ImportError:
+        return [True] * len(jax.tree.leaves(state))
+    batched = _BATCH_DIM["Data"]
+
+    def mark(node: Any) -> Any:
+        if isinstance(node, Data) and isinstance(node._impl, DataWarp):
+            return jax.tree_util.tree_map_with_path(
+                lambda path, _: bool(batched.get(tree_path_to_attr_str(path), True)),
+                node,
+            )
+        return jax.tree.map(lambda _: True, node)
+
+    is_data = lambda node: isinstance(node, Data)  # noqa: E731
+    return jax.tree.leaves(jax.tree.map(mark, state, is_leaf=is_data))
+
+
 def resume_tick(collector_state: Any, n_envs: int) -> int:
     """The absolute tick a resumed run starts at (host-side).
 
@@ -665,4 +694,5 @@ __all__ = [
     "collect_row",
     "init_row_collector_state",
     "resume_tick",
+    "seed_batched_leaves",
 ]

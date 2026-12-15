@@ -5968,10 +5968,12 @@ the run's key, rather than Ajax's episode keys. A train call ends by saving
 what each training copy's next step reads into its state's <code>saved</code> bytes
 (:func:<code>with_copies_saved</code>), and a resume puts it back first
 (:func:<code>restore_copies</code>), so a run cut, saved and resumed computes the uncut
-run: its wrappers' counters (TimeLimit's elapsed steps), its generator, and
-the MuJoCo simulator's integration state with the step that led there,
-replayed so that the quantities MuJoCo derives from it are the uncut run's
-too (Ant's reward reads its torso position before stepping).</p>
+run: its wrappers' counters (TimeLimit's elapsed steps), its generator, the
+MuJoCo model's numbers that differ from the model <code>make</code> builds (Meta-World's
+resets move bodies and sites in the model), and the MuJoCo simulator's
+integration state with the step that led there, replayed so that the
+quantities MuJoCo derives from it are the uncut run's too (Ant's reward reads
+its torso position before stepping).</p>
 
 
 

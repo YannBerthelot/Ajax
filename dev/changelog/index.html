@@ -3386,6 +3386,15 @@ PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
 <li>
+<p><strong>A packed run on MuJoCo Warp resumes.</strong> Warp's <code>DataWarp</code> keeps a few
+  fields (one contact buffer and its counters for all worlds, some
+  zero-size) that vmap never batches, so the state of a run of several
+  seeds holds leaves without a row per seed. Resuming it failed with an
+  IndexError, and <code>agent.policy(state, seed_index)</code> sliced those leaves as
+  if they had one. Both now ask vmap which leaves hold a row per member
+  (<code>ajax.agents.base.member_batched</code>) and keep the others whole.</p>
+</li>
+<li>
 <p><strong>An environment can vary with the run's seed.</strong> Under train's seed vmap
   an environment receives only PRNG keys. A task env defining
   <code>for_seed(self, seed)</code> now trains and evaluates each run on

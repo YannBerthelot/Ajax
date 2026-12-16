@@ -87,11 +87,15 @@ be states drawn from the training data (ρ): a reward of reaching them, as
 the replay's next observations are. `F(s, a, z)ᵀ z_r` is then the policy
 `π_z`'s value for that reward, in the reward's units and counted from the
 next state on; the agent's own estimate takes the members' minimum. For a
-reward `c` computed at the data's states (a score, say), a task `z` and a
-batch of queries:
+reward `c` computed at the data's states (here, how upright the pendulum
+is), a task `z` and a batch of queries:
 
 ```python
 one = jax.tree.map(lambda x: x[0], state)
+data_obs = data.next_obs                                 # states from ρ
+c_values = data_obs[:, 0]                                # cos θ: 1 when upright
+z = agent.infer_task(one, data_obs, c_values)            # the task: be upright
+obs, actions = data_obs[:8], jnp.zeros((8, 1))
 z_c = agent.reward_vector(one, data_obs, c_values)       # [d]
 values = agent.forward(one, obs, actions, z) @ z_c       # [n_forward, N]
 ```

@@ -57,7 +57,12 @@ from ajax.extensions.base import (
     check_extensions,
 )
 from ajax.extensions.capabilities import NotWired, run_capabilities
-from ajax.logging.progress import finished, run_logging, stopped
+from ajax.logging.progress import (
+    finished,
+    run_logging,
+    stopped,
+    with_progress_file,
+)
 from ajax.logging.wandb_logging import (
     LoggingConfig,
     init_logging,
@@ -1404,7 +1409,7 @@ class ActorCritic:
                 dtype,
             )
         logging_config, printer = self._start_logging(
-            logging_config, pairs, n_timesteps, end, in_python, runs_at_once
+            logging_config, pairs, n_timesteps, end, horizon, in_python, runs_at_once
         )
         if on_ids_ready is not None:
             on_ids_ready(self.run_ids)
@@ -1589,11 +1594,13 @@ class ActorCritic:
         pairs: list[tuple[dict, int]],
         n_timesteps: int,
         end: int,
+        horizon: int,
         in_python: bool,
         runs_at_once: Optional[int] = None,
     ) -> tuple[Any, Any]:
         """The logging config the train function takes and the printer of
-        the call's lines; under a LoggingConfig, a run for each member."""
+        the call's lines; under a LoggingConfig, a run for each member, and
+        its progress written where labd asks (with_progress_file)."""
         logging_config, printer = run_logging(
             logging_config,
             type(self).__name__,
@@ -1605,6 +1612,14 @@ class ActorCritic:
             iteration_steps=self.smallest_evaluation_spacing(),
             groups=[configuration_label(configuration) for configuration, _ in pairs],
         )
+        if n_timesteps >= 1:
+            all_at_once = runs_at_once is None or runs_at_once >= len(pairs)
+            logging_config = with_progress_file(
+                logging_config,
+                len(pairs),
+                together=not in_python and all_at_once,
+                span=((end - n_timesteps) / horizon, end / horizon),
+            )
         if isinstance(logging_config, LoggingConfig):
             logging_config = logging_config.with_agent_config(self.config)
             self.run_ids = [new_run_id() for _ in pairs]

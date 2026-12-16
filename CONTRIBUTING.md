@@ -562,6 +562,11 @@ make ci-all   # the gate and the slow tier (ci-slow)
 The `make` targets hide the GPU (`CPU_ENV`) so tests never compete with a
 running experiment; elsewhere set `JAX_PLATFORMS=cpu` while a GPU is busy.
 
+The tests marked `large` need an NVIDIA GPU and are skipped without one, on
+CI's runners too. `make ci-gpu` runs them by hand on a GPU machine. Run it
+before merging a change to resuming, the replay, sweeps or MuJoCo Warp
+([The GPU tier](docs/developer/testing.md#the-gpu-tier)).
+
 **CI** ([ci.yml](.github/workflows/ci.yml)) runs on CPU for every pull
 request and push to `main`: pre-commit, the fast tier in six shards under
 coverage (at least 90%, combined), the conformance checks and the strict

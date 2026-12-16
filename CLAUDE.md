@@ -40,6 +40,11 @@ runs daily on main, by hand, and on a pull request with the label
 `run-slow-tier`. A pull request that changes how an agent trains gets the
 label before it merges. A release needs it green.
 
+The GPU tier (`make ci-gpu`: the tests marked large, MuJoCo Warp and host
+memory on a GPU) runs by hand on a GPU machine; CPU CI skips it. A pull
+request that changes resuming, the replay, sweeps or Warp runs it before it
+merges and quotes its summary.
+
 See `CONTRIBUTING.md` for repository layout, the agent-implementation
 template, and the Extension framework conventions.
 

@@ -23,7 +23,10 @@ import jax
 import numpy as np
 
 #: The training time a piece aims at: a stop waits for the running piece.
-PIECE_SECONDS = 30.0
+#: The finest that costs under about 2% of training time against 30 s
+#: pieces, measured on bob's CPU (PPO CartPole, SAC Pendulum, 12-14/16):
+#: 1 s pieces cost 1.2% and 0.5%, 0.2 s ones 4.1% and 3.6%.
+PIECE_SECONDS = 1.0
 #: The ticks of a piece before its ticks are timed (the first runs compile).
 PROBE_TICKS = 16
 #: train's checkpoint_every by default: the training time between saves.

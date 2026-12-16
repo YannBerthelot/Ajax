@@ -156,7 +156,7 @@ print(os.path.exists(path))  # False: the call finished
 
 Stop points are the ends of pieces of ticks. Pieces are cut inside the
 chunks of ticks between evaluations, so the evaluations stay on their
-ticks. They aim at about `ajax.interrupt.PIECE_SECONDS` (30 s) of training,
+ticks. They aim at about `ajax.interrupt.PIECE_SECONDS` (1 s) of training,
 so a stop comes within that much time even in a run without evaluations.
 The first two pieces are 16 ticks long, and the second is timed. The
 length chosen from that timing divides the usual chunk, is stored with the

@@ -375,8 +375,10 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     the resumed run the program the fresh run compiled; batched, what is
     computed from them per seed rounded apart from the shared computation
     by an ulp, which training amplified (SAC resumed at learning_starts on
-    Hopper: return 216 against 202, 5,000 steps later). A leaf the training
-    batches is batched again by the scan that carries the state. One seed
+    Hopper: return 216 against 202, 5,000 steps later). Equal values alone
+    do not make a leaf shared: one the training batches can be equal by
+    chance (a MuJoCo Warp solver buffer, an episode's step), and train keeps only
+    those its program returns unbatched (:func:`kept_unbatched`). One seed
     alone tells nothing: none. A ring in host memory (replay_on_host) holds
     each seed's rows and stays where it is, uncompared; a leaf without a
     row per seed (member_batched) is shared already."""
@@ -404,6 +406,68 @@ def with_shared_leaves(state: Any, shared: dict[int, jax.Array]) -> Any:
     leaves, structure = jax.tree.flatten(state)
     leaves = [shared.get(i, leaf) for i, leaf in enumerate(leaves)]
     return jax.tree.unflatten(structure, leaves)
+
+
+def strongly_typed(state: Any) -> Any:
+    """``state`` with its weakly typed leaves made strong. A fresh run can
+    return some weakly typed (a value built from a Python number that its
+    training keeps so); a resumed one, and a checkpoint read back as NumPy,
+    returns them strong. Given weak, the first resume's program differed from
+    every later one's by a conversion, and compiled on its own."""
+
+    def strong(leaf: Any) -> Any:
+        if getattr(leaf, "weak_type", False):
+            return jax.lax.convert_element_type(leaf, leaf.dtype)
+        return leaf
+
+    return jax.tree.map(strong, state)
+
+
+def kept_unbatched(train: Callable, *batched: Any) -> Optional[list[bool]]:
+    """Whether ``jax.vmap(train)(*batched)`` returns each leaf of its state
+    (the first of its outputs) unbatched, one value its members share, asked
+    of vmap itself in an abstract trace: each leaf passes through an identity
+    whose vmap rule runs for a leaf vmap batches only. None when the state
+    returned is laid out otherwise than ``batched[-1]``, the state given.
+
+    A resume hands back unbatched the leaves its program keeps so: a leaf
+    equal on every seed by chance alone, which the program batches, would
+    change the program's inputs from one call to the next, and each call
+    would compile its program anew (two seeds of SAC on Hopper, MuJoCo Warp:
+    the constraint solver's buffers equal after one call, not after the
+    next)."""
+    batched_leaves: set[int] = set()
+
+    def probe(i: int) -> Callable:
+        @jax.custom_batching.custom_vmap
+        def identity(x: Any) -> Any:
+            return x
+
+        @identity.def_vmap
+        def rule(axis_size: int, in_batched: list, x: Any) -> tuple:
+            del axis_size
+            if in_batched[0]:
+                batched_leaves.add(i)
+            return x, in_batched[0]
+
+        return identity
+
+    def probed(*args: Any) -> Any:
+        leaves, structure = jax.tree.flatten(train(*args)[0])
+        return jax.tree.unflatten(
+            structure, [probe(i)(leaf) for i, leaf in enumerate(leaves)]
+        )
+
+    returned = jax.eval_shape(jax.vmap(probed), *batched)
+
+    def paths(tree: Any) -> list[str]:
+        leaves = jax.tree_util.tree_flatten_with_path(tree)[0]
+        return [jax.tree_util.keystr(path) for path, _ in leaves]
+
+    laid_out = paths(returned)
+    if laid_out != paths(batched[-1]):
+        return None
+    return [i not in batched_leaves for i in range(len(laid_out))]
 
 
 def with_shared_counters(state: Any, counters: dict[str, jax.Array]) -> Any:
@@ -1355,16 +1419,17 @@ class ActorCritic:
         train_members: Callable = jax.vmap(run)
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
+            initial_state = strongly_typed(initial_state)
 
-            def resume(
-                counters, offset_kwargs, shared, key, index, values, seed, state
-            ):
+            def resume(unbatched: tuple, *member: Any) -> Any:
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
                 # passes through here.
-                counters, offset_kwargs, shared = jax.tree.map(
-                    jnp.copy, (counters, offset_kwargs, shared)
-                )
+                return resumed(*jax.tree.map(jnp.copy, unbatched), *member)
+
+            def resumed(
+                counters, offset_kwargs, shared, key, index, values, seed, state
+            ):
                 state = with_shared_leaves(state, shared)
                 state = with_shared_counters(state, counters)
                 return run(
@@ -1380,13 +1445,22 @@ class ActorCritic:
             # The offset and the shared counters are unbatched (in_axes
             # None): every schedule and gate derived from them must stay
             # unbatched under the vmap. So are the leaves the seeds share,
-            # as in the fresh run (seed_shared_leaves).
+            # as in the fresh run: those equal on every seed
+            # (seed_shared_leaves) the program keeps unbatched
+            # (kept_unbatched). The probe closes over the offset, a number
+            # the chunked train reads on the host. An env stepped in Python
+            # trains seed by seed, under no vmap.
             batched = (keys, index, values, member_seeds, initial_state)
+            shared = seed_shared_leaves(initial_state)
+            if shared and not in_python:
+                kept = kept_unbatched(
+                    partial(resumed, counters, offset_kwargs, shared), *batched
+                )
+                if kept is not None:
+                    shared = {i: leaf for i, leaf in shared.items() if kept[i]}
             train_members = partial(
-                jax.vmap(resume, in_axes=(None, None, None, 0, 0, 0, 0, 0)),
-                counters,
-                offset_kwargs,
-                seed_shared_leaves(initial_state),
+                jax.vmap(resume, in_axes=(None, 0, 0, 0, 0, 0)),
+                (counters, offset_kwargs, shared),
             )
 
         try:

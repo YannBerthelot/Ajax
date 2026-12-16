@@ -3780,6 +3780,10 @@ CounterExt</code>. The benchmark scripts the tests import are on the path throug
 </code></pre></div>
 <p>The <code>make</code> targets hide the GPU (<code>CPU_ENV</code>) so tests never compete with a
 running experiment; elsewhere set <code>JAX_PLATFORMS=cpu</code> while a GPU is busy.</p>
+<p>The tests marked <code>large</code> need an NVIDIA GPU and are skipped without one, on
+CI's runners too. <code>make ci-gpu</code> runs them by hand on a GPU machine. Run it
+before merging a change to resuming, the replay, sweeps or MuJoCo Warp
+(<a href="../testing/#the-gpu-tier">The GPU tier</a>).</p>
 <p><strong>CI</strong> (<a href="https://github.com/YannBerthelot/Ajax/blob/main/.github/workflows/ci.yml">ci.yml</a>) runs on CPU for every pull
 request and push to <code>main</code>: pre-commit, the fast tier in six shards under
 coverage (at least 90%, combined), the conformance checks and the strict

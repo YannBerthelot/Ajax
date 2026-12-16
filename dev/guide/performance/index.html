@@ -4060,6 +4060,12 @@ compiler's scratch memory is never allocated.</p>
   avoids this for the fields it covers
   (<a href="../training/#hyperparameter-sweeps">Hyperparameter sweeps</a>). The budget, the
   agent's settings and the shapes are all part of the program.</li>
+<li><strong>A run in several calls compiles its resume once.</strong> The first resume
+  compiles the program it trains with, and each later call of the same
+  length loads it from the cache. On MuJoCo Warp, a program that traces a
+  Warp call again in the same process, outside a function JAX has already
+  traced, compiles again: Warp numbers each traced call anew. A fresh
+  process numbers them as the last one did, and loads them.</li>
 <li><strong>A logged run is cached from JAX 0.11.</strong> The <a href="../logging/">logging worker</a>
   is fed by a host callback, and JAX 0.10 never stores a program that
   contains one, so on 0.10 a run with a <code>LoggingConfig</code> compiles in every

@@ -21,13 +21,30 @@ PyPI as `ajax-rl`.
   that is equal by chance now resumes batched, as it trains: such a resume
   can round apart from before by an ulp.
 
+- **A sweep on a Playground or gymnasium-mjx task passes the one-program
+  check.** The check traces a member twice (the agent's own, and the agent
+  built with another value) and compares the programs. On these tasks the
+  first trace in a process held two ops the later ones lacked: the fresh
+  auto-reset made the reset it reads shapes from, on the step's first
+  trace, with a key built in that trace. Every swept field was refused
+  ("still holds the value the agent was built with"), on the CPU and on
+  MuJoCo Warp alike. The key is now made inside `eval_shape`.
+
 - **A packed run on MuJoCo Warp resumes.** Warp's `DataWarp` keeps a few
   fields (one contact buffer and its counters for all worlds, some
   zero-size) that vmap never batches, so the state of a run of several
   seeds holds leaves without a row per seed. Resuming it failed with an
   IndexError, and `agent.policy(state, seed_index)` sliced those leaves as
   if they had one. Both now ask vmap which leaves hold a row per member
-  (`ajax.agents.base.member_batched`) and keep the others whole.
+  (`ajax.agents.devices.member_batched`) and keep the others whole.
+
+- **A run on MuJoCo Warp trains and resumes in groups or over devices.**
+  With `runs_at_once` or `devices`, train joined the parts' results leaf by
+  leaf: two groups of one seed returned Warp's shared contact buffer twice
+  its size (and its counters twice), and a resume cut it by seed, which
+  Warp refused ("does not match naconmax"). The parts now take the rows of
+  the leaves vmap batches and a copy of the others, and the joined state
+  keeps one shared buffer, shaped as in a run of all the seeds at once.
 
 - **An environment can vary with the run's seed.** Under train's seed vmap
   an environment receives only PRNG keys. A task env defining

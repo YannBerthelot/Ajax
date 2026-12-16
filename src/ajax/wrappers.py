@@ -1072,8 +1072,14 @@ class FreshAutoResetWrapper(BraxWrapper):
 
     @cached_property
     def _base_reset(self) -> Any:
-        """The base environment's own reset of one env (shape-only)."""
-        return jax.eval_shape(self.unwrapped.reset, jax.random.PRNGKey(0))
+        """The base environment's own reset of one env (shape-only).
+
+        Its key is made inside eval_shape. The step reads this first while
+        it is traced, and a key made outside would leave its ops in that
+        trace only: the first program traced would differ from the later
+        ones, and the one-program sweep's check, which compares two traces,
+        refused every field."""
+        return jax.eval_shape(lambda: self.unwrapped.reset(jax.random.PRNGKey(0)))
 
     @cached_property
     def _episode_info_keys(self) -> Tuple[str, ...]:

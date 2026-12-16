@@ -9,7 +9,7 @@ CPU_ENV := CUDA_VISIBLE_DEVICES="" JAX_PLATFORMS=cpu JAX_PLATFORM_NAME=cpu
 # level 0 compiles them faster (as ci.yml's test shards do).
 FAST_XLA := XLA_FLAGS="--xla_backend_optimization_level=0 --xla_llvm_disable_expensive_passes=true"
 
-.PHONY: ci ci-all ci-precommit ci-test ci-slow ci-probe ci-conformance docs docs-serve test-cpu probe-cpu durations file-durations help
+.PHONY: ci ci-all ci-precommit ci-test ci-slow ci-gpu ci-probe ci-conformance docs docs-serve test-cpu probe-cpu durations file-durations help
 
 help:  ## Show this help message
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -36,6 +36,15 @@ ci-test:  ## The fast tier: tests not marked slow (conformance aside) + coverage
 
 ci-slow:  ## The slow tier: every test that trains (tests/probing and the tests marked slow), without coverage
 	$(CPU_ENV) uv run pytest -m slow -n 2 --dist loadgroup
+
+# The GPU tier: what CPU CI cannot see (MuJoCo Warp, host memory on a GPU).
+# By hand on a machine with an NVIDIA GPU, before merging a change to resume,
+# the replay, sweeps or Warp (docs/developer/testing.md, "The GPU tier"). It
+# runs on the GPU, so it refuses to start without one: on the CPU every test
+# would be skipped and the tier would pass having checked nothing.
+ci-gpu:  ## The GPU tier: the tests marked large (MuJoCo Warp, host replay, the GPU smokes), by hand on an NVIDIA GPU
+	uv run --extra cuda python -c "import jax, sys; jax.default_backend() == 'gpu' or sys.exit('make ci-gpu needs an NVIDIA GPU; JAX runs on ' + jax.default_backend())"
+	uv run --extra cuda pytest -m large -rxXs --durations=15
 
 ci-probe:  ## Cross-agent probing tests (the known-answer probes)
 	$(CPU_ENV) uv run pytest tests/probing

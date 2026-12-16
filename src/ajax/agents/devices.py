@@ -10,6 +10,7 @@ from typing import Any, Callable, Optional
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 
 def checked_devices(
@@ -146,29 +147,29 @@ def member_slices(n_members: int, n_devices: int) -> list[slice]:
 def train_on_devices(
     train: Callable, batched: tuple, devices: Optional[Sequence[Any]]
 ) -> Any:
-    """``train(*batched)``: on the default device without ``devices``, else with the rows of ``batched`` (pytrees whose leaves
-    have the members on their first axis) split over ``devices``
-    (:func:`member_slices`), the members' results back in their order on
+    """``train(*batched)``: on the default device without ``devices``, else
+    with the members of ``batched`` (pytrees whose leaves have the members on
+    their first axis) split over ``devices`` (:func:`member_slices`,
+    :func:`member_parts`), the members' results back in their order on
     ``devices[0]``.
 
-    Each slice is put on its device, where JAX then runs ``train``, in a
-    thread of its own: a training program's host-side steps (its logging
-    callbacks, its evaluations between chunks) would otherwise make the
-    devices take turns.
+    The slices are cut before any trains. Each is put on its device, where
+    JAX then runs ``train``, in a thread of its own: a training program's
+    host-side steps (its logging callbacks, its evaluations between chunks)
+    would otherwise make the devices take turns.
     """
     if devices is None:
         return train(*batched)
     n_members = int(jax.tree.leaves(batched)[0].shape[0])
-    slices = member_slices(n_members, len(devices))
+    parts = member_parts(batched, member_slices(n_members, len(devices)))
 
-    def train_slice(rows: slice, device: Any) -> Any:
-        inputs = jax.tree.map(lambda leaf: leaf[rows], batched)
-        return jax.block_until_ready(train(*jax.device_put(inputs, device)))
+    def train_part(part: tuple, device: Any) -> Any:
+        return jax.block_until_ready(train(*jax.device_put(part, device)))
 
-    with ThreadPoolExecutor(max_workers=len(slices)) as pool:
+    with ThreadPoolExecutor(max_workers=len(parts)) as pool:
         futures = [
-            pool.submit(train_slice, rows, device)
-            for rows, device in zip(slices, devices, strict=False)
+            pool.submit(train_part, part, device)
+            for part, device in zip(parts, devices, strict=False)
         ]
         results = [future.result() for future in futures]
     return joined([jax.device_put(result, devices[0]) for result in results])
@@ -218,10 +219,7 @@ def train_in_groups(train: Callable, batched: tuple, size: int) -> Any:
     if size >= n_members:
         return train(*batched)
 
-    def rows_of(rows: slice) -> tuple:
-        return jax.tree.map(lambda leaf: leaf[rows], batched)
-
-    groups = [rows_of(rows) for rows in member_groups(n_members, size)]
+    groups = member_parts(batched, member_groups(n_members, size))
     # The training program takes over the arrays it is given (a resumed
     # state is donated): kept, the whole would hold the state a second time
     # beside its groups.
@@ -233,12 +231,57 @@ def train_in_groups(train: Callable, batched: tuple, size: int) -> Any:
     return joined([jax.block_until_ready(train(*group)) for group in groups])
 
 
+def member_batched(tree: Any) -> list[bool]:
+    """Whether each leaf of ``tree`` (the members on its leaves' first axis)
+    holds a row per member, by vmap's own rule: what a member sees of the
+    leaf under ``jax.vmap`` is one dimension smaller. A pytree may keep
+    leaves every member shares, which vmap never batches: MuJoCo Warp's
+    DataWarp keeps one contact buffer and its counters for all worlds
+    (mujoco.mjx.warp.types.DATA_NON_VMAP)."""
+    leaves = jax.tree.leaves(tree)
+    seen: list[tuple] = []
+
+    def record(member: Any) -> int:
+        seen.extend(np.shape(leaf) for leaf in jax.tree.leaves(member))
+        return 0
+
+    if leaves:
+        jax.eval_shape(jax.vmap(record), tree)
+    return [np.shape(leaf) != shape for leaf, shape in zip(leaves, seen, strict=True)]
+
+
+def member_parts(batched: Any, slices: Sequence[slice]) -> list:
+    """``batched`` cut into the members of each slice: its rows of each leaf
+    with a row per member (:func:`member_batched`), and a copy of each leaf
+    the members share, whole. Each part's training takes over the arrays it
+    is given (a resumed state is donated)."""
+    leaves, structure = jax.tree.flatten(batched)
+    rows = member_batched(batched)
+    return [
+        jax.tree.unflatten(
+            structure,
+            [
+                leaf[part] if row else jnp.copy(leaf)
+                for leaf, row in zip(leaves, rows, strict=True)
+            ],
+        )
+        for part in slices
+    ]
+
+
 def joined(results: list) -> Any:
     """The results of consecutive slices of the members, as one result.
 
     Leaf by leaf, into the first result's structure: each call builds its own
     networks and optimisers, which a state carries as static fields that do
-    not compare equal between calls."""
+    not compare equal between calls. A leaf with a row per member
+    (:func:`member_batched`) joins the slices' rows; a leaf the members share
+    is the first slice's, one as in a run of all the members at once
+    (MuJoCo Warp's contact buffer, which each step refills)."""
+    rows = member_batched(results[0])
     columns = zip(*(jax.tree.leaves(result) for result in results), strict=True)
-    members = [jnp.concatenate(leaves) for leaves in columns]
+    members = [
+        jnp.concatenate(leaves) if row else leaves[0]
+        for leaves, row in zip(columns, rows, strict=True)
+    ]
     return jax.tree.unflatten(jax.tree.structure(results[0]), members)

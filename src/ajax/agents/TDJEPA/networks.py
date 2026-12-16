@@ -1,6 +1,6 @@
-"""TD-JEPA's networks: an encoder with its ensemble of predictors, and the
-task-conditioned policy. docs/algorithms/tdjepa.md gives the layers'
-sources."""
+"""TD-JEPA's networks: an encoder with its ensemble of predictors; the
+task-conditioned policy is ajax.zero_shot's. docs/algorithms/tdjepa.md gives
+the layers' sources."""
 
 from __future__ import annotations
 
@@ -8,28 +8,21 @@ import math
 
 import flax.linen as nn
 import jax
-import jax.numpy as jnp
 from flax.linen.initializers import orthogonal
 
 from ajax.latent import BranchedPredictor
-from ajax.networks.distributions import Deterministic
 from ajax.networks.ensembles import stacked
 from ajax.networks.networks import Encoder
 
-#: torch's LayerNorm (epsilon 1e-5, two-pass variance), the reference's.
-TORCH_LAYER_NORM = "layernorm(1e-5, two_pass=True)"
+# Shared with the other zero-shot agents; TDJEPA.py and its tests import them from here.
+from ajax.networks.utils import TORCH_LAYER_NORM, output_width  # noqa: F401
+from ajax.zero_shot.networks import TaskConditionedActor  # noqa: F401
+
 #: The predictors' output-layer bias, (members, width) in an
 #: EncoderAndPredictor's parameters: a path suffix for
 #: OptimizerConfig.rate_scales, which an extension's optimizer_settings
 #: reaches as the critic's (TDJEPA.init).
 PREDICTOR_OUTPUT_BIAS = "predictor/net/head/bias"
-
-
-def output_width(architecture: tuple[str, ...]) -> int:
-    """The width of an architecture's last Dense layer."""
-    return int(
-        next(str(layer) for layer in reversed(architecture) if str(layer).isnumeric())
-    )
 
 
 class SuccessorFeatures(nn.Module):
@@ -98,36 +91,3 @@ class EncoderAndPredictor(nn.Module):
 
     def __call__(self, obs: jax.Array, action: jax.Array, task: jax.Array) -> jax.Array:
         return self.predict(self.encode(obs), action, task)
-
-
-class TaskConditionedActor(nn.Module):
-    """pi(phi(s), z): the policy on the state encoder's latent with the task
-    vector, a tanh mean. It reads an observation with the task vector
-    appended, phi held constant: phi's parameters are the state encoder's,
-    which the training loop copies here (LoadedTrainState.shared_params)."""
-
-    encoder_architecture: tuple[str, ...]
-    embedding: tuple[str, ...]
-    hidden: tuple[str, ...]
-    action_dim: int
-    task_dim: int
-
-    def setup(self) -> None:
-        init = orthogonal(1.0)
-        self.encoder = Encoder(self.encoder_architecture, kernel_init=init)
-        self.policy = BranchedPredictor(
-            condition_embedding=Encoder(self.embedding, kernel_init=init),
-            action_embedding=Encoder(self.embedding, kernel_init=init),
-            trunk=Encoder(self.hidden, kernel_init=init),
-            head=nn.Dense(self.action_dim, kernel_init=init),
-        )
-
-    def from_latent(self, latent: jax.Array, task: jax.Array) -> Deterministic:
-        return Deterministic(jnp.tanh(self.policy(latent, condition=task)))
-
-    def __call__(self, obs_and_task: jax.Array) -> Deterministic:
-        obs, task = (
-            obs_and_task[..., : -self.task_dim],
-            obs_and_task[..., -self.task_dim :],
-        )
-        return self.from_latent(jax.lax.stop_gradient(self.encoder(obs)), task)

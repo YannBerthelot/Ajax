@@ -49,12 +49,11 @@ from ajax.agents.families import GradientClipping, ReplayAgent, TrainContext
 from ajax.agents.FB.networks import ForwardBackward, task_policy
 from ajax.agents.loop import LOOP_PHASES
 from ajax.agents.recurrent import sample_replay
-from ajax.agents.TDJEPA.networks import TORCH_LAYER_NORM, output_width
 from ajax.agents.update_steps import REPLAY_ACTOR_KEYS
 from ajax.environments.utils import get_state_action_shapes
 from ajax.latent import orthonormality_loss
 from ajax.networks.distributions import clipped_noise_action
-from ajax.networks.utils import get_adam_tx
+from ajax.networks.utils import TORCH_LAYER_NORM, get_adam_tx, output_width
 from ajax.random_keys import derive_key
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.zero_shot import (

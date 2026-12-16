@@ -24,10 +24,10 @@ from ajax.agents.FB.FB import (
     compute_measure_loss,
     compute_target_measure,
 )
-from ajax.agents.TDJEPA.networks import TORCH_LAYER_NORM
 from ajax.buffers import dataset as ds
 from ajax.latent.normalisation import sphere
 from ajax.logging import LoggingConfig
+from ajax.networks.utils import TORCH_LAYER_NORM
 from ajax.state import Transition
 from tests.agents.TDJEPA.test_TDJEPA import rows
 from tests.conformance import kit

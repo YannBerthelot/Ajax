@@ -1,6 +1,6 @@
 """The forward-backward networks: the backward map B, the forward map F
-with its members, and the task-conditioned policy (TD-JEPA's, on the raw
-observation). docs/algorithms/fb.md gives the layers' sources."""
+with its members, and the task-conditioned policy (ajax.zero_shot's, on the
+raw observation). docs/algorithms/fb.md gives the layers' sources."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ import flax.linen as nn
 import jax
 from flax.linen.initializers import orthogonal
 
-from ajax.agents.TDJEPA.networks import TaskConditionedActor
 from ajax.latent import BranchedPredictor
 from ajax.networks.ensembles import stacked
 from ajax.networks.networks import Encoder
+from ajax.zero_shot.networks import TaskConditionedActor
 
 #: Every layer starts orthogonal at gain 1, its bias 0 (the reference's
 #: weight_init).
@@ -60,7 +60,7 @@ def task_policy(
     action_dim: int,
     task_dim: int,
 ) -> TaskConditionedActor:
-    """pi(s, z): TD-JEPA's policy with no state encoder, so it reads the
-    observation itself (the reference's actor, which has the same two
+    """pi(s, z): the zero-shot agents' policy with no state encoder, so it
+    reads the observation itself (the reference's actor, which has the same two
     embeddings, layers and tanh mean)."""
     return TaskConditionedActor((), embedding, hidden, action_dim, task_dim)

@@ -9,6 +9,11 @@ the rows (infer_task_from_rewards), are opposite, and the policy at each must ac
 Training never reads the rows' rewards. Every row ends its episode, so the targets encode the
 terminal observations the replay keeps (keeps_terminal_obs). The task vectors are two-dimensional
 (ψ ends on a circle), so the policy generalises over a circle of tasks within the probe's budget.
+
+FB runs the same probe with its own inference, z_r = E[r B] over the rows' next states
+(FB.infer_task). One step ends each episode, so its successor measure is the step itself and
+F(s, a, z)^T z_r is the reward of the state reached: F(0, 0.5, z)^T z_r reads 0.5 for r = s'
+(FB.forward, FB.reward_vector, the members' minimum), the value the downstream scores read.
 """
 
 from __future__ import annotations
@@ -86,6 +91,33 @@ def zero_shot_readings() -> Any:
     return runs.readings(build, read, offline_data=rows)
 
 
+def fb_readings() -> Any:
+    env, rows = shift_env(), grid_rows()
+
+    def build() -> Any:
+        return agents.make("FB", *env)
+
+    def read(run: runs.Run) -> dict:
+        agent, next_obs = run.agent, jnp.asarray(rows.next_obs)
+        start = observe(jnp.zeros((1,)))
+
+        def at(state: Any) -> dict:
+            out = {}
+            for sign, name in ((1.0, "a(+s')"), (-1.0, "a(-s')")):
+                rewards = sign * jnp.asarray(rows.reward)
+                task = agent.infer_task(state, next_obs, rewards)[None]
+                out[name] = agent.task_actions(state, start, task).reshape(())
+                if sign > 0:
+                    forward = agent.forward(state, start, jnp.full((1, 1), 0.5), task)
+                    values = forward @ agent.reward_vector(state, next_obs, rewards)
+                    out["Q(0, 0.5)"] = jnp.min(values)
+            return out
+
+        return {k: np.asarray(v) for k, v in jax.vmap(at)(run.state).items()}
+
+    return runs.readings(build, read, offline_data=rows)
+
+
 _WRONG = {"the task's sign flipped": -1.0, "the task vector ignored": 0.0}
 CASES: dict[str, Case] = {
     "zero-shot-two-rewards-TDJEPA": Case(
@@ -99,8 +131,29 @@ CASES: dict[str, Case] = {
         (0.498, 0.496),
         note="ladder 500-4000 on 1000-1031, 2000-2031: 500; cert 32/32",
     ),
+    "zero-shot-two-rewards-FB": Case(
+        "zero-shot-two-rewards-FB",
+        (
+            Query("a(+s')", 1.0, _WRONG, margin=True),
+            Query("a(-s')", -1.0, {k: -v for k, v in _WRONG.items()}, margin=True),
+            # 121 rows: a sum in place of E[r B] reads 121 times the value.
+            Query(
+                "Q(0, 0.5)",
+                0.5,
+                {"z_r summed over the rows": 60.5, "the reward's sign flipped": -0.5},
+            ),
+        ),
+        fb_readings(),
+        500,
+        (0.399, 0.405, 0.478),
+        # The value is the reward's projection on B's span, which varies by
+        # seed (8 features of a one-dimensional state); the faults it guards
+        # sit at least 1 away, so its tolerance is half that gap.
+        ceiling=0.5,
+        note="ladder 250-4000 on 1000-1031, 2000-2031: 500; cert 32/32",
+    ),
 }
-ANSWER_DIGEST = "c8957d41259c"
+ANSWER_DIGEST = "0c6bff444a06"
 
 
 @pytest.mark.parametrize("case", params(CASES))

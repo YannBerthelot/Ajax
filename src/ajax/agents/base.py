@@ -1760,7 +1760,7 @@ class ActorCritic:
             raise ValueError(
                 f"{type(self).__name__} cannot train offline: offline training"
                 " runs an agent's update on a replay of transitions (SAC, TD3,"
-                " REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA)."
+                " REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA, FB)."
             )
         state, out = self.train(
             seed=seed,

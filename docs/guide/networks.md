@@ -35,8 +35,8 @@ state, _ = agent.train(seed=0, n_timesteps=2_048)
   `"layernorm(1e-5, two_pass=True)"` also takes the variance in two passes,
   which makes it torch's LayerNorm.
 - **`"sphere"`** projects each feature vector on the sphere of radius
-  `sqrt(width)`, as the encoders of the forward-backward networks and of
-  TD-JEPA end.
+  `sqrt(width)`, as the backward map of the forward-backward agent (FB) and
+  TD-JEPA's encoders end.
 - **Widths alone**, as SB3's `net_arch=[64, 64]`, leave the layers without
   an activation between them; Ajax warns and shows the tuple to write.
 - **The output heads** come after the hidden layers: the policy's mean and
@@ -59,7 +59,7 @@ same layers, but TQC's, which have three of 512 units:
 | `("128", "relu", "128", "relu")` | PQN, APG (its controller) |
 | `("64", "relu", "128", "relu", "128", "relu")` | UDRL (its first layer the command's) |
 | `("120", "relu", "84", "relu")` | DQN |
-| `("1024", "relu")` | TD-JEPA (after its two input embeddings) |
+| `("1024", "relu")` | TD-JEPA, FB (after their two input embeddings) |
 
 CrossQ sets its widths with `actor_width` and `critic_width`, and DreamerV3
 and TD-MPC2 build their own networks to their papers' specifications: see

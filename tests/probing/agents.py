@@ -80,6 +80,20 @@ _PROBE = {
         "buffer_size": 10_000,
         "inference_samples": 256,
     },
+    # FB on the same probe at TD-JEPA's widths and rate, B 8 wide: the reward
+    # s' lies near its span, so F^T z_r reads its value.
+    "FB": {
+        "backward_architecture": ("16", TORCH_LAYER_NORM, "tanh", "8", "sphere"),
+        "embedding_architecture": ("32", TORCH_LAYER_NORM, "tanh", "16", "relu"),
+        "forward_architecture": ("32", "relu"),
+        "actor_architecture": ("32", "relu"),
+        "forward_learning_rate": 1e-3,
+        "backward_learning_rate": 1e-3,
+        "actor_learning_rate": 1e-3,
+        "batch_size": 64,
+        "buffer_size": 10_000,
+        "inference_samples": 256,
+    },
 }
 
 # One preset for every bookkeeping probe (decision D2): their answers do not
@@ -143,7 +157,7 @@ _TINY: dict[str, dict[str, Any]] = {
 PRESETS: Mapping[str, Mapping[str, Mapping[str, Any]]] = MappingProxyType(
     {"probe": _PROBE, "bookkeeping": _BOOKKEEPING, "tiny": _TINY}
 )
-DIGEST = "a70000a28c3a"
+DIGEST = "e54dfd8d9d77"
 FAMILY = {"PPO": "v", "APO": "v", "DQN": "dqn", "PQN": "dqn"}
 """Which value an agent's readout reads (others: Q at the mean action)."""
 

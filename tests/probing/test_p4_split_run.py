@@ -132,6 +132,7 @@ ELSEWHERE = {  # agents whose own tests assert a resume equals one call
     "TDMPC2": "TDMPC2/test_TDMPC2.py::test_a_new_agent_resumes_a_checkpoint_as_the_uninterrupted_run",
     "TDMPC2MultiTask": "TDMPC2/test_TDMPC2MultiTask.py::test_a_resumed_run_computes_the_uninterrupted_run",
     "TDJEPA": "TDJEPA/test_TDJEPA.py::test_a_resumed_offline_run_computes_the_uninterrupted_run",
+    "FB": "FB/test_FB.py::test_a_resumed_offline_run_computes_the_uninterrupted_run",
 }
 # PPO's and PQN's log points two iterations apart: ten a run, PQN's three.
 LOGGED = {"SAC": 40, "DQN": 40, "PPO": 64, "PQN": 256}

@@ -149,6 +149,9 @@ NAMES: tuple[str, ...] = (
     # extensions' key (ajax.agents.TDJEPA.adjust_predictor_targets).
     "phi_target",
     "psi_target",
+    # The forward-backward agent's F and B, off its networks' key, beside
+    # task_policy; its update draws on TD-JEPA's names (ajax.agents.FB).
+    "forward_backward",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

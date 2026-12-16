@@ -6,6 +6,19 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **FB: forward-backward representations, zero-shot from reward-free
+  transitions.** `ajax.FB` (Touati and Ollivier, NeurIPS 2021; Touati,
+  Rapin and Ollivier, ICLR 2023) learns a successor measure `F(s, a, z)ᵀ
+  B(s')` and a policy `π(s, z)` for every task vector on the sphere, offline
+  (`train_offline`), with the ICLR 2023 paper's loss, networks and
+  defaults. A trained state's networks are read on any batch
+  (`agent.backward`, `agent.forward`, `agent.task_actions`), and the task vector of
+  a reward given at the data's states with `agent.reward_vector` (`E[r B]`,
+  for values) and `agent.infer_task` (on the sphere, for the policy). The
+  same inference without an agent is `ajax.zero_shot.reward_task_vector` and
+  `infer_task_from_measure`; `ReplayRewardTask` takes the agent's inference
+  (`infer`, least squares by default, as before).
+
 - **A run trained in several calls compiles its resume once.** A resume
   of several seeds hands back unbatched the leaves equal on every seed, so
   that it runs the program the uninterrupted run runs. Equal values alone

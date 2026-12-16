@@ -103,6 +103,7 @@ NO_ROW = {
     "TDMPC2": "refuses every sweep (refuses_sweeps)",
     "TDMPC2MultiTask": "trains from a dataset, with its own train",
     "TDJEPA": "trains offline only (train refuses it), its fields static: no sweepable field",
+    "FB": "trains offline only (train refuses it), its fields static: no sweepable field",
 }
 
 #: What a row is built with beyond the contract table's arguments. PPO: a

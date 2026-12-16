@@ -1276,6 +1276,8 @@
       
         
       
+        
+      
     
     
     
@@ -1569,6 +1571,34 @@
     
   
     TDJEPA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../algorithms/fb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FB
   
 
     
@@ -3712,7 +3742,7 @@ The defaults differ by agent:</p>
 <tbody>
 <tr>
 <td>1</td>
-<td>PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, TD-JEPA, AVG, DQN, UDRL, DAgger, TD-MPC2</td>
+<td>PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, TD-JEPA, FB, AVG, DQN, UDRL, DAgger, TD-MPC2</td>
 </tr>
 <tr>
 <td>8</td>
@@ -3734,7 +3764,7 @@ The defaults differ by agent:</p>
 </table>
 <h3 id="gradient-steps">Gradient steps<a class="headerlink" href="#gradient-steps" title="Permanent link">&para;</a></h3>
 <p>Every agent on a replay of transitions (<!-- agents: replay -->SAC, ASAC,
-RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA<!-- /agents -->)
+RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->)
 takes two more arguments from its family:</p>
 <table>
 <thead>
@@ -3911,7 +3941,7 @@ anything you need from it before the call.</p>
 <h2 id="training-offline">Training offline<a class="headerlink" href="#training-offline" title="Permanent link">&para;</a></h2>
 <p>A <a href="../../algorithms/#agent-families">replay agent</a>
 (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL,
-DAgger, TD-JEPA<!-- /agents -->) can train on a
+DAgger, TD-JEPA, FB<!-- /agents -->) can train on a
 <a href="../../api/buffers/">transition dataset</a> alone, with no environment step.
 <code>train_offline(dataset, n_updates)</code> puts the dataset's rows in the replay
 and in the normalisers, then runs the agent's own update <code>n_updates</code> times.

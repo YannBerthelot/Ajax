@@ -1243,6 +1243,8 @@
       
         
       
+        
+      
     
     
     
@@ -1536,6 +1538,34 @@
     
   
     TDJEPA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../algorithms/fb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FB
   
 
     
@@ -3221,8 +3251,8 @@ of that width; a name adds an activation:</p>
   <code>"layernorm(1e-5, two_pass=True)"</code> also takes the variance in two passes,
   which makes it torch's LayerNorm.</li>
 <li><strong><code>"sphere"</code></strong> projects each feature vector on the sphere of radius
-  <code>sqrt(width)</code>, as the encoders of the forward-backward networks and of
-  TD-JEPA end.</li>
+  <code>sqrt(width)</code>, as the backward map of the forward-backward agent (FB) and
+  TD-JEPA's encoders end.</li>
 <li><strong>Widths alone</strong>, as SB3's <code>net_arch=[64, 64]</code>, leave the layers without
   an activation between them; Ajax warns and shows the tuple to write.</li>
 <li><strong>The output heads</strong> come after the hidden layers: the policy's mean and
@@ -3272,7 +3302,7 @@ same layers, but TQC's, which have three of 512 units:</p>
 </tr>
 <tr>
 <td><code>("1024", "relu")</code></td>
-<td>TD-JEPA (after its two input embeddings)</td>
+<td>TD-JEPA, FB (after their two input embeddings)</td>
 </tr>
 </tbody>
 </table>

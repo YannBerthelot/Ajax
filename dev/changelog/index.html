@@ -1061,6 +1061,8 @@
       
         
       
+        
+      
     
     
     
@@ -1354,6 +1356,34 @@
     
   
     TDJEPA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../algorithms/fb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FB
   
 
     
@@ -3385,6 +3415,22 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li>
+<p><strong>FB: forward-backward representations, zero-shot from reward-free
+  transitions.</strong> <code>ajax.FB</code> (Touati and Ollivier, NeurIPS 2021; Touati,
+  Rapin and Ollivier, ICLR 2023) learns a successor measure <code>F(s, a, z)ᵀ
+  B(s')</code> and a policy <code>π(s, z)</code> for every task vector on the sphere, offline
+  (<code>train_offline</code>), with the ICLR 2023 paper's loss, networks and
+  defaults. A trained state's networks are read on any batch
+  (<code>agent.backward</code>, <code>agent.forward</code>, <code>agent.task_actions</code>), and the task vector of
+  a reward given at the data's states with <code>agent.reward_vector</code> (<code>E[r B]</code>,
+  for values) and <code>agent.infer_task</code> (on the sphere, for the policy). The
+  same inference without an agent is <code>ajax.zero_shot.reward_task_vector</code> and
+  <code>infer_task_from_measure</code>; <code>ReplayRewardTask</code> takes the agent's inference
+  (<code>infer</code>, least squares by default, as before). One update matches the
+  reference's (<code>facebookresearch/controllable_agent</code>) to float32 rounding
+  (<code>tests/conformance/test_fb_original.py</code>).</p>
+</li>
 <li>
 <p><strong>A run trained in several calls compiles its resume once.</strong> A resume
   of several seeds hands back unbatched the leaves equal on every seed, so

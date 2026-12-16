@@ -88,15 +88,6 @@ PyPI as `ajax-rl`.
   `ajax.latent.losses.latent_td_target` and `latent_regression_loss` are
   `latent_td_loss`'s two halves.
 
-- **`train(..., checkpoint_path=path)` survives SIGINT and SIGTERM.** On
-  Ctrl-C, a stopped job or a reboot, training stops within about 30 s (it
-  trains in pieces of about that long, the evaluations on their ticks),
-  saves its state and evaluations at `path` and raises
-  `ajax.interrupt.TrainingInterrupted`; the same call made again resumes
-  and returns what the uninterrupted call returns, then removes the file.
-  A second signal stops at once. It takes no `runs_at_once` or `devices`
-  (Checkpoints and resuming, "Stopping on a signal").
-
 - **`train(..., checkpoint_path=path)` saves the run as it goes and on
   SIGINT or SIGTERM.** Every `checkpoint_every` seconds (15 minutes) the
   call saves its state and evaluations over the one file at `path` and goes

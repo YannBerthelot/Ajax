@@ -53,6 +53,31 @@ def infer_task_from_rewards(features: jax.Array, rewards: jax.Array) -> jax.Arra
     return sphere(solution)
 
 
+def reward_task_vector(features: jax.Array, rewards: jax.Array) -> jax.Array:
+    """``z_r = E_rho[r(s) B(s)]``, the mean of ``rewards [N]`` times
+    ``features [N, d]``, the backward embeddings of the rewarded states,
+    drawn from the data distribution rho.
+
+    The task vector of a reward under a forward-backward successor measure
+    ``M^pi_z(s, a, ds') = F(s, a, z)^T B(s') rho(ds')`` (Touati and
+    Ollivier, NeurIPS 2021, Theorem 2; Touati, Rapin and Ollivier, ICLR
+    2023, Sec. 4): ``F(s, a, z)^T z_r`` is pi_z's Q-value for the reward
+    ``r`` at the next state. Not projected: its scale is the reward's, which
+    a value needs and a policy does not (:func:`infer_task_from_measure`).
+    """
+    return jnp.mean(rewards.reshape(-1, 1) * features, axis=0)
+
+
+def infer_task_from_measure(features: jax.Array, rewards: jax.Array) -> jax.Array:
+    """The policy's task vector of a reward under a forward-backward
+    measure: :func:`reward_task_vector` projected on the sphere of radius
+    ``sqrt(d)`` the policies were trained on, as the forward-backward
+    agents' inference does (``facebookresearch/controllable_agent@5a9950b``,
+    ``url_benchmark/agent/fb_ddpg.py:201-222``). The projection changes no
+    policy's greedy action, only the scale ``F^T z`` is read at."""
+    return sphere(reward_task_vector(features, rewards))
+
+
 @dataclass(frozen=True)
 class ReplayRewardTask:
     """An evaluation's task for a task-conditioned policy: the task vector of
@@ -66,12 +91,15 @@ class ReplayRewardTask:
     the episode. ``task_features(agent_state, next_obs) -> [N, d]`` is the
     agent's task encoder; the rows' rewards are those of reaching
     ``next_obs``. Rows are drawn with replacement, whole replay batches at a
-    time, the first ``n_samples`` kept.
+    time, the first ``n_samples`` kept. ``infer(features, rewards)`` is the
+    agent's inference: least squares (TD-JEPA) or the forward-backward
+    measure's (:func:`infer_task_from_measure`).
     """
 
     buffer: Any
     task_features: Callable[[Any, jax.Array], jax.Array]
     n_samples: int = 10_000
+    infer: Callable[[jax.Array, jax.Array], jax.Array] = infer_task_from_rewards
 
     def initial(self, agent_state: Any, num_episodes: int) -> jax.Array:
         key = derive_key(
@@ -88,9 +116,7 @@ class ReplayRewardTask:
         rows = jax.vmap(draw)(split_by_index(key, draws))
         next_obs = rows.next_obs.reshape(-1, rows.next_obs.shape[-1])[: self.n_samples]
         rewards = rows.reward.reshape(-1)[: self.n_samples]
-        task = infer_task_from_rewards(
-            self.task_features(agent_state, next_obs), rewards
-        )
+        task = self.infer(self.task_features(agent_state, next_obs), rewards)
         return jnp.broadcast_to(task, (num_episodes, task.shape[-1]))
 
     def actor_input(self, obs: jax.Array, task: jax.Array) -> jax.Array:

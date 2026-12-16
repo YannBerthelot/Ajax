@@ -359,6 +359,7 @@ TABLE = {**CASES, "APG": Case(APG, {"horizon": 1, "pid": None}, ())}
 OWN_TESTS = {
     "DreamerV3": "DreamerV3",
     "TDJEPA": "TDJEPA",
+    "FB": "FB",
     "TDMPC2": "TDMPC2",
     "TDMPC2MultiTask": "TDMPC2",
 }

@@ -41,6 +41,7 @@ from ajax.agents.APG.APG import APG
 from ajax.extensions.base import COMMON_BATCH_KEYS, Extension
 from ajax.logging.wandb_logging import LoggingConfig
 from tests.agents.DreamerV3.test_dreamerv3_agent import TINY as DREAMER_TINY
+from tests.agents.FB.test_FB import SMALL as FB_SMALL
 from tests.agents.TDJEPA.test_TDJEPA import SMALL as TDJEPA_SMALL
 from tests.agents.TDJEPA.test_TDJEPA import rows as tdjepa_rows
 from tests.agents.TDMPC2.common import TINY_AGENT as TDMPC2_TINY
@@ -145,6 +146,7 @@ WORLD_MODELS: dict[str, Any] = {
 #: their evaluation env, options and updates, and the dataset.
 OFFLINE: dict[str, Any] = {
     "TDJEPA": lambda: ("Pendulum-v1", TDJEPA_SMALL, 48, tdjepa_rows()),
+    "FB": lambda: ("Pendulum-v1", FB_SMALL, 48, tdjepa_rows()),
 }
 
 

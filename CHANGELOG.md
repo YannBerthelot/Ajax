@@ -17,7 +17,9 @@ PyPI as `ajax-rl`.
   for values) and `agent.infer_task` (on the sphere, for the policy). The
   same inference without an agent is `ajax.zero_shot.reward_task_vector` and
   `infer_task_from_measure`; `ReplayRewardTask` takes the agent's inference
-  (`infer`, least squares by default, as before).
+  (`infer`, least squares by default, as before). One update matches the
+  reference's (`facebookresearch/controllable_agent`) to float32 rounding
+  (`tests/conformance/test_fb_original.py`).
 
 - **A run trained in several calls compiles its resume once.** A resume
   of several seeds hands back unbatched the leaves equal on every seed, so

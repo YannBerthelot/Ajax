@@ -179,13 +179,16 @@ before F with `tau` 0.001. Ajax follows the published paper.
 
 ## Results
 
-The repository records no learning results for FB yet. Unit tests
-(`tests/agents/FB/test_FB.py`) hold the measure loss to Eq. 41, Eq. 8's sample
-form and the target to the members' minimum, by hand-computed values. A
-probe (`tests/probing/test_zero_shot.py`) trains it once on reward-free
-rows of a one-step task whose next state is the action: the policies at
-the task vectors of the rewards `s'` and `-s'` must act on opposite sides.
-A conformance test against the reference's update is still to come.
+The repository records no learning results for FB yet. A conformance test
+(`tests/conformance/test_fb_original.py`) makes one update from a state
+recorded with the reference's code at `5a9950b`: F, B, their EMA targets,
+the actor and every Adam moment move as theirs do, to float32 rounding.
+Unit tests (`tests/agents/FB/test_FB.py`) hold the measure loss to Eq. 41
+and the target to the members' minimum, by hand-computed values. A probe
+(`tests/probing/test_zero_shot.py`) trains it once on reward-free rows of
+a one-step task whose next state is the action: the policies at the task
+vectors of the rewards `s'` and `-s'` must act on opposite sides, and
+`F(0, 0.5, z)ᵀ z_r` must read the reward of the state reached.
 
 ## API
 

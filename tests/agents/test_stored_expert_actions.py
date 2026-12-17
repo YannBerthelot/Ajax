@@ -20,6 +20,7 @@ from ajax.agents.AVG.AVG import AVG
 from ajax.agents.IQL.IQL import IQL
 from ajax.agents.REDQ.REDQ import REDQ
 from ajax.agents.TD3.TD3 import TD3
+from ajax.buffers.utils import whole_rows
 from ajax.extensions.base import Extension
 from ajax.extensions.capabilities import MissingCapability
 from ajax.extensions.expert import ImitationLoss
@@ -131,7 +132,7 @@ def stored_rows(agent: str, state: Any) -> dict:
         }
         assert (rows["raw_obs"][:, 0] == 0).all()
         return rows
-    experience = state.collector_state.buffer_state.experience
+    experience = whole_rows(state.collector_state.buffer_state)
     return {k: np.asarray(experience[k])[0][:, : 64 // 2] for k in FIELDS}
 
 

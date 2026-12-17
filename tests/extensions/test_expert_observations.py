@@ -22,6 +22,7 @@ import ajax.extensions.pretrain
 import ajax.extensions.target_mods
 import ajax.log
 from ajax import SAC
+from ajax.buffers.utils import whole_rows
 from ajax.environments.obs_norm import apply_obs_norm, init_agent_obs_norm
 from ajax.extensions.expert import ExpertValueMetrics, ExpertWarmup
 from ajax.extensions.observe import (
@@ -224,8 +225,8 @@ def assert_same_run(run: tuple, reference: tuple) -> None:
     rows and actions (collection), networks (the update, whose targets read
     the actor at s') and logged evaluations."""
     (_, state, evaluations), (_, expected, expected_evaluations) = run, reference
-    rows = state.collector_state.buffer_state.experience
-    expected_rows = expected.collector_state.buffer_state.experience
+    rows = whole_rows(state.collector_state.buffer_state)
+    expected_rows = whole_rows(expected.collector_state.buffer_state)
     for name in ("obs", "next_obs", "action"):
         np.testing.assert_allclose(
             rows[name], expected_rows[name], err_msg=name, **ROUNDING
@@ -316,7 +317,7 @@ def test_every_actor_input_carries_its_own_rows_expert_state_and_action(with_sta
         return jnp.concatenate([t, t, t / LIMIT] if with_state else [t, t / LIMIT], -1)
 
     final = jax.tree.map(lambda x: x[0], augmented[1])
-    rows = final.collector_state.buffer_state.experience
+    rows = whole_rows(final.collector_state.buffer_state)
     for name in ("obs", "next_obs"):
         stored = rows[name][:, : 64 // 2]
         np.testing.assert_allclose(stored, own_columns(stored), err_msg=name)
@@ -462,7 +463,7 @@ def test_normalised_agents_train_with_augmentation(kind):
         lambda x: x[0], train(expert_policy=expert, policy_update_start=8, **own)
     )
     assert state.actor_state.obs_norm_info.mean.shape[-1] == 4
-    rows = state.collector_state.buffer_state.experience
+    rows = whole_rows(state.collector_state.buffer_state)
     for name in ("obs", "next_obs"):
         np.testing.assert_allclose(rows[name][:, : 64 // 2, -1], -0.45, err_msg=name)
     assert_trained_on_column(state.actor_state, 4, -0.45)
@@ -611,7 +612,7 @@ def test_raw_next_observations_are_each_rows_successor(monkeypatch):
         expert_policy=RecordingExpert(action=0.5),
         extensions=(IBRL(expert_policy=ibrl_expert), ExpertPrefill(n_steps=8)),
     )
-    rows = state.collector_state.buffer_state.experience
+    rows = whole_rows(state.collector_state.buffer_state)
     raw, raw_next = (np.asarray(rows[k])[..., 0] for k in ("raw_obs", "raw_next_obs"))
     written = raw_next != 0  # every transition's s' is at least 1
     assert written.sum() >= 2 * (8 + 64 // 2)
@@ -773,7 +774,7 @@ def test_the_expert_prefill_stores_the_experts_state_as_collection_does(
     expert_steps = (ExpertWarmup(fraction=0.7), ExpertPrefill(n_steps=LIMIT))
     extensions = (*features, *expert_steps)
     state = train(CounterEnv(), expert_policy=expert, extensions=extensions)
-    rows = state.collector_state.buffer_state.experience
+    rows = whole_rows(state.collector_state.buffer_state)
     obs, nxt = (np.asarray(rows[k]) for k in ("obs", "next_obs"))
     obs, nxt = (x.reshape(-1, *x.shape[-2:]) for x in (obs, nxt))  # (envs, rows, .)
     assert obs.shape[-1] == nxt.shape[-1] == 1 + train_frac + state_dim
@@ -812,7 +813,7 @@ def test_stored_expert_actions_come_from_the_experts_tracked_state():
     pre-call state stores another."""
     prefill = (ExpertPrefill(n_steps=LIMIT),)
     state = train(CounterEnv(), expert_policy=IntegratingExpert(), extensions=prefill)
-    rows = state.collector_state.buffer_state.experience
+    rows = whole_rows(state.collector_state.buffer_state)
     s, s_next, a, a_next = (
         np.asarray(rows[k])[..., 0].reshape(-1)
         for k in ("raw_obs", "next_obs", "a_expert", "next_a_expert")

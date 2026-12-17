@@ -39,7 +39,7 @@ from ajax.agents.loop import (
     with_actor_metrics_slot,
 )
 from ajax.buffers.dataset import TransitionDataset
-from ajax.buffers.utils import get_batch_from_buffer
+from ajax.buffers.utils import get_batch_from_buffer, row_schema
 from ajax.controller import policy_action_dim, reads_agent_expert
 from ajax.environments.expert_collection import (
     collect_experience_from_expert_policy,
@@ -1027,7 +1027,7 @@ def store_expert_transitions(
     every env per add (the buffer's add batch is the env axis), with the
     expert's actions at s and s' as a_expert and next_a_expert, and
     is_expert 1, the last row a seam (init_buffer's include_seam)."""
-    schema = buffer_state.experience
+    schema = row_schema(buffer_state)
     if "actor_carry" in schema:
         raise ValueError(
             "The expert prefill cannot store a recurrent actor's carry"

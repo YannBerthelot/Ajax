@@ -254,16 +254,49 @@ def test_a_replay_buffer_saved_without_next_obs_restores_with_the_next_rows(
 ):
     """A checkpoint from before the replay buffer stored ``next_obs`` resumes
     with each row's successor there, what its replay bootstrapped on then."""
+    from flashbax.buffers.trajectory_buffer import TrajectoryBufferState
+
+    from ajax.buffers.utils import whole_rows
+
     state = sac_run.out[0]
     buffer = state.collector_state.buffer_state
-    rows = {k: v for k, v in buffer.experience.items() if k != "next_obs"}
-    old = state.collector_state.replace(buffer_state=buffer.replace(experience=rows))
+    rows = {k: v for k, v in whole_rows(buffer).items() if k != "next_obs"}
+    old_buffer = TrajectoryBufferState(
+        experience=rows, current_index=buffer.current_index, is_full=buffer.is_full
+    )
+    old = state.collector_state.replace(buffer_state=old_buffer)
     path = str(tmp_path / "old.pkl")
     save_checkpoint(state.replace(collector_state=old), path)
-    got = restore_into(state, path).collector_state.buffer_state.experience
+    got = whole_rows(restore_into(state, path).collector_state.buffer_state)
     obs = np.asarray(rows["obs"])
     np.testing.assert_array_equal(got["next_obs"][..., :-1, :], obs[..., 1:, :])
     np.testing.assert_array_equal(got["next_obs"][..., -1, :], obs[..., 0, :])
+
+
+def test_a_replay_saved_storing_next_obs_resumes_with_the_same_rows(sac_run, tmp_path):
+    """A checkpoint from before the replay stored each observation once
+    (ajax.buffers.successors) resumes with the next observations it held,
+    the time limits' final ones included: catches a shim that rebuilds them
+    as the next rows' observations, or names the wrong rows' finals."""
+    from flashbax.buffers.trajectory_buffer import TrajectoryBufferState
+
+    from ajax.buffers.utils import whole_rows
+
+    state = sac_run.out[0]
+    buffer = state.collector_state.buffer_state
+    rows = whole_rows(buffer)
+    # A time limit's final observation on row 3 of each env.
+    rows["next_obs"] = np.asarray(rows["next_obs"]).copy()
+    rows["next_obs"][..., 3, :] += 1.0
+    old_buffer = TrajectoryBufferState(
+        experience=rows, current_index=buffer.current_index, is_full=buffer.is_full
+    )
+    old = state.collector_state.replace(buffer_state=old_buffer)
+    path = str(tmp_path / "stored.pkl")
+    save_checkpoint(state.replace(collector_state=old), path)
+    got = whole_rows(restore_into(state, path).collector_state.buffer_state)
+    for name, values in rows.items():
+        np.testing.assert_array_equal(np.asarray(got[name]), np.asarray(values))
 
 
 def test_a_replay_buffer_saved_without_raw_next_obs_restores_with_the_next_rows(

@@ -90,7 +90,9 @@ def run(ext: CHEQ, n_timesteps: int, policy: Any = expert, **kwargs: Any) -> Any
 def rows_of(state: Any) -> dict:
     replay = state.collector_state.buffer_state
     n = int(replay.current_index)
-    return {k: np.asarray(v[0, :n]) for k, v in replay.experience.items()}
+    from ajax.buffers.utils import whole_rows
+
+    return {k: np.asarray(v[0, :n]) for k, v in whole_rows(replay).items()}
 
 
 @pytest.mark.parametrize(

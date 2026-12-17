@@ -8,12 +8,20 @@ import numpy as np
 from flashbax.buffers import trajectory_buffer
 from flashbax.buffers.trajectory_buffer import (
     TrajectoryBufferSample,
-    TrajectoryBufferState,
 )
 from flashbax.buffers.trajectory_buffer import init as init_ring
 from jax.tree_util import Partial as partial
 
 from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
+from ajax.buffers.successors import (
+    FINAL_SLOT,
+    ReplayState,
+    empty_finals,
+    final_rows,
+    read_rows,
+    record_successors,
+    stores_obs_once,
+)
 from ajax.controller import feature_width
 from ajax.environments.utils import check_env_is_gymnax, get_state_action_shapes
 from ajax.random_keys import derive_key, split_carry_first
@@ -23,7 +31,7 @@ from ajax.utils import REWARD_CLIP, online_normalize
 
 
 @chex.dataclass(frozen=True)
-class TwoBufferState(TrajectoryBufferState):
+class TwoBufferState(ReplayState):
     """A replay's ring, which collection writes and evicts from, beside a ring
     of rows that stay for the whole run (RLPD's offline buffer, DDPGfD's
     demonstrations). The readers of a replay see the first ring; sampling
@@ -47,17 +55,55 @@ def written_rows(buffer_state: Any) -> jax.Array:
 
 
 def empty_ring_like(buffer_state: Any, rows_per_env: int) -> Any:
-    """An empty ring of rows_per_env rows, with buffer_state's fields."""
+    """An empty ring of rows_per_env rows, with buffer_state's row fields,
+    each row keeping its next observation whole (ajax.buffers.successors):
+    rows written in one go (a dataset, an expert's prefill) seldom follow
+    each other."""
 
     def empty(values: jax.Array) -> jax.Array:
         shape = (values.shape[0], rows_per_env, *values.shape[2:])
         return jnp.zeros(shape, values.dtype)
 
-    return buffer_state.replace(
-        experience=jax.tree.map(empty, buffer_state.experience),
+    state = buffer_state.replace(
+        experience=jax.tree.map(empty, row_schema(buffer_state)),
         current_index=jnp.zeros_like(buffer_state.current_index),
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
+    if isinstance(state, ReplayState):
+        state = state.replace(finals=None)
+    return state
+
+
+def whole_rows(buffer_state: Any) -> dict:
+    """Every slot's fields, each row with its next_obs (rebuilt where the
+    ring takes it from the next row), over the seed axes of current_index:
+    the ring as a replay storing next_obs whole holds it. Host-side."""
+    if not stores_obs_once(buffer_state):
+        return dict(buffer_state.experience)
+
+    def one(state: Any) -> dict:
+        n_envs, held = jax.tree.leaves(state.experience)[0].shape[:2]
+        rows = read_rows(state, jnp.arange(n_envs * held).reshape(n_envs, held))
+        # A slot not written yet holds zeros, as a stored ring's does.
+        written = state.is_full | (jnp.arange(held) < state.current_index)
+        next_obs = rows["next_obs"]
+        mask = written.reshape((1, held) + (1,) * (next_obs.ndim - 2))
+        return {**rows, "next_obs": jnp.where(mask, next_obs, 0)}
+
+    for _ in range(jnp.ndim(buffer_state.current_index)):
+        one = jax.vmap(one)
+    return one(buffer_state)
+
+
+def row_schema(buffer_state: Any) -> dict:
+    """The fields a replay's writers give each row, by a value of the stored
+    shape and dtype: its ring's, with ``next_obs`` where the ring takes it
+    from the next row (ajax.buffers.successors)."""
+    experience = dict(buffer_state.experience)
+    if FINAL_SLOT in experience:
+        del experience[FINAL_SLOT]
+        experience["next_obs"] = experience["obs"]
+    return experience
 
 
 def with_retained_rows(
@@ -70,6 +116,7 @@ def with_retained_rows(
         experience=buffer_state.experience,
         current_index=buffer_state.current_index,
         is_full=buffer_state.is_full,
+        finals=getattr(buffer_state, "finals", None),
         retained=retained,
         share=share,
     )
@@ -162,7 +209,19 @@ def add_rows(buffer_state: Any, rows: Any) -> Any:
     """flashbax's trajectory add of rows [n_envs, T, ...] after each env's
     last row, on a ring in device or host memory. On the host, the rows are
     scattered there at the slots flashbax writes, and the write position
-    advances as flashbax's does."""
+    advances as flashbax's does. A ring storing each observation once takes
+    the rows' next_obs apart (ajax.buffers.successors)."""
+    if stores_obs_once(buffer_state):
+        stored = {k: v for k, v in rows.items() if k != "next_obs"}
+        final_slot = buffer_state.experience[FINAL_SLOT]
+        stored[FINAL_SLOT] = jnp.zeros((*rows["obs"].shape[:2], 1), final_slot.dtype)
+        after = _add_stored_rows(buffer_state, stored)
+        return record_successors(buffer_state, after, rows)
+    return _add_stored_rows(buffer_state, rows)
+
+
+def _add_stored_rows(buffer_state: Any, rows: Any) -> Any:
+    """add_rows of rows holding the ring's own fields."""
     if not rows_on_host(buffer_state):
         return trajectory_buffer.add(buffer_state, rows)
     chex.assert_trees_all_equal_dtypes(rows, buffer_state.experience)
@@ -271,8 +330,8 @@ def get_buffer(
                 return value.astype(jnp.bool_)
             return value
 
-        row = jax.tree.map(kept, row, state.experience)
-        if rows_on_host(state):
+        row = jax.tree.map(kept, row, row_schema(state))
+        if rows_on_host(state) or stores_obs_once(state):
             return add_rows(state, jax.tree.map(lambda x: jnp.expand_dims(x, 1), row))
         return add_with_time_axis(state, row)
 
@@ -281,6 +340,12 @@ def get_buffer(
     ) -> TrajectoryBufferSample:
         # numbered: each row also holds its REPLAY_SLOT, read by the draw
         # that reads the row (a second draw would reuse the key).
+        if stores_obs_once(state):  # flashbax's draws, next_obs rebuilt
+            rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
+            experience = read_rows(state, rows)
+            if numbered:
+                experience[REPLAY_SLOT] = ring_slots(state).reshape(-1)[rows]
+            return TrajectoryBufferSample(experience=experience)
         if not rows_on_host(state):
             if numbered:  # a field of the slots, gathered with the rows
                 slots = {REPLAY_SLOT: ring_slots(state)}
@@ -378,11 +443,16 @@ def count_replay_rows(buffer_state: Any) -> tuple[int, int]:
     return held, int(jnp.max(written))
 
 
-def grow_replay(buffer_state: Any, rows: int) -> Any:
+def grow_replay(
+    buffer_state: Any, rows: int, final_share: Optional[float] = None
+) -> Any:
     """A replay that has overwritten none of its rows, its ring lengthened to
     rows per env: row a stays at slot a, so it is the ring a replay of rows
     per env holds after the same rows; a ring filled exactly writes its next
-    row past its old end. Host-side, before a resumed run."""
+    row past its old end. A ring storing each observation once keeps the
+    final observations a ring of rows per env keeps at final_share (none
+    overwritten either, so each stays where that ring holds it). Host-side,
+    before a resumed run."""
     index = jnp.asarray(buffer_state.current_index)
     held, _ = count_replay_rows(buffer_state)
     axis = jnp.ndim(index) + 1
@@ -394,10 +464,25 @@ def grow_replay(buffer_state: Any, rows: int) -> Any:
             return jax.device_put(np.pad(np.asarray(values), widths), values.sharding)
         return jnp.pad(values, widths)
 
-    return buffer_state.replace(
+    grown = buffer_state.replace(
         experience=jax.tree.map(pad, buffer_state.experience),
         current_index=jnp.where(buffer_state.is_full, held, index).astype(index.dtype),
         is_full=jnp.zeros_like(buffer_state.is_full),
+    )
+    if not stores_obs_once(buffer_state) or final_share is None:
+        return grown
+    finals = buffer_state.finals
+    extra = final_rows(rows, final_share) - finals.owner.shape[axis]
+
+    def lengthen(values: jax.Array, fill: int) -> jax.Array:
+        widths = [(0, 0)] * jnp.ndim(values)
+        widths[axis] = (0, extra)
+        return jnp.pad(values, widths, constant_values=fill)
+
+    return grown.replace(
+        finals=finals.replace(
+            values=lengthen(finals.values, 0), owner=lengthen(finals.owner, -1)
+        )
     )
 
 
@@ -453,6 +538,7 @@ def init_buffer(
     include_behaviour: frozenset = frozenset(),
     rows_per_env: Optional[int] = None,
     on_host: bool = False,
+    final_share: Optional[float] = None,
 ) -> fbx.flat_buffer.TrajectoryBufferState:
     """
     Initialize the flashbax buffer state with correctly shaped dummy transitions.
@@ -483,6 +569,10 @@ def init_buffer(
       (ajax.buffers.ring); None: the buffer's capacity.
     on_host: keep the rows in pinned host memory (ajax.buffers.host); the
       replay's add and sample then write and read them there.
+    final_share: store each observation once (ajax.buffers.successors), a
+      row's next observation read off the next row's, with final
+      observations kept for this share of the ring's rows; None: each row
+      keeps its next_obs.
 
     A field is stored only for a reader: a row is about 40% raw
     observation, which a run without an expert never reads.
@@ -537,6 +627,9 @@ def init_buffer(
         # R2D2-style stored-state replay: the actor's flattened carry at
         # each step (see ajax.networks.memory.flatten_carry).
         schema["actor_carry"] = jnp.zeros((actor_carry_dim,), dtype=jnp.float32)
+    if final_share is not None:  # next_obs read off the next row
+        del schema["next_obs"]
+        schema[FINAL_SLOT] = jnp.zeros((1,), dtype=jnp.int32)
     if rows_per_env is None:
         state = buffer.init(schema)
     else:
@@ -546,7 +639,16 @@ def init_buffer(
     # differed from one run to the next, and with them a saved state's bytes.
     # Its ring, replaced unread, leaves the program (init runs jitted).
     zeros = (lambda x: host_zeros(x.shape, x.dtype)) if on_host else jnp.zeros_like
-    return state.replace(experience=jax.tree.map(zeros, state.experience))
+    state = state.replace(experience=jax.tree.map(zeros, state.experience))
+    if final_share is None:
+        return state
+    held = jax.tree.leaves(state.experience)[0].shape[1]
+    return ReplayState(
+        experience=state.experience,
+        current_index=state.current_index,
+        is_full=state.is_full,
+        finals=empty_finals(env_args.n_envs, final_rows(held, final_share), obsv),
+    )
 
 
 class ReplayBatch(NamedTuple):

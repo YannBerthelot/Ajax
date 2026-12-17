@@ -29,6 +29,7 @@ from gymnax.environments import environment, spaces
 from gymnax.environments.classic_control.pendulum import Pendulum
 
 from ajax import SAC, UDRL
+from ajax.buffers.utils import whole_rows
 from ajax.environments.interaction import get_raw_obs, holds_many_envs
 from ajax.evaluate import evaluate, expert_episodes
 from ajax.extensions.expert import ResidualPolicy
@@ -335,7 +336,7 @@ def test_the_replay_holds_the_measured_reward_and_not_the_true_one():
     """Hand-derived from the plant: a row's measured reward is minus its next
     reading squared. Its true reward reads the plant, not the sensor."""
     state = measured_run(MeasuredRewardWrapper(Plant()))[1]
-    rows = state.collector_state.buffer_state.experience
+    rows = whole_rows(state.collector_state.buffer_state)
 
     held = np.flatnonzero(np.asarray(rows["reward"]).reshape(-1))
     rewards = np.asarray(rows["reward"]).reshape(-1)[held]

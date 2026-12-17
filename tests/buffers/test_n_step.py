@@ -32,6 +32,7 @@ from ajax.buffers.utils import (
     get_batch_from_buffer,
     get_buffer,
     n_step_rows,
+    whole_rows,
     with_retained_rows,
 )
 from ajax.extensions.base import Extension
@@ -297,7 +298,7 @@ def test_a_row_stops_at_the_end_of_the_prefill() -> None:
         lambda x: x[0], agent.train(seed=0, n_timesteps=4, logging_config=None)[0]
     )
     replay = state.collector_state.buffer_state
-    ring = {name: np.asarray(value) for name, value in replay.experience.items()}
+    ring = {name: np.asarray(value) for name, value in whole_rows(replay).items()}
     rows = by_ring_row(sampled(agent.buffer, replay, draws=4), ring)
     reward = ring["reward"][0]
 

@@ -1,0 +1,209 @@
+"""Replay rows that store each observation once.
+
+A row's next observation is, almost always, the observation of the row its
+env writes next: only where the two differ (an episode cut by a time limit,
+whose row keeps the final observation; a dataset's terminal row; the seam
+after a prefill) must the row keep its own. So the ring keeps ``obs`` alone
+and, per row, ``final_slot``: 0 where the next observation is the following
+row's, else 1 + its place in a small ring of final observations per env
+(:class:`FinalObservations`). The newest row's next observation, whose
+successor is not written yet, waits in ``pending``. Reading a row rebuilds
+its ``next_obs`` from those, the same values the row was given: batches are
+those of a replay storing ``next_obs`` whole.
+
+Which rows need their own is found when the next row is written, by
+comparing its observation with the pending one bit for bit, so every writer
+(collection, a prefill, a dataset) is served alike. The final observations
+kept per env are bounded (``final_share`` of the ring's rows): a run whose
+rows need more would read wrong next observations, so the replay counts it
+(``overflow``) and the train call refuses its result
+(:func:`check_final_observations`).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Optional
+
+import chex
+import jax
+import jax.numpy as jnp
+from flashbax.buffers.trajectory_buffer import TrajectoryBufferState
+from flax import struct
+
+from ajax.buffers.host import host_gather, host_scatter, is_on_host
+
+#: The ring field naming each row's final observation (0: none).
+FINAL_SLOT = "final_slot"
+
+
+class FinalObservations(struct.PyTreeNode):
+    """The next observations a replay's rows cannot read off the row after.
+
+    Attributes:
+        pending: [n_envs, dim] the newest row's next observation.
+        values: [n_envs, K, dim] the final observations, a ring per env.
+        owner: [n_envs, K] the slot of the row each belongs to (-1: none).
+        head: [n_envs] the next position each env's ring writes.
+        overflow: whether a final observation was overwritten while its row
+            was still in the replay (:func:`check_final_observations`).
+    """
+
+    pending: jax.Array
+    values: jax.Array
+    owner: jax.Array
+    head: jax.Array
+    overflow: jax.Array
+
+
+@chex.dataclass(frozen=True)
+class ReplayState(TrajectoryBufferState):
+    """A replay's ring, with the final observations of a ring storing each
+    observation once (None: its rows keep ``next_obs`` whole)."""
+
+    finals: Optional[FinalObservations] = None
+
+
+def stores_obs_once(buffer_state: Any) -> bool:
+    """Whether a replay's rows take their next observation from the next row."""
+    return getattr(buffer_state, "finals", None) is not None
+
+
+#: The rows per env up to which a ring keeps a final observation for every
+#: row, so that it never overflows: small rings (short runs, tests, probes)
+#: may end an episode at every row, and cost little.
+EVERY_ROW_UP_TO = 4096
+
+
+def final_rows(rows_per_env: int, share: float) -> int:
+    """The final observations a ring of rows_per_env rows keeps per env:
+    share of its rows, and one per row up to EVERY_ROW_UP_TO rows."""
+    return max(min(rows_per_env, EVERY_ROW_UP_TO), math.ceil(rows_per_env * share))
+
+
+def empty_finals(n_envs: int, kept: int, observation: jax.Array) -> FinalObservations:
+    """No final observation yet, kept of them per env, shaped as observation."""
+    return FinalObservations(
+        pending=jnp.zeros((n_envs, *observation.shape), observation.dtype),
+        values=jnp.zeros((n_envs, kept, *observation.shape), observation.dtype),
+        owner=jnp.full((n_envs, kept), -1, jnp.int32),
+        head=jnp.zeros((n_envs,), jnp.int32),
+        overflow=jnp.zeros((), jnp.bool_),
+    )
+
+
+def _same_bits(a: jax.Array, b: jax.Array) -> jax.Array:
+    """Whether a and b hold the same bits along their last axis (NaNs and
+    signed zeros included: the rebuilt value must be the stored one)."""
+    if a.dtype == jnp.bool_:
+        return jnp.all(a == b, axis=-1)
+    unsigned = {2: jnp.uint16, 4: jnp.uint32, 8: jnp.uint64}[a.dtype.itemsize]
+    bits = lambda x: jax.lax.bitcast_convert_type(x, unsigned)  # noqa: E731
+    return jnp.all(bits(a) == bits(b), axis=-1)
+
+
+def _read(ring: jax.Array, rows: jax.Array) -> jax.Array:
+    """ring's rows at flat indices env * C + slot, on the device."""
+    if is_on_host(ring):
+        return host_gather(ring, rows)
+    return ring.reshape(-1, *ring.shape[2:])[rows]
+
+
+def _write(ring: jax.Array, envs: jax.Array, slots: jax.Array, values: jax.Array):
+    """ring with values at (envs, slots), each pair distinct; a slot past
+    the ring writes nothing."""
+    if is_on_host(ring):
+        return host_scatter(ring, envs, slots, values)
+    return ring.at[envs, slots].set(values, mode="drop", unique_indices=True)
+
+
+def record_successors(before: Any, after: Any, rows: dict) -> Any:
+    """after, the replay before with rows [n_envs, T, ...] written after
+    each env's newest row (final_slot 0), given the rows' next
+    observations: those that are not their successor's observation (the
+    newest row's before them included) kept as final observations, the last
+    one pending."""
+    finals: FinalObservations = before.finals
+    obs, nexts = rows["obs"], rows["next_obs"]  # [n_envs, T, dim]
+    n_envs, held = jax.tree.leaves(after.experience)[0].shape[:2]
+    length = obs.shape[1]
+    # Each candidate: a next observation, the row it belongs to, and the
+    # observation that follows it. The first is the newest row before the add.
+    had_rows = before.is_full | (before.current_index > 0)
+    # The rows' slots: the add writes them from before's write position on.
+    slots = (before.current_index + jnp.arange(length)) % held
+    previous_slot = (before.current_index - 1) % held
+    values = jnp.concatenate([finals.pending[:, None], nexts[:, :-1]], axis=1)
+    owners = jnp.concatenate([previous_slot[None], slots[:-1]])
+    owners = jnp.broadcast_to(owners, (n_envs, length))
+    differs = ~_same_bits(values, obs)  # [n_envs, T]
+    differs = differs.at[:, 0].set(differs[:, 0] & had_rows)
+    rank = jnp.cumsum(differs, axis=1) - 1
+    kept = finals.owner.shape[1]
+    places = (finals.head[:, None] + rank) % kept
+    envs = jnp.broadcast_to(jnp.arange(n_envs)[:, None], (n_envs, length))
+    # A place is still in use where its row is in the replay and names it.
+    final_slot = after.experience[FINAL_SLOT]
+    previous_owner = jnp.take_along_axis(finals.owner, places, axis=1)
+    named = _read(final_slot, (envs * held + jnp.maximum(previous_owner, 0)))[..., 0]
+    in_use = (previous_owner >= 0) & (named == places + 1)
+    added = jnp.sum(differs, axis=1)
+    overflow = jnp.any(differs & in_use) | jnp.any(added > kept)
+    # Rows without a final observation write past the ring, each to a slot
+    # of its own (the writes' indices stay distinct): nothing.
+    beyond = held + jnp.arange(n_envs * length).reshape(n_envs, length)
+    target = jnp.where(differs, owners, beyond).reshape(-1)
+    final_slot = _write(
+        final_slot,
+        envs.reshape(-1),
+        target,
+        (places + 1).reshape(-1, 1).astype(final_slot.dtype),
+    )
+    drop = jnp.where(differs, places, kept)  # past the ring: dropped
+    finals = finals.replace(
+        pending=nexts[:, -1],
+        values=finals.values.at[envs, drop].set(values, mode="drop"),
+        owner=finals.owner.at[envs, drop].set(owners, mode="drop"),
+        head=(finals.head + added) % kept,
+        overflow=finals.overflow | overflow,
+    )
+    experience = {**after.experience, FINAL_SLOT: final_slot}
+    return after.replace(experience=experience, finals=finals)
+
+
+def read_rows(buffer_state: Any, rows: jax.Array) -> dict:
+    """The fields of the rows at flat indices env * C + slot (any shape),
+    with each row's next observation as it was written."""
+    experience = buffer_state.experience
+    fields = {k: _read(v, rows) for k, v in experience.items() if k != FINAL_SLOT}
+    if not stores_obs_once(buffer_state):
+        return fields
+    finals: FinalObservations = buffer_state.finals
+    held = jax.tree.leaves(experience)[0].shape[1]
+    env, slot = rows // held, rows % held
+    following = _read(experience["obs"], env * held + (slot + 1) % held)
+    newest = slot == (buffer_state.current_index - 1) % held
+    named = _read(experience[FINAL_SLOT], rows)[..., 0]
+    final = finals.values[env, jnp.maximum(named - 1, 0)]
+    pending = finals.pending[env]
+    expand = lambda m: m.reshape(m.shape + (1,) * (following.ndim - m.ndim))  # noqa: E731
+    next_obs = jnp.where(
+        expand(named > 0), final, jnp.where(expand(newest), pending, following)
+    )
+    return {**fields, "next_obs": next_obs}
+
+
+def check_final_observations(buffer_state: Any, share: Optional[float]) -> None:
+    """Raise when a run's rows needed more final observations than its
+    replay keeps: some of its batches then read wrong next observations."""
+    if not stores_obs_once(buffer_state):
+        return
+    if bool(jnp.any(buffer_state.finals.overflow)):
+        raise ValueError(
+            "More of this run's replay rows ended an episode early (a time"
+            " limit, a dataset's terminal row) than the replay keeps final"
+            f" observations for (replay_final_share={share} of its rows), so"
+            " some next observations were overwritten: this call's result is"
+            " refused. Raise replay_final_share and resume from the last saved"
+            " state."
+        )

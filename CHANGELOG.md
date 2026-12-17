@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **`ajax.stats`: the IQM and bootstrap intervals over seeds.** `iqm`,
+  `interval` (a percentile bootstrap of one arm) and `paired_difference`
+  (rows resampled together, for arms trained on the same seeds), as rliable
+  reports them (Agarwal et al., NeurIPS 2021). The benchmark figures read
+  their IQM from here.
+
 - **FB: forward-backward representations, zero-shot from reward-free
   transitions.** `ajax.FB` (Touati and Ollivier, NeurIPS 2021; Touati,
   Rapin and Ollivier, ICLR 2023) learns a successor measure `F(s, a, z)ᵀ

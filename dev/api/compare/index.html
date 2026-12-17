@@ -16,7 +16,7 @@
         <link rel="prev" href="../logging/">
       
       
-        <link rel="next" href="../../changelog/">
+        <link rel="next" href="../hpo/">
       
       
         
@@ -536,6 +536,8 @@
       
         
       
+        
+      
     
     
     
@@ -820,6 +822,34 @@
     
   
     Comparing agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/hyperparameter-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hyperparameter search
   
 
     
@@ -2458,6 +2488,8 @@
       
         
       
+        
+      
     
     
     
@@ -2960,6 +2992,89 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#scores-over-seeds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scores over seeds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ajax.stats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        stats
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="stats">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.iqm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iqm
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        interval
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.paired_difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        paired_difference
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.spearman" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        spearman
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.spearman_interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        spearman_interval
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reproduction-data" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3002,6 +3117,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hpo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hyperparameter search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -3344,6 +3487,89 @@
     <span class="md-ellipsis">
       
         estimate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scores-over-seeds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scores over seeds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ajax.stats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        stats
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="stats">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.iqm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iqm
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        interval
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.paired_difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        paired_difference
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.spearman" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        spearman
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.stats.spearman_interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        spearman_interval
       
     </span>
   </a>
@@ -4319,6 +4545,179 @@ possible run, not only those seen. <code>rule</code> is :func:<code>half_width</
           </tr>
       </tbody>
     </table>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="scores-over-seeds">Scores over seeds<a class="headerlink" href="#scores-over-seeds" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="ajax.stats" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.stats</span>
+
+
+<a href="#ajax.stats" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Per-seed scores summarised for comparisons: the interquartile mean (IQM)
+and percentile bootstrap intervals over seeds.</p>
+<p>The IQM is the mean of the middle half of the scores, robust to a few
+collapsed or outlying seeds and less noisy than the median; rliable reports
+it with stratified bootstrap intervals (Agarwal, Schwarzer, Castro,
+Courville and Bellemare, "Deep reinforcement learning at the edge of the
+statistical precipice", NeurIPS 2021).</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.stats.iqm" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">iqm</span>
+
+
+<a href="#ajax.stats.iqm" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">iqm</span><span class="p">(</span><span class="n">scores</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The mean of the middle half of scores along the last axis, a quarter
+of them (rounded down) dropped at each end: scipy's trim_mean(0.25),
+which rliable's IQM is. Three scores or fewer drop none.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.stats.interval" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">interval</span>
+
+
+<a href="#ajax.stats.interval" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">interval</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">scores</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">statistic</span><span class="o">=</span><span class="n">iqm</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">confidence</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">resamples</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>statistic</code> of <code>scores</code> (one per seed) and its percentile
+bootstrap interval: <code>resamples</code> draws of the seeds with replacement.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.stats.paired_difference" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">paired_difference</span>
+
+
+<a href="#ajax.stats.paired_difference" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">paired_difference</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">a</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">b</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">statistic</span><span class="o">=</span><span class="n">iqm</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">confidence</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">resamples</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p><code>statistic(a) - statistic(b)</code> and its percentile bootstrap interval,
+where row i of a and of b share seed i: each draw takes whole rows, so
+what a seed gives both arms (its initialisation, its environment's
+randomness) stays out of the interval.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.stats.spearman" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">spearman</span>
+
+
+<a href="#ajax.stats.spearman" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">spearman</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Spearman's rank correlation of a and b: the correlation of their
+ranks, tied values given their mean rank (as scipy's spearmanr); 0 when
+either has a single rank.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.stats.spearman_interval" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">spearman_interval</span>
+
+
+<a href="#ajax.stats.spearman_interval" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">spearman_interval</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">confidence</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">resamples</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>:func:<code>spearman</code> and its percentile bootstrap interval, the pairs
+<code>(a[i], b[i])</code> resampled with replacement.</p>
 
 
     </div>

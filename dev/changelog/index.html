@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://yannberthelot.github.io/Ajax/dev/changelog/">
       
       
-        <link rel="prev" href="../api/compare/">
+        <link rel="prev" href="../api/hpo/">
       
       
         <link rel="next" href="../upgrading/">
@@ -536,6 +536,8 @@
       
         
       
+        
+      
     
     
     
@@ -820,6 +822,34 @@
     
   
     Comparing agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/hyperparameter-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hyperparameter search
   
 
     
@@ -2456,6 +2486,8 @@
       
         
       
+        
+      
     
     
     
@@ -2712,6 +2744,34 @@
     
   
     Comparing agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/hpo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hyperparameter search
   
 
     
@@ -3415,6 +3475,26 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li>
+<p><strong><code>ajax.hpo</code>: hyperparameter search on few, wide processes.</strong>
+  <code>hpo.search</code> runs Hyperband's brackets of successive halving (Li et al.,
+  JMLR 2018) over candidates BOHB proposes (Falkner et al., ICML 2018).
+  Each bracket's candidates train as one sweep on shared tuning seeds, and
+  survivors resume, so the process narrows as it cuts. A candidate's score
+  is the IQM of its seeds' scores. The search writes its record after each
+  rung, restarts from it, and reports its share to labd. <code>hpo.confirm</code>
+  tests the pick against a baseline on fresh seeds with paired AdaStop, and
+  reports intervals and, when nothing is detected, the smallest gap the
+  test could have detected. <code>hpo.pilot</code> measures whether a task's early
+  ranks foretell its final ones. Guide: Hyperparameter search.</p>
+</li>
+<li>
+<p><strong><code>ajax.stats</code>: the IQM and bootstrap intervals over seeds.</strong> <code>iqm</code>,
+  <code>interval</code> (a percentile bootstrap of one arm) and <code>paired_difference</code>
+  (rows resampled together, for arms trained on the same seeds), as rliable
+  reports them (Agarwal et al., NeurIPS 2021). The benchmark figures read
+  their IQM from here.</p>
+</li>
 <li>
 <p><strong>A replay stores each observation once.</strong> A row's next observation is
   almost always the next row's, so a replay agent's ring now keeps <code>obs</code>

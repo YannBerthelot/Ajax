@@ -121,6 +121,10 @@
          <lastmod>2026-12-17</lastmod>
     </url>
     <url>
+         <loc>https://yannberthelot.github.io/Ajax/dev/api/hpo/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
          <loc>https://yannberthelot.github.io/Ajax/dev/api/logging/</loc>
          <lastmod>2026-12-17</lastmod>
     </url>
@@ -202,6 +206,10 @@
     </url>
     <url>
          <loc>https://yannberthelot.github.io/Ajax/dev/guide/extensions/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
+         <loc>https://yannberthelot.github.io/Ajax/dev/guide/hyperparameter-search/</loc>
          <lastmod>2026-12-17</lastmod>
     </url>
     <url>

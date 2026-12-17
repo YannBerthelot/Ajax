@@ -1436,7 +1436,8 @@ class ReplayAgent(
             (ajax.buffers.successors): a row's next observation is read off
             the next row's, and the rows whose next observation differs (an
             episode a time limit cut, a dataset's terminal row) keep theirs
-            among final observations kept for this share of the ring's rows.
+            among final observations kept for this share of the ring's rows
+            (and for every row of a ring of at most 4096 rows per env).
             Its batches are those of a replay storing next_obs whole; a run
             whose rows need more final observations is refused at the end
             of its call. None: each row stores its next_obs.

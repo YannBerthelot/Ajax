@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from ajax import AVG, DQN, PPO, TD3, DAgger
+from ajax.buffers.utils import whole_rows
 from ajax.extensions.capabilities import MissingCapability
 from ajax.extensions.expert import StorePolicyAction
 from ajax.networks.memory import MemoryConfig
@@ -77,7 +78,7 @@ def test_dqn_stores_its_policys_index_in_the_warm_up():
         state, _ = agent.train(seed=0, n_timesteps=32, logging_config=None)
         buffer_state = state.collector_state.buffer_state
         assert buffer_state is not None
-        return {k: np.asarray(v[0]) for k, v in buffer_state.experience.items()}
+        return {k: np.asarray(v[0]) for k, v in whole_rows(buffer_state).items()}
 
     executed, stored = rows(), rows(StorePolicyAction())
     for field in ("obs", "next_obs", "reward"):

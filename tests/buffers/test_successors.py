@@ -24,7 +24,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from ajax.buffers.successors import check_final_observations
+from ajax.buffers.successors import EVERY_ROW_UP_TO, check_final_observations
 from ajax.buffers.utils import (
     add_rows,
     get_buffer,
@@ -141,21 +141,45 @@ def test_a_ring_grown_for_a_resumed_run_keeps_its_next_observations():
     )
 
 
+def _ending_rows(n: int, key: jax.Array) -> dict:
+    """n rows of one env, every one ending an episode: no row's next
+    observation is the next row's."""
+    obs_key, next_key = jax.random.split(key)
+    return {
+        "obs": jax.random.normal(obs_key, (1, n, 3)),
+        "next_obs": jax.random.normal(next_key, (1, n, 3)),
+        "action": jnp.zeros((1, n, 1)),
+        "reward": jnp.zeros((1, n, 1)),
+        "terminated": jnp.zeros((1, n, 1)),
+        "truncated": jnp.ones((1, n, 1)),
+    }
+
+
 def test_more_ends_than_final_observations_are_refused():
-    """Every row ends an episode, in a ring of 40 rows keeping 16 final
-    observations: catches a replay overwriting a final observation its row
-    still needs without counting it, and a check that lets it pass."""
-    rows, kept = 40, 16
+    """Every row ends an episode, in a ring of 5000 rows keeping a final
+    observation for 4096 of them: catches a replay overwriting a final
+    observation its row still needs without counting it, and a check that
+    lets it pass."""
+    rows = 5000
     buffer = get_buffer(rows, 4, 1)
     once = init_buffer(buffer, _env_args(1), rows_per_env=rows, final_share=1e-6)
-    assert once.finals.owner.shape[1] == kept
-    add = jax.jit(buffer.add)
-    for row in _stream(
-        1, kept + 1, ends=tuple(range(kept + 1)), key=jax.random.PRNGKey(3)
-    ):
-        once = add(once, row)
-    check_final_observations(once, 1e-6)  # the newest end waits, pending
-    for row in _stream(1, 2, ends=(0, 1), key=jax.random.PRNGKey(4)):
-        once = add(once, row)
+    assert once.finals.owner.shape[1] == EVERY_ROW_UP_TO
+    add = jax.jit(add_rows)
+    # 4096 rows' ends kept, the newest one pending: all still fit.
+    once = add(once, _ending_rows(EVERY_ROW_UP_TO + 1, jax.random.PRNGKey(3)))
+    check_final_observations(once, 1e-6)
+    once = add(once, _ending_rows(2, jax.random.PRNGKey(4)))
     with pytest.raises(ValueError, match="replay_final_share"):
         check_final_observations(once, 1e-6)
+
+
+def test_a_small_ring_keeps_a_final_observation_for_every_row():
+    """A ring of at most EVERY_ROW_UP_TO rows (short runs, tests, probes),
+    every row ending an episode and wrapping it twice: catches a small ring
+    sized by the share alone, which a run of short episodes overflows."""
+    buffer = get_buffer(RING, 4, 1)
+    once = init_buffer(buffer, _env_args(1), rows_per_env=RING, final_share=1e-6)
+    add = jax.jit(add_rows)
+    for wrap in range(3):
+        once = add(once, _ending_rows(RING, jax.random.PRNGKey(wrap)))
+    check_final_observations(once, 1e-6)

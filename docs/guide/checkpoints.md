@@ -122,6 +122,70 @@ Arrays of 16 MiB or more, such as a large replay, are stored after the
 pickle stream, and a restore copies each one once, from the file to where
 the state keeps it: a resume holds no second copy of the replay.
 
+## Saving as it goes, and on a signal
+
+With `checkpoint_path`, a `train` call saves itself as it trains and
+survives Ctrl-C (SIGINT) and SIGTERM, which a stopped job or a rebooting
+machine sends:
+
+```python
+import os
+import tempfile
+
+from ajax import SAC
+
+path = os.path.join(tempfile.mkdtemp(), "sac_pendulum.ckpt")
+agent = SAC("Pendulum-v1", learning_starts=500)
+state, out = agent.train(seed=[0, 1], n_timesteps=2_000, checkpoint_path=path)
+print(os.path.exists(path))  # False: the call finished
+```
+
+- **Every `checkpoint_every` seconds** of training (15 minutes by default)
+  the call saves the state and the evaluations so far at `path` and goes
+  on. This is the floor: a kill that leaves no chance to save (SIGKILL, an
+  out-of-memory kill, a GPU hang, a power loss) loses only the time since
+  the last save. Each save replaces the one file atomically, so saves never
+  pile up; while one is written the old file and the new one are both on
+  disk for a moment.
+- **On a signal** the call saves at once, at the next stop point, and
+  raises `ajax.interrupt.TrainingInterrupted`, a `KeyboardInterrupt`, so the
+  script stops there rather than taking a half run for its result. A second
+  signal stops at once and saves nothing.
+- **Run the same script again**: the call finds the file, resumes, returns
+  what the call would have returned uninterrupted and removes the file.
+
+Stop points are the ends of pieces of ticks. Pieces are cut inside the
+chunks of ticks between evaluations, so the evaluations stay on their
+ticks. They aim at about `ajax.interrupt.PIECE_SECONDS` (1 s) of training,
+so a stop comes within that much time even in a run without evaluations.
+The first two pieces are 16 ticks long, and the second is timed. The
+length chosen from that timing divides the usual chunk, is stored with the
+state, and is kept by every resumed call, so a resume's first piece is a
+full one and compiles no new program.
+
+The resumed run takes the same ticks, random keys and evaluation points as
+the uninterrupted one, but the resumed call is a program of its own, so its
+float32 rounding differs. As between two machines, that difference grows
+over a long run: a PPO run on CartPole split at 512 steps matched exactly
+for 64 more steps, differed by 6e-6 (relative) after 256 and by 5e-5
+after 1,024, and its episodes drifted apart over thousands. The run is
+the same algorithm, not the same trajectory bit for bit.
+
+A job that runs for more than about an hour on a shared machine passes a
+`checkpoint_path` in its own folder and declares that it resumes, so the
+scheduler restarts it after a reboot instead of from zero. For a labd job:
+
+```toml
+command = "uv run python train.py"   # train.py calls train(..., checkpoint_path=...)
+checkpoint = true
+```
+
+The call must be made again with the same arguments; a file from another
+call (other seeds, sweep or length) is refused. `checkpoint_path` takes no
+`runs_at_once`, `devices` or Gymnasium environment, whose members train
+apart and would stop apart, and no agent training in one program (APG).
+Logging backends file the resumed part under new run ids.
+
 ## What a resume keeps
 
 Everything in the state: the network parameters, the optimisers' moments

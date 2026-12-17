@@ -1,6 +1,9 @@
 import copy
 import difflib
 import inspect
+import os
+import time
+import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
 from types import MappingProxyType
@@ -36,6 +39,7 @@ from ajax.agents.sweep import (
 from ajax.agents.sweep import check as check_sweep
 from ajax.agents.sweep import configurations as sweep_configurations
 from ajax.buffers.host import is_on_host
+from ajax.checkpoint import read_call, restore_into, save_checkpoint
 from ajax.controller import (
     observers_of,
     replay_action_choosers_of,
@@ -57,6 +61,14 @@ from ajax.extensions.base import (
     check_extensions,
 )
 from ajax.extensions.capabilities import NotWired, run_capabilities
+from ajax.interrupt import (
+    SAVE_SECONDS,
+    SLOW_SAVE_SECONDS,
+    StopRequest,
+    TrainingInterrupted,
+    joined_evaluations,
+    stop_on_signals,
+)
 from ajax.logging.progress import (
     finished,
     run_logging,
@@ -1276,6 +1288,8 @@ class ActorCritic:
         precision: Optional[str] = None,
         runs_at_once: Optional[int] = None,
         unroll_ticks: bool = False,
+        checkpoint_path: Optional[str] = None,
+        checkpoint_every: float = SAVE_SECONDS,
         **kwargs,
     ) -> tuple[BaseAgentState, Any]:
         """
@@ -1348,6 +1362,20 @@ class ActorCritic:
                 for DQN on CartPole, but each call compiles longer (about
                 16 s on bob's L40S). For long runs on a GPU; nothing changes
                 on a CPU or on other agents.
+            checkpoint_path: a file the run saves itself to, over the one
+                file, every ``checkpoint_every`` seconds of training and on
+                SIGINT or SIGTERM (Ctrl-C, a job stopped, a reboot), each at
+                the end of a piece of ticks (``ajax.interrupt``). After a
+                save that came due training goes on; after a signal it
+                raises ``ajax.interrupt.TrainingInterrupted``. The same call
+                made again resumes from the file, returns what the call
+                would have returned uninterrupted (but for float32
+                rounding) and removes the file. A second signal stops at
+                once, saving nothing. Takes no ``runs_at_once``,
+                ``devices`` or Gymnasium environment
+                (docs/guide/checkpoints.md).
+            checkpoint_every: seconds of training between two saves to
+                ``checkpoint_path`` (15 minutes).
 
         Returns ``(state, out)``, each leaf with a leading axis over the
         members: the seeds, or the sweep's configurations, each over the
@@ -1357,6 +1385,19 @@ class ActorCritic:
         (``ajax.logging.progress.Evaluations``: the dict of every logged
         name, with ``returns`` and ``timesteps``).
         """
+        if checkpoint_path is not None:
+            options = dict(locals())
+            for name in (
+                "self",
+                "checkpoint_path",
+                "checkpoint_every",
+                "kwargs",
+                "__class__",
+            ):
+                options.pop(name, None)
+            return self._train_with_checkpoint(
+                checkpoint_path, checkpoint_every, options, kwargs
+            )
         seeds = checked_seeds(seed)
         in_python = steps_in_python(self.env_args.env)
         initial_state = self._check_call(num_episode_test, initial_state, kwargs)
@@ -1506,6 +1547,99 @@ class ActorCritic:
             raise
         stop_async_logging()
         return finished(result, printer)
+
+    #: train's checkpoint_path: the request the call's loop stops on.
+    stops_on: Optional[StopRequest] = None
+
+    #: Whether train's loop stops between chunks (ajax.agents.loop).
+    stops_between_chunks: ClassVar[bool] = False
+
+    def _train_with_checkpoint(
+        self, path: str, every: float, options: dict, kwargs: dict
+    ) -> tuple[Any, Any]:
+        """train(**options, **kwargs) through the file at path (train's
+        checkpoint_path): resumed from it when it is there, saved to it
+        every ``every`` seconds and on a signal."""
+        if options["runs_at_once"] is not None or options["devices"] is not None:
+            raise ValueError(
+                "checkpoint_path stops every member at one tick: it takes no"
+                " runs_at_once or devices."
+            )
+        if steps_in_python(self.env_args.env):
+            raise ValueError(
+                "A Gymnasium environment trains its seeds one after another:"
+                " no checkpoint_path."
+            )
+        if not self.stops_between_chunks or getattr(self, "returns_iterations", False):
+            raise ValueError(
+                f"{type(self).__name__} trains in one program: no checkpoint_path."
+            )
+        given = options["initial_state"]
+        if isinstance(given, tuple) and len(given) == 2:
+            given = given[0]
+        start = 0 if given is None else int(shared_counters(given).get("timestep", 0))
+        end = start + options["n_timesteps"]
+        horizon = run_horizon(start, options["n_timesteps"], options["total_timesteps"])
+        call = {
+            "start": start,
+            "end": end,
+            "horizon": horizon,
+            "seeds": list(checked_seeds(options["seed"])),
+            "sweep": repr(options["sweep"]),
+        }
+        out = None
+        with stop_on_signals(StopRequest(save_every=every)) as stop:
+            if os.path.exists(path):
+                saved = read_call(path)
+                if saved["call"] != call:
+                    raise ValueError(
+                        f"{path} holds an interrupted call {saved['call']}, not this"
+                        f" one {call}: remove it to train afresh."
+                    )
+                skeleton, _ = self.train(
+                    seed=options["seed"],
+                    n_timesteps=0,
+                    logging_config=None,
+                    total_timesteps=horizon,
+                    sweep=options["sweep"],
+                    precision=options["precision"],
+                    **kwargs,
+                )
+                options["initial_state"] = restore_into(skeleton, path)
+                out, stop.piece = saved["out"], saved["piece"]
+            # Each stop saves the run over the one file; a save that came
+            # due (no signal) goes on from the state it saved.
+            while True:
+                state = options["initial_state"]
+                if state is not None and not isinstance(state, tuple):
+                    timestep = int(shared_counters(state)["timestep"])
+                    options.update(n_timesteps=end - timestep, total_timesteps=horizon)
+                self.stops_on = stop
+                try:
+                    state, new = self.train(**options, **kwargs)
+                finally:
+                    self.stops_on = None
+                out = joined_evaluations(out, new)
+                if stop.stopped_at is None:
+                    break
+                record = {"call": call, "out": out, "piece": stop.piece}
+                began = time.monotonic()
+                save_checkpoint(state, path, self, call=record)
+                if time.monotonic() - began > SLOW_SAVE_SECONDS:
+                    warnings.warn(
+                        f"Saving {path} took {time.monotonic() - began:.0f} s: a"
+                        " stop on SIGTERM may not finish within a reboot's grace"
+                        " (about 90 s on bob).",
+                        stacklevel=2,
+                    )
+                if stop.signum is not None:
+                    raise TrainingInterrupted(path, stop.signum)
+                stop.saved()
+                options["initial_state"] = state
+        for leftover in (path, path + ".tmp"):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+        return state, out
 
     def _check_call(
         self,

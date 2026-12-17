@@ -16,3 +16,5 @@ See [Evaluating on another device](../guide/logging.md#evaluating-on-another-dev
 ::: ajax.async_evaluation
 
 ::: ajax.checkpoint
+
+::: ajax.interrupt

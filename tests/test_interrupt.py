@@ -1,0 +1,288 @@
+"""train(..., checkpoint_path=...) on SIGINT and SIGTERM (ajax.interrupt).
+
+Contract (the owner's, 2026-12-14): a signal stops training at the end of
+the running piece, the evaluation due on that piece's last tick done; the
+state and the evaluations so far are saved and TrainingInterrupted raised.
+The same call made again resumes from the file and returns what the call
+returns uninterrupted (states, RNG keys, evaluations), then removes the
+file. A second signal stops at once. Pieces tile the ticks in order.
+"""
+
+from __future__ import annotations
+
+import os
+import signal
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+
+from ajax import PPO
+from ajax.interrupt import StopRequest, TrainingInterrupted, stop_on_signals
+from ajax.logging import LoggingConfig
+from ajax.perf_utils import build_chunked_train
+
+
+class StopAfter(StopRequest):
+    """A signal arriving during the ``piece``-th piece."""
+
+    def __init__(self, at: int, **kw: object) -> None:
+        super().__init__(**kw)  # type: ignore[arg-type]
+        self.at, self.seen = at, 0
+
+    def trained(self, state: object, length: int) -> bool:
+        self.seen += 1
+        if self.seen == self.at:
+            self.signum = signal.SIGINT
+        return super().trained(state, length)
+
+
+def ticking_train(num_updates: int, stop: StopRequest | None = None):
+    """A train of a random walk, evaluated (its value kept) every 20 ticks."""
+
+    def init_fn(key, index):
+        return {"key": key, "total": jnp.zeros(())}
+
+    def tick_fn(state, index, tick):
+        key, sub = jax.random.split(state["key"])
+        state = {"key": key, "total": state["total"] + jax.random.uniform(sub) + tick}
+        return state, state["total"]
+
+    def log_fn(state, aux, out, index, tick):
+        rows, count = out
+        return state, (rows.at[count].set(aux), count + 1)
+
+    return build_chunked_train(
+        init_fn=init_fn,
+        tick_fn=tick_fn,
+        log_fn=log_fn,
+        due=lambda ticks: (ticks + 1) % 20 == 0,
+        num_updates=num_updates,
+        carry_out=lambda state, index: (jnp.full(4, jnp.nan), jnp.asarray(0)),
+        stop=stop,
+    )
+
+
+@pytest.mark.parametrize("piece", [1, 2, 3])
+def test_a_loop_stopped_after_any_piece_resumes_to_the_uninterrupted_run(piece):
+    """Catches a stop that skips the evaluation due on its last tick, or
+    that loses or repeats a tick: the resumed walk, its key and its
+    evaluations would differ from one uninterrupted call's."""
+    key = jax.random.PRNGKey(0)
+    whole, (rows, _) = ticking_train(80)(key)
+
+    stop = StopAfter(piece)
+    state, (first_rows, done) = ticking_train(80, stop)(key)
+    assert stop.stopped_at is not None
+    rest = 80 - (stop.stopped_at + 1)
+    state, (more_rows, _) = ticking_train(rest)(
+        key,
+        initial_state=state,
+        resume_from_state=True,
+        iteration_offset=stop.stopped_at + 1,
+    )
+
+    np.testing.assert_array_equal(state["key"], whole["key"])
+    np.testing.assert_allclose(state["total"], whole["total"], rtol=1e-6)
+    joined = np.concatenate([first_rows[: int(done)], more_rows])[:4]
+    np.testing.assert_allclose(joined, rows, rtol=1e-6)
+
+
+class TickClock:
+    """A clock that a piece of n ticks moves on by n times the tick time."""
+
+    def __init__(self, tick_seconds: float) -> None:
+        self.now, self.tick_seconds = 0.0, tick_seconds
+
+    def __call__(self) -> float:
+        return self.now
+
+    def train(self, stop: StopRequest, begin: int, end: int) -> int:
+        stop.begin()
+        self.now += (end - begin + 1) * self.tick_seconds
+        stop.trained(jnp.zeros(()), end - begin + 1)
+        return end - begin + 1
+
+
+def test_pieces_tile_the_ticks_and_keep_the_length_chosen_once():
+    """Catches pieces that skip, repeat or reorder ticks, pieces that stay
+    long once a tick is timed (a stop would miss a reboot's grace), and a
+    resumed call cutting other lengths (each a new compile)."""
+    clock = TickClock(tick_seconds=1 / 16)
+    stop = StopRequest(piece_seconds=0.25, clock=clock)
+    stop.plan([64, 64, 10])
+    covered, lengths = [], []
+    for begin, end in stop.pieces(0, 63):
+        lengths.append(clock.train(stop, begin, end))
+        covered += list(range(begin, end + 1))
+    assert covered == list(range(64))
+    # 16 untimed (compiling), 16 timed at 1/16 s a tick, then 0.25 s: 4 ticks.
+    assert lengths[:2] == [16, 16] and set(lengths[2:]) == {4}
+    resumed = StopRequest(piece=stop.piece)
+    assert [e - b + 1 for b, e in resumed.pieces(36, 63)] == [4] * 7
+
+
+def test_pieces_shrink_once_ticks_slow_down():
+    """Catches a piece chosen while ticks were fast (an off-policy agent
+    before learning_starts) kept once updates make them slow: SAC on bob
+    trained 180 s pieces for a 30 s target, past a reboot's grace."""
+    clock = TickClock(tick_seconds=1 / 64)
+    stop = StopRequest(piece_seconds=1.0, clock=clock)
+    stop.plan([1024])
+    lengths = []
+    for begin, end in stop.pieces(0, 1023):
+        if begin >= 128:  # updates start: ticks 16 times slower
+            clock.tick_seconds = 1 / 4
+        lengths.append(clock.train(stop, begin, end))
+    # 64-tick pieces (1 s at 1/64 s) until the slow ticks; the first slow 64
+    # is timed (compiled already): 16 s for 1 s, so 4 ticks from then on.
+    assert lengths[2] == 64 and lengths[-2:] == [4, 4]
+    assert stop.piece == 4
+
+
+def test_pieces_are_timed_again_once_updates_start():
+    """Catches a piece chosen from the warmup's fast ticks (before an
+    off-policy agent's learning_starts) kept for the slow ticks that update:
+    SAC on bob trained one 200 s piece for a 30 s target, which a signal
+    could not stop within a reboot's grace."""
+    clock = TickClock(tick_seconds=1 / 64)
+    stop = StopRequest(piece_seconds=1.0, clock=clock)
+    stop.updates_from = 100
+    stop.plan([1024], first=10)  # a resumed call: its ticks start at 10
+    spans = []
+    for begin, end in stop.pieces(10, 1033):
+        if begin >= 110:  # updates start: ticks 16 times slower
+            clock.tick_seconds = 1 / 4
+        clock.train(stop, begin, end)
+        spans.append((begin, end))
+    assert not any(b < 110 <= e for b, e in spans)  # none across the update
+    after = [e - b + 1 for b, e in spans if b >= 110]
+    # 16 ticks timed at once (16 compiled in the warmup): 4 ticks of 1/4 s.
+    assert after[0] == 16 and set(after[1:-1]) == {4}
+
+
+def test_a_second_signal_stops_at_once_and_the_handlers_come_back():
+    """Catches a handler that swallows every signal (a hung job labd must
+    kill) or that stays installed after train returns."""
+    before = signal.getsignal(signal.SIGINT)
+    with stop_on_signals(StopRequest()) as stop:
+        signal.raise_signal(signal.SIGINT)
+        assert stop.signum == signal.SIGINT
+        with pytest.raises(KeyboardInterrupt):
+            signal.raise_signal(signal.SIGINT)
+    assert signal.getsignal(signal.SIGINT) is before
+
+
+def evaluations(on_evaluation=None) -> LoggingConfig:
+    return LoggingConfig(log_frequency=64, backends=(), on_evaluation=on_evaluation)
+
+
+def test_a_train_call_interrupted_by_sigint_resumes_from_its_file(tmp_path):
+    """Catches a resume that loses the evaluations made before the signal,
+    restarts the RNG streams or the timestep, or leaves the file behind."""
+    path = str(tmp_path / "run.ckpt")
+    options = {"seed": [0, 1], "n_timesteps": 32 * 12}
+    # One update an iteration: 24 over the three calls (the fast tier's cap is 128).
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
+    whole, whole_out = agent.train(**options, logging_config=evaluations())
+
+    seen = []
+
+    def interrupt_at_the_second(metrics, index):
+        seen.append(index)
+        if seen.count(0) == 2 and index == 0:
+            signal.raise_signal(signal.SIGINT)
+
+    with pytest.raises(TrainingInterrupted):
+        agent.train(
+            **options,
+            logging_config=evaluations(interrupt_at_the_second),
+            checkpoint_path=path,
+        )
+    assert os.path.exists(path)
+    state, out = agent.train(
+        **options, logging_config=evaluations(), checkpoint_path=path
+    )
+
+    assert not os.path.exists(path)
+    # The resumed call is a program of its own: float32 rounding differs
+    # (seen: 5e-6 relative on approx_kl, a difference of near-equal
+    # log-probabilities). A lost or repeated evaluation or tick moves far more.
+    close = {"rtol": 1e-5, "atol": 1e-6}
+    for name, values in whole_out.items():
+        np.testing.assert_allclose(out[name], values, **close, err_msg=name)
+    for (where, a), b in zip(
+        jax.tree_util.tree_leaves_with_path(whole), jax.tree.leaves(state), strict=True
+    ):
+        np.testing.assert_allclose(
+            np.asarray(b), np.asarray(a), **close, err_msg=jax.tree_util.keystr(where)
+        )
+
+
+def test_checkpoint_path_refuses_runs_trained_in_groups(tmp_path):
+    """Catches groups stopped at different ticks: their saved state could
+    not resume as one."""
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16)
+    with pytest.raises(ValueError, match="runs_at_once"):
+        agent.train(
+            seed=[0, 1],
+            n_timesteps=64,
+            runs_at_once=1,
+            checkpoint_path=str(tmp_path / "x"),
+        )
+
+
+def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(tmp_path):
+    """Catches periodic saves that stop the run, that record only their own
+    segment's evaluations, or that a crash (no signal, no chance to save)
+    loses: the run resumed from the last save ends as the uninterrupted one."""
+    path = str(tmp_path / "run.ckpt")
+    options = {"seed": [0, 1], "n_timesteps": 32 * 12}
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
+    whole, whole_out = agent.train(**options, logging_config=evaluations())
+
+    seen = []
+
+    def crash_at_the_fourth(metrics, index):
+        seen.append(index)
+        if seen.count(0) == 4 and index == 0:
+            raise RuntimeError("the process died")
+
+    with pytest.raises(Exception, match="the process died"):
+        agent.train(
+            **options,
+            logging_config=evaluations(crash_at_the_fourth),
+            checkpoint_path=path,
+            checkpoint_every=0.0,  # a save at every stop point
+        )
+    assert os.path.exists(path)
+    state, out = agent.train(
+        **options,
+        logging_config=evaluations(),
+        checkpoint_path=path,
+        checkpoint_every=0.0,
+    )
+
+    assert not os.path.exists(path)
+    close = {"rtol": 1e-5, "atol": 1e-6}  # as in the test above
+    for name, values in whole_out.items():
+        np.testing.assert_allclose(out[name], values, **close, err_msg=name)
+    np.testing.assert_array_equal(state.rng, whole.rng)
+
+
+def test_a_save_slower_than_the_grace_allows_warns(tmp_path, monkeypatch):
+    """Catches a save too slow for a reboot's grace passing silently: the
+    owner then learns only after a reboot that the run was lost."""
+    import ajax.agents.base as base
+
+    monkeypatch.setattr(base, "SLOW_SAVE_SECONDS", -1.0)  # any save is slow
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
+    with pytest.warns(UserWarning, match="grace"):
+        agent.train(
+            seed=[0],
+            n_timesteps=32 * 4,
+            logging_config=evaluations(),
+            checkpoint_path=str(tmp_path / "run.ckpt"),
+            checkpoint_every=0.0,
+        )

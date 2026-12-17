@@ -3989,7 +3989,7 @@ expert needs its memory in <code>features</code> (<code>ExpertStateInput</code>,
 <td><code>EVarEst</code></td>
 <td>The critics regress by EVarEst's loss in place of their mean squared error: <code>alpha</code> weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), <code>scaling</code> sets <code>2 L(alpha)</code>, the authors' code, or <code>L(alpha) / alpha</code>, the paper's eq. 6 (<a href="../../api/extensions/#ajax.extensions.evarest.EVarEst">details</a>).</td>
 <td><code>critic_objective</code></td>
-<td>SAC, TD3, CrossQ and PPO (with <code>clip_value_loss=False</code>)</td>
+<td>SAC, TD3, RVI-SAC, CrossQ and PPO (with <code>clip_value_loss=False</code>)</td>
 </tr>
 </tbody>
 </table>

@@ -6,6 +6,20 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A replay stores each observation once.** A row's next observation is
+  almost always the next row's, so a replay agent's ring now keeps `obs`
+  alone and rebuilds `next_obs` when it samples: from the next row, from the
+  newest row's pending one, or, where they differ (a time limit's final
+  observation, a dataset's terminal row, a seam), from a small ring of final
+  observations per env. The batches are those of a ring storing `next_obs`
+  whole. `ReplayAgent.replay_final_share` (default 0.02 of the ring's rows)
+  sizes those final observations; a run needing more is refused at the end
+  of its train call, never silently wrong; `None` keeps the old layout.
+  Hopper's 30-seed 1M ring falls from 3.13 to 2.01 GiB. An extension that
+  rewrites the last observation after its row is stored (CHEQ) keeps
+  `next_obs` whole, and a checkpoint storing `next_obs` resumes into the new
+  layout.
+
 - **FB: forward-backward representations, zero-shot from reward-free
   transitions.** `ajax.FB` (Touati and Ollivier, NeurIPS 2021; Touati,
   Rapin and Ollivier, ICLR 2023) learns a successor measure `F(s, a, z)ᵀ

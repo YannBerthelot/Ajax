@@ -43,6 +43,10 @@ class Hyperband:
         brackets: which of Hyperband's brackets to run, by ``s``, from
             ``s_max`` (the most aggressive) to 0 (full runs only); all by
             default. ``(s_max,)`` is plain successive halving.
+        iterations: how many times the brackets run, in turn. BOHB runs
+            Hyperband's iterations one after another, its model learning
+            from each (Falkner et al., Section 4); with ``s_max = 0`` (no
+            early rung foretells the end) each iteration is one full run.
     """
 
     max_timesteps: int
@@ -50,12 +54,13 @@ class Hyperband:
     eta: int = 3
     seeds: int = 3
     brackets: Sequence[int] | None = None
+    iterations: int = 1
 
     def __post_init__(self) -> None:
         if not 0 < self.min_timesteps <= self.max_timesteps:
             raise ValueError("needs 0 < min_timesteps <= max_timesteps")
-        if self.eta < 2 or self.seeds < 1:
-            raise ValueError("needs eta >= 2 and seeds >= 1")
+        if self.eta < 2 or self.seeds < 1 or self.iterations < 1:
+            raise ValueError("needs eta >= 2, seeds >= 1 and iterations >= 1")
 
     @property
     def s_max(self) -> int:
@@ -95,6 +100,10 @@ class Hyperband:
         if unknown:
             raise ValueError(f"brackets {unknown} are outside 0..{self.s_max}")
         return [s for s in every if s in self.brackets]
+
+    def in_order(self) -> list[tuple[int, int]]:
+        """``(iteration, s)`` of every bracket the search runs, in turn."""
+        return [(i, s) for i in range(self.iterations) for s in self.chosen()]
 
     def timesteps(self, s: int, granularity: int = 1) -> int:
         """The environment steps bracket ``s`` trains over all its

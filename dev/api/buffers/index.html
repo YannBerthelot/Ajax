@@ -2766,6 +2766,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.whole_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        whole_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.row_schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        row_schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.with_retained_rows" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3658,6 +3680,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.whole_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        whole_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.row_schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        row_schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.with_retained_rows" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4352,7 +4396,7 @@ Published datasets, such as ExORL's, load into transition datasets
 
     <div class="doc doc-contents ">
             <p class="doc doc-class-bases">
-              Bases: <code><span title="flashbax.buffers.trajectory_buffer.TrajectoryBufferState">TrajectoryBufferState</span></code></p>
+              Bases: <code><span title="ajax.buffers.successors.ReplayState">ReplayState</span></code></p>
 
 
 
@@ -4511,7 +4555,54 @@ the buffer does not store them (:func:<code>init_buffer</code>).</p>
 
     <div class="doc doc-contents ">
 
-        <p>An empty ring of rows_per_env rows, with buffer_state's fields.</p>
+        <p>An empty ring of rows_per_env rows, with buffer_state's row fields,
+each row keeping its next observation whole (ajax.buffers.successors):
+rows written in one go (a dataset, an expert's prefill) seldom follow
+each other.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.buffers.utils.whole_rows" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">whole_rows</span>
+
+
+<a href="#ajax.buffers.utils.whole_rows" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">whole_rows</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Every slot's fields, each row with its next_obs (rebuilt where the
+ring takes it from the next row), over the seed axes of current_index:
+the ring as a replay storing next_obs whole holds it. Host-side.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.buffers.utils.row_schema" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">row_schema</span>
+
+
+<a href="#ajax.buffers.utils.row_schema" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">row_schema</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The fields a replay's writers give each row, by a value of the stored
+shape and dtype: its ring's, with <code>next_obs</code> where the ring takes it
+from the next row (ajax.buffers.successors).</p>
 
 
     </div>
@@ -4625,7 +4716,8 @@ NStepReplayBuffer normalises its rewards before summing them).</p>
         <p>flashbax's trajectory add of rows [n_envs, T, ...] after each env's
 last row, on a ring in device or host memory. On the host, the rows are
 scattered there at the slots flashbax writes, and the write position
-advances as flashbax's does.</p>
+advances as flashbax's does. A ring storing each observation once takes
+the rows' next_obs apart (ajax.buffers.successors).</p>
 
 
     </div>
@@ -4816,7 +4908,7 @@ the seed axes of current_index.</p>
 
 
 <a href="#ajax.buffers.utils.grow_replay" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">grow_replay</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">grow_replay</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">final_share</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4824,7 +4916,10 @@ the seed axes of current_index.</p>
         <p>A replay that has overwritten none of its rows, its ring lengthened to
 rows per env: row a stays at slot a, so it is the ring a replay of rows
 per env holds after the same rows; a ring filled exactly writes its next
-row past its old end. Host-side, before a resumed run.</p>
+row past its old end. A ring storing each observation once keeps the
+final observations a ring of rows per env keeps at final_share (none
+overwritten either, so each stays where that ring holds it). Host-side,
+before a resumed run.</p>
 
 
     </div>
@@ -4876,7 +4971,8 @@ when they already are there. Host-side.</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">include_behaviour</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(),</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">rows_per_env</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">final_share</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4906,7 +5002,11 @@ include_behaviour: the BEHAVIOUR_FIELDS to keep, the distribution each
 rows_per_env: the ring's length, the rows a run writes to it
   (ajax.buffers.ring); None: the buffer's capacity.
 on_host: keep the rows in pinned host memory (ajax.buffers.host); the
-  replay's add and sample then write and read them there.</p>
+  replay's add and sample then write and read them there.
+final_share: store each observation once (ajax.buffers.successors), a
+  row's next observation read off the next row's, with final
+  observations kept for this share of the ring's rows; None: each row
+  keeps its next_obs.</p>
 <p>A field is stored only for a reader: a row is about 40% raw
 observation, which a run without an expert never reads.</p>
 

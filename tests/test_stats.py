@@ -54,3 +54,24 @@ def test_a_paired_constant_shift_comes_back_exactly():
 def test_a_paired_difference_needs_a_row_per_seed_in_each_arm():
     with pytest.raises(ValueError, match="differ in length"):
         stats.paired_difference([1.0, 2.0], [1.0])
+
+
+def test_spearman_reads_ranks_not_values():
+    """Catches Pearson's correlation: an order-keeping but curved map (x
+    cubed) correlates fully by rank, not by value."""
+    x = np.array([0.0, 1, 2, 3, 10])
+    assert stats.spearman(x, x**3) == pytest.approx(1.0)
+    assert stats.spearman(x, -x) == pytest.approx(-1.0)
+
+
+def test_spearman_gives_ties_their_mean_rank():
+    # Ranks [0.5, 0.5, 2] and [0, 1, 2]: deviations [-.5, -.5, 1] and
+    # [-1, 0, 1], so 1.5 / (sqrt(1.5) sqrt(2)) = sqrt(3) / 2.
+    assert stats.spearman([1, 1, 2], [1, 2, 3]) == pytest.approx(3**0.5 / 2)
+
+
+def test_spearman_interval_holds_the_estimate():
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=30)
+    rho, (low, high) = stats.spearman_interval(a, a + rng.normal(size=30))
+    assert -1 <= low <= rho <= high <= 1

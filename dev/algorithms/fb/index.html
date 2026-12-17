@@ -3608,15 +3608,23 @@ at the next states, and its DeepMind Control setting adds a linear encoder
 before F with <code>tau</code> 0.001. Ajax follows the published paper.</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <p>The repository records no learning results for FB yet. A conformance test
-(<code>tests/conformance/test_fb_original.py</code>) makes one update from a state
-recorded with the reference's code at <code>5a9950b</code>: F, B, their EMA targets,
-the actor and every Adam moment move as theirs do, to float32 rounding.
-Unit tests (<code>tests/agents/FB/test_FB.py</code>) hold the measure loss to Eq. 41
-and the target to the members' minimum, by hand-computed values. A probe
-(<code>tests/probing/test_zero_shot.py</code>) trains it once on reward-free rows of
-a one-step task whose next state is the action: the policies at the task
-vectors of the rewards <code>s'</code> and <code>-s'</code> must act on opposite sides, and
-<code>F(0, 0.5, z)ᵀ z_r</code> must read the reward of the state reached.</p>
+(<code>tests/conformance/test_fb_original.py</code>) makes one update, and five in a
+row, from a state recorded with the reference's code at <code>5a9950b</code>: F, B,
+their EMA targets, the actor and every Adam moment move as theirs do, to
+float32 rounding. Five updates also hold Adam's state and the targets' EMA
+across steps. A test on a four-state MDP whose transitions ignore the action
+(<code>tests/agents/FB/test_FB_measure.py</code>) checks the learned measure against
+its exact value: <code>F(s, a, z)ᵀ B(s') ρ(s')</code> must reach <code>P (I - γP)⁻¹</code>, the
+discounted visits counted from the next state on, within half the distance
+to the nearest wrong convention. Unit tests (<code>tests/agents/FB/test_FB.py</code>)
+hold the measure loss to Eq. 41 and the target to the members' minimum, by
+hand-computed values. A probe (<code>tests/probing/test_zero_shot.py</code>) trains it
+once on reward-free rows of a one-step task whose next state is the action:
+the policies at the task vectors of the rewards <code>s'</code> and <code>-s'</code> must act on
+opposite sides, and <code>F(0, 0.5, z)ᵀ z_r</code> must read the reward of the state
+reached. These checks find no difference on the paths they cover. That
+means no difference was detected there, not that FB is the reference
+everywhere.</p>
 <h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h2>
 
 

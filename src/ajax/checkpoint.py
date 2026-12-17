@@ -62,6 +62,10 @@ FORMAT = 3
 #: those that are objects, which load is given again ("to_pass_again").
 AGENT_KEY = "ajax_agent"
 
+#: The key under which train(checkpoint_path=...) records the call it
+#: interrupted and its evaluations so far (read_call).
+CALL_KEY = "ajax_interrupted_call"
+
 #: Arrays of at least this many bytes are stored after the pickle stream
 #: (pickle's out-of-band buffers), each at a page boundary, so that a restore
 #: maps them from the file and copies each one once, to where the state keeps
@@ -157,10 +161,11 @@ def agent_record(agent: Any) -> dict:
     }
 
 
-def save_checkpoint(state: Any, path: str, agent: Any = None) -> None:
+def save_checkpoint(state: Any, path: str, agent: Any = None, call: Any = None) -> None:
     """Save the pytree data of ``state`` to ``path``. Atomic write. With
     ``agent``, its record too (:func:`agent_record`), which :func:`load`
-    builds the agent from."""
+    builds the agent from; with ``call``, an interrupted call's record
+    (:func:`read_call`)."""
     path = os.path.abspath(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     host_state = _to_host_numpy(state)
@@ -169,7 +174,15 @@ def save_checkpoint(state: Any, path: str, agent: Any = None) -> None:
         state_dict = {**state_dict, FORMAT_KEY: FORMAT}
     if agent is not None:
         state_dict = {**state_dict, AGENT_KEY: agent_record(agent)}
+    if call is not None:
+        state_dict = {**state_dict, CALL_KEY: _to_host_numpy(call)}
     _write(state_dict, path)
+
+
+def read_call(path: str) -> Any:
+    """The interrupted call's record save_checkpoint stored at path."""
+    saved = _read(os.path.abspath(path))
+    return saved[CALL_KEY]
 
 
 def restore_into(skeleton: Any, path: str) -> Any:
@@ -189,6 +202,7 @@ def restore_into(skeleton: Any, path: str) -> Any:
         state_dict = dict(state_dict)
         saved_format = state_dict.pop(FORMAT_KEY, 0)
         state_dict.pop(AGENT_KEY, None)
+        state_dict.pop(CALL_KEY, None)
         _check_raw_replay(skeleton, state_dict, saved_format)
     skeleton_dict = serialization.to_state_dict(skeleton)
     _check_episode_keys(skeleton_dict, state_dict, saved_format)

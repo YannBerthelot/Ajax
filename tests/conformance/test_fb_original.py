@@ -1,12 +1,15 @@
 """FB against its original, facebookresearch/controllable_agent (5a9950b, the ICLR 2023 paper's code),
-one update.
+one update and five in a row.
 
 controllable_agent's agent imports its DeepMind Control wrappers, so it runs in its own environment,
 never in CI, and only its records are committed, made on flanders (benchmarks/reference/
-conformance_fb.py says how to remake them). Ajax makes the same update from the same state, batch
+conformance_fb.py says how to remake them). Ajax makes the same updates from the same state, batches
 and draws (fb_original.py, in this process), and every leaf's change must agree within 10 times the
 two sides' float32 rounding errors (originals.reports): F and B, their EMA targets, the actor and
-every Adam moment. A planted fault (a discount of 0.97 instead of 0.98) must fail the check.
+every Adam moment. Five updates in a row hold what one cannot: Adam's moments and counts carried
+across steps, the targets' EMA as each step leaves it, and each read of an online or a target
+network at the version the reference reads. A planted fault (a discount of 0.97 instead of 0.98)
+must fail the check.
 """
 
 import pytest

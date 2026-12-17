@@ -130,8 +130,8 @@ CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 # A Gymnasium copy's MuJoCo model left unrestored: faults/ + 1, this + 2.
 # The behaviour distribution a replay row records (seven faults): faults/ + 7, this + 2.
 # FB's preset and six faults: agents.py + 14, faults/ + 6, this + 4.
-# The hyperparameter search's twelve faults (12-17): faults/ + 12, this + 2.
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 571})
+# The hyperparameter search's thirteen faults (12-17): faults/ + 13, this + 2.
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 572})
 CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
 CAPS.update({"test_framework.py": 390, "test_value_chains.py": 1163})
@@ -356,14 +356,14 @@ def test_the_directory_keeps_to_its_budget() -> None:
     9 for the behaviour distribution a replay row records: seven faults, two notes (12-15).
     13 for SAC's exact split at its learning_starts and this line (12-09).
     7 for a run saved on a signal or periodically: 5 faults, 2 notes (12-14).
-    14 for the hyperparameter search's twelve faults and their notes (12-17)."""
+    15 for the hyperparameter search's thirteen faults and their notes (12-17)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9647, total
+    assert total <= 9648, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

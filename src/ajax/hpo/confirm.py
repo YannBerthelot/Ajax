@@ -20,6 +20,8 @@ and the rank correlation between their scores at each rung and at the end.
 from __future__ import annotations
 
 import dataclasses
+import json
+import numbers
 from collections.abc import Callable, Mapping
 from typing import Any, Optional
 
@@ -37,13 +39,13 @@ FRESH_SEEDS = 10_000
 
 @dataclasses.dataclass(frozen=True)
 class Confirmation:
-    """``decision``: AdaStop's, the pick against the baseline ("larger",
+    """The pick against one baseline. ``decision``: AdaStop's ("larger",
     "smaller", or "equal": none detected). ``pick`` and ``baseline``: each
     arm's IQM and 95% bootstrap interval; ``difference``: the paired IQM
     difference and its interval; ``resolution``: with "equal", the smallest
     gap of means the test detects with probability 0.8 (infinite when its
-    seeds are too few to detect any). ``seeds``: the runs,
-    the same in both arms; ``scores``: each arm's, in their order."""
+    seeds are too few to detect any). ``seeds``: the runs, the same in both
+    arms; ``scores``: each arm's, in their order."""
 
     decision: str
     pick: tuple[float, tuple[float, float]]
@@ -59,62 +61,117 @@ def confirm(
     pick: Mapping[str, Any],
     n_timesteps: int,
     eval_every: int,
-    baseline: Optional[Mapping[str, Any]] = None,
+    baselines: Optional[Mapping[str, Optional[Mapping[str, Any]]]] = None,
     score: Callable[[np.ndarray], np.ndarray] = last_third,
     n: int = 5,
     K: int = 6,
     alpha: float = 0.05,
     num_episode_test: int = 10,
     first_seed: int = FRESH_SEEDS,
-) -> Confirmation:
-    """Test ``pick`` against ``baseline`` (``None``: the agent's defaults)
-    on fresh seeds, ``n`` per arm and interim, at most ``K`` interims.
+) -> dict[str, Confirmation]:
+    """Test ``pick`` against each of ``baselines``, by name (``None``: the
+    agent's defaults; by default ``{"default": None}``), on fresh seeds,
+    ``n`` per arm and interim, at most ``K`` interims. AdaStop keeps the
+    chance of any false "larger" or "smaller" over the comparisons at most
+    ``alpha``.
 
     ``make_agent`` is the search's: the settings no sweep varies are its
-    keywords, the others are swept. Each arm trains its interim's seeds in
-    one call of ``n_timesteps``; ``score`` maps the returns to one score
-    per seed.
+    keywords, the others are swept. The arms that share a program (the same
+    keywords) train each interim's seeds in one call of ``n_timesteps``, a
+    sweep of their configurations, an arm's unset fields at the agent's
+    defaults; ``score`` maps the returns to one score per seed.
     """
-    sweepable = make_agent().sweepable_fields()
-    test = AdaStop(["pick", "baseline"], n=n, K=K, alpha=alpha, paired=True)
-    arms = {"pick": dict(pick), "baseline": dict(baseline or {})}
+    arms = {"pick": dict(pick)}
+    for name, configuration in (baselines or {"default": None}).items():
+        arms[name] = dict(configuration or {})
+    groups = _programs(make_agent, arms)
+    others = [name for name in arms if name != "pick"]
+    test = AdaStop(
+        list(arms),
+        n=n,
+        K=K,
+        alpha=alpha,
+        paired=True,
+        comparisons=[("pick", name) for name in others],
+    )
     seeds: list = []
-    scores: dict = {"pick": [], "baseline": []}
+    scores: dict = {name: [] for name in arms}
     logging = LoggingConfig(log_frequency=eval_every, backends=())
     while not test.finished:
         block = [first_seed + test.k * n + r for r in range(n)]
         new = {}
-        for name, configuration in arms.items():
-            swept = {k: v for k, v in configuration.items() if k in sweepable}
-            built = {k: v for k, v in configuration.items() if k not in sweepable}
+        for built, members in groups:
+            names = [name for name, _ in members if name in test.active]
+            if not names:
+                continue
+            swept = [values for name, values in members if name in names]
             _, evaluations = make_agent(**built).train(
                 seed=block,
                 n_timesteps=n_timesteps,
-                sweep=[swept] if swept else None,
+                sweep=swept if swept[0] else None,
                 logging_config=logging,
                 num_episode_test=num_episode_test,
             )
-            new[name] = score(np.asarray(evaluations.returns, dtype=float))
-            scores[name] += new[name].tolist()
+            per_seed = score(np.asarray(evaluations.returns, dtype=float))
+            for j, name in enumerate(names):
+                # Configuration-major rows; without a sweep, every arm of
+                # the program is the same run.
+                new[name] = per_seed[j * n : (j + 1) * n] if swept[0] else per_seed
+        for name, values in new.items():
+            scores[name] += values.tolist()
         seeds += block
         test.update(new)
-    decision = test.decisions[("pick", "baseline")]
+    return {
+        name: _confirmation(
+            test.decisions[("pick", name)], scores, name, seeds, n, K, alpha
+        )
+        for name in others
+    }
+
+
+def _programs(
+    make_agent: Callable[..., Any], arms: Mapping[str, dict]
+) -> list[tuple[dict, list[tuple[str, dict]]]]:
+    """The arms by program: each program's keywords and its arms' swept
+    values. An arm leaves at the agent's defaults the swept fields another
+    arm of its program sets, so that they share one sweep; a default the
+    agent's config does not hold as a number (a schedule, an extension's
+    field) gives the arm a program of its own."""
+    sweepable = make_agent().sweepable_fields()
+    names = sorted({k for c in arms.values() for k in c if k in sweepable})
+    found: dict[str, tuple[dict, list]] = {}
+    for name, configuration in arms.items():
+        built = {k: v for k, v in configuration.items() if k not in sweepable}
+        swept = {k: v for k, v in configuration.items() if k in sweepable}
+        defaults = make_agent(**built).config
+        for field in names:
+            value = defaults.get(field)
+            if field not in swept and isinstance(value, numbers.Real):
+                swept[field] = value
+        key = json.dumps([built, sorted(swept)], sort_keys=True, default=str)
+        found.setdefault(key, (built, []))[1].append((name, swept))
+    return list(found.values())
+
+
+def _confirmation(
+    decision: str, scores: dict, name: str, seeds: list, n: int, K: int, alpha: float
+) -> Confirmation:
     found = None
+    used = len(scores[name])
+    pick, other = scores["pick"][:used], scores[name]
     if decision == "equal":
         try:
-            found = resolution(
-                scores["pick"], scores["baseline"], n, K, alpha=alpha, paired=True
-            )
+            found = resolution(pick, other, n, K, alpha=alpha, paired=True)
         except ValueError:  # too few seeds: no gap is ever detected
             found = float("inf")
     return Confirmation(
         decision,
-        stats.interval(scores["pick"]),
-        stats.interval(scores["baseline"]),
-        stats.paired_difference(scores["pick"], scores["baseline"]),
+        stats.interval(pick),
+        stats.interval(other),
+        stats.paired_difference(pick, other),
         found,
-        seeds,
-        {name: np.asarray(s) for name, s in scores.items()},
+        seeds[:used],
+        {"pick": np.asarray(pick), name: np.asarray(other)},
     )
 
 

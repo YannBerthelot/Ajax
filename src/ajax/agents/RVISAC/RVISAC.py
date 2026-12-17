@@ -246,12 +246,22 @@ class RVISAC(RVISACWiring):
         if agent_state.reset_cost is not None:
             charged = charged - reset_charge(agent_state.reset_cost, batch.terminated)
         target = compute_rvi_td_target(charged, offset, next_values, self.reward_scale)
+        objective = update_steps.bind_critic_objective(
+            context.extensions, agent_state, critic_key, context.total_timesteps
+        )
 
         def critic_loss(params: FrozenDict, target_q: jax.Array) -> tuple:
             loss, aux = compute_mean_critic_loss(
-                params, critic_state, batch.obs, batch.action, target_q, carries
+                params,
+                critic_state,
+                batch.obs,
+                batch.action,
+                target_q,
+                carries,
+                objective=objective,
             )
-            # Each critic's own mean squared error, summed, as the authors'.
+            # Each critic's own mean squared error (or the extension's
+            # objective in its place), summed, as the authors'.
             summed = NUM_CRITICS * loss
             return summed, dataclasses.replace(aux, critic_loss=summed)
 

@@ -160,6 +160,9 @@ class CHEQ(Extension):
     paper's E = 5.
     """
 
+    # Each env's weight goes into its last observation after its row is
+    # stored (post_update): the replay keeps next_obs whole.
+    rewrites_last_observation: ClassVar[bool] = True
     unsweepable: ClassVar[Mapping[str, str]] = {
         **dict.fromkeys(
             ("lambda_min", "lambda_max", "u_low", "u_high"),

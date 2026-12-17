@@ -51,6 +51,7 @@ from ajax.buffers.utils import (
     as_read,
     as_replay_batch,
     get_batch_from_buffer,
+    whole_rows,
     written_rows,
 )
 from ajax.environments.interaction import ActionPipelineResult, get_pi
@@ -315,7 +316,7 @@ class DAgger(DAggerWiring):
         # before the write position, or its whole ring once it has wrapped.
         rows = jax.tree.map(
             lambda values: values.reshape((slots, *values.shape[2:])),
-            buffer_state.experience,
+            whole_rows(buffer_state),
         )
         held = written_rows(buffer_state)
         row_of_slot, env_of_slot = jnp.arange(slots) % ring, jnp.arange(slots) // ring

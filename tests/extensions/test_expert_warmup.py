@@ -151,7 +151,9 @@ def warmup_rows(cls: Any, **kwargs: Any) -> dict[str, np.ndarray]:
         **kwargs,
     )
     state, _ = agent.train(seed=0, n_timesteps=20, logging_config=None)
-    rows = state.collector_state.buffer_state.experience
+    from ajax.buffers.utils import whole_rows
+
+    rows = whole_rows(state.collector_state.buffer_state)
     return {field: np.asarray(value)[0] for field, value in rows.items()}
 
 

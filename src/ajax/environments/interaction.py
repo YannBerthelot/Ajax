@@ -15,6 +15,7 @@ from ajax.agents.sweep import switch
 from ajax.buffers.utils import (
     BEHAVIOUR_FIELDS,
     init_buffer,
+    row_schema,
     stored_observation_dtype,
 )
 from ajax.controller import (
@@ -1477,7 +1478,7 @@ def collect_experience(
         # The fields the buffer holds: those a reader asked for
         # (init_buffer), or all a checkpoint from before kept.
         row = replay_row(
-            buffer_state.experience,
+            row_schema(buffer_state),
             obs=agent_state.collector_state.last_obs,
             action=buffer_action,
             reward=(own_reward + entry_bonus[..., 0])[:, None],
@@ -1640,6 +1641,7 @@ def init_collector_state(
     count_episode_steps: bool = False,
     replay_rows: Optional[int] = None,
     replay_on_host: bool = False,
+    replay_final_share: Optional[float] = None,
     swept_obs_normalization: Optional[SweptNormalization] = None,
     swept_reward_normalization: Optional[jax.Array] = None,
     swept_bootstrap_truncations: Optional[jax.Array] = None,
@@ -1654,7 +1656,8 @@ def init_collector_state(
     (step_in_episode), for the extensions that read them (JSRLCurriculum);
     without, collection skips the count. replay_rows is the replay's ring
     length (init_buffer's rows_per_env), replay_on_host whether it keeps its
-    rows in host memory (init_buffer's on_host). A sweep member reads its own
+    rows in host memory (init_buffer's on_host), replay_final_share whether
+    it stores each observation once (init_buffer's final_share). A sweep member reads its own
     normalisations: swept_obs_normalization (NormalizationInfo.swept) and
     swept_reward_normalization and swept_bootstrap_truncations
     (CollectorState's)."""
@@ -1713,6 +1716,7 @@ def init_collector_state(
             include_behaviour=include_behaviour,
             rows_per_env=replay_rows,
             on_host=replay_on_host,
+            final_share=replay_final_share,
         )
         if buffer is not None
         else None

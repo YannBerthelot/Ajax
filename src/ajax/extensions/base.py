@@ -351,6 +351,11 @@ class Extension:
     #: on the reset observation the replay stores there (ResetCost), instead of
     #: cutting (update_steps.bootstrap_cuts).
     continues_through_terminations: ClassVar[bool] = False
+    #: Whether the extension changes the collector's last observation after
+    #: its row is stored (CHEQ's weight column): each row's next observation
+    #: then differs from the next row's, so the replay keeps next_obs whole
+    #: (ReplayAgent.replay_final_share).
+    rewrites_last_observation: ClassVar[bool] = False
 
     #: Whether the observation normaliser covers the columns :meth:`observe`
     #: appends (an expert's action, already in action units, stays raw).

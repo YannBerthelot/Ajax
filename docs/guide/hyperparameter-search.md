@@ -43,7 +43,10 @@ a few steps and keeps the best third. It trains those further, and so on,
 until one candidate reaches the full budget. Brackets differ in how short
 their first rung is; by default the search runs all of them, one after
 another. `Hyperband(..., brackets=(s,))` runs one; `brackets=(plan.s_max,)`
-is plain successive halving.
+is plain successive halving. `iterations=k` runs the brackets `k` times in
+turn, as BOHB does, its model learning from each: a task whose early rungs
+foretell nothing (the pilot's `min_timesteps` is the full budget) still gets
+several candidates.
 
 **BOHB's candidates** (Falkner et al., ICML 2018). A third are drawn at
 random. The rest come from a model of where the good scores lie, fitted on

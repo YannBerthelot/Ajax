@@ -20,11 +20,12 @@ Control wrappers, the replay buffer, the goal spaces) are stubbed, and the agent
 imports every agent, is skipped; FBDDPGAgent.update runs unchanged, on observations of OBS_DIM and
 actions of ACTION_DIM, its networks built narrower (WIDTH and FEATURES units), as the maths does not
 depend on the width and the records are kept small. WARMUP updates on random batches (so the
-optimisers' moments are not zero), then one recorded update on a batch with terminations. The update
-runs on a copy with its draws recorded (the task vectors' normal, the goals' permutation and choice,
-the bootstrap's and the actor's action noise, in that order), and again in float64 with the same
-draws. One file, fb_update.npz: ``in.*`` (the state, in their names), ``batch.*``, ``draw.*``,
-``f32.*`` and ``f64.*``, and the settings.
+optimisers' moments are not zero), then, per record, one update or five in a row (UPDATES), each on
+its own batch with terminations. They run on a copy with their draws recorded (per update: the task
+vectors' normal, the goals' permutation and choice, the bootstrap's and the actor's action noise, in
+that order), and again in float64 with the same draws. One file per record, fb_updates<k>.npz:
+``in.*`` (the state, in their names), ``batch.<t>.*`` and ``draw.<t>.*`` per update t, ``f32.*`` and
+``f64.*`` (the state after the last), and the settings.
 """
 
 import copy
@@ -41,6 +42,9 @@ import torch
 COMMIT = "5a9950b07f1edcb4bddd04f5819379541793d975"
 OBS_DIM, ACTION_DIM, Z_DIM, WIDTH, FEATURES, BATCH, WARMUP = 5, 2, 4, 16, 8, 32, 3
 DISCOUNT = 0.98
+#: One update, then five in a row: the second record holds Adam's state, the targets' EMA and the
+#: online and target networks across steps, where one step from a recorded state cannot.
+UPDATES = (1, 5)
 AGENT = {
     "lr": 1e-3,
     "fb_target_tau": 0.02,
@@ -219,23 +223,27 @@ def to_double(agent: object) -> object:
     return agent
 
 
-def record(out: pathlib.Path) -> None:
+def record(out: pathlib.Path, updates: int) -> None:
+    """``updates`` consecutive updates from one state, each on its own batch."""
     torch.manual_seed(0)
     np.random.seed(0)
     rng = np.random.default_rng(0)
     agent = make_agent()
     for _ in range(WARMUP):
         agent.update(Replay(random_batch(rng), torch.float32), 0)
-    batch = random_batch(rng)
+    batches = [random_batch(rng) for _ in range(updates)]
     arrays = state_arrays(agent, "in.")
-    arrays.update({f"batch.{k}": np.asarray(v) for k, v in batch.items()})
+    for t, batch in enumerate(batches):
+        arrays.update({f"batch.{t}.{k}": np.asarray(v) for k, v in batch.items()})
 
     before = copy.deepcopy(agent)
     with Draws() as draws:
-        agent.update(Replay(batch, torch.float32), 0)
-    assert len(draws.log) == len(DRAWS), [tuple(d.shape) for d in draws.log]
+        for batch in batches:
+            agent.update(Replay(batch, torch.float32), 0)
+    assert len(draws.log) == updates * len(DRAWS), [tuple(d.shape) for d in draws.log]
+    names = [f"draw.{t}.{n}" for t in range(updates) for n in DRAWS]
     arrays.update(
-        {f"draw.{n}": d.double().numpy() for n, d in zip(DRAWS, draws.log, strict=True)}
+        {n: d.double().numpy() for n, d in zip(names, draws.log, strict=True)}
     )
     arrays.update(state_arrays(agent, "f32."))
 
@@ -243,20 +251,23 @@ def record(out: pathlib.Path) -> None:
     torch.set_default_dtype(torch.float64)
     try:
         with Draws(replay=draws.log, dtype=torch.float64):
-            double.update(Replay(batch, torch.float64), 0)
+            for batch in batches:
+                double.update(Replay(batch, torch.float64), 0)
     finally:
         torch.set_default_dtype(torch.float32)
     arrays.update(state_arrays(double, "f64."))
 
     meta = {"commit": COMMIT, **AGENT, "discount": DISCOUNT, "warmup": WARMUP}
-    meta.update({"seed": 0, "machine": platform.node(), "torch": version("torch")})
+    meta.update({"updates": updates, "seed": 0, "machine": platform.node()})
+    meta["torch"] = version("torch")
     np.savez_compressed(
-        out / "fb_update.npz", meta=np.asarray(json.dumps(meta)), **arrays
+        out / f"fb_updates{updates}.npz", meta=np.asarray(json.dumps(meta)), **arrays
     )
-    print(len(arrays), "arrays")
+    print(updates, "updates:", len(arrays), "arrays")
 
 
 if __name__ == "__main__":
     out_dir = pathlib.Path(sys.argv[1])
     out_dir.mkdir(parents=True, exist_ok=True)
-    record(out_dir)
+    for n_updates in UPDATES:
+        record(out_dir, n_updates)

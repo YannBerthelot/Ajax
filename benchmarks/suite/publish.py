@@ -24,6 +24,8 @@ from typing import Any, Optional
 import numpy as np
 from agent_suite import BENCHMARKS
 
+from ajax.stats import iqm as interquartile_mean
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "benchmarks" / "suite" / "results"
 PAGE = ROOT / "docs" / "reproduction" / "benchmark.md"
@@ -158,15 +160,6 @@ def score_scales(runs: list[Run]) -> dict[tuple[str, str], float]:
         else:
             scales[key] = max(scales.get(key, 0.0), float(run.final.mean()))
     return {key: scale if scale > 0 else 1.0 for key, scale in scales.items()}
-
-
-def interquartile_mean(scores: np.ndarray) -> np.ndarray:
-    """The mean of the middle half of scores along the last axis, a quarter
-    of them (rounded down) dropped at each end: scipy's trim_mean(0.25),
-    which rliable's IQM is (Agarwal et al., NeurIPS 2021)."""
-    ordered_scores = np.sort(scores, axis=-1)
-    count = ordered_scores.shape[-1]
-    return ordered_scores[..., count // 4 : count - count // 4].mean(axis=-1)
 
 
 def stratified_resamples(per_task: list[np.ndarray]) -> np.ndarray:

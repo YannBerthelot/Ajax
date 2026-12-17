@@ -6,6 +6,24 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **`ajax.hpo`: hyperparameter search on few, wide processes.**
+  `hpo.search` runs Hyperband's brackets of successive halving (Li et al.,
+  JMLR 2018) over candidates BOHB proposes (Falkner et al., ICML 2018).
+  Each bracket's candidates train as one sweep on shared tuning seeds, and
+  survivors resume, so the process narrows as it cuts. A candidate's score
+  is the IQM of its seeds' scores. The search writes its record after each
+  rung, restarts from it, and reports its share to labd. `hpo.confirm`
+  tests the pick against a baseline on fresh seeds with paired AdaStop, and
+  reports intervals and, when nothing is detected, the smallest gap the
+  test could have detected. `hpo.pilot` measures whether a task's early
+  ranks foretell its final ones. Guide: Hyperparameter search.
+
+- **`ajax.stats`: the IQM and bootstrap intervals over seeds.** `iqm`,
+  `interval` (a percentile bootstrap of one arm) and `paired_difference`
+  (rows resampled together, for arms trained on the same seeds), as rliable
+  reports them (Agarwal et al., NeurIPS 2021). The benchmark figures read
+  their IQM from here.
+
 - **A replay stores each observation once.** A row's next observation is
   almost always the next row's, so a replay agent's ring now keeps `obs`
   alone and rebuilds `next_obs` when it samples: from the next row, from the

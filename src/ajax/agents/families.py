@@ -78,6 +78,7 @@ from ajax.agents.recurrent import make_replay_buffer as make_recurrent_replay_bu
 from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
+from ajax.buffers.successors import check_final_observations
 from ajax.buffers.utils import (
     BEHAVIOUR_FIELDS,
     count_replay_rows,
@@ -1431,6 +1432,14 @@ class ReplayAgent(
             share a GPU. Code reading the rows outside the replay's add and
             sample (DAgger's passes, MEW's recent rewards, the expert share
             an expert-guided run logs) refuses a host ring as it compiles.
+        replay_final_share: The replay stores each observation once
+            (ajax.buffers.successors): a row's next observation is read off
+            the next row's, and the rows whose next observation differs (an
+            episode a time limit cut, a dataset's terminal row) keep theirs
+            among final observations kept for this share of the ring's rows.
+            Its batches are those of a replay storing next_obs whole; a run
+            whose rows need more final observations is refused at the end
+            of its call. None: each row stores its next_obs.
     """
 
     buffer_size: int
@@ -1440,6 +1449,7 @@ class ReplayAgent(
     gradient_steps: int = 1
     gradient_steps_repeat: Literal["update", "critic"] = "update"
     replay_on_host: bool = False
+    replay_final_share: Optional[float] = 0.02
 
     replays_transitions = True
     # A dataset's next action, which its replay keeps for a reader (TargetBC);
@@ -1607,6 +1617,19 @@ class ReplayAgent(
     def make_replay_buffer(self) -> BufferType:
         return get_buffer(self.buffer_size, self.batch_size, self.n_envs)
 
+    def sweepable_fields(self) -> frozenset[str]:
+        # The share sizes the replay's arrays, which every member shares.
+        fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
+        return fields.difference({"replay_final_share"})
+
+    def train(self, *args: Any, **kwargs: Any) -> Any:
+        """ActorCritic's, refusing a result whose replay overwrote final
+        observations its rows still needed (replay_final_share)."""
+        state, out = super().train(*args, **kwargs)  # type: ignore[misc]
+        replay = state.collector_state.buffer_state
+        check_final_observations(replay, self.replay_final_share)
+        return state, out
+
     def replay_window(self) -> Optional[int]:
         """The rows one replayed sample spans; None: rows alone."""
         return None
@@ -1689,6 +1712,11 @@ class ReplayAgent(
             include_behaviour=BEHAVIOUR_FIELDS.intersection(fields),
             include_is_expert=stored,
             replay_on_host=self.replay_on_host,
+            replay_final_share=(
+                None
+                if any(e.rewrites_last_observation for e in loop.extensions)
+                else self.replay_final_share
+            ),
             **options,
         )
 

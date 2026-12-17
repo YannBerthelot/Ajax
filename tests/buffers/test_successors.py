@@ -1,0 +1,161 @@
+"""A replay storing each observation once (ajax.buffers.successors,
+ReplayAgent.replay_final_share).
+
+Contract (the option's docstring: "its batches are those of a replay storing
+next_obs whole"):
+- after the same adds, the rows read back (whole_rows) are those a replay
+  storing next_obs holds, the next observations that are not the next
+  row's (an episode's end, a seam) included, on a device or a host ring;
+- for a key, its batch is the stored replay's: rows alone, a sequence
+  replay's windows, n-step rows;
+- rows added together (a dataset) and a ring grown for a resumed run keep
+  their next observations;
+- rows needing more final observations than it keeps are counted, and the
+  check refuses them, never silently;
+- a checkpoint storing next_obs resumes into it with the same rows.
+The reference is the replay storing next_obs whole, which every replay
+agent ran before the option.
+"""
+
+from __future__ import annotations
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+
+from ajax.buffers.successors import check_final_observations
+from ajax.buffers.utils import (
+    add_rows,
+    get_buffer,
+    grow_replay,
+    init_buffer,
+    whole_rows,
+)
+from ajax.environments.create import build_env_from_id
+from ajax.state import EnvironmentConfig
+
+#: Rows per env each ring holds: 5 steps fill part of it, 13 wrap it.
+RING = 8
+SHARE = 0.25
+
+
+def _env_args(n_envs: int) -> EnvironmentConfig:
+    env, env_params = build_env_from_id("Pendulum-v1")
+    return EnvironmentConfig(
+        env=env, env_params=env_params, continuous=True, n_envs=n_envs
+    )
+
+
+def _stream(n_envs: int, steps: int, ends: tuple, key: jax.Array) -> list:
+    """steps rows per env, each row's next_obs the next row's obs except
+    after the steps in ends (an episode's end: the next row starts anew)."""
+    width = 3  # Pendulum's observation
+    obs = jax.random.normal(key, (steps + 1, n_envs, width))
+    rows = []
+    for step in range(steps):
+        key, draw = jax.random.split(jax.random.fold_in(key, step))
+        next_obs = obs[step + 1]
+        if step in ends:  # the final observation, not the next row's
+            next_obs = jax.random.normal(draw, (n_envs, width))
+        rows.append(
+            {
+                "obs": obs[step],
+                "next_obs": next_obs,
+                "action": jax.random.normal(draw, (n_envs, 1)),
+                "reward": jax.random.normal(jax.random.fold_in(draw, 1), (n_envs, 1)),
+                "terminated": jnp.zeros((n_envs, 1)),
+                "truncated": jnp.full((n_envs, 1), float(step in ends)),
+            }
+        )
+    return rows
+
+
+def _filled(buffer, n_envs: int, steps: int, ends: tuple, on_host: bool) -> tuple:
+    """A ring storing next_obs and one storing each observation once, each
+    given the same rows."""
+    args = _env_args(n_envs)
+    stored = init_buffer(buffer, args, rows_per_env=RING, on_host=on_host)
+    once = init_buffer(
+        buffer, args, rows_per_env=RING, on_host=on_host, final_share=SHARE
+    )
+    add = jax.jit(buffer.add)
+    for row in _stream(n_envs, steps, ends, jax.random.PRNGKey(0)):
+        stored, once = add(stored, row), add(once, row)
+    return stored, once
+
+
+def _assert_same(ours, theirs) -> None:
+    assert str(jax.tree.structure(ours)) == str(jax.tree.structure(theirs))
+    for got, want in zip(jax.tree.leaves(ours), jax.tree.leaves(theirs), strict=True):
+        np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
+
+
+@pytest.mark.parametrize("on_host", [False, True], ids=["device", "host"])
+@pytest.mark.parametrize("n_envs", [1, 3])
+@pytest.mark.parametrize("steps", [5, 13], ids=["filling", "wrapped"])
+@pytest.mark.parametrize(
+    "sampled",
+    [{}, {"sequence_length": 3}, {"n_step": 3, "gamma": 0.9}],
+    ids=["rows", "windows", "n-step"],
+)
+def test_a_ring_storing_each_observation_once_samples_the_stored_batches(
+    on_host, n_envs, steps, sampled
+):
+    """Catches a next observation read off the wrong row: the slot after
+    the newest row (the oldest one once wrapped) instead of the pending
+    one, a final observation lost or read for another row, a successor
+    that does not wrap round the ring, and a draw of other rows than the
+    stored replay's for the same key."""
+    buffer = get_buffer(RING * n_envs, 4, n_envs, **sampled)
+    stored, once = _filled(buffer, n_envs, steps, ends=(1, 6, 11), on_host=on_host)
+    _assert_same(whole_rows(once), dict(stored.experience))
+
+    sample = jax.jit(buffer.sample)
+    for key in jax.random.split(jax.random.PRNGKey(1), 16):
+        _assert_same(sample(once, key), sample(stored, key))
+
+
+def test_rows_added_together_keep_their_next_observations():
+    """A dataset's rows go in with one add of a run of rows per env
+    (seed_replay): catches the run's own ends, or the end between the
+    ring's newest row and the run's first, left out."""
+    buffer = get_buffer(RING * 2, 4, 2)
+    stored, once = _filled(buffer, 2, 6, ends=(2,), on_host=False)
+    run = _stream(2, 5, ends=(0, 3), key=jax.random.PRNGKey(9))
+    rows = {k: jnp.stack([row[k] for row in run], axis=1) for k in run[0]}
+    stored = add_rows(stored, rows)
+    once = jax.jit(add_rows)(once, rows)
+    _assert_same(whole_rows(once), dict(stored.experience))
+
+
+def test_a_ring_grown_for_a_resumed_run_keeps_its_next_observations():
+    """Host-side, as a resume does before it trains: catches a growth that
+    pads the rows' final-observation slots with a value naming one, or
+    loses the pending next observation."""
+    buffer = get_buffer(RING * 2, 4, 2)
+    stored, once = _filled(buffer, 2, 6, ends=(1, 3), on_host=False)
+    _assert_same(
+        whole_rows(grow_replay(once, 2 * RING)),
+        dict(grow_replay(stored, 2 * RING).experience),
+    )
+
+
+def test_more_ends_than_final_observations_are_refused():
+    """Every row ends an episode, in a ring of 40 rows keeping 16 final
+    observations: catches a replay overwriting a final observation its row
+    still needs without counting it, and a check that lets it pass."""
+    rows, kept = 40, 16
+    buffer = get_buffer(rows, 4, 1)
+    once = init_buffer(buffer, _env_args(1), rows_per_env=rows, final_share=1e-6)
+    assert once.finals.owner.shape[1] == kept
+    add = jax.jit(buffer.add)
+    for row in _stream(
+        1, kept + 1, ends=tuple(range(kept + 1)), key=jax.random.PRNGKey(3)
+    ):
+        once = add(once, row)
+    check_final_observations(once, 1e-6)  # the newest end waits, pending
+    for row in _stream(1, 2, ends=(0, 1), key=jax.random.PRNGKey(4)):
+        once = add(once, row)
+    with pytest.raises(ValueError, match="replay_final_share"):
+        check_final_observations(once, 1e-6)

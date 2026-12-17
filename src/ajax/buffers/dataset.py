@@ -41,7 +41,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from ajax.buffers.utils import add_rows
+from ajax.buffers.utils import add_rows, row_schema, whole_rows
 from ajax.environments.interaction import collect_experience_from_expert_policy
 from ajax.state import EnvironmentConfig
 
@@ -175,7 +175,7 @@ def export(
     ``raw_obs`` and ``raw_next_obs`` where it keeps them (else, after a
     termination, ``next_obs`` is the reset observation it stores)."""
     replay = state.collector_state.buffer_state
-    exp = {k: np.asarray(v) for k, v in replay.experience.items()}
+    exp = {k: np.asarray(v) for k, v in whole_rows(replay).items()}
     index, full = np.asarray(replay.current_index), np.asarray(replay.is_full)
     if (index.ndim == 1) != (seed_index is not None):
         raise ValueError("pass seed_index exactly when the state has a seed axis")
@@ -265,7 +265,7 @@ def fill_replay(
     hold or of another width, when ``data``'s rows do not divide among its
     envs (flashbax advances every env's row together), or when they
     outnumber its capacity."""
-    schema = buffer_state.experience
+    schema = row_schema(buffer_state)
     rows = _replay_rows(data, keep_terminal_obs)
     n_envs, capacity = jax.tree.leaves(schema)[0].shape[:2]
     missing = sorted(set(schema).difference(set(rows)))

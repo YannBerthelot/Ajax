@@ -197,6 +197,7 @@ def restore_into(skeleton: Any, path: str) -> Any:
     state_dict = _without_removed_fields(skeleton, state_dict)
     state_dict = _with_added_fields(skeleton, state_dict)
     state_dict = _with_replay_next_obs(skeleton, state_dict)
+    state_dict = _with_obs_once_replay(skeleton, state_dict)
     state_dict = _with_new_empty_fields(skeleton_dict, state_dict)
     if _took_a_joint_clip(skeleton):
         state_dict = _without_own_gradient_clip(skeleton_dict, state_dict)
@@ -390,6 +391,94 @@ def _with_replay_next_obs(skeleton: Any, state_dict: Any) -> Any:
     }
     saved = saved.replace(experience={**saved.experience, **rebuilt})
     collector = {**state_dict["collector_state"], "buffer_state": saved}
+    return {**state_dict, "collector_state": collector}
+
+
+def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
+    """Give a replay saved with each row's next_obs (or, from before that,
+    without it: each row's successor, as ``_with_replay_next_obs``) the
+    layout of a skeleton storing each observation once
+    (ajax.buffers.successors): the next observations that are not the next
+    row's kept as final observations, oldest first, the newest pending. The
+    rows read back the same next observations.
+
+    Deliberate expand-then-contract shim (CLAUDE.md, refactoring rule 10),
+    so a run resumes across the change; delete it once no checkpoint from
+    before it remains.
+    """
+    from ajax.buffers.successors import (
+        FINAL_SLOT,
+        FinalObservations,
+        stores_obs_once,
+    )
+
+    collector = getattr(skeleton, "collector_state", None)
+    buffer: Any = getattr(collector, "buffer_state", None)
+    if not stores_obs_once(buffer):
+        return state_dict
+    saved = state_dict["collector_state"]["buffer_state"]
+    if FINAL_SLOT in saved.experience:
+        return state_dict
+    experience = {k: np.asarray(v) for k, v in saved.experience.items()}
+    obs = experience["obs"]  # [..., n_envs, C, dim]
+    successors = np.roll(obs, -1, axis=-2)
+    nexts = experience.pop("next_obs", successors)
+    index = np.asarray(saved.current_index)
+    full = np.asarray(saved.is_full)
+    n_envs, held, width = obs.shape[-3:]
+    kept = buffer.finals.owner.shape[-1]
+    lead = index.shape
+    final_slot = np.zeros((*obs.shape[:-1], 1), np.int32)
+    pending = np.zeros((*lead, n_envs, width), obs.dtype)
+    values = np.zeros((*lead, n_envs, kept, width), obs.dtype)
+    owner = np.full((*lead, n_envs, kept), -1, np.int32)
+    head = np.zeros((*lead, n_envs), np.int32)
+    for at in np.ndindex(*lead):
+        written = held if full[at] else int(index[at])
+        if not written:
+            continue
+        # Oldest first: a wrapped ring starts at its write position.
+        order = (
+            (np.arange(held) + int(index[at])) % held
+            if full[at]
+            else np.arange(written)
+        )
+        rows, following = order[:-1], order[1:]
+        for env in range(n_envs):
+            row_nexts, row_obs = nexts[at][env], obs[at][env]
+            pending[at][env] = row_nexts[order[-1]]
+            # Bit for bit, as the replay compares them.
+            bits = lambda x: np.ascontiguousarray(x).view(np.uint8)  # noqa: E731
+            same = (bits(row_nexts[rows]) == bits(row_obs[following])).all(axis=-1)
+            ends = rows[~same]
+            if len(ends) > kept:
+                raise ValueError(
+                    f"This checkpoint's replay holds {len(ends)} rows per env whose"
+                    " next observation is not the next row's, more than the"
+                    f" {kept} final observations this agent keeps: resume it with"
+                    " a larger replay_final_share, or replay_final_share=None."
+                )
+            values[at][env, : len(ends)] = row_nexts[ends]
+            owner[at][env, : len(ends)] = ends
+            final_slot[at][env, ends, 0] = np.arange(1, len(ends) + 1)
+            head[at][env] = len(ends) % kept
+    finals = FinalObservations(
+        pending=jnp.asarray(pending),
+        values=jnp.asarray(values),
+        owner=jnp.asarray(owner),
+        head=jnp.asarray(head),
+        overflow=jnp.zeros(lead, bool),
+    )
+    fields = {
+        "experience": {**experience, FINAL_SLOT: final_slot},
+        "current_index": saved.current_index,
+        "is_full": saved.is_full,
+        "finals": finals,
+    }
+    if hasattr(saved, "retained"):  # a TwoBufferState: its kept ring as saved
+        fields.update(retained=saved.retained, share=saved.share)
+    restored = type(buffer)(**fields)
+    collector = {**state_dict["collector_state"], "buffer_state": restored}
     return {**state_dict, "collector_state": collector}
 
 

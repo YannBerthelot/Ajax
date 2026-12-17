@@ -409,12 +409,14 @@ def _with_replay_next_obs(skeleton: Any, state_dict: Any) -> Any:
 
 
 def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
-    """Give a replay saved with each row's next_obs (or, from before that,
-    without it: each row's successor, as ``_with_replay_next_obs``) the
-    layout of a skeleton storing each observation once
-    (ajax.buffers.successors): the next observations that are not the next
-    row's kept as final observations, oldest first, the newest pending. The
-    rows read back the same next observations.
+    """Give a replay saved in an earlier layout the skeleton's
+    (ajax.buffers.successors): its boolean observations packed 8 cells to a
+    byte where the skeleton packs them, and, where the skeleton stores each
+    observation once, the rows saved with their next_obs (or, from before
+    that, without it: each row's successor, as ``_with_replay_next_obs``)
+    with the next observations that are not the next row's kept as final
+    observations, oldest first, the newest pending. The rows read back the
+    same observations.
 
     Deliberate expand-then-contract shim (CLAUDE.md, refactoring rule 10),
     so a run resumes across the change; delete it once no checkpoint from
@@ -422,18 +424,29 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
     """
     from ajax.buffers.successors import (
         FINAL_SLOT,
+        OBSERVATION_FIELDS,
         FinalObservations,
+        has_own_layout,
+        packs_pixels,
         stores_obs_once,
     )
 
     collector = getattr(skeleton, "collector_state", None)
     buffer: Any = getattr(collector, "buffer_state", None)
-    if not stores_obs_once(buffer):
+    if not has_own_layout(buffer):
         return state_dict
     saved = state_dict["collector_state"]["buffer_state"]
-    if FINAL_SLOT in saved.experience:
+    to_pack = packs_pixels(buffer) and np.asarray(saved.experience["obs"]).dtype == bool
+    to_once = stores_obs_once(buffer) and FINAL_SLOT not in saved.experience
+    if not (to_pack or to_once):
         return state_dict
     experience = {k: np.asarray(v) for k, v in saved.experience.items()}
+    if to_pack:  # compared and kept packed, as the replay does
+        for name in OBSERVATION_FIELDS:
+            if name in experience:
+                experience[name] = np.packbits(experience[name], axis=-1)
+    if not to_once:
+        return _with_replay_layout(buffer, state_dict, saved, experience, None)
     obs = experience["obs"]  # [..., n_envs, C, dim]
     successors = np.roll(obs, -1, axis=-2)
     nexts = experience.pop("next_obs", successors)
@@ -483,11 +496,29 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
         head=jnp.asarray(head),
         overflow=jnp.zeros(lead, bool),
     )
+    experience[FINAL_SLOT] = final_slot
+    return _with_replay_layout(buffer, state_dict, saved, experience, finals)
+
+
+def _with_replay_layout(
+    buffer: Any, state_dict: Any, saved: Any, experience: dict, finals: Any
+) -> Any:
+    """state_dict with saved's replay rebuilt as the skeleton's buffer: its
+    class and pixel packing, the rows experience, the final observations
+    finals (None: saved's, packed where the skeleton packs pixels)."""
+    if finals is None and getattr(saved, "finals", None) is not None:
+        finals = saved.finals
+        if buffer.pixels is not None and np.asarray(finals.pending).dtype == bool:
+            pack = lambda x: jnp.asarray(np.packbits(np.asarray(x), axis=-1))  # noqa: E731
+            finals = finals.replace(
+                pending=pack(finals.pending), values=pack(finals.values)
+            )
     fields = {
-        "experience": {**experience, FINAL_SLOT: final_slot},
+        "experience": experience,
         "current_index": saved.current_index,
         "is_full": saved.is_full,
         "finals": finals,
+        "pixels": buffer.pixels,
     }
     if hasattr(saved, "retained"):  # a TwoBufferState: its kept ring as saved
         fields.update(retained=saved.retained, share=saved.share)

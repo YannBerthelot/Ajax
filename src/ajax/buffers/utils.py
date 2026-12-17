@@ -15,9 +15,14 @@ from jax.tree_util import Partial as partial
 from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
 from ajax.buffers.successors import (
     FINAL_SLOT,
+    OBSERVATION_FIELDS,
+    PackedPixels,
     ReplayState,
     empty_finals,
     final_rows,
+    has_own_layout,
+    pack_rows,
+    packs_pixels,
     read_rows,
     record_successors,
     stores_obs_once,
@@ -70,7 +75,7 @@ def empty_ring_like(buffer_state: Any, rows_per_env: int) -> Any:
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
     if isinstance(state, ReplayState):
-        state = state.replace(finals=None)
+        state = state.replace(finals=None, pixels=None)
     return state
 
 
@@ -78,7 +83,7 @@ def whole_rows(buffer_state: Any) -> dict:
     """Every slot's fields, each row with its next_obs (rebuilt where the
     ring takes it from the next row), over the seed axes of current_index:
     the ring as a replay storing next_obs whole holds it. Host-side."""
-    if not stores_obs_once(buffer_state):
+    if not has_own_layout(buffer_state):
         return dict(buffer_state.experience)
 
     def one(state: Any) -> dict:
@@ -88,7 +93,7 @@ def whole_rows(buffer_state: Any) -> dict:
         written = state.is_full | (jnp.arange(held) < state.current_index)
         next_obs = rows["next_obs"]
         mask = written.reshape((1, held) + (1,) * (next_obs.ndim - 2))
-        return {**rows, "next_obs": jnp.where(mask, next_obs, 0)}
+        return {**rows, "next_obs": jnp.where(mask, next_obs, jnp.zeros_like(next_obs))}
 
     for _ in range(jnp.ndim(buffer_state.current_index)):
         one = jax.vmap(one)
@@ -96,13 +101,19 @@ def whole_rows(buffer_state: Any) -> dict:
 
 
 def row_schema(buffer_state: Any) -> dict:
-    """The fields a replay's writers give each row, by a value of the stored
-    shape and dtype: its ring's, with ``next_obs`` where the ring takes it
-    from the next row (ajax.buffers.successors)."""
-    experience = dict(buffer_state.experience)
+    """The fields a replay's writers give each row, by a value of their shape
+    and dtype: its ring's, with ``next_obs`` where the ring takes it from
+    the next row and observations unpacked where it packs them
+    (ajax.buffers.successors)."""
+    experience: dict = dict(buffer_state.experience)
     if FINAL_SLOT in experience:
         del experience[FINAL_SLOT]
         experience["next_obs"] = experience["obs"]
+    if packs_pixels(buffer_state):
+        width = buffer_state.pixels.width
+        for name in OBSERVATION_FIELDS:
+            shape = (*experience[name].shape[:-1], width)
+            experience[name] = jax.ShapeDtypeStruct(shape, jnp.bool_)
     return experience
 
 
@@ -210,7 +221,9 @@ def add_rows(buffer_state: Any, rows: Any) -> Any:
     last row, on a ring in device or host memory. On the host, the rows are
     scattered there at the slots flashbax writes, and the write position
     advances as flashbax's does. A ring storing each observation once takes
-    the rows' next_obs apart (ajax.buffers.successors)."""
+    the rows' next_obs apart, and one packing pixels packs the rows'
+    observations (ajax.buffers.successors)."""
+    rows = pack_rows(buffer_state, rows)
     if stores_obs_once(buffer_state):
         stored = {k: v for k, v in rows.items() if k != "next_obs"}
         final_slot = buffer_state.experience[FINAL_SLOT]
@@ -331,7 +344,7 @@ def get_buffer(
             return value
 
         row = jax.tree.map(kept, row, row_schema(state))
-        if rows_on_host(state) or stores_obs_once(state):
+        if rows_on_host(state) or has_own_layout(state):
             return add_rows(state, jax.tree.map(lambda x: jnp.expand_dims(x, 1), row))
         return add_with_time_axis(state, row)
 
@@ -340,7 +353,7 @@ def get_buffer(
     ) -> TrajectoryBufferSample:
         # numbered: each row also holds its REPLAY_SLOT, read by the draw
         # that reads the row (a second draw would reuse the key).
-        if stores_obs_once(state):  # flashbax's draws, next_obs rebuilt
+        if has_own_layout(state):  # flashbax's draws, read back as stored
             rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
             experience = read_rows(state, rows)
             if numbered:
@@ -391,8 +404,9 @@ def get_buffer(
 def stored_observation_dtype(env_args: EnvironmentConfig) -> Any:
     """The dtype a replay keeps its observations in: bool where the env's
     observation space is boolean (MinAtar's images) and the replay keeps the
-    env's own observations, a quarter of float32's memory for the same
-    values, 0.0 and 1.0 (as_read reads them back); float32 otherwise, for
+    env's own observations, the same values, 0.0 and 1.0 (as_read reads
+    them back), which init_buffer then keeps 8 cells to a byte
+    (PackedPixels: a 32nd of float32's memory); float32 otherwise, for
     observations normalised or extended with feature columns and every other
     space."""
     if env_args.store_normalized_obs or feature_width(env_args):
@@ -592,6 +606,11 @@ def init_buffer(
     if env_args.policy_action_dim is not None:
         action = jnp.zeros((env_args.policy_action_dim,), dtype=action_dtype)
     obsv = jnp.zeros((observation_shape[0],), stored_observation_dtype(env_args))
+    # Boolean observations (MinAtar's images) are kept 8 cells to a byte.
+    pixels = None
+    if obsv.dtype == jnp.bool_:
+        pixels = PackedPixels(width=observation_shape[0])
+        obsv = jnp.packbits(obsv)
     raw_obsv = jnp.zeros((raw_observation_shape[0],))
     reward = jnp.zeros((1,), dtype=jnp.float32)
     done = jnp.zeros((1,), dtype=jnp.float32)
@@ -640,14 +659,18 @@ def init_buffer(
     # Its ring, replaced unread, leaves the program (init runs jitted).
     zeros = (lambda x: host_zeros(x.shape, x.dtype)) if on_host else jnp.zeros_like
     state = state.replace(experience=jax.tree.map(zeros, state.experience))
-    if final_share is None:
+    if final_share is None and pixels is None:
         return state
-    held = jax.tree.leaves(state.experience)[0].shape[1]
+    finals = None
+    if final_share is not None:
+        held = jax.tree.leaves(state.experience)[0].shape[1]
+        finals = empty_finals(env_args.n_envs, final_rows(held, final_share), obsv)
     return ReplayState(
         experience=state.experience,
         current_index=state.current_index,
         is_full=state.is_full,
-        finals=empty_finals(env_args.n_envs, final_rows(held, final_share), obsv),
+        finals=finals,
+        pixels=pixels,
     )
 
 

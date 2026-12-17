@@ -35,6 +35,9 @@ from ajax.buffers.host import host_gather, host_scatter, is_on_host
 
 #: The ring field naming each row's final observation (0: none).
 FINAL_SLOT = "final_slot"
+#: The row fields holding an observation, which a ring of packed pixels
+#: keeps 8 cells to a byte.
+OBSERVATION_FIELDS = ("obs", "next_obs")
 
 
 class FinalObservations(struct.PyTreeNode):
@@ -56,17 +59,66 @@ class FinalObservations(struct.PyTreeNode):
     overflow: jax.Array
 
 
+class PackedPixels(struct.PyTreeNode):
+    """A ring keeping boolean observations (MinAtar's images) 8 cells to a
+    byte, jnp.packbits' order: an eighth of their bytes, the same cells.
+
+    Attributes:
+        width: The cells of one observation, which its packed bytes cannot
+            tell (a last byte's padding bits are zeros, as cells may be).
+    """
+
+    width: int = struct.field(pytree_node=False)
+
+
 @chex.dataclass(frozen=True)
 class ReplayState(TrajectoryBufferState):
-    """A replay's ring, with the final observations of a ring storing each
-    observation once (None: its rows keep ``next_obs`` whole)."""
+    """A replay's ring, with how its rows are laid out beyond flashbax's.
+
+    Attributes:
+        finals: the final observations of a ring storing each observation
+            once (None: its rows keep ``next_obs`` whole).
+        pixels: how a ring packs boolean observations (None: as they are).
+    """
 
     finals: Optional[FinalObservations] = None
+    pixels: Optional[PackedPixels] = None
 
 
 def stores_obs_once(buffer_state: Any) -> bool:
     """Whether a replay's rows take their next observation from the next row."""
     return getattr(buffer_state, "finals", None) is not None
+
+
+def packs_pixels(buffer_state: Any) -> bool:
+    """Whether a replay keeps its boolean observations 8 cells to a byte."""
+    return getattr(buffer_state, "pixels", None) is not None
+
+
+def has_own_layout(buffer_state: Any) -> bool:
+    """Whether a replay's rows are written and read through this module."""
+    return stores_obs_once(buffer_state) or packs_pixels(buffer_state)
+
+
+def pack_rows(buffer_state: Any, rows: dict) -> dict:
+    """rows' observations as the replay keeps them: packed where it packs
+    pixels (each cell a bit, of a row's value cast to bool)."""
+    if not packs_pixels(buffer_state):
+        return rows
+    pack = lambda x: jnp.packbits(x.astype(jnp.bool_), axis=-1)  # noqa: E731
+    return {k: pack(v) if k in OBSERVATION_FIELDS else v for k, v in rows.items()}
+
+
+def unpack_rows(buffer_state: Any, rows: dict) -> dict:
+    """rows read from the replay, their observations unpacked to bool."""
+    if not packs_pixels(buffer_state):
+        return rows
+    width = buffer_state.pixels.width
+
+    def unpack(x: jax.Array) -> jax.Array:
+        return jnp.unpackbits(x, axis=-1, count=width).astype(jnp.bool_)
+
+    return {k: unpack(v) if k in OBSERVATION_FIELDS else v for k, v in rows.items()}
 
 
 #: The rows per env up to which a ring keeps a final observation for every
@@ -95,7 +147,7 @@ def empty_finals(n_envs: int, kept: int, observation: jax.Array) -> FinalObserva
 def _same_bits(a: jax.Array, b: jax.Array) -> jax.Array:
     """Whether a and b hold the same bits along their last axis (NaNs and
     signed zeros included: the rebuilt value must be the stored one)."""
-    if a.dtype == jnp.bool_:
+    if not jnp.issubdtype(a.dtype, jnp.floating):  # bool, packed pixels
         return jnp.all(a == b, axis=-1)
     unsigned = {2: jnp.uint16, 4: jnp.uint32, 8: jnp.uint64}[a.dtype.itemsize]
     bits = lambda x: jax.lax.bitcast_convert_type(x, unsigned)  # noqa: E731
@@ -177,7 +229,7 @@ def read_rows(buffer_state: Any, rows: jax.Array) -> dict:
     experience = buffer_state.experience
     fields = {k: _read(v, rows) for k, v in experience.items() if k != FINAL_SLOT}
     if not stores_obs_once(buffer_state):
-        return fields
+        return unpack_rows(buffer_state, fields)
     finals: FinalObservations = buffer_state.finals
     held = jax.tree.leaves(experience)[0].shape[1]
     env, slot = rows // held, rows % held
@@ -190,7 +242,7 @@ def read_rows(buffer_state: Any, rows: jax.Array) -> dict:
     next_obs = jnp.where(
         expand(named > 0), final, jnp.where(expand(newest), pending, following)
     )
-    return {**fields, "next_obs": next_obs}
+    return unpack_rows(buffer_state, {**fields, "next_obs": next_obs})
 
 
 def check_final_observations(buffer_state: Any, share: Optional[float]) -> None:

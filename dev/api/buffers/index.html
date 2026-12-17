@@ -4660,9 +4660,10 @@ the ring as a replay storing next_obs whole holds it. Host-side.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The fields a replay's writers give each row, by a value of the stored
-shape and dtype: its ring's, with <code>next_obs</code> where the ring takes it
-from the next row (ajax.buffers.successors).</p>
+        <p>The fields a replay's writers give each row, by a value of their shape
+and dtype: its ring's, with <code>next_obs</code> where the ring takes it from
+the next row and observations unpacked where it packs them
+(ajax.buffers.successors).</p>
 
 
     </div>
@@ -4777,7 +4778,8 @@ NStepReplayBuffer normalises its rewards before summing them).</p>
 last row, on a ring in device or host memory. On the host, the rows are
 scattered there at the slots flashbax writes, and the write position
 advances as flashbax's does. A ring storing each observation once takes
-the rows' next_obs apart (ajax.buffers.successors).</p>
+the rows' next_obs apart, and one packing pixels packs the rows'
+observations (ajax.buffers.successors).</p>
 
 
     </div>
@@ -4885,8 +4887,9 @@ a ring's write position, so a ring needs n_step rows per env first.</p>
 
         <p>The dtype a replay keeps its observations in: bool where the env's
 observation space is boolean (MinAtar's images) and the replay keeps the
-env's own observations, a quarter of float32's memory for the same
-values, 0.0 and 1.0 (as_read reads them back); float32 otherwise, for
+env's own observations, the same values, 0.0 and 1.0 (as_read reads
+them back), which init_buffer then keeps 8 cells to a byte
+(PackedPixels: a 32nd of float32's memory); float32 otherwise, for
 observations normalised or extended with feature columns and every other
 space.</p>
 

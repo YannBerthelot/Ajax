@@ -1,14 +1,15 @@
-"""Ajax's side of the FB check against facebookresearch/controllable_agent (test_fb_original.py): one
-update from controllable_agent's recorded state (benchmarks/reference/conformance_fb.py, run on
-flanders, its records committed), written back in controllable_agent's names.
+"""Ajax's side of the FB check against facebookresearch/controllable_agent (test_fb_original.py):
+from controllable_agent's recorded state (benchmarks/reference/conformance_fb.py, run on flanders, its
+records committed), one update and five in a row, the state after them written back in
+controllable_agent's names.
 
 The state maps one to one. torch's nn.Linear weights are Ajax's kernels transposed and its LayerNorm
 weights Ajax's scales; a Sequential's indices are Ajax's layers_<i>. F's two heads (F1, F2) are Ajax's
 stacked members, which share the two embeddings as theirs do. Each optimiser group (F, B, the actor)
-keeps its Adam moments as one flat vector in Ajax, in its parameters' leaf order. The recorded batch
-is injected where Ajax samples its replay, and the reference's draws are taped by role: the task
-vectors' normal, the goals' order and choice, the bootstrap's and the actor's action noise. Float64
-runs under ``jax.enable_x64``.
+keeps its Adam moments as one flat vector in Ajax, in its parameters' leaf order. Each update's recorded
+batch is injected where Ajax samples its replay, and the reference's draws are taped by role, in
+update order: the task vectors' normal, the goals' order and choice, the bootstrap's and the actor's
+action noise. The updates run as one program; float64 runs under ``jax.enable_x64``.
 """
 
 from __future__ import annotations
@@ -254,13 +255,25 @@ def _record_update(
     template = step.fresh(jax.random.PRNGKey(0))
     update = step.update
     assert update is not None
-    batch = {k[len("batch.") :]: v for k, v in arrays.items() if k.startswith("batch.")}
-    draws = {k[len("draw.") :]: v for k, v in arrays.items() if k.startswith("draw.")}
+    updates = meta["updates"]
+    batches = [
+        {
+            k.split(".", 2)[2]: v
+            for k, v in arrays.items()
+            if k.startswith(f"batch.{t}.")
+        }
+        for t in range(updates)
+    ]
+
+    def draws(name: str) -> list:
+        return [arrays[f"draw.{t}.{name}"] for t in range(updates)]
 
     def from_batch(state: Any) -> Any:
-        given.clear()
-        given.update(batch)
-        return update(state, None)[0]
+        for batch in batches:  # one program, each update's sample reading its own batch
+            given.clear()
+            given.update(batch)
+            state = update(state, None)[0]
+        return state
 
     # Each draw's key, by role, in program order (keys do not depend on the precision).
     with kit.recording() as rec:
@@ -270,12 +283,12 @@ def _record_update(
         roles = kit.by_role(rec.log)
     values = {
         "sample_task_vectors": {
-            "normal": [draws["task_normal"]],
-            "permutation": [draws["goal_order"].astype(np.int32)],
-            "uniform": [draws["goal_choice"]],
+            "normal": draws("task_normal"),
+            "permutation": [d.astype(np.int32) for d in draws("goal_order")],
+            "uniform": draws("goal_choice"),
         },
-        "bootstrap_actions": {"normal": [draws["next_noise"]]},
-        "compute_actor_loss": {"normal": [draws["actor_noise"]]},
+        "bootstrap_actions": {"normal": draws("next_noise")},
+        "compute_actor_loss": {"normal": draws("actor_noise")},
     }
     table = {}
     for role, found in roles.items():

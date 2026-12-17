@@ -129,10 +129,11 @@ CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 # A Gymnasium copy's MuJoCo model left unrestored: faults/ + 1, this + 2.
 # The behaviour distribution a replay row records (seven faults): faults/ + 7, this + 2.
 # FB's preset and six faults: agents.py + 14, faults/ + 6, this + 4.
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 554})
+# The hyperparameter search's nine faults (12-17): faults/ + 9, this + 2.
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 563})
 CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 386, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 388, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -352,14 +353,15 @@ def test_the_directory_keeps_to_its_budget() -> None:
     5 for TD-JEPA's predictor hooks: three faults, two notes (12-14).
     3 for a Gymnasium copy's MuJoCo model left unrestored: a fault, two notes (12-15).
     9 for the behaviour distribution a replay row records: seven faults, two notes (12-15).
-    13 for SAC's exact split at its learning_starts and this line (12-09)."""
+    13 for SAC's exact split at its learning_starts and this line (12-09).
+    11 for the hyperparameter search's nine faults and their notes (12-17)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9626, total
+    assert total <= 9637, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

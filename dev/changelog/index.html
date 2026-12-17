@@ -3505,7 +3505,17 @@ PyPI as <code>ajax-rl</code>.</p>
   <code>latent_td_loss</code>'s two halves.</p>
 </li>
 <li>
-<p><strong>A run on a Gymnasium environment resumes.</strong> Training on
+<p><strong><code>train(..., checkpoint_path=path)</code> saves the run as it goes and on
+  SIGINT or SIGTERM.</strong> Every <code>checkpoint_every</code> seconds (15 minutes) the
+  call saves its state and evaluations over the one file at <code>path</code> and goes
+  on; on Ctrl-C, a stopped job or a reboot it saves within about a second and
+  raises <code>ajax.interrupt.TrainingInterrupted</code>. The same call made again
+  resumes and returns what the uninterrupted call returns, then removes the
+  file. A second signal stops at once. Training runs in pieces of about
+  a second for this, the evaluations on their ticks. It takes no
+  <code>runs_at_once</code> or <code>devices</code> (Checkpoints and resuming).</p>
+</li>
+<li><strong>A run on a Gymnasium environment resumes.</strong> Training on
   <code>"gymnasium:&lt;task&gt;"</code> refused a saved state, whose copies' simulators live
   in Python. Each train call now ends by saving, in the environment state's
   new <code>saved</code> bytes, what every training copy's next step reads: its
@@ -3515,8 +3525,7 @@ PyPI as <code>ajax-rl</code>.</p>
   MuJoCo derives (Ant's reward reads its torso position before stepping)
   are the uncut run's too. A run cut, checkpointed and resumed on Hopper or
   Ant computes the uncut run's evaluations and state exactly, and
-  <code>benchmarks/mujoco_curves.py train --side gymnasium</code> now runs in chunks.</p>
-</li>
+  <code>benchmarks/mujoco_curves.py train --side gymnasium</code> now runs in chunks.</li>
 <li><strong>A resumed run of several seeds runs the fresh run's program.</strong> A
   resume handed every leaf of the state back batched per seed, while a
   fresh run keeps the leaves its seeds share (step and Adam counts)

@@ -851,6 +851,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#saving-as-it-goes-and-on-a-signal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Saving as it goes, and on a signal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-a-resume-keeps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3028,6 +3039,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#saving-as-it-goes-and-on-a-signal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Saving as it goes, and on a signal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-a-resume-keeps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3212,6 +3234,61 @@ from the last one when restarted:</p>
 <p>Arrays of 16 MiB or more, such as a large replay, are stored after the
 pickle stream, and a restore copies each one once, from the file to where
 the state keeps it: a resume holds no second copy of the replay.</p>
+<h2 id="saving-as-it-goes-and-on-a-signal">Saving as it goes, and on a signal<a class="headerlink" href="#saving-as-it-goes-and-on-a-signal" title="Permanent link">&para;</a></h2>
+<p>With <code>checkpoint_path</code>, a <code>train</code> call saves itself as it trains and
+survives Ctrl-C (SIGINT) and SIGTERM, which a stopped job or a rebooting
+machine sends:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">(),</span> <span class="s2">&quot;sac_pendulum.ckpt&quot;</span><span class="p">)</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span> <span class="n">learning_starts</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">state</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_000</span><span class="p">,</span> <span class="n">checkpoint_path</span><span class="o">=</span><span class="n">path</span><span class="p">)</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>  <span class="c1"># False: the call finished</span>
+</code></pre></div>
+<ul>
+<li><strong>Every <code>checkpoint_every</code> seconds</strong> of training (15 minutes by default)
+  the call saves the state and the evaluations so far at <code>path</code> and goes
+  on. This is the floor: a kill that leaves no chance to save (SIGKILL, an
+  out-of-memory kill, a GPU hang, a power loss) loses only the time since
+  the last save. Each save replaces the one file atomically, so saves never
+  pile up; while one is written the old file and the new one are both on
+  disk for a moment.</li>
+<li><strong>On a signal</strong> the call saves at once, at the next stop point, and
+  raises <code>ajax.interrupt.TrainingInterrupted</code>, a <code>KeyboardInterrupt</code>, so the
+  script stops there rather than taking a half run for its result. A second
+  signal stops at once and saves nothing.</li>
+<li><strong>Run the same script again</strong>: the call finds the file, resumes, returns
+  what the call would have returned uninterrupted and removes the file.</li>
+</ul>
+<p>Stop points are the ends of pieces of ticks. Pieces are cut inside the
+chunks of ticks between evaluations, so the evaluations stay on their
+ticks. They aim at about <code>ajax.interrupt.PIECE_SECONDS</code> (1 s) of training,
+so a stop comes within that much time even in a run without evaluations.
+The first two pieces are 16 ticks long, and the second is timed. The
+length chosen from that timing divides the usual chunk, is stored with the
+state, and is kept by every resumed call, so a resume's first piece is a
+full one and compiles no new program.</p>
+<p>The resumed run takes the same ticks, random keys and evaluation points as
+the uninterrupted one, but the resumed call is a program of its own, so its
+float32 rounding differs. As between two machines, that difference grows
+over a long run: a PPO run on CartPole split at 512 steps matched exactly
+for 64 more steps, differed by 6e-6 (relative) after 256 and by 5e-5
+after 1,024, and its episodes drifted apart over thousands. The run is
+the same algorithm, not the same trajectory bit for bit.</p>
+<p>A job that runs for more than about an hour on a shared machine passes a
+<code>checkpoint_path</code> in its own folder and declares that it resumes, so the
+scheduler restarts it after a reboot instead of from zero. For a labd job:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;uv run python train.py&quot;</span><span class="w">   </span><span class="c1"># train.py calls train(..., checkpoint_path=...)</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">checkpoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+</code></pre></div>
+<p>The call must be made again with the same arguments; a file from another
+call (other seeds, sweep or length) is refused. <code>checkpoint_path</code> takes no
+<code>runs_at_once</code>, <code>devices</code> or Gymnasium environment, whose members train
+apart and would stop apart, and no agent training in one program (APG).
+Logging backends file the resumed part under new run ids.</p>
 <h2 id="what-a-resume-keeps">What a resume keeps<a class="headerlink" href="#what-a-resume-keeps" title="Permanent link">&para;</a></h2>
 <p>Everything in the state: the network parameters, the optimisers' moments
 and step counts, the replay buffer, each environment copy where it stood

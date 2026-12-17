@@ -2705,6 +2705,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.loop.TrainLoop.check_stop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.loop.TrainLoop.replay_rows_per_env" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4036,6 +4047,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.loop.TrainLoop.check_stop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.loop.TrainLoop.replay_rows_per_env" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5195,7 +5217,8 @@ when it has one and the extensions' <code>eval_metrics</code>;
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">progress</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">unroll_ticks</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">plans_ticks</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">stop</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5305,13 +5328,35 @@ iterations come from its :attr:<code>budget</code>.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">expert_policy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">offline_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">unroll_ticks</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">stop</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>The loop of one <code>make_train</code> call; starts the logging worker
 when <code>logging_config</code> names a backend.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.agents.loop.TrainLoop.check_stop" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_stop</span>
+
+
+<a href="#ajax.agents.loop.TrainLoop.check_stop" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_stop</span><span class="p">(</span><span class="n">returns_iterations</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Refuse a stop (train's checkpoint_path) a train function cannot
+honour.</p>
 
 
     </div>
@@ -7226,7 +7271,8 @@ place of the scan of <code>make_scan_fn</code>'s body: planned ticks
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">progress_reports</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">loops</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">planned</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">stop</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -7273,6 +7319,11 @@ evaluations stay those of the run without reports.</p>
 <p>With <code>planned</code> (:class:<code>PlannedTicks</code>), a chunk or a piece of one
 whose ticks it lays out runs them so, its layout compiled with its
 length; the loop (:func:<code>ticks_in_a_loop</code>) runs <code>tick_fn</code>'s ticks.</p>
+<p>With <code>stop</code> (:class:<code>ajax.interrupt.StopRequest</code>) each chunk trains in
+its pieces, each one waited for, and the train returns after the first
+piece the stop asks to stop after (a signal, a save due), its last tick
+<code>stop.stopped_at</code>, the evaluation due on that tick done: a call
+resuming the state goes on as the run would have.</p>
 <p>The train function has build_resumable_train's signature but <code>shared</code>,
 and returns <code>(agent_state, out)</code>. It is a Python loop over jitted
 programs: vmap it over the seeds or call it per seed, as

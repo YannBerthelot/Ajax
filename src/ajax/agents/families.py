@@ -1676,7 +1676,7 @@ class ReplayAgent(
         wanted = self.replay_length(written + ticks)
         rows = size_ring(held, written, wanted, "buffer_size")
         if rows != held:
-            replay = grow_replay(replay, rows)
+            replay = grow_replay(replay, rows, self.replay_final_share)
         if replay is collector.buffer_state:
             return state
         return state.replace(collector_state=collector.replace(buffer_state=replay))

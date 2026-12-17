@@ -6,6 +6,13 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A replay keeps boolean observations 8 cells to a byte.** MinAtar's
+  images were stored a byte a cell; a replay now packs them
+  (`jnp.packbits`) and unpacks them when it samples, the same batches. With
+  each observation stored once, a 10-seed Breakout DQN's 1M host ring falls
+  from 7.60 to 0.65 GiB and its process from 10.0 to 2.6 GiB. A checkpoint
+  with unpacked observations resumes packed.
+
 - **A replay stores each observation once.** A row's next observation is
   almost always the next row's, so a replay agent's ring now keeps `obs`
   alone and rebuilds `next_obs` when it samples: from the next row, from the

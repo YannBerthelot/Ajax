@@ -29,7 +29,8 @@ Then test the pick against the defaults on seeds the search never saw:
 
 ```python
 # doc: skip (trains up to 30 seeds of each arm)
-verdict = hpo.confirm(make_ppo, result.pick, n_timesteps=96, eval_every=32)
+verdicts = hpo.confirm(make_ppo, result.pick, n_timesteps=96, eval_every=32)
+verdict = verdicts["default"]  # the pick against the agent's defaults
 verdict.decision  # "larger", "smaller" or "equal" (none detected)
 verdict.difference  # the paired IQM difference and its 95% interval
 verdict.resolution  # with "equal": the smallest gap the test could see
@@ -86,8 +87,10 @@ tuning seeds chose it, so its score on them is optimistic (Cawley and
 Talbot, JMLR 2010). Treat the pick as exploratory. `confirm` turns it into
 a claim, or not:
 
-- the pick and a baseline (the agent's defaults, or a preset's values) train
-  on fresh seeds from 10,000 upwards, the same seeds in both arms;
+- the pick and its baselines (`baselines={"default": None, "grid": {...}}`:
+  the agent's defaults, a preset's values, another search's pick) train on
+  fresh seeds from 10,000 upwards, the same seeds in every arm, the arms of
+  one program in one sweep;
 - paired AdaStop decides in up to `K` interims of `n` seeds
   ([Comparing agents](comparing-agents.md));
 - the result carries each arm's IQM with a 95% bootstrap interval, and their

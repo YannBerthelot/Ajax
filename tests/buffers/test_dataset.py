@@ -103,8 +103,8 @@ def test_fill_then_export_gives_the_dataset_back(recorded, raw) -> None:
 
 
 def test_a_minatar_dataset_filled_into_its_byte_replay_exports_back() -> None:
-    """MinAtar's 0/1 observations go into a replay that keeps them in a
-    byte (buffers.utils.stored_observation_dtype) and come back as the
+    """MinAtar's 0/1 observations go into a replay that keeps them 8 to a
+    byte (buffers.utils.stored_observation_dtype, PackedPixels) and come back as the
     dataset's float32 values (the bug it catches: a fill or an export that
     loses or mangles them across the dtype change, as offline training or
     PriorData on MinAtar would see)."""
@@ -120,7 +120,8 @@ def test_a_minatar_dataset_filled_into_its_byte_replay_exports_back() -> None:
 
     filled = ds.fill_replay(empty, data)
 
-    assert filled.experience["obs"].dtype == np.bool_
+    assert filled.experience["obs"].dtype == np.uint8
+    assert filled.experience["obs"].shape[-1] == 400 // 8
     state = SimpleNamespace(collector_state=SimpleNamespace(buffer_state=filled))
     back = ds.export(state, gamma=0.5)
     assert back.obs.dtype == np.float32

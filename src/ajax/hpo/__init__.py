@@ -5,6 +5,17 @@ fresh seeds. docs/guide/hyperparameter-search.md is the guide."""
 
 from ajax.hpo.bohb import BOHB
 from ajax.hpo.schedule import Hyperband, Rung
+from ajax.hpo.search import Result, search
 from ajax.hpo.space import Choice, LogUniform, Space, Uniform
 
-__all__ = ["BOHB", "Choice", "Hyperband", "LogUniform", "Rung", "Space", "Uniform"]
+__all__ = [
+    "BOHB",
+    "Choice",
+    "Hyperband",
+    "LogUniform",
+    "Result",
+    "Rung",
+    "Space",
+    "Uniform",
+    "search",
+]

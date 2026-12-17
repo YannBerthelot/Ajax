@@ -10,15 +10,16 @@ statistical precipice", NeurIPS 2021).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 #: A statistic of scores along their last axis.
 Statistic = Callable[[np.ndarray], np.ndarray]
 
 
-def iqm(scores: np.ndarray | Sequence[float]) -> np.ndarray:
+def iqm(scores: ArrayLike) -> np.ndarray:
     """The mean of the middle half of scores along the last axis, a quarter
     of them (rounded down) dropped at each end: scipy's trim_mean(0.25),
     which rliable's IQM is. Three scores or fewer drop none."""
@@ -28,7 +29,7 @@ def iqm(scores: np.ndarray | Sequence[float]) -> np.ndarray:
 
 
 def interval(
-    scores: Sequence[float],
+    scores: ArrayLike,
     statistic: Statistic = iqm,
     confidence: float = 0.95,
     resamples: int = 2000,
@@ -42,8 +43,8 @@ def interval(
 
 
 def paired_difference(
-    a: Sequence[float],
-    b: Sequence[float],
+    a: ArrayLike,
+    b: ArrayLike,
     statistic: Statistic = iqm,
     confidence: float = 0.95,
     resamples: int = 2000,

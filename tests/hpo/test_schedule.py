@@ -41,6 +41,14 @@ def test_rungs_round_to_whole_iterations_and_end_at_the_full_budget():
     assert table(hb.rungs(2, granularity=50)) == [(9, 100), (3, 350), (1, 1000)]
 
 
+def test_rungs_that_round_together_are_refused():
+    """Catches a bracket cutting twice at the same step, which would rank
+    candidates on no new training."""
+    hb = Hyperband(max_timesteps=8192, min_timesteps=8192 / 27, eta=3)
+    with pytest.raises(ValueError, match="min_timesteps"):
+        hb.rungs(3, granularity=2048)
+
+
 def test_chosen_brackets_run_most_aggressive_first():
     hb = Hyperband(max_timesteps=81, min_timesteps=1, brackets=(0, 4))
     assert hb.chosen() == [4, 0]

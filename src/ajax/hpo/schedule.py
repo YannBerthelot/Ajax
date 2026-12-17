@@ -73,10 +73,16 @@ class Hyperband:
             raise ValueError(f"bracket s={s} is outside 0..{self.s_max}")
         eta, R = self.eta, self.max_timesteps
         n = math.ceil((self.s_max + 1) / (s + 1) * eta**s)
-        found = []
+        found: list[Rung] = []
         for i in range(s + 1):
             steps = R if i == s else R * eta ** (i - s)
             whole = max(1, round(steps / granularity)) * granularity
+            if found and whole <= found[-1].timesteps:
+                raise ValueError(
+                    f"Rungs of {R * eta ** (i - 1 - s):.0f} and {steps:.0f} steps"
+                    f" both round to {whole} at a granularity of {granularity}:"
+                    " raise min_timesteps to the granularity or more."
+                )
             found.append(Rung(n // eta**i, int(whole)))
         return found
 

@@ -53,7 +53,12 @@ class BOHB:
     def observe(self, budget: int, configuration: Mapping[str, Any], score: float):
         self.observations.setdefault(budget, []).append((dict(configuration), score))
 
-    def propose(self, n: int) -> list[dict[str, Any]]:
+    def propose(self, n: int, seed: Any = None) -> list[dict[str, Any]]:
+        """``n`` candidates, drawn from ``seed`` when given (a restarted
+        search draws a bracket's candidates as the first run did), else
+        from the model's own generator."""
+        if seed is not None:
+            self.rng = np.random.default_rng(seed)
         return [self._one() for _ in range(n)]
 
     def _one(self) -> dict[str, Any]:

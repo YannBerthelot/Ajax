@@ -65,7 +65,7 @@ def searched(tmp_path_factory) -> tuple[hpo.Result, dict]:
 
 
 def bracket(record: dict) -> dict:
-    return record["brackets"]["1"]
+    return record["brackets"]["0-1"]
 
 
 def test_each_rung_keeps_the_candidates_with_the_highest_iqm(searched):
@@ -208,6 +208,22 @@ def test_the_progress_file_holds_the_searchs_share(tmp_path, monkeypatch):
     assert 2 / 3 in written
     assert written == sorted(written)
     assert os.environ["LAB_PROGRESS"] == str(progress)
+
+
+def test_without_early_rungs_each_iteration_trains_one_new_full_run(tmp_path):
+    """Catches iterations that redraw the same candidate, or train fewer
+    than asked: with min = max (no early rung foretells the end, s_max = 0)
+    a search of three iterations is three full runs of three draws."""
+    plan = hpo.Hyperband(max_timesteps=64, min_timesteps=64, seeds=1, iterations=3)
+    result = hpo.search(tiny_ppo, SPACE, plan, str(tmp_path), eval_every=EVERY)
+    with open(result.record) as file:
+        brackets = json.load(file)["brackets"]
+    assert list(brackets) == ["0-0", "1-0", "2-0"]
+    rates = {
+        b["candidates"][0]["floats"]["actor_learning_rate"] for b in brackets.values()
+    }
+    assert len(rates) == 3
+    assert result.timesteps == 3 * 64
 
 
 def test_a_space_of_too_many_programs_is_refused(tmp_path):

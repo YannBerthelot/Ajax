@@ -69,9 +69,16 @@ def stores_obs_once(buffer_state: Any) -> bool:
     return getattr(buffer_state, "finals", None) is not None
 
 
+#: The rows per env up to which a ring keeps a final observation for every
+#: row, so that it never overflows: small rings (short runs, tests, probes)
+#: may end an episode at every row, and cost little.
+EVERY_ROW_UP_TO = 4096
+
+
 def final_rows(rows_per_env: int, share: float) -> int:
-    """The final observations a ring of rows_per_env rows keeps per env."""
-    return max(16, math.ceil(rows_per_env * share))
+    """The final observations a ring of rows_per_env rows keeps per env:
+    share of its rows, and one per row up to EVERY_ROW_UP_TO rows."""
+    return max(min(rows_per_env, EVERY_ROW_UP_TO), math.ceil(rows_per_env * share))
 
 
 def empty_finals(n_envs: int, kept: int, observation: jax.Array) -> FinalObservations:

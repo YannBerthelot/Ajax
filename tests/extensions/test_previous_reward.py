@@ -30,6 +30,7 @@ import numpy as np
 import pytest
 
 from ajax import APG, SAC
+from ajax.buffers.utils import whole_rows
 from ajax.controller import (
     ObserveInputs,
     observation_layout,
@@ -131,7 +132,7 @@ def test_sac_stores_the_previous_reward_across_time_limits(normalize_rewards):
     bug: collection passed the normalised reward, about 35 times smaller)."""
     agent = _pendulum_sac(normalize_rewards=normalize_rewards)
     state, _ = agent.train(seed=0, n_timesteps=64, logging_config=None)
-    experience = state.collector_state.buffer_state.experience
+    experience = whole_rows(state.collector_state.buffer_state)
     rows = {key: np.asarray(value[0, :, :32]) for key, value in experience.items()}
     reward, ended = rows["reward"][..., 0], rows["truncated"][..., 0] > 0
     assert ended.sum() >= 2 * 5 and np.ptp(reward) > 0.1

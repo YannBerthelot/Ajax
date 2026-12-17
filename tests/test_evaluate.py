@@ -15,6 +15,7 @@ from gymnax.environments.classic_control.pendulum import Pendulum
 
 from ajax import evaluate as evaluation
 from ajax.agents.UDRL.UDRL import EvalCommand
+from ajax.buffers.utils import whole_rows
 from ajax.controller import Controller
 from ajax.environments.interaction import step as environment_step
 from ajax.evaluate import ValueEstimate, evaluate
@@ -270,7 +271,7 @@ def test_the_actor_acts_and_trains_on_one_augmented_layout():
         policy_update_start=8,  # the actor steps from the first update
     )
     state = jax.tree.map(lambda x: x[0], trained[1])
-    rows = state.collector_state.buffer_state.experience
+    rows = whole_rows(state.collector_state.buffer_state)
     for name in ("obs", "next_obs"):
         stored = rows[name][:, : 64 // 2]
         np.testing.assert_allclose(stored[..., 4], -0.45, err_msg=name)
@@ -319,7 +320,7 @@ def test_the_update_reads_the_stateful_experts_actions_from_the_buffer():
         extensions=(ExpertActionInput(),),
         **options,
     )
-    rows = augmented[1].collector_state.buffer_state.experience
+    rows = whole_rows(augmented[1].collector_state.buffer_state)
     for name in ("obs", "next_obs"):
         played = np.asarray(rows[name])[0, :, : 64 // 2, -1].astype(float)
         played = np.round(played, 4)

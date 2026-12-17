@@ -62,6 +62,41 @@ def paired_difference(
     return float(statistic(x) - statistic(y)), _percentiles(boot, confidence)
 
 
+def spearman(a: ArrayLike, b: ArrayLike) -> float:
+    """Spearman's rank correlation of a and b: the correlation of their
+    ranks, tied values given their mean rank (as scipy's spearmanr); 0 when
+    either has a single rank."""
+    ra, rb = _ranks(np.asarray(a, dtype=float)), _ranks(np.asarray(b, dtype=float))
+    if ra.std() == 0 or rb.std() == 0:
+        return 0.0
+    return float(np.corrcoef(ra, rb)[0, 1])
+
+
+def spearman_interval(
+    a: ArrayLike,
+    b: ArrayLike,
+    confidence: float = 0.95,
+    resamples: int = 2000,
+    seed: int = 0,
+) -> tuple[float, tuple[float, float]]:
+    """:func:`spearman` and its percentile bootstrap interval, the pairs
+    ``(a[i], b[i])`` resampled with replacement."""
+    x, y = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    rows = np.random.default_rng(seed).integers(0, x.size, (resamples, x.size))
+    boot = np.array([spearman(x[r], y[r]) for r in rows])
+    return spearman(x, y), _percentiles(boot, confidence)
+
+
+def _ranks(x: np.ndarray) -> np.ndarray:
+    order = np.argsort(x, kind="stable")
+    ranks = np.empty(x.size)
+    ranks[order] = np.arange(x.size)
+    for value in np.unique(x):
+        tied = x == value
+        ranks[tied] = ranks[tied].mean()
+    return ranks
+
+
 def _percentiles(estimates: np.ndarray, confidence: float) -> tuple[float, float]:
     low, high = np.quantile(estimates, [(1 - confidence) / 2, (1 + confidence) / 2])
     return float(low), float(high)

@@ -457,11 +457,16 @@ def count_replay_rows(buffer_state: Any) -> tuple[int, int]:
     return held, int(jnp.max(written))
 
 
-def grow_replay(buffer_state: Any, rows: int) -> Any:
+def grow_replay(
+    buffer_state: Any, rows: int, final_share: Optional[float] = None
+) -> Any:
     """A replay that has overwritten none of its rows, its ring lengthened to
     rows per env: row a stays at slot a, so it is the ring a replay of rows
     per env holds after the same rows; a ring filled exactly writes its next
-    row past its old end. Host-side, before a resumed run."""
+    row past its old end. A ring storing each observation once keeps the
+    final observations a ring of rows per env keeps at final_share (none
+    overwritten either, so each stays where that ring holds it). Host-side,
+    before a resumed run."""
     index = jnp.asarray(buffer_state.current_index)
     held, _ = count_replay_rows(buffer_state)
     axis = jnp.ndim(index) + 1
@@ -473,10 +478,25 @@ def grow_replay(buffer_state: Any, rows: int) -> Any:
             return jax.device_put(np.pad(np.asarray(values), widths), values.sharding)
         return jnp.pad(values, widths)
 
-    return buffer_state.replace(
+    grown = buffer_state.replace(
         experience=jax.tree.map(pad, buffer_state.experience),
         current_index=jnp.where(buffer_state.is_full, held, index).astype(index.dtype),
         is_full=jnp.zeros_like(buffer_state.is_full),
+    )
+    if not stores_obs_once(buffer_state) or final_share is None:
+        return grown
+    finals = buffer_state.finals
+    extra = final_rows(rows, final_share) - finals.owner.shape[axis]
+
+    def lengthen(values: jax.Array, fill: int) -> jax.Array:
+        widths = [(0, 0)] * jnp.ndim(values)
+        widths[axis] = (0, extra)
+        return jnp.pad(values, widths, constant_values=fill)
+
+    return grown.replace(
+        finals=finals.replace(
+            values=lengthen(finals.values, 0), owner=lengthen(finals.owner, -1)
+        )
     )
 
 

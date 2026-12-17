@@ -136,7 +136,7 @@ def test_a_ring_grown_for_a_resumed_run_keeps_its_next_observations():
     buffer = get_buffer(RING * 2, 4, 2)
     stored, once = _filled(buffer, 2, 6, ends=(1, 3), on_host=False)
     _assert_same(
-        whole_rows(grow_replay(once, 2 * RING)),
+        whole_rows(grow_replay(once, 2 * RING, SHARE)),
         dict(grow_replay(stored, 2 * RING).experience),
     )
 

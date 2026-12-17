@@ -44,6 +44,7 @@ OTHERS = {
     "TDMPC2": "Pendulum-v1",
     "DreamerV3": "CartPole-v1",
     "TDJEPA": "Pendulum-v1",
+    "FB": "Pendulum-v1",
 }
 #: The agents holding a static maths configuration (model_config).
 WORLD_MODELS = ("DreamerV3", "TDMPC2", "TDMPC2MultiTask")

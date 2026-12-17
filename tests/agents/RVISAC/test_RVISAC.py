@@ -10,6 +10,8 @@ Contract (the paper's Eqs. 17-24, Table 1, and yhisaki/average-reward-drl's rvi_
 - Its evaluation action is the mean of tanh at mu +- sigma.
 - Every layer starts orthogonal with gain sqrt(1/3) and a zero bias, the reset critic's too.
 - Without a reset cost it charges nothing and keeps no reset critic.
+- An extension's critic_objective (ajax.extensions.base) replaces each critic's mean squared
+  error, still summed over the critics.
 The exact update is checked against the authors' code in tests/conformance/test_rvisac_original.py;
 expected values here are worked by hand.
 """
@@ -184,3 +186,58 @@ def test_every_layer_starts_orthogonal_with_gain_root_one_third_and_a_zero_bias(
     kernel = np.asarray(layer["kernel"], np.float64)
     np.testing.assert_allclose(kernel.T @ kernel, np.eye(16) / 3, atol=1e-5)
     np.testing.assert_array_equal(layer["bias"], 0.0)
+
+
+@dataclass(frozen=True)
+class ScaledObjective(Extension):
+    """The critics' loss: their mean squared error times scale; on_target keeps a critic kernel
+    as each update starts from it."""
+
+    scale: float = 1.0
+    name: str = "scaled_objective"
+
+    def on_target(self, agent_state, ext_state, batch, target, context):
+        critic = agent_state.critic_state.params["params"]["ensemble"]
+        kernel = critic["encoder"]["network"]["layers_2"]["kernel"]
+        jax.debug.callback(lambda k: SEEN.append(np.asarray(k)), kernel)
+        return target
+
+    def critic_objective(self, predictions, targets, ext_state, context):
+        return self.scale * jnp.mean((predictions - targets) ** 2)
+
+
+def trained_critic(*extensions):
+    SEEN.clear()
+    env, params = ENDS.make()
+    agent = RVISAC(
+        env,
+        env_params=params,
+        actor_architecture=NET,
+        critic_architecture=NET,
+        batch_size=16,
+        learning_starts=32,
+        buffer_size=256,
+        extensions=extensions,
+    )
+    state, _ = agent.train(seed=0, n_timesteps=48, logging_config=None)
+    jax.effects_barrier()
+    return state.critic_state.params, list(SEEN)
+
+
+def test_a_zero_critic_objective_leaves_the_critics_where_they_start():
+    """Catches the phase declared but its objective never passed to the loss: the critics
+    would step on their own mean squared error."""
+    _, kernels = trained_critic(ScaledObjective(scale=0.0))
+    assert len(kernels) > 1
+    for kernel in kernels[1:]:
+        np.testing.assert_array_equal(kernel, kernels[0])
+
+
+def test_a_critic_objective_equal_to_the_mean_squared_error_trains_as_the_agent():
+    """Catches the objective handed other predictions or targets than the agent's loss reads."""
+    plain, _ = trained_critic()
+    replaced, _ = trained_critic(ScaledObjective())
+    for a, b in zip(jax.tree.leaves(plain), jax.tree.leaves(replaced), strict=True):
+        # The extension's reads join the program, which XLA may fuse differently: float32
+        # rounding may move over 16 updates, not the update.
+        np.testing.assert_allclose(a, b, rtol=1e-4, atol=1e-5)

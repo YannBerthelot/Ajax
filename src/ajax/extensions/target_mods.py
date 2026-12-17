@@ -35,7 +35,7 @@ import jax
 import jax.numpy as jnp
 
 from ajax.environments.interaction import get_pi
-from ajax.extensions.base import Extension, ExtensionContext
+from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
 from ajax.extensions.expert import extension_expert_actions, reads_stored_expert_actions
 from ajax.extensions.exploration import lcb_beta, lcb_score, score_action_pair
 from ajax.networks.networks import phi_star_critic_state, predict_value
@@ -247,6 +247,12 @@ class IBRL(Extension):
     a target without next actions (IQL's V(s')) scores a sample of the
     online actor instead.
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "soft_choice_beta": (
+            "read only with soft_choice=True, which no sweep test covers yet."
+        ),
+    }
 
     expert_policy: Callable
     hybrid_acting: bool = True
@@ -531,6 +537,10 @@ class CriticBlend(Extension):
     (``critic_blend/expert_weight``). Requires the frozen expert critic
     :class:`MCPretrain` fits (refused without it).
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "critic_warmup_frac": NOT_SHOWN_TO_TRAIN
+    }
 
     expert_policy: Callable
     critic_warmup_frac: float = 0.15

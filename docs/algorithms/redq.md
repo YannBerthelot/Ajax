@@ -149,7 +149,10 @@ default comes from is listed here. Unless noted, paths are in
   and one temperature step on the last batch.
 - **Update-to-data ratio.** Each iteration steps every environment once,
   then makes one update, so the ratio of critic steps to environment steps
-  is `num_critic_updates / n_envs`: 20 with the defaults.
+  is `num_critic_updates / n_envs`: 20 with the defaults. `gradient_steps`
+  multiplies it: under `"update"` it repeats the whole update, actor step
+  included; under `"critic"` the actor and the temperature still step once
+  per iteration ([Training](../guide/training.md#gradient-steps)).
 - **Initialisation.** As in the authors' code, every layer of the actor
   and the critics, the mean and log-std layers included, starts
   Xavier-uniform with a zero bias, each critic of the ensemble drawn on its

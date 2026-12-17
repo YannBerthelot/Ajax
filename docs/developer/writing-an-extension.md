@@ -145,8 +145,8 @@ lists:
 
 | Phase | Every agent folding it | The shared replay steps add |
 | --- | --- | --- |
-| `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action` (`TARGET_KEYS`) |
-| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go` (`CRITIC_LOSS_KEYS`) |
+| `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action`, the `behaviour_*` fields (`TARGET_KEYS`) |
+| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go`, `replay_slots`, the `behaviour_*` fields (`CRITIC_LOSS_KEYS`) |
 | `actor_loss` | `actor_params` | `actor_state`, `pi_mean`, `agent_loss`, and the rows the agent passes: `observations`, `raw_observations`, `actions`, `a_expert`, `critic_state` (`REPLAY_ACTOR_KEYS`) |
 
 The other agents build their own batches: PPO's and APO's `on_target` carry
@@ -161,7 +161,10 @@ target `on_target` returned, held constant. The critic and actor parameters
 (`critic_params`, `q_state`, `actor_params`) are the ones being
 differentiated. `raw_observations` is `None` in a replay agent's run without
 an expert, whose replay does not keep them, and so are the stored fields
-(`next_action`, `return_to_go`, ...) a run does not store. An agent may add
+(`next_action`, `return_to_go`, the `behaviour_*` fields, ...) a run does not store. `replay_slots` is
+each row's place in the replay (`ajax.buffers.utils.REPLAY_SLOT`), the same
+each time the row is drawn, whatever its values round to: what a draw per
+row seeds on (CHEQ's masks); None for an agent without a replay. An agent may add
 keys of its own (DQN's `critic_loss` batch carries its `q_state`), and
 declares them.
 
@@ -314,7 +317,7 @@ context it binds, its batches and replay fields;
 | `context` (class attribute) | the agent-context keys it cannot work without | refuses it when its `extension_context`, the keys its `make_train` binds, lacks one (`NotWired`) |
 | `pretrain_context` (class attribute) | the `ExtensionContext` fields its `pretrain` reads (`env_args`, `update`, `buffer`) | refuses it when its loop does not fill one: its `pretrain_context` (`NotWired`) |
 | `batch_keys` (class attribute) and `reads()` | per phase, the batch keys it reads beyond those every agent folding the phase passes | refuses it when the agent's `phase_batch_keys` lacks one of them (`NotWired`) |
-| `buffer_fields` (class attribute, a frozenset) | replay fields beyond the agent's own that the extension reads, such as `raw_next_obs`, the environment's own next observation | stores them only when an extension declares them; rejects the ones it cannot store (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store `raw_next_obs`) |
+| `buffer_fields` (class attribute, a frozenset) | replay fields beyond the agent's own that the extension reads, such as `raw_next_obs`, the environment's own next observation | stores them only when an extension declares them; rejects the ones it cannot store (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store `raw_next_obs`; the six with a tanh-squashed Gaussian actor store the distribution each row's action was drawn from, `behaviour_loc`, `behaviour_log_scale` and `behaviour_log_prob`, see [the extension phases](extension-phases.md#the-behaviour-distribution-of-a-row)) |
 | `expert_fields` (class attribute) and `experts()` | the fields holding an expert, written in env units, and the experts the extension calls itself | reads every expert in `expert_fields` in agent units (`ExtensionStack.with_experts`); keeps the raw observations and expert flags in replay for a run with an expert; refuses a stateful expert (one with `init_state`) that `experts()` would call without its state |
 | `reads_agent_expert_actions` (class attribute) | the extension reads the expert actions the agent stored, when its expert is the agent's `expert_policy` | lets a stateful expert through for it, on an agent that stores those actions (`stores_expert_actions`: <!-- agents: expert-actions -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, AVG, DQN, APO and DAgger<!-- /agents -->) |
 | `uses_expert_actions_as_policy_actions()` | the extension puts an expert's actions where the policy's go: as the actor's target, or as an action its critics score | refuses it under gain mode (`ExpertGains`), where the expert's actions are env actions and the policy's are gains (`NotWired`) |

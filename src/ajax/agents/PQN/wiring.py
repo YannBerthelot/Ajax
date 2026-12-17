@@ -19,6 +19,7 @@ from flax import struct
 
 from ajax.agents.critics import ValueAuxiliaries
 from ajax.agents.families import (
+    SCHEDULE_LENGTH,
     ExpertGuided,
     GradientClipping,
     ImageObservations,
@@ -49,22 +50,18 @@ class PQNWiring(
     # -- Declarations: what the framework and the extensions read ------------
     name = "PQN"
     action_space = "discrete"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "epsilon_start",
-            "learning_rate",
-            "reward_scale",
-        }
-    )
     #: Declared by its family, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
             "torch_linear_init": (
                 "its Q-network names a torch layer apart from a flax one"
                 " (TorchLinear_0, Dense_0): one train call per value."
-            )
+            ),
+            "epsilon_decay_frac": SCHEDULE_LENGTH,
+            **dict.fromkeys(
+                ("gamma", "q_lambda"),
+                "a static argument of the Q(lambda) targets (compute_q_lambda_targets).",
+            ),
         }
     )
     capabilities = frozenset(

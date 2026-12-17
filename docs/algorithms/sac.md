@@ -67,6 +67,7 @@ lists every argument.
 | `gamma` | `0.99` | discount |
 | `tau` | `0.005` | Polyak rate of the target critics |
 | `buffer_size` | `1_000_000` | replay capacity |
+| `replay_on_host` | `False` | keep the replay's rows in pinned host memory instead of the accelerator's ([Performance](../guide/performance.md#the-replay-in-host-memory)) |
 | `batch_size` | `None` | rows per update: 256, or 64 sequences with `memory=` |
 | `learning_starts` | `10_000` | steps of uniform random actions before the first update |
 | `alpha_init` | `1.0` | initial entropy weight |
@@ -74,6 +75,7 @@ lists every argument.
 | `target_entropy_per_dim` | `-1.0` | target entropy per action dimension: a number, or a schedule of the timestep |
 | `num_critics` | `2` | critics; the target takes their minimum |
 | `num_critic_updates` | `1` | critic steps per update, on the same batch |
+| `gradient_steps`, `gradient_steps_repeat` | `1`, `"update"` | updates per iteration, each on its own batch; `"critic"` steps the actor and the temperature once ([Training](../guide/training.md#gradient-steps)) |
 | `n_step` | `1` | rewards each target sums before it bootstraps |
 | `reward_scale` | `1.0` | multiplies the rewards in the target |
 | `max_grad_norm` | `None` | gradient clipping of the actor and the critics |
@@ -147,7 +149,8 @@ default comes from is listed here. Unless noted, paths are in
 - **Updates per step.** Each iteration steps every environment once, then
   makes one update: `num_critic_updates` critic steps, one actor step, one
   temperature step and one target update. With `n_envs=4` that is one
-  update per four environment steps.
+  update per four environment steps. `gradient_steps` makes that many
+  updates per iteration, each on its own batch.
 - **Time limits.** A transition cut by a time limit bootstraps on its final
   observation; only a termination stops the bootstrap.
 - **Temperature.** The `alpha` step is never gradient-clipped, even with

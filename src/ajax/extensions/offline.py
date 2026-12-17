@@ -16,7 +16,7 @@ import jax
 import jax.numpy as jnp
 
 from ajax.environments.interaction import get_pi
-from ajax.extensions.base import Extension, ExtensionContext
+from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
 from ajax.networks.networks import predict_value
 
 
@@ -178,6 +178,8 @@ class TargetBC(Extension):
     NaN) keeps its target. Logs ``target_bc/penalty``, the mean penalty, and
     ``target_bc/known_frac``, the share of rows with an ``a'``.
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {"beta": NOT_SHOWN_TO_TRAIN}
 
     beta: float = 1.0
     name: str = "target_bc"

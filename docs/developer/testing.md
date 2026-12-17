@@ -51,7 +51,7 @@ agent often still solves CartPole.
 | Slow | anywhere, marked `@pytest.mark.slow`: the option matrix, the resume contract, long trainings | Slow tier |
 | Probes | `tests/probing/` | Slow tier |
 | Conformance | `tests/conformance/` | Conformance |
-| GPU | marked `@pytest.mark.large` (MuJoCo Warp) | by hand, on a GPU machine: CI's runners have none |
+| GPU | marked `@pytest.mark.large`: MuJoCo Warp, a host replay on a GPU, `tests/gpu/` | the GPU tier (`make ci-gpu`), by hand: CI's runners have no GPU ([below](#the-gpu-tier)) |
 | Learning checks | `benchmarks/world_models/learning_checks.py`: a world model learns its task at a small preset; hours on a CPU, run before merging such an agent | by hand |
 
 Every directory of `tests/` that holds Python files is a package, so tests
@@ -218,6 +218,41 @@ GPU is busy.
 a GPU, skipped without one), and runs pytest with `--strict-markers`, so a
 misspelt marker is an error rather than a test that silently runs in the
 wrong job.
+
+## The GPU tier
+
+Some bugs show only on a GPU, so CPU CI stays green over them. MuJoCo Warp
+runs on an NVIDIA GPU only (`build_env_from_id` refuses it on the CPU), and
+on a GPU XLA compiles host memory and Warp's custom calls where the CPU
+never does. The tests marked `large` cover these paths and are skipped
+without a GPU. `make ci-gpu` runs them on a machine with one:
+
+```bash
+uv sync --extra cuda
+make ci-gpu
+```
+
+It stops at once when JAX sees no GPU: every test would be skipped, and the
+tier would pass having checked nothing. On one L40S it takes about
+12 minutes. Run it before merging a change to resuming, the replay
+(`replay_on_host` above all), sweeps or Warp, and quote its summary in the
+pull request.
+
+Besides the Warp physics tests (`tests/environments/test_warp_physics.py`)
+and the host replay's GPU compile (`tests/buffers/test_host_replay.py`), it
+holds short smokes, `tests/gpu/test_smoke.py`, each named for a bug that
+reached a study before a test:
+
+| Smoke | The bug it catches |
+| --- | --- |
+| a packed SAC run on Warp, replay on the host, resumed | the resume indexed Warp's shared contact leaves by seed (#629) |
+| a Warp run in groups, resumed | the groups' results stacked the shared contact buffer (#632) |
+| a host-replay run in groups, resumed | xfail: does not compile on a GPU (not fixed) |
+| a sweep on Warp, an agent's field and an extension's | the one-program check refused every field (#633) |
+| a resumed train call repeated | xfail on Warp: its custom calls take a new `call_id` at each trace, so each call compiles anew; Pendulum checks the count itself |
+
+An xfail names a bug that is not fixed yet. Its fix shows as an XPASS in the
+summary (`-rxX`): the fix's pull request then removes the mark.
 
 ## How CI splits the suite
 

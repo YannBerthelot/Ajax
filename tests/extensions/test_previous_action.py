@@ -31,6 +31,7 @@ import numpy as np
 import pytest
 
 from ajax import ASAC, DQN, PPO, SAC
+from ajax.buffers.utils import whole_rows
 from ajax.controller import (
     ObserveInputs,
     observation_layout,
@@ -131,7 +132,7 @@ def _check_rows(obs, action, next_obs, terminated, truncated, width, continuous)
 
 def _replay(state, rows: int) -> dict:
     """The first seed's replay rows, (n_envs, rows, ...), in the order written."""
-    experience = state.collector_state.buffer_state.experience
+    experience = whole_rows(state.collector_state.buffer_state)
     return {key: np.asarray(value[0, :, :rows]) for key, value in experience.items()}
 
 

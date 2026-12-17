@@ -205,11 +205,11 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
   configurations, so 8 members; a list of dicts trains those
   configurations. The returned arrays have a row per member, configuration
   by configuration, each over the seeds, as `agent.members` lists them.
-- **What can vary.** The numbers the agent's training reads as numbers,
-  such as SAC's learning rates, `gamma` and `tau`, or PPO's `ent_coef` and
-  `clip_range`: `print(agent.sweepable_fields())` lists them, and a refused
-  field's message gives the reason. On/off settings vary too, as 0 and 1,
-  when both levels compute arrays of the same shapes. Every agent on the
+- **What can vary.** Every number an agent takes, such as SAC's learning
+  rates, `gamma` and `tau`, or PPO's `ent_coef` and `clip_range`, unless
+  the agent says why not: `print(agent.sweepable_fields())` lists them, and
+  a refused field's message gives the reason. On/off settings vary too, as
+  0 and 1, when both levels compute arrays of the same shapes. Every agent on the
   shared training loop sweeps these implementation details: `adam_eps`,
   `max_grad_norm`, `normalize_observations`, `normalize_rewards`,
   `bootstrap_truncations` and `torch_linear_init`, with `observation_clip`
@@ -219,7 +219,12 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
   which keeps its statistics for every configuration. A setting that
   changes array shapes or the program (the network sizes, `n_envs`,
   `batch_size`, `buffer_size`) takes one `train` call per value.
-- **Extensions.** An extension's sweepable fields vary too, named by its
+- **Checked before compiling.** `train` traces a member with the swept
+  values as inputs, which takes well under a second, and refuses a field
+  that sets a shape or a branch, that the members' training never reads, or
+  whose value the agent also kept when it was built (an n-step replay sums
+  rewards with the `gamma` it was built with). The message says which.
+- **Extensions.** An extension's numbers vary too, named by its
   class and the field: `sweep={"MEW.speed": [1e-6, 1e-4]}` on an agent
   built with `extensions=(MEW(),)`. Each value passes the extension's own
   checks before training. Adding or removing an extension, or one built
@@ -258,11 +263,48 @@ The defaults differ by agent:
 
 | `n_envs` default | Agents |
 | --- | --- |
-| 1 | PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, TD-JEPA, AVG, DQN, UDRL, DAgger, TD-MPC2 |
+| 1 | PPO, REINFORCE, SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, TD-JEPA, FB, AVG, DQN, UDRL, DAgger, TD-MPC2 |
 | 8 | APG |
 | 10 | APO |
 | 16 | DreamerV3 |
 | 128 | PQN |
+
+### Gradient steps
+
+Every agent on a replay of transitions (<!-- agents: replay -->SAC, ASAC,
+RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->)
+takes two more arguments from its family:
+
+| Argument | Default | What it does |
+| --- | --- | --- |
+| `gradient_steps` | `1` | updates on each iteration that updates, each on a replay batch sampled for it |
+| `gradient_steps_repeat` | `"update"` | what the updates before the iteration's last repeat: `"update"`, the whole update; `"critic"`, the update without the actor's and the temperature's steps |
+
+With one environment and `train_frequency=1`,
+`gradient_steps` is the update-to-data ratio, or replay ratio, of the
+methods that update many times per environment step. `"update"` repeats the
+whole update, as Stable-Baselines3's `gradient_steps` and D'Oro et al. (2023)
+do. `"critic"` steps the critics `gradient_steps` times and the actor once,
+on the last batch, as REDQ does (Chen et al., 2021); only the actor-critics
+take it.
+
+```python
+from ajax import SAC
+
+# 20 critic steps per environment step, each on its own batch, then one actor step.
+agent = SAC("Pendulum-v1", gradient_steps=20, gradient_steps_repeat="critic")
+```
+
+Each update samples its own batch, where SAC's `num_critic_updates` steps
+share one. The critics' targets follow the agent's own rule: SAC's move after
+every critic step; TD3's move with its actor, whose `policy_delay` counts
+every update. The logs keep the iteration's last update, and the extensions'
+`post_update` runs once per iteration, after it. An extension's `on_target`
+and `critic_objective` run on every update, and the state `on_target`
+returns carries over to the next one; so an extension that measures in
+`on_target` and acts in `post_update` acts once per iteration, on the last
+update's measurement. The extensions' pretraining and
+[offline training](#training-offline) update once per iteration.
 
 ### Evaluation
 
@@ -369,7 +411,7 @@ To resume in another process, save the state first:
 
 A [replay agent](../algorithms/index.md#agent-families)
 (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL,
-DAgger, TD-JEPA<!-- /agents -->) can train on a
+DAgger, TD-JEPA, FB<!-- /agents -->) can train on a
 [transition dataset](../api/buffers.md) alone, with no environment step.
 `train_offline(dataset, n_updates)` puts the dataset's rows in the replay
 and in the normalisers, then runs the agent's own update `n_updates` times.

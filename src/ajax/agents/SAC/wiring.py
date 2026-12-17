@@ -9,7 +9,7 @@ gives each default's source.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
@@ -28,7 +28,7 @@ from ajax.agents.families import (
 )
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
-from ajax.buffers.utils import get_buffer
+from ajax.buffers.utils import BEHAVIOUR_FIELDS, get_buffer
 from ajax.state import LoadedTrainState
 from ajax.types import BufferType
 
@@ -57,16 +57,6 @@ class SACWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "SAC"
-    #: The numbers a sweep may vary in one program (ActorCritic.train's sweep).
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "gamma",
-            "tau",
-            "reward_scale",
-        }
-    )
     capabilities = frozenset(
         {
             "actor",
@@ -93,7 +83,7 @@ class SACWiring(
     stores_expert_actions = True
     supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
         {"raw_next_obs", "return_to_go"}
-    )
+    ).union(BEHAVIOUR_FIELDS)
 
     def sweepable_fields(self: Any) -> frozenset[str]:
         # An n-step replay sums its rewards with the gamma it was built with.

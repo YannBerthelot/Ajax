@@ -50,13 +50,6 @@ class DAggerWiring(
     # -- Declarations: what the framework and the extensions read ------------
     name = "DAgger"
     action_space = "any"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-        }
-    )
     #: Declared by its family, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {

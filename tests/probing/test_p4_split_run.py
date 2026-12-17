@@ -132,6 +132,7 @@ ELSEWHERE = {  # agents whose own tests assert a resume equals one call
     "TDMPC2": "TDMPC2/test_TDMPC2.py::test_a_new_agent_resumes_a_checkpoint_as_the_uninterrupted_run",
     "TDMPC2MultiTask": "TDMPC2/test_TDMPC2MultiTask.py::test_a_resumed_run_computes_the_uninterrupted_run",
     "TDJEPA": "TDJEPA/test_TDJEPA.py::test_a_resumed_offline_run_computes_the_uninterrupted_run",
+    "FB": "FB/test_FB.py::test_a_resumed_offline_run_computes_the_uninterrupted_run",
 }
 # PPO's and PQN's log points two iterations apart: ten a run, PQN's three.
 LOGGED = {"SAC": 40, "DQN": 40, "PPO": 64, "PQN": 256}
@@ -152,6 +153,17 @@ def test_a_resumed_run_equals_the_uninterrupted_run(name: str, tmp_path: Path) -
     np.testing.assert_array_equal(np.asarray(split.collector_state.timestep), steps)
     differing = R.differing_leaves(full, split, atol=s.atol)
     assert not differing, (f"first leg ended at {ended}", steps, differing[:20])
+
+
+def test_a_run_split_where_its_updates_start_is_the_uninterrupted_run_exactly(
+    tmp_path: Path,
+) -> None:
+    """Catches seed-shared leaves (step, Adam counts) resumed batched per seed: a
+    program apart from the fresh run's, an ulp apart, amplified (SAC at Hopper's
+    learning_starts: return 216 against 202). Same machine, same program: equal."""
+    at_50 = dataclasses.replace(EQUIVALENT["SAC"], first=50, second=350)
+    full, ended, split = split_run(at_50, str(tmp_path))
+    assert not (d := R.differing_leaves(full, split, 0.0, 0.0)), (ended, d[:20])
 
 
 @pytest.mark.parametrize("name", COUNTED)

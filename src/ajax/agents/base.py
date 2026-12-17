@@ -1,6 +1,9 @@
 import copy
 import difflib
 import inspect
+import os
+import time
+import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
 from types import MappingProxyType
@@ -17,6 +20,7 @@ from ajax.agents.devices import (
     cpu_device_count_chosen,
     cpu_devices_to_split,
     cpu_split_hint,
+    member_batched,
     train_in_groups,
     train_on_devices,
     usable_cores,
@@ -29,9 +33,13 @@ from ajax.agents.sweep import (
     extensions_with,
     member_row,
     member_values,
+    number_settings,
+    traced_refusals,
 )
 from ajax.agents.sweep import check as check_sweep
 from ajax.agents.sweep import configurations as sweep_configurations
+from ajax.buffers.host import is_on_host
+from ajax.checkpoint import read_call, restore_into, save_checkpoint
 from ajax.controller import (
     observers_of,
     replay_action_choosers_of,
@@ -39,7 +47,7 @@ from ajax.controller import (
     warmups_of,
 )
 from ajax.environments.action_stage import check_action_slots
-from ajax.environments.create import prepare_env
+from ajax.environments.create import prepare_env, takes_seed, with_seed
 from ajax.environments.system_class import env_params_is_batched
 from ajax.environments.utils import (
     ACTION_UNITS,
@@ -53,7 +61,20 @@ from ajax.extensions.base import (
     check_extensions,
 )
 from ajax.extensions.capabilities import NotWired, run_capabilities
-from ajax.logging.progress import finished, run_logging, stopped
+from ajax.interrupt import (
+    SAVE_SECONDS,
+    SLOW_SAVE_SECONDS,
+    StopRequest,
+    TrainingInterrupted,
+    joined_evaluations,
+    stop_on_signals,
+)
+from ajax.logging.progress import (
+    finished,
+    run_logging,
+    stopped,
+    with_progress_file,
+)
 from ajax.logging.wandb_logging import (
     LoggingConfig,
     init_logging,
@@ -109,7 +130,8 @@ SB3_ARGUMENTS = {
 }
 
 #: Stable-Baselines3 arguments whose spelling resembles an unrelated Ajax one
-#: (gradient_steps and n_step): the SB3 page answers them, not the spelling.
+#: (gradient_steps and n_steps, on an agent without the replay family's
+#: gradient_steps): the SB3 page answers them, not the spelling.
 SB3_ONLY_ARGUMENTS = frozenset(
     {
         "gradient_steps",
@@ -223,12 +245,31 @@ def warn_widths_without_activation(owner: str, name: str, layers: Any) -> None:
     )
 
 
-def _seed_by_seed(train: Callable, keys: jax.Array, index: jax.Array) -> Any:
+def _seed_by_seed(
+    train: Callable,
+    keys: jax.Array,
+    index: jax.Array,
+    env: Any,
+    states: Any = None,
+) -> Any:
     """``jax.vmap(train)(keys, index)``, one seed after another, for an env
     that steps in Python: JAX cannot batch its callback inside the ``cond``
     that gates evaluations ("IO effect not supported in vmap-of-cond").
-    The seeds share the compilations of train's jitted programs."""
-    runs = [train(keys[i], index[i]) for i in range(len(index))]
+    The seeds share the compilations of train's jitted programs, and the
+    env's copies: each seed's run ends by saving them into its state
+    (``with_copies_saved``). ``states`` (a leading seed axis): each seed
+    resumes its own, its copies put back first (``restore_copies``)."""
+    from ajax.environments.gymnasium import restore_copies, with_copies_saved
+
+    runs = []
+    for i in range(len(index)):
+        options = {}
+        if states is not None:
+            state = jax.tree.map(lambda x, i=i: x[i], states)
+            restore_copies(env, state)
+            options = {"initial_state": state}
+        result = jax.block_until_ready(train(keys[i], index[i], **options))
+        runs.append(with_copies_saved(env, result))
     return jax.tree.map(lambda *leaves: jnp.stack(leaves), *runs)
 
 
@@ -311,6 +352,139 @@ def checked_seeds(seed: Any) -> list[int]:
                 " train one run per seed, such as seed=0 or seed=[0, 1, 2]."
             )
     return [int(one) for one in seeds]
+
+
+def check_seeded_env(in_python: bool, logging_config: Any) -> None:
+    """Refuse what would train or evaluate a seed on another seed's env
+    (ajax.environments.create.with_seed): each member's env is bound in its
+    own program, which neither a Python-stepped env nor an evaluation device
+    (whose thread scores every seed on one env) runs in."""
+    if in_python:
+        raise ValueError(
+            "An environment stepped in Python (Gymnasium) seeds each of its"
+            " copies itself: its task env takes no for_seed."
+        )
+    if getattr(logging_config, "evaluation_device", None) is not None:
+        raise ValueError(
+            "An env varying with the seed (for_seed) evaluates each seed in"
+            " its own program: it takes no evaluation_device."
+        )
+
+
+def one_member(state: Any, member: int) -> Any:
+    """Member ``member`` of a state train returned: its row of each leaf
+    with a row per member (member_batched), the others whole."""
+    leaves, structure = jax.tree.flatten(state)
+    rows = member_batched(state)
+    taken = [
+        leaf[member] if row else leaf for leaf, row in zip(leaves, rows, strict=True)
+    ]
+    return jax.tree.unflatten(structure, taken)
+
+
+def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
+    """The leaves of a resumed ``state`` (leading seed axis) equal on every
+    seed, by their index among its leaves, without the seed axis.
+
+    A fresh run builds them from constants (a step count, an optimiser's
+    count, a network the agent never trains), unbatched under the seed
+    vmap, and its training keeps them so. Handed back unbatched, they give
+    the resumed run the program the fresh run compiled; batched, what is
+    computed from them per seed rounded apart from the shared computation
+    by an ulp, which training amplified (SAC resumed at learning_starts on
+    Hopper: return 216 against 202, 5,000 steps later). Equal values alone
+    do not make a leaf shared: one the training batches can be equal by
+    chance (a MuJoCo Warp solver buffer, an episode's step), and train keeps only
+    those its program returns unbatched (:func:`kept_unbatched`). One seed
+    alone tells nothing: none. A ring in host memory (replay_on_host) holds
+    each seed's rows and stays where it is, uncompared; a leaf without a
+    row per seed (member_batched) is shared already."""
+
+    def equal(leaf: jax.Array) -> jax.Array:
+        if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
+            leaf = jax.random.key_data(leaf)
+        inexact = jnp.issubdtype(leaf.dtype, jnp.inexact)
+        nan = jnp.isnan(leaf) & jnp.isnan(leaf[:1]) if inexact else False
+        return jnp.all((leaf == leaf[:1]) | nan)
+
+    leaves = jax.tree.leaves(state)
+    rows = member_batched(state)
+    batched = [i for i, row in enumerate(rows) if row]
+    if not batched or leaves[batched[0]].shape[0] < 2:
+        return {}
+    on_device = [i for i in batched if not is_on_host(leaves[i])]
+    compared = [leaves[i] for i in on_device]
+    shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
+    return {i: leaves[i][0] for i, same in zip(on_device, shared, strict=False) if same}
+
+
+def with_shared_leaves(state: Any, shared: dict[int, jax.Array]) -> Any:
+    """``state`` with the leaves of :func:`seed_shared_leaves`."""
+    leaves, structure = jax.tree.flatten(state)
+    leaves = [shared.get(i, leaf) for i, leaf in enumerate(leaves)]
+    return jax.tree.unflatten(structure, leaves)
+
+
+def strongly_typed(state: Any) -> Any:
+    """``state`` with its weakly typed leaves made strong. A fresh run can
+    return some weakly typed (a value built from a Python number that its
+    training keeps so); a resumed one, and a checkpoint read back as NumPy,
+    returns them strong. Given weak, the first resume's program differed from
+    every later one's by a conversion, and compiled on its own."""
+
+    def strong(leaf: Any) -> Any:
+        if getattr(leaf, "weak_type", False):
+            return jax.lax.convert_element_type(leaf, leaf.dtype)
+        return leaf
+
+    return jax.tree.map(strong, state)
+
+
+def kept_unbatched(train: Callable, *batched: Any) -> Optional[list[bool]]:
+    """Whether ``jax.vmap(train)(*batched)`` returns each leaf of its state
+    (the first of its outputs) unbatched, one value its members share, asked
+    of vmap itself in an abstract trace: each leaf passes through an identity
+    whose vmap rule runs for a leaf vmap batches only. None when the state
+    returned is laid out otherwise than ``batched[-1]``, the state given.
+
+    A resume hands back unbatched the leaves its program keeps so: a leaf
+    equal on every seed by chance alone, which the program batches, would
+    change the program's inputs from one call to the next, and each call
+    would compile its program anew (two seeds of SAC on Hopper, MuJoCo Warp:
+    the constraint solver's buffers equal after one call, not after the
+    next)."""
+    batched_leaves: set[int] = set()
+
+    def probe(i: int) -> Callable:
+        @jax.custom_batching.custom_vmap
+        def identity(x: Any) -> Any:
+            return x
+
+        @identity.def_vmap
+        def rule(axis_size: int, in_batched: list, x: Any) -> tuple:
+            del axis_size
+            if in_batched[0]:
+                batched_leaves.add(i)
+            return x, in_batched[0]
+
+        return identity
+
+    def probed(*args: Any) -> Any:
+        leaves, structure = jax.tree.flatten(train(*args)[0])
+        return jax.tree.unflatten(
+            structure, [probe(i)(leaf) for i, leaf in enumerate(leaves)]
+        )
+
+    returned = jax.eval_shape(jax.vmap(probed), *batched)
+
+    def paths(tree: Any) -> list[str]:
+        leaves = jax.tree_util.tree_flatten_with_path(tree)[0]
+        return [jax.tree_util.keystr(path) for path, _ in leaves]
+
+    laid_out = paths(returned)
+    if laid_out != paths(batched[-1]):
+        return None
+    return [i not in batched_leaves for i in range(len(laid_out))]
 
 
 def with_shared_counters(state: Any, counters: dict[str, jax.Array]) -> Any:
@@ -430,13 +604,22 @@ class ActorCritic:
     # construction check reads. Each is covered by a test that a sweep trains
     # as separate runs of its configurations would.
     #
-    # Declared where the field is: an agent's class names its own, a mixin
-    # (EntropyTemperature) the ones it brings, and each class's sweepable is
-    # the union over its bases (__init_subclass__), less its unsweepable.
+    # Every setting annotated as a number is one (sweep.number_settings).
+    # Others are declared where the field is: an agent's class names its own
+    # on/off switches and bounds, a mixin (TimeLimits) the ones it brings,
+    # and each class's sweepable is the union over its bases
+    # (__init_subclass__), less its unsweepable.
     sweepable: ClassVar[frozenset[str]] = frozenset()
-    # The fields a base declares sweepable that this agent's sweep refuses,
-    # each with the reason the refusal gives.
+    # The settings this agent's sweep refuses, numbers included, each with
+    # the reason the refusal gives.
     unsweepable: ClassVar[Mapping[str, str]] = {}
+    # On/off settings a member switches off only on an agent built with them
+    # on, whose program keeps what both levels read (a normaliser's
+    # statistics). Their program differs with the built value by design, so
+    # the traced check of what construction keeps leaves them out.
+    switched_off_when_built_on: ClassVar[frozenset[str]] = frozenset()
+    # Why this agent's train refuses every sweep; None when it takes one.
+    refuses_sweeps: ClassVar[Optional[str]] = None
     # What construction builds from a field and keeps: the field's name, then
     # each attribute built and the field of it that holds the value. A sweep
     # member's copy rebuilds each one it sets (member). Declared where the
@@ -872,15 +1055,20 @@ class ActorCritic:
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        declared: set[str] = set()
+        declared: set[str] = set(number_settings(cls))
         refused: dict[str, str] = {}
+        switched: set[str] = set()
         derived: dict[str, tuple[tuple[str, str], ...]] = {}
         for base in reversed(cls.__mro__):
             declared.update(vars(base).get("sweepable", ()))
             refused.update(vars(base).get("unsweepable", {}))
+            switched.update(vars(base).get("switched_off_when_built_on", ()))
             for name, targets in vars(base).get("derived_at_construction", {}).items():
                 derived[name] = tuple(dict.fromkeys((*derived.get(name, ()), *targets)))
         cls.derived_at_construction = MappingProxyType(derived)
+        cls.switched_off_when_built_on = frozenset(switched)
+        if cls.refuses_sweeps is not None:
+            declared.clear()
         cls.unsweepable = refused
         cls.sweepable = frozenset(declared.difference(refused))
 
@@ -916,6 +1104,93 @@ class ActorCritic:
                 rebuilt = getattr(member, built).replace(**{held: values[name]})
                 object.__setattr__(member, built, rebuilt)
         return member
+
+    def _rebuilt(self, values: Mapping[str, Any]) -> "ActorCritic":
+        """This agent constructed again from its arguments (its run config)
+        with the fields named in values set to them, an extension's too: as
+        a separate run of a sweep's configuration is built."""
+        takes = inspect.signature(type(self)).parameters
+        arguments = {k: v for k, v in self.config.items() if k in takes}
+        missing = [
+            name
+            for name, parameter in takes.items()
+            if name not in arguments and parameter.kind is not parameter.VAR_KEYWORD
+        ]
+        if missing:
+            raise TypeError(f"{type(self).__name__}'s run config lacks {missing}")
+        extensions = arguments.get("extensions", ())
+        own = extension_fields(extensions)
+        arguments.update({k: v for k, v in values.items() if k not in own})
+        if own.keys() & values.keys():
+            arguments["extensions"] = extensions_with(extensions, values)
+        return type(self)(**arguments)
+
+    def _check_traced_members(
+        self,
+        configurations: Sequence[Mapping[str, float]],
+        call_options: Mapping[str, Any],
+        train_options: Mapping[str, Any],
+        dtype: str,
+    ) -> None:
+        """Refuse a sweep whose fields tracing its members shows it cannot
+        vary in one program (ajax.agents.sweep.traced_refusals), before any
+        compilation: one trace of a member, and one of a member of the agent
+        built with other values from the sweep."""
+        first = configurations[0]
+        extensions = self.extension_stack.extensions
+        places = extension_fields(extensions)
+        key, index = jax.random.PRNGKey(0), jnp.asarray(0)
+
+        def program(agent: ActorCritic, names: Sequence[str]) -> Any:
+            values = {name: jnp.asarray(first[name], jnp.float32) for name in names}
+            run = agent._make_member_runner(True, call_options, train_options)
+
+            # The values last: the program's inputs past the first three
+            # (key, index, seed) are the swept fields.
+            def traced(key: Any, index: Any, seed: Any, values: dict) -> Any:
+                return run(key, index, values, seed)
+
+            return jax.make_jaxpr(traced)(key, index, index, values), 3
+
+        def own_value(name: str) -> Any:
+            if name in places:
+                place, field = places[name]
+                return getattr(extensions[place], field)
+            return getattr(self, name)
+
+        def as_built(own: Any, value: float) -> Any:
+            # A separate run's argument: the type the agent was given.
+            if isinstance(own, bool):
+                return bool(value)
+            if isinstance(own, int) and float(value).is_integer():
+                return int(value)
+            return value
+
+        built_with: dict[str, Any] = {}
+        for name in first:
+            if name in self.switched_off_when_built_on:
+                continue
+            own = own_value(name)
+            others = [c[name] for c in configurations if c[name] != own]
+            if others:
+                built_with[name] = as_built(own, others[0])
+
+        def program_built_with(changes: Mapping[str, Any], names: Sequence[str]) -> Any:
+            agent = self._rebuilt(changes)
+            agent.set_compute_dtype(dtype)
+            agent.unrolls_ticks = self.unrolls_ticks
+            return program(agent, names)
+
+        refused = traced_refusals(
+            list(first), partial(program, self), built_with, program_built_with
+        )
+        if refused:
+            reasons = "".join(f"\n- {name}: {why}." for name, why in refused.items())
+            raise ValueError(
+                f"{type(self).__name__} cannot sweep {', '.join(refused)} in one"
+                f" program, as tracing its members shows:{reasons}\nA setting the"
+                " program keeps fixed takes one train call per value."
+            )
 
     def use_precision(self, precision: Optional[str], devices: Any = None) -> str:
         """Set this call's compute dtype from train's ``precision`` (None:
@@ -1013,6 +1288,8 @@ class ActorCritic:
         precision: Optional[str] = None,
         runs_at_once: Optional[int] = None,
         unroll_ticks: bool = False,
+        checkpoint_path: Optional[str] = None,
+        checkpoint_every: float = SAVE_SECONDS,
         **kwargs,
     ) -> tuple[BaseAgentState, Any]:
         """
@@ -1085,6 +1362,20 @@ class ActorCritic:
                 for DQN on CartPole, but each call compiles longer (about
                 16 s on bob's L40S). For long runs on a GPU; nothing changes
                 on a CPU or on other agents.
+            checkpoint_path: a file the run saves itself to, over the one
+                file, every ``checkpoint_every`` seconds of training and on
+                SIGINT or SIGTERM (Ctrl-C, a job stopped, a reboot), each at
+                the end of a piece of ticks (``ajax.interrupt``). After a
+                save that came due training goes on; after a signal it
+                raises ``ajax.interrupt.TrainingInterrupted``. The same call
+                made again resumes from the file, returns what the call
+                would have returned uninterrupted (but for float32
+                rounding) and removes the file. A second signal stops at
+                once, saving nothing. Takes no ``runs_at_once``,
+                ``devices`` or Gymnasium environment
+                (docs/guide/checkpoints.md).
+            checkpoint_every: seconds of training between two saves to
+                ``checkpoint_path`` (15 minutes).
 
         Returns ``(state, out)``, each leaf with a leading axis over the
         members: the seeds, or the sweep's configurations, each over the
@@ -1094,14 +1385,27 @@ class ActorCritic:
         (``ajax.logging.progress.Evaluations``: the dict of every logged
         name, with ``returns`` and ``timesteps``).
         """
+        if checkpoint_path is not None:
+            options = dict(locals())
+            for name in (
+                "self",
+                "checkpoint_path",
+                "checkpoint_every",
+                "kwargs",
+                "__class__",
+            ):
+                options.pop(name, None)
+            return self._train_with_checkpoint(
+                checkpoint_path, checkpoint_every, options, kwargs
+            )
         seeds = checked_seeds(seed)
         in_python = steps_in_python(self.env_args.env)
-        initial_state = self._check_call(
-            num_episode_test, initial_state, in_python, kwargs
-        )
+        initial_state = self._check_call(num_episode_test, initial_state, kwargs)
         devices = checked_devices(devices, in_python, logging_config)
+        if takes_seed(self.env_args.env):
+            check_seeded_env(in_python, logging_config)
         runs_at_once = checked_runs_at_once(runs_at_once, devices, in_python)
-        self.use_precision(precision, devices)
+        dtype = self.use_precision(precision, devices)
         # The next make_train builds its loop with it (TrainLoop.unroll_ticks).
         self.unrolls_ticks = bool(unroll_ticks)
         swept, pairs = self._plan_members(
@@ -1126,46 +1430,59 @@ class ActorCritic:
         )
         if given is not None:
             release_replaced(given, initial_state)
-        logging_config, printer = self._start_logging(
-            logging_config, pairs, n_timesteps, end, in_python, runs_at_once
-        )
-        if on_ids_ready is not None:
-            on_ids_ready(self.run_ids)
         # The start and the end are passed only when they differ from 0 and
         # the horizon, so other calls are unchanged.
         call_options: dict[str, Any] = {
             "total_timesteps": horizon,
             "num_episode_test": num_episode_test,
-            "run_ids": self.run_ids,
-            "logging_config": logging_config,
         }
         if start:
             call_options["start_timestep"] = start
         if end != horizon:
             call_options["end_timestep"] = end
         call_options.update(call_arguments)
+        # Checked when the sweep started: a resumed one keeps its fields.
+        if swept and given is None:
+            self._check_traced_members(
+                [configuration for configuration, _ in pairs],
+                {**call_options, "run_ids": [], "logging_config": None},
+                kwargs,
+                dtype,
+            )
+        logging_config, printer = self._start_logging(
+            logging_config, pairs, n_timesteps, end, horizon, in_python, runs_at_once
+        )
+        if on_ids_ready is not None:
+            on_ids_ready(self.run_ids)
+        call_options.update(run_ids=self.run_ids, logging_config=logging_config)
         run = self._make_member_runner(swept, call_options, kwargs)
 
         values = member_values([configuration for configuration, _ in pairs])
         index = jnp.arange(len(pairs))
-        keys = jax.vmap(jax.random.PRNGKey)(jnp.array([s for _, s in pairs]))
-        batched: tuple = (keys, index, values)
+        member_seeds = jnp.array([s for _, s in pairs])
+        keys = jax.vmap(jax.random.PRNGKey)(member_seeds)
+        batched: tuple = (keys, index, values, member_seeds)
         train_members: Callable = jax.vmap(run)
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
+            initial_state = strongly_typed(initial_state)
 
-            def resume(counters, offset_kwargs, key, index, values, state):
+            def resume(unbatched: tuple, *member: Any) -> Any:
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
                 # passes through here.
-                counters, offset_kwargs = jax.tree.map(
-                    jnp.copy, (counters, offset_kwargs)
-                )
+                return resumed(*jax.tree.map(jnp.copy, unbatched), *member)
+
+            def resumed(
+                counters, offset_kwargs, shared, key, index, values, seed, state
+            ):
+                state = with_shared_leaves(state, shared)
                 state = with_shared_counters(state, counters)
                 return run(
                     key,
                     index,
                     values,
+                    seed,
                     initial_state=state,
                     resume_from_state=True,
                     **offset_kwargs,
@@ -1173,17 +1490,47 @@ class ActorCritic:
 
             # The offset and the shared counters are unbatched (in_axes
             # None): every schedule and gate derived from them must stay
-            # unbatched under the vmap.
-            batched = (keys, index, values, initial_state)
+            # unbatched under the vmap. So are the leaves the seeds share,
+            # as in the fresh run: those equal on every seed
+            # (seed_shared_leaves) the program keeps unbatched
+            # (kept_unbatched). The probe closes over the offset, a number
+            # the chunked train reads on the host. An env stepped in Python
+            # trains seed by seed, under no vmap.
+            batched = (keys, index, values, member_seeds, initial_state)
+            shared = seed_shared_leaves(initial_state)
+            if shared and not in_python:
+                kept = kept_unbatched(
+                    partial(resumed, counters, offset_kwargs, shared), *batched
+                )
+                if kept is not None:
+                    shared = {i: leaf for i, leaf in shared.items() if kept[i]}
             train_members = partial(
-                jax.vmap(resume, in_axes=(None, None, 0, 0, 0, 0)),
-                counters,
-                offset_kwargs,
+                jax.vmap(resume, in_axes=(None, 0, 0, 0, 0, 0)),
+                (counters, offset_kwargs, shared),
             )
 
         try:
-            if in_python:
-                result = _seed_by_seed(partial(run, values={}), keys, index)
+            if in_python and initial_state is not None:
+                result = _seed_by_seed(
+                    partial(
+                        run,
+                        values={},
+                        seed=None,
+                        resume_from_state=True,
+                        **self.resume_offset_kwargs(initial_state),
+                    ),
+                    keys,
+                    index,
+                    self.env_args.env,
+                    initial_state,
+                )
+            elif in_python:
+                result = _seed_by_seed(
+                    partial(run, values={}, seed=None),
+                    keys,
+                    index,
+                    self.env_args.env,
+                )
             elif runs_at_once is not None:
                 result = train_in_groups(train_members, batched, runs_at_once)
             else:
@@ -1201,11 +1548,103 @@ class ActorCritic:
         stop_async_logging()
         return finished(result, printer)
 
+    #: train's checkpoint_path: the request the call's loop stops on.
+    stops_on: Optional[StopRequest] = None
+
+    #: Whether train's loop stops between chunks (ajax.agents.loop).
+    stops_between_chunks: ClassVar[bool] = False
+
+    def _train_with_checkpoint(
+        self, path: str, every: float, options: dict, kwargs: dict
+    ) -> tuple[Any, Any]:
+        """train(**options, **kwargs) through the file at path (train's
+        checkpoint_path): resumed from it when it is there, saved to it
+        every ``every`` seconds and on a signal."""
+        if options["runs_at_once"] is not None or options["devices"] is not None:
+            raise ValueError(
+                "checkpoint_path stops every member at one tick: it takes no"
+                " runs_at_once or devices."
+            )
+        if steps_in_python(self.env_args.env):
+            raise ValueError(
+                "A Gymnasium environment trains its seeds one after another:"
+                " no checkpoint_path."
+            )
+        if not self.stops_between_chunks or getattr(self, "returns_iterations", False):
+            raise ValueError(
+                f"{type(self).__name__} trains in one program: no checkpoint_path."
+            )
+        given = options["initial_state"]
+        if isinstance(given, tuple) and len(given) == 2:
+            given = given[0]
+        start = 0 if given is None else int(shared_counters(given).get("timestep", 0))
+        end = start + options["n_timesteps"]
+        horizon = run_horizon(start, options["n_timesteps"], options["total_timesteps"])
+        call = {
+            "start": start,
+            "end": end,
+            "horizon": horizon,
+            "seeds": list(checked_seeds(options["seed"])),
+            "sweep": repr(options["sweep"]),
+        }
+        out = None
+        with stop_on_signals(StopRequest(save_every=every)) as stop:
+            if os.path.exists(path):
+                saved = read_call(path)
+                if saved["call"] != call:
+                    raise ValueError(
+                        f"{path} holds an interrupted call {saved['call']}, not this"
+                        f" one {call}: remove it to train afresh."
+                    )
+                skeleton, _ = self.train(
+                    seed=options["seed"],
+                    n_timesteps=0,
+                    logging_config=None,
+                    total_timesteps=horizon,
+                    sweep=options["sweep"],
+                    precision=options["precision"],
+                    **kwargs,
+                )
+                options["initial_state"] = restore_into(skeleton, path)
+                out, stop.piece = saved["out"], saved["piece"]
+            # Each stop saves the run over the one file; a save that came
+            # due (no signal) goes on from the state it saved.
+            while True:
+                state = options["initial_state"]
+                if state is not None and not isinstance(state, tuple):
+                    timestep = int(shared_counters(state)["timestep"])
+                    options.update(n_timesteps=end - timestep, total_timesteps=horizon)
+                self.stops_on = stop
+                try:
+                    state, new = self.train(**options, **kwargs)
+                finally:
+                    self.stops_on = None
+                out = joined_evaluations(out, new)
+                if stop.stopped_at is None:
+                    break
+                record = {"call": call, "out": out, "piece": stop.piece}
+                began = time.monotonic()
+                save_checkpoint(state, path, self, call=record)
+                if time.monotonic() - began > SLOW_SAVE_SECONDS:
+                    warnings.warn(
+                        f"Saving {path} took {time.monotonic() - began:.0f} s: a"
+                        " stop on SIGTERM may not finish within a reboot's grace"
+                        " (about 90 s on bob).",
+                        stacklevel=2,
+                    )
+                if stop.signum is not None:
+                    raise TrainingInterrupted(path, stop.signum)
+                stop.saved()
+                options["initial_state"] = state
+        for leftover in (path, path + ".tmp"):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+        return state, out
+
     def _check_call(
         self,
         num_episode_test: int,
         initial_state: Any,
-        in_python: bool,
         train_options: Mapping[str, Any],
     ) -> Optional[BaseAgentState]:
         """The state train resumes (None: a fresh run), once the call's
@@ -1226,12 +1665,6 @@ class ActorCritic:
         # ``agent.train()`` returns ``(state, out)``: accept either form.
         if isinstance(initial_state, tuple) and len(initial_state) == 2:
             initial_state = initial_state[0]
-        if initial_state is not None and in_python:
-            raise ValueError(
-                "A Gymnasium environment cannot resume from a saved state: its"
-                " simulator's state lives in Python, outside the state, so the"
-                " episodes it was in cannot continue."
-            )
         return initial_state
 
     def _plan_members(
@@ -1245,12 +1678,18 @@ class ActorCritic:
         """Whether a sweep varies the call's members, and the members:
         (configuration, seed) pairs, which self.members records."""
         found = sweep_configurations(sweep)
+        if found and self.refuses_sweeps is not None:
+            raise ValueError(
+                f"{type(self).__name__} trains no sweep: {self.refuses_sweeps}"
+                " Train one call per configuration."
+            )
         if found:
+            reasons = dict(self.unsweepable)
+            for extension in self.extension_stack.extensions:
+                for field, why in type(extension).unsweepable.items():
+                    reasons[f"{type(extension).__name__}.{field}"] = why
             check_sweep(
-                type(self).__name__,
-                self.sweepable_fields(),
-                list(found[0]),
-                self.unsweepable,
+                type(self).__name__, self.sweepable_fields(), list(found[0]), reasons
             )
             # Each extension's own checks read its swept values, as a separate
             # run's construction would (MEW: a speed not negative).
@@ -1289,11 +1728,13 @@ class ActorCritic:
         pairs: list[tuple[dict, int]],
         n_timesteps: int,
         end: int,
+        horizon: int,
         in_python: bool,
         runs_at_once: Optional[int] = None,
     ) -> tuple[Any, Any]:
         """The logging config the train function takes and the printer of
-        the call's lines; under a LoggingConfig, a run for each member."""
+        the call's lines; under a LoggingConfig, a run for each member, and
+        its progress written where labd asks (with_progress_file)."""
         logging_config, printer = run_logging(
             logging_config,
             type(self).__name__,
@@ -1305,6 +1746,14 @@ class ActorCritic:
             iteration_steps=self.smallest_evaluation_spacing(),
             groups=[configuration_label(configuration) for configuration, _ in pairs],
         )
+        if n_timesteps >= 1:
+            all_at_once = runs_at_once is None or runs_at_once >= len(pairs)
+            logging_config = with_progress_file(
+                logging_config,
+                len(pairs),
+                together=not in_python and all_at_once,
+                span=((end - n_timesteps) / horizon, end / horizon),
+            )
         if isinstance(logging_config, LoggingConfig):
             logging_config = logging_config.with_agent_config(self.config)
             self.run_ids = [new_run_id() for _ in pairs]
@@ -1328,8 +1777,11 @@ class ActorCritic:
         call_options: Mapping[str, Any],
         train_options: Mapping[str, Any],
     ) -> Callable:
-        """run(key, index, values, **options), one member's training: its
-        train function takes the call's options and train's own."""
+        """run(key, index, values, seed, **options), one member's training:
+        its train function takes the call's options and train's own. An env
+        varying with the seed (takes_seed) trains each member on its own
+        (with_seed)."""
+        seeded = takes_seed(self.env_args.env)
 
         def make_train(agent: ActorCritic) -> Callable:
             return agent.get_make_train()(
@@ -1341,19 +1793,28 @@ class ActorCritic:
                 **train_options,
             )
 
-        # A sweep's members each build their train function while the vmap
-        # traces it, from their own values (member); without a sweep it is
-        # built once, here.
-        if swept:
+        # A sweep's members, or the seeds of an env varying with them, each
+        # build their train function while the vmap traces it, from their
+        # own values (member) and env; otherwise it is built once, here.
+        if swept or seeded:
 
-            def run(key: Any, index: Any, values: dict, **options: Any) -> Any:
-                return make_train(self.member(values))(key, index, **options)
+            def run(
+                key: Any, index: Any, values: dict, seed: Any, **options: Any
+            ) -> Any:
+                agent = self.member(values) if swept else copy.copy(self)
+                if seeded:
+                    env = with_seed(self.env_args.env, seed)
+                    env_args = self.env_args.replace(env=env)
+                    object.__setattr__(agent, "env_args", env_args)
+                return make_train(agent)(key, index, **options)
 
         else:
             train_jit = make_train(self)
 
-            def run(key: Any, index: Any, values: dict, **options: Any) -> Any:
-                del values  # none without a sweep
+            def run(
+                key: Any, index: Any, values: dict, seed: Any, **options: Any
+            ) -> Any:
+                del values, seed  # no sweep, an env the same for every seed
                 return train_jit(key, index, **options)
 
         return run
@@ -1448,7 +1909,7 @@ class ActorCritic:
             raise ValueError(
                 f"{type(self).__name__} cannot train offline: offline training"
                 " runs an agent's update on a replay of transitions (SAC, TD3,"
-                " REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA)."
+                " REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA, FB)."
             )
         state, out = self.train(
             seed=seed,

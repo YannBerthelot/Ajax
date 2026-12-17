@@ -1,6 +1,6 @@
 # Algorithms
 
-Ajax has twenty-one agents, all exported from `ajax`. This page lists them,
+Ajax has twenty-two agents, all exported from `ajax`. This page lists them,
 sorts them into families and helps you choose one; each agent's page gives
 its paper, its defaults and where Ajax departs from the reference.
 
@@ -23,6 +23,7 @@ several seeds in a single compiled program.
 | [TD3](td3.md) | off-policy actor-critic, deterministic policy | Fujimoto et al. 2018 ([arXiv:1802.09477](https://arxiv.org/abs/1802.09477)) | continuous | yes |
 | [IQL](iql.md) | offline actor-critic, expectile value | Kostrikov, Nair and Levine, ICLR 2022 ([arXiv:2110.06169](https://arxiv.org/abs/2110.06169)) | continuous | no |
 | [TDJEPA](tdjepa.md) | zero-shot, reward-free and offline (TD-JEPA): a policy per task vector, by latent prediction | Bagatella et al. 2025 ([arXiv:2510.00739](https://arxiv.org/abs/2510.00739)) | continuous | no |
+| [FB](fb.md) | zero-shot, reward-free and offline (forward-backward): a policy per task vector, by a successor measure F^T B | Touati, Rapin and Ollivier, ICLR 2023 ([arXiv:2209.14935](https://arxiv.org/abs/2209.14935)) | continuous | no |
 | [AVG](avg.md) | incremental actor-critic, no replay | Vasan et al. 2024 ([arXiv:2411.15370](https://arxiv.org/abs/2411.15370)) | continuous | no |
 | [DQN](dqn.md) | value-based, replay | Mnih et al., Nature 2015 | discrete | no |
 | [PQN](pqn.md) | value-based, parallel environments, no replay | Gallici et al. 2024 | discrete | no |
@@ -70,7 +71,7 @@ from. The other pages use these names, and a family's class in
 
 | Family | Agents | Its updates learn from |
 | --- | --- | --- |
-| Replay agents (`ReplayAgent`) | <!-- agents: replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA<!-- /agents --> | rows sampled from a replay buffer of past transitions |
+| Replay agents (`ReplayAgent`) | <!-- agents: replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents --> | rows sampled from a replay buffer of past transitions |
 | On-policy agents (`OnPolicyAgent`) | <!-- agents: on-policy -->PPO, APO, REINFORCE, PQN<!-- /agents --> | the rollout just collected, then discarded |
 | Incremental agent (`IncrementalAgent`) | <!-- agents: incremental -->AVG<!-- /agents --> | each step as it comes, with no replay |
 | Agents with an iteration of their own (`OwnIterationAgent`) | <!-- agents: own-iteration -->UDRL, APG<!-- /agents --> | UDRL: a replay of its best episodes; APG: gradients through the simulator |
@@ -81,7 +82,7 @@ from. The other pages use these names, and a family's class in
 Two properties follow the replay agents:
 
 - **Training offline.** The replay agents
-  (<!-- agents: offline -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA<!-- /agents -->)
+  (<!-- agents: offline -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->)
   accept a dataset in place of the environment
   ([`train_offline`](../guide/training.md#training-offline)).
 - **Sequence replay.** Six of them

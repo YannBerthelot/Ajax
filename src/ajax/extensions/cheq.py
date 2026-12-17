@@ -70,18 +70,18 @@ def interquartile_range(values: jax.Array) -> jax.Array:
     return high - low
 
 
-def row_masks(key: jax.Array, rows: jax.Array, critics: int, rate: float) -> jax.Array:
+def row_masks(key: jax.Array, slots: jax.Array, critics: int, rate: float) -> jax.Array:
     """Per critic and row, whether the critic trains on the row, (critics, B,
-    1): Bernoulli(rate), drawn from the row's own bits and key, so a row keeps
-    its masks every time it is sampled."""
-    bits = jax.lax.bitcast_convert_type(rows, jnp.uint32)
-    odd_weights = 2 * jnp.arange(rows.shape[-1], dtype=jnp.uint32) + 1
-    seeds = jnp.sum(bits * odd_weights, axis=-1, dtype=jnp.uint32)
+    1): Bernoulli(rate), drawn from key and the row's slot in the replay
+    (ajax.buffers.utils.REPLAY_SLOT), so a row keeps its masks every time it
+    is sampled. Not from the row's values: a value one rounding apart would
+    draw other masks, and a sweep member's rows round apart from its separate
+    run's."""
 
-    def draw(seed: jax.Array) -> jax.Array:
-        return jax.random.bernoulli(jax.random.fold_in(key, seed), rate, (critics,))
+    def draw(slot: jax.Array) -> jax.Array:
+        return jax.random.bernoulli(jax.random.fold_in(key, slot), rate, (critics,))
 
-    return jax.vmap(draw, out_axes=1)(seeds)[..., None]
+    return jax.vmap(draw, out_axes=1)(slots)[..., None]
 
 
 @struct.dataclass
@@ -147,8 +147,10 @@ class CHEQ(Extension):
     its observation holds lambda_max, which is the actor's input if evaluated
     alone; eval_action reads eq. 4 and 5 there, at the current state rather
     than the last, then the actor again at that weight, in place of lambda
-    carried along the episode. Masks seed on a row's bits (row_masks), not a
-    stored mask, and each critic's loss keeps the batch's size as its divisor.
+    carried along the episode. Masks seed on a row's slot in the replay
+    (row_masks), not a stored mask: the row written over the slot once the
+    replay wraps takes them. Each critic's loss keeps the batch's size as its
+    divisor.
     The warm-up's band is walked per episode, not per step. Inherited from the
     shared backbone, and gone on REDQ: SAC's actor loss reads the critics'
     minimum (theirs, the mean), its target every critic (theirs, a random
@@ -157,6 +159,24 @@ class CHEQ(Extension):
     1)), which the thresholds absorb). Their configs run 3 critics for the
     paper's E = 5.
     """
+
+    # Each env's weight goes into its last observation after its row is
+    # stored (post_update): the replay keeps next_obs whole.
+    rewrites_last_observation: ClassVar[bool] = True
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        **dict.fromkeys(
+            ("lambda_min", "lambda_max", "u_low", "u_high"),
+            "its range is checked again while the program is built, where a"
+            " member's value is traced.",
+        ),
+        "mask_rate": (
+            "a Python branch reads it while the program is built (mask_rate >= 1)."
+        ),
+        "warmup_lambda_max": (
+            "read only while warming up (adaptation_start above 0), which no sweep "
+            "test covers yet."
+        ),
+    }
 
     lambda_min: float = 0.2
     lambda_max: float = 1.0
@@ -189,7 +209,9 @@ class CHEQ(Extension):
     context: ClassVar[frozenset[str]] = frozenset({"env_args", "expert_policy"})
     batch_keys: ClassVar[Mapping[str, frozenset[str]]] = {
         "on_target": frozenset({"next_values"}),
-        "critic_loss": frozenset({"actions", "critic_params", "critic_state"}),
+        "critic_loss": frozenset(
+            {"actions", "critic_params", "critic_state", "replay_slots"}
+        ),
     }
 
     def __post_init__(self) -> None:
@@ -333,7 +355,8 @@ class CHEQ(Extension):
             return 0.0
         x = action_value_input(batch["observations"], batch["actions"])
         values = predict_value(batch["critic_state"], batch["critic_params"], x)
-        kept = row_masks(ext_state.mask_key, x, values.shape[0], self.mask_rate)
+        slots = batch["replay_slots"]
+        kept = row_masks(ext_state.mask_key, slots, values.shape[0], self.mask_rate)
         return -jnp.mean(jnp.where(kept, 0.0, (values - batch["targets"]) ** 2))
 
     def post_update(

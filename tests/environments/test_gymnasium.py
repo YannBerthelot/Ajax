@@ -15,14 +15,23 @@ Contract (the owner's request of 2026-10-29, the approved plan, Gymnasium's
   own: the training copies' episodes go on where they were.
 - Building one warns (``PythonEnvironmentWarning``) and names the closest
   JAX tasks of the comparison table, which are registered in their backends.
-- Refused, each with an inherent reason: gradients through the env (APG), a
-  resume from a saved state, action repeat, spaces Ajax's networks cannot
-  take, an env without a time limit.
+- Refused, each with an inherent reason: gradients through the env (APG),
+  action repeat, spaces Ajax's networks cannot take, an env without a time
+  limit.
+- A run cut, saved and resumed (in the same process, or through a checkpoint
+  into a new agent whose copies were never stepped) computes the uncut run
+  exactly: the same evaluations and the same final state. The owner's request
+  of 2026-12-14: save what a resumed step reads, the simulator's state
+  (MuJoCo's integration state), each copy's generator and its wrappers'
+  counters (TimeLimit's elapsed steps); and (2026-12-15, a reviewer of the
+  metaworld-mjx comparison) the MuJoCo model's numbers a reset changed, as
+  Meta-World's resets move bodies and sites in the model.
 - Agents train on it end to end, the seeds one after another, each seed the
   run it would be alone (slow tier).
 """
 
 import warnings
+from typing import Any
 
 import brax.envs
 import gymnasium
@@ -31,15 +40,19 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from gymnasium.envs.mujoco.mujoco_env import MujocoEnv
 from gymnasium_mjx import TASKS as MUJOCO_TASKS
 from mujoco_playground import registry as playground_registry
 
 from ajax import APG, PPO, SAC
+from ajax.checkpoint import load_checkpoint, save_checkpoint
 from ajax.environments.create import build_env_from_id
 from ajax.environments.gymnasium import (
     COUNTERPARTS,
     GymnasiumEnv,
     PythonEnvironmentWarning,
+    restore_copies,
+    with_copies_saved,
 )
 from ajax.environments.interaction import reset, step
 from ajax.evaluate import setup_environment
@@ -231,12 +244,160 @@ def test_gradients_through_the_env_are_refused():
         APG("gymnasium:Pendulum-v1")
 
 
-def test_resuming_from_a_saved_state_is_refused():
+# SAC, two seeds of two copies, episodes truncated at 40 steps so that
+# TimeLimit's counter matters. Hopper terminates, so its copies reset from
+# their generators; Ant's reward reads its torso position before the step,
+# which MuJoCo derived from the state before the last one. The cut, at 336 env steps (168 a copy),
+# falls after learning_starts (128), between evaluations (every 128) and, on a
+# 40-step limit, inside an episode of every copy that has not terminated.
+SAC_KW: dict[str, Any] = {
+    "n_envs": 2,
+    "actor_architecture": ("32", "relu"),
+    "critic_architecture": ("32", "relu"),
+    "buffer_size": 1000,
+    "batch_size": 32,
+    "learning_starts": 128,
+}
+TOTAL, CUT = 512, 336
+
+
+def _sac(task: str) -> SAC:
     with pytest.warns(PythonEnvironmentWarning):
-        agent = SAC("gymnasium:Pendulum-v1", learning_starts=100)
-    state, _ = agent.train(seed=0, n_timesteps=4, logging_config=None)
-    with pytest.raises(ValueError, match="cannot resume"):
-        agent.train(seed=0, n_timesteps=4, initial_state=state, logging_config=None)
+        return SAC(GymnasiumEnv(task, max_episode_steps=40), **SAC_KW)
+
+
+def _leg(agent: SAC, n_timesteps: int, **kwargs) -> tuple:
+    logging = LoggingConfig(log_frequency=128, backends=())
+    return agent.train(
+        seed=[0, 1],
+        n_timesteps=n_timesteps,
+        total_timesteps=TOTAL,
+        logging_config=logging,
+        num_episode_test=2,
+        **kwargs,
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "task,through_checkpoint",
+    [("Hopper-v5", False), ("Hopper-v5", True), ("Ant-v5", True)],
+)
+def test_a_cut_run_resumes_as_the_uncut_run(tmp_path, task, through_checkpoint):
+    agent = _sac(task)
+    cut_state, first_out = _leg(agent, CUT)
+    path = str(tmp_path / "cut.pkl")
+    save_checkpoint(cut_state, path)
+    # The uncut run steps the agent's copies on past where the cut left them.
+    uncut_state, uncut_out = _leg(agent, TOTAL)
+    if through_checkpoint:
+        agent = _sac(task)  # copies never stepped, as in a new process
+        cut_state = load_checkpoint(agent, path, total_timesteps=TOTAL)
+    resumed_state, second_out = _leg(agent, TOTAL - CUT, initial_state=cut_state)
+
+    np.testing.assert_array_equal(
+        np.concatenate([first_out.timesteps, second_out.timesteps]),
+        uncut_out.timesteps,
+    )
+    np.testing.assert_array_equal(
+        np.concatenate([first_out.returns, second_out.returns], axis=1),
+        uncut_out.returns,
+    )
+    leaves = zip(
+        jax.tree.leaves(resumed_state), jax.tree.leaves(uncut_state), strict=True
+    )
+    for resumed, uncut in leaves:
+        np.testing.assert_array_equal(np.asarray(resumed), np.asarray(uncut))
+
+
+_MOVING_GOAL = """
+<mujoco>
+  <option timestep="0.01" gravity="0 0 0"/>
+  <worldbody>
+    <body name="goal"><geom size="0.05" contype="0" conaffinity="0"/></body>
+    <body name="ball">
+      <joint name="x" type="slide" axis="1 0 0"/>
+      <joint name="y" type="slide" axis="0 1 0"/>
+      <geom size="0.05" mass="1"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor joint="x" ctrlrange="-1 1"/>
+    <motor joint="y" ctrlrange="-1 1"/>
+  </actuator>
+</mujoco>
+"""
+
+
+class _MovingGoal(MujocoEnv):
+    """A ball pushed toward a goal that each reset moves in the model, not in
+    the simulator's state, as Meta-World's tasks move theirs (drawer-open:
+    ``self.model.body("drawer").pos = self.obj_init_pos``)."""
+
+    metadata = {"render_modes": ["rgb_array"], "render_fps": 50}  # 1 / (0.01 * 2)
+
+    def __init__(self, model_path: str):
+        space = gymnasium.spaces.Box(-np.inf, np.inf, (6,), np.float64)
+        super().__init__(model_path, frame_skip=2, observation_space=space)
+
+    def _observation(self) -> np.ndarray:
+        goal = self.data.body("goal").xpos[:2]
+        return np.concatenate([self.data.qpos, self.data.qvel, goal])
+
+    def reset_model(self) -> np.ndarray:
+        self.model.body("goal").pos[:2] = self.np_random.uniform(-1, 1, 2)
+        self.set_state(self.init_qpos, self.init_qvel)  # its mj_forward moves xpos
+        return self._observation()
+
+    def step(self, action):
+        self.do_simulation(action, self.frame_skip)
+        gap = self.data.body("ball").xpos - self.data.body("goal").xpos
+        return self._observation(), -float(np.linalg.norm(gap)), False, False, {}
+
+
+def _make_moving_goal(**kwargs: Any) -> gymnasium.Env:
+    return _MovingGoal(**kwargs)
+
+
+gymnasium.register(
+    "AjaxTest/MovingGoal-v0", entry_point=_make_moving_goal, max_episode_steps=8
+)
+
+
+def _rewards_and_observations(env, keys, state, actions) -> tuple:
+    rewards, observations = [], []
+    for action in actions:
+        obs, state, reward, *_ = step(
+            keys, state, action, env, "gymnax", env.default_params
+        )
+        rewards.append(np.asarray(reward))
+        observations.append(np.asarray(obs))
+    return state, np.stack(rewards), np.stack(observations)
+
+
+def test_a_copy_resumed_in_a_new_process_keeps_the_model_its_resets_moved(tmp_path):
+    """Caught: a copy saved its simulator's state but not its model, so one
+    restored into a fresh pool kept the goal its own reset drew (Meta-World's
+    drawer-open resumed with its drawer 4.6 cm off, its rewards up to 0.28 off
+    a step)."""
+    path = tmp_path / "moving_goal.xml"
+    path.write_text(_MOVING_GOAL)
+    env = GymnasiumEnv("AjaxTest/MovingGoal-v0", model_path=str(path))
+    keys = jax.random.split(jax.random.PRNGKey(3), 2)
+    actions = jax.random.uniform(jax.random.PRNGKey(4), (24, 2, 2), minval=-1)
+    _, state = reset(keys, env, "gymnax", env.default_params)
+    # The cut falls in the second episodes, whose goals the unseeded resets drew.
+    state, _, _ = _rewards_and_observations(env, keys, state, actions[:12])
+    state = with_copies_saved(env, state)
+    _, *uncut = _rewards_and_observations(env, keys, state, actions[12:])
+
+    # Copies never stepped, as in a new process.
+    fresh = GymnasiumEnv("AjaxTest/MovingGoal-v0", model_path=str(path))
+    restore_copies(fresh, state)
+    _, *resumed = _rewards_and_observations(fresh, keys, state, actions[12:])
+
+    for name, got, want in zip(("reward", "obs"), resumed, uncut, strict=True):
+        np.testing.assert_array_equal(got, want, err_msg=name)
 
 
 def test_action_repeat_is_refused():

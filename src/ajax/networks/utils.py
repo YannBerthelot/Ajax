@@ -661,6 +661,18 @@ def dense(
     )
 
 
+#: torch's LayerNorm (epsilon 1e-5, two-pass variance) as an architecture
+#: layer: the forward-backward agents' and TD-JEPA's reference networks'.
+TORCH_LAYER_NORM = "layernorm(1e-5, two_pass=True)"
+
+
+def output_width(architecture: tuple[str, ...]) -> int:
+    """The width of an architecture's last Dense layer."""
+    return int(
+        next(str(layer) for layer in reversed(architecture) if str(layer).isnumeric())
+    )
+
+
 def parse_architecture(
     architecture: Sequence[Union[str, ActivationFunction]],
     kernel_init: Optional[Union[str, InitializationFunction]] = None,

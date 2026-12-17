@@ -25,6 +25,10 @@ ALGORITHM_CAPABILITIES: Mapping[str, str] = {
     "actor": "a policy network trained by gradient",
     "q_critic": "a learned action value Q(s, a)",
     "v_critic": "a learned state value V(s)",
+    "vector_critic": (
+        "a learned vector per row, regressed on a vector target plus its own"
+        " bootstrap: successor features of a latent (TD-JEPA's predictors)"
+    ),
     "discounted": "it maximises a discounted return, not the average reward",
     "entropy_temperature": (
         "a maximum-entropy objective: the policy's entropy, weighted by a"
@@ -64,7 +68,8 @@ ALGORITHM_CAPABILITIES: Mapping[str, str] = {
 
 #: The capabilities a run gives, with what gives them.
 RUN_CAPABILITIES: Mapping[str, str] = {
-    "critic": "a q_critic or a v_critic",
+    "critic": "a q_critic, a v_critic or a vector_critic",
+    "value_critic": "a q_critic or a v_critic: a learned value, one number per row",
     "scalar_target": "a critic that regresses on one target per row, not a distributional_critic",
     "continuous_actions": "an environment with continuous actions",
     "discrete_actions": "an environment with discrete actions",
@@ -131,7 +136,8 @@ def run_capabilities(
     if num_critics is not None and num_critics < 2:
         caps = caps.difference({"critic_ensemble"})
     derived = {
-        "critic": bool(caps.intersection({"q_critic", "v_critic"})),
+        "critic": bool(caps.intersection({"q_critic", "v_critic", "vector_critic"})),
+        "value_critic": bool(caps.intersection({"q_critic", "v_critic"})),
         "scalar_target": bool(caps.intersection({"q_critic", "v_critic"}))
         and "distributional_critic" not in caps,
         "continuous_actions": continuous,

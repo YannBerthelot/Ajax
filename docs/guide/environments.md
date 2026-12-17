@@ -397,6 +397,49 @@ What to know when writing one:
   agent's plain arguments; pass the environment again when loading:
   `ajax.load(path, env_id=Reach(), env_params=Params())`.
 
+### A task per seed
+
+`train(seed=[0, 1, 2])` trains its seeds in one program, and each
+environment receives only PRNG keys, which cannot say which seed it runs
+for. A task whose episodes depend on the seed, such as Meta-World's
+`MT1(task, seed)`, which gives each seed its own goals, defines
+`for_seed(self, seed)`: a copy of itself for that seed. Ajax calls it once
+per run, on the environment under every wrapper, and trains and evaluates
+the run on the copy. `seed` is the integer given to `train`, an int32 array
+traced in the compiled program, so the copy reads it as an array (to pick
+its row of a table), never as a Python number. A seed gets the same task
+whether it trains alone or with others, and a sweep's configurations share
+each seed's task.
+
+```python
+import copy
+
+
+class ReachPerSeed(Reach):
+    """Seed s draws its targets from TARGETS[s]."""
+
+    TARGETS = jnp.array([[-0.5, 0.5], [-0.9, 0.9]])  # seed 0's, seed 1's
+    seed = 0
+
+    def for_seed(self, seed):
+        env = copy.copy(self)
+        env.seed = seed
+        return env
+
+    def reset_env(self, key, params):
+        target = jax.random.choice(key, self.TARGETS[self.seed])
+        state = State(time=0, x=jnp.float32(0.0), target=target)
+        return self.get_obs(state), state
+
+
+agent = PPO(ReachPerSeed(), env_params=Params(), n_envs=8, n_steps=64)
+state, evaluations = agent.train(seed=[0, 1], n_timesteps=1_024)
+```
+
+A Brax or Playground task does the same, and its evaluation, which builds
+the environment again, gets the run's seed too. Such a task takes no
+`evaluation_device`, which scores every seed on one environment.
+
 ### TargetGym
 
 TargetGym's set-point tasks (aircraft, process control, industrial plants)
@@ -569,9 +612,11 @@ gymnax's. What changes with a Gymnasium environment:
 - **Resets follow Gymnasium's generator**: each copy is seeded at its first
   reset from the run's key, and Ajax's [episode keys](#episode-keys) do not
   apply. The same seed gives the same run.
-- **Refused**: resuming from a saved state (the simulator's state lives in
-  Python, outside the agent's state), gradients through the environment
-  (APG), `action_repeat` above 1, observation spaces other than a Box,
+- **A saved state resumes** as the run never cut, in the same process or
+  from a checkpoint: each train call ends by saving what every copy's next
+  step reads (its wrappers' counters, its generator and MuJoCo's
+  integration state with the step that led there) into the agent's state.
+- **Refused**: gradients through the environment (APG), `action_repeat` above 1, observation spaces other than a Box,
   action spaces other than a Discrete starting at 0 or a one-dimensional Box,
   and environments without a time limit (pass `max_episode_steps`).
 - **No state fields.** The environment state Ajax sees holds only the last
@@ -673,7 +718,7 @@ Where the agent stores what it learns from depends on how long it keeps it:
   statistics of its collection, which count it: the rollout holds what the
   actor saw, as openai/baselines ppo2's `VecNormalize` keeps it.
 - **The [replay agents](../algorithms/index.md#agent-families) and UDRL**
-  (<!-- agents: raw-replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, UDRL, TD-JEPA<!-- /agents -->)
+  (<!-- agents: raw-replay -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, UDRL, TD-JEPA, FB<!-- /agents -->)
   learn from rows collected long before, so their replay keeps the
   environment's own observations and rewards, and a replayed row is
   normalised with the current statistics, as Stable-Baselines3's replay

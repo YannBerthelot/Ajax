@@ -2,7 +2,8 @@
 
 * :func:`latent_td_loss`: a predictor regressed on a latent target plus its
   own discounted bootstrap, so it learns the discounted sum of future latents
-  (successor features in latent space; TD-JEPA).
+  (successor features in latent space; TD-JEPA); :func:`latent_td_target` and
+  :func:`latent_regression_loss` are its two halves.
 * :func:`orthonormality_loss`: pushes a batch of features towards
   orthonormality, which keeps them from collapsing (forward-backward
   representations, TD-JEPA).
@@ -54,9 +55,26 @@ def latent_td_loss(
     times ``bootstrap [B, D]``, the target predictor at the next state and
     action. The target carries no gradient. The squared error is summed over
     the latent and averaged over the rest, the code's scale: twice the
-    paper's ``1/(2B)``.
+    paper's ``1/(2B)``. It is :func:`latent_regression_loss` on
+    :func:`latent_td_target`, which an agent calls apart to hand the target
+    to its extensions first (TD-JEPA).
     """
-    target = jax.lax.stop_gradient(target_latent + discount * bootstrap)
+    target = latent_td_target(target_latent, bootstrap, discount)
+    return latent_regression_loss(prediction, target)
+
+
+def latent_td_target(
+    target_latent: jax.Array, bootstrap: jax.Array, discount: jax.Array
+) -> jax.Array:
+    """``sg(target_latent + discount * bootstrap)``, :func:`latent_td_loss`'s
+    target ``[B, D]``, which carries no gradient."""
+    return jax.lax.stop_gradient(target_latent + discount * bootstrap)
+
+
+def latent_regression_loss(prediction: jax.Array, target: jax.Array) -> jax.Array:
+    """``mean(sum_last((prediction - target)^2))``: :func:`latent_td_loss`'s
+    squared error of ``prediction [..., B, D]`` against ``target [B, D]``,
+    summed over the latent and averaged over the rest."""
     return jnp.mean(jnp.sum(jnp.square(prediction - target), axis=-1))
 
 
@@ -87,7 +105,9 @@ def orthonormality_loss(features: jax.Array) -> tuple[jax.Array, jax.Array, jax.
 
 __all__ = [
     "SYMLOG_MSE_TOLERANCE",
+    "latent_regression_loss",
     "latent_td_loss",
+    "latent_td_target",
     "orthonormality_loss",
     "symlog_mse",
 ]

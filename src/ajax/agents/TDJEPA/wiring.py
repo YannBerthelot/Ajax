@@ -10,8 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
@@ -23,9 +22,40 @@ from flax.traverse_util import path_aware_map
 from ajax.agents.families import GradientClipping, ReplayAgent
 from ajax.agents.loop import LOOP_PHASES
 from ajax.agents.TDJEPA.networks import EncoderAndPredictor
+from ajax.agents.update_steps import REPLAY_ACTOR_KEYS
 from ajax.networks.utils import get_adam_tx
 from ajax.state import BaseAgentState, LoadedTrainState
 from ajax.zero_shot import ReplayRewardTask
+
+#: The keys of the on_target batch TD-JEPA hands its extensions, once per
+#: predictor and update (TDJEPA.step_predictor): those every agent passes
+#: (rewards None: no target reads one), the batch's actions, dones (where
+#: the bootstrap is cut, its terminations) and terminated, its task vectors
+#: (tasks) and a' (next_actions), the other encoder's next target latent
+#: (target_latents) and the predictor's bootstrap before the discount
+#: (next_values), and readers of the predictor at the step's parameters:
+#: member_predictions() (members, batch, width) and member_features()
+#: (members, batch, hidden), what each member's output layer reads.
+#: predictor names it: "phi" (T_phi, on critic_state) or "psi" (T_psi, on
+#: task_state).
+PREDICTOR_TARGET_KEYS = frozenset(
+    {
+        "observations",
+        "next_observations",
+        "rewards",
+        "gamma",
+        "actions",
+        "dones",
+        "terminated",
+        "tasks",
+        "next_actions",
+        "target_latents",
+        "next_values",
+        "member_predictions",
+        "member_features",
+        "predictor",
+    }
+)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -34,23 +64,26 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "TDJEPA"
-    capabilities = frozenset({"actor", "discounted", "off_policy", "replay"})
+    # The predictors are its critics: each regresses on a vector target, the
+    # other encoder's next latent plus its own bootstrap.
+    capabilities = frozenset(
+        {"actor", "discounted", "off_policy", "replay", "vector_critic"}
+    )
     trains_online = False
     # psi-(s') is the predictor's target on every row, a termination's too.
     keeps_terminal_obs = True
-    # Its losses are no critic's Bellman regression: the extensions' actor
-    # terms reach it, the critic's do not. Its optimisers are its own.
-    supported_extension_phases = LOOP_PHASES.union({"actor_loss"}).difference(
-        {"optimizer_settings"}
+    # The extensions' target and objective reach each predictor's step, their
+    # optimiser settings the predictors' and the policy's optimisers (not the
+    # encoders'), their actor terms the policy's. There is no critic_loss term
+    # yet.
+    supported_extension_phases = LOOP_PHASES.union(
+        {"actor_loss", "on_target", "critic_objective"}
     )
-    sweepable: ClassVar[frozenset[str]] = frozenset()
-    #: Declared by its bases, refused here (ActorCritic.unsweepable).
-    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
-        dict.fromkeys(
-            ("max_grad_norm", "adam_eps", "bootstrap_truncations", "torch_linear_init"),
-            "TD-JEPA trains offline only, its fields fixed when built.",
-        )
-    )
+    phase_batch_keys = {  # noqa: RUF012
+        "on_target": PREDICTOR_TARGET_KEYS,
+        "actor_loss": REPLAY_ACTOR_KEYS,
+    }
+    refuses_sweeps = "TD-JEPA trains offline only, its fields fixed when built."
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:
@@ -100,9 +133,12 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
         encoder_architecture: tuple[str, ...],
         prediction_dim: int,
         encoder_learning_rate: float,
+        predictor_settings: Mapping[str, Any],
     ) -> LoadedTrainState:
         """An encoder and its ensemble of predictors, each part on its own
-        Adam (the reference's optimisers), with an EMA target."""
+        Adam (the reference's optimisers), with an EMA target. The
+        predictor's takes predictor_settings, get_adam_tx's arguments over
+        its own (an extension's critic optimiser settings)."""
         network = EncoderAndPredictor(
             encoder_architecture,
             self.embedding_architecture,
@@ -111,15 +147,17 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
             self.n_predictors,
         )
         params: FrozenDict[str, Any] = FrozenDict(network.init(key, *inputs))
-        rates = {
-            "encoder": encoder_learning_rate,
-            "predictor": self.predictor_learning_rate,
+        own = {"max_grad_norm": self.max_grad_norm, "eps": self.adam_eps}
+        settings = {
+            "encoder": {"learning_rate": encoder_learning_rate, **own},
+            "predictor": {
+                "learning_rate": self.predictor_learning_rate,
+                **own,
+                **predictor_settings,
+            },
         }
         tx = optax.multi_transform(
-            {
-                part: get_adam_tx(rate, self.max_grad_norm, eps=self.adam_eps)
-                for part, rate in rates.items()
-            },
+            {part: get_adam_tx(**options) for part, options in settings.items()},
             FrozenDict(path_aware_map(lambda path, _: path[1], params)),
         )
         return LoadedTrainState.create(

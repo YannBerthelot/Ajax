@@ -1,12 +1,14 @@
 """Replay rings sized to the run.
 
-A ring holds, per env, the rows its run writes, at most its capacity's: a
-short run reserves no memory it never fills. Until it wraps, a ring keeps
-row a at slot a whatever its length, so it holds what a ring of the full
-capacity would, and a resumed run lengthens the ring of an earlier, shorter
-call to the uninterrupted run's. The world models' replays (DreamerV3,
-TD-MPC2) and the replay agents' (ReplayAgent.replay_length) follow these
-rules.
+A ring holds, per env, the rows its run writes up to its horizon (train's
+total_timesteps), at most its capacity's: a short run reserves no memory it
+never fills, and a run in calls allocates its ring in its first call and
+never grows it, so its calls run the same programs. Until it wraps, a ring
+keeps row a at slot a whatever its length, so it holds what a ring of the
+full capacity would, and a resumed run lengthens the ring of an earlier,
+shorter run (one given a nearer horizon) to the uninterrupted run's. The
+world models' replays (DreamerV3, TD-MPC2) and the replay agents'
+(ReplayAgent.replay_length) follow these rules.
 """
 
 from __future__ import annotations

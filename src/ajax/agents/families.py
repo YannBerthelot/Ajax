@@ -48,10 +48,17 @@ from ajax.agents.base import (
     ActorCritic,
     extra_positional_arguments,
     named_arguments,
+    one_member,
     unknown_argument,
     warn_widths_without_activation,
 )
-from ajax.agents.loop import LOOP_PHASES, Evaluation, TrainLoop
+from ajax.agents.loop import (
+    LOOP_PHASES,
+    Evaluation,
+    TrainLoop,
+    Update,
+    with_actor_metrics_slot,
+)
 from ajax.agents.presets import presets_of
 from ajax.agents.recurrent import (
     NI_FEATURES,
@@ -71,12 +78,15 @@ from ajax.agents.recurrent import make_replay_buffer as make_recurrent_replay_bu
 from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
+from ajax.buffers.successors import check_final_observations
 from ajax.buffers.utils import (
+    BEHAVIOUR_FIELDS,
     count_replay_rows,
     get_buffer,
     grow_replay,
     mean_of_written_rows,
     min_replay_rows,
+    placed_replay,
 )
 from ajax.controller import (
     ExecutedActionMaps,
@@ -96,6 +106,7 @@ from ajax.environments.utils import (
 )
 from ajax.evaluate import ValueEstimate, policy_returns
 from ajax.extensions.base import Extension, ExtensionStack, holds_expert
+from ajax.interrupt import SAVE_SECONDS
 from ajax.logging.progress import Evaluations
 from ajax.networks.memory import (
     MemoryConfig,
@@ -110,6 +121,7 @@ from ajax.networks.networks import (
     state_value,
     with_torch_linear_layers,
 )
+from ajax.networks.sharing import mirror_shared_encoder
 from ajax.policy import Policy, PolicyParts, evaluation_policy
 from ajax.random_keys import split_by_index
 from ajax.render import animation_suffix, render_episode
@@ -130,6 +142,18 @@ ACTOR_CRITIC_ARGS = frozenset(
 ).difference({"self"})
 #: What an agent gives BellmanPretrain: its discount, its memory flag and
 #: its family's critic step without extensions (ReplayAgent.extension_values).
+#: Why a sweep refuses a number construction builds into the optimisers
+#: (ActorCritic.unsweepable): a member would step with the agent's own.
+KEPT_IN_OPTIMISERS = (
+    "construction builds it into the optimisers, which no member rebuilds yet"
+    " (derived_at_construction)."
+)
+#: Why a sweep refuses the length of a linear schedule.
+SCHEDULE_LENGTH = (
+    "the schedule clamps its length with Python's max while the program is"
+    " built (ajax.schedule)."
+)
+
 BELLMAN_CONTEXT = frozenset(
     {"gamma", "recurrent", "reward_scale", "update_target_fn", "update_value_fn"}
 )
@@ -293,7 +317,6 @@ class AdamEpsilon:
 
     adam_eps: float = 1e-8
 
-    sweepable: ClassVar[frozenset[str]] = frozenset({"adam_eps"})
     derived_at_construction: ClassVar[Mapping[str, tuple]] = MappingProxyType(
         {
             "adam_eps": (
@@ -370,6 +393,9 @@ class ObservationNormalization:
     sweepable: ClassVar[frozenset[str]] = frozenset(
         {"normalize_observations", "observation_clip"}
     )
+    switched_off_when_built_on: ClassVar[frozenset[str]] = frozenset(
+        {"normalize_observations"}
+    )
 
     def sweepable_fields(self) -> frozenset[str]:
         fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
@@ -415,6 +441,9 @@ class RewardNormalization:
     #: A sweep switches it per member (0 or 1), every member keeping the
     #: statistics.
     sweepable: ClassVar[frozenset[str]] = frozenset({"normalize_rewards"})
+    switched_off_when_built_on: ClassVar[frozenset[str]] = frozenset(
+        {"normalize_rewards"}
+    )
 
     def sweepable_fields(self) -> frozenset[str]:
         # The env wrapper discounts the return it divides by with the gamma
@@ -555,16 +584,17 @@ class EntropyTemperature:
     alpha_init: float = 1.0
     target_entropy_per_dim: Schedule = -1.0
     alpha_update_start: int = 0
-    #: The numbers a sweep may vary (ActorCritic.sweepable).
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {"alpha_learning_rate", "alpha_init", "target_entropy_per_dim"}
-    )
+    #: Beside its numbers, the learning rate a sweep may vary
+    #: (ActorCritic.sweepable): None, the actor's, is no number to sweep.
+    sweepable: ClassVar[frozenset[str]] = frozenset({"alpha_learning_rate"})
     #: Set on ReplayAgent.before_env_steps's copy alone.
     ignores_update_starts: ClassVar[bool] = False
     #: The timestep before which the loop calling this copy's update runs
     #: none (ReplayAgent.from_update_start): a start at or before it is
     #: reached at every update.
     first_update_timestep: ClassVar[int] = 0
+    #: Set on ReplayAgent.without_actor_steps's copy alone.
+    leaves_actor_out: ClassVar[bool] = False
 
     @property
     def alpha_args(self: Any) -> AlphaConfig:
@@ -592,8 +622,9 @@ class EntropyTemperature:
     ) -> Union[bool, jax.Array]:
         """Whether the temperature's step counts at timestep: from
         alpha_update_start on (update_steps.reached), never while an
-        extension sets the temperature itself (MEW)."""
-        if extensions.sets_temperature:
+        extension sets the temperature itself (MEW) or on a gradient step
+        leaving the actor out (ReplayAgent.without_actor_steps)."""
+        if extensions.sets_temperature or self.leaves_actor_out:
             return False
         if self.ignores_update_starts:
             return True
@@ -617,11 +648,16 @@ class PolicyUpdateStart:
     ignores_update_starts: ClassVar[bool] = False
     #: As EntropyTemperature's (ReplayAgent.from_update_start).
     first_update_timestep: ClassVar[int] = 0
+    #: As EntropyTemperature's (ReplayAgent.without_actor_steps).
+    leaves_actor_out: ClassVar[bool] = False
 
     def policy_update_due(self, timestep: Any) -> Union[bool, jax.Array]:
         """Whether the actor's step counts at timestep: from
         policy_update_start on (update_steps.reached); the Python True, with
-        no gate, where every update comes after it."""
+        no gate, where every update comes after it; the Python False on a
+        gradient step leaving the actor out (ReplayAgent.without_actor_steps)."""
+        if self.leaves_actor_out:
+            return False
         if self.ignores_update_starts:
             return True
         if self.policy_update_start <= self.first_update_timestep:
@@ -728,10 +764,22 @@ class DeclaredAgent(ActorCritic):
 
     #: The action spaces the algorithm acts in: "continuous", "discrete", "any".
     action_space: ClassVar[str] = "continuous"
+    #: Its loop (make_context's TrainLoop) stops on train's checkpoint_path.
+    stops_between_chunks: ClassVar[bool] = True
 
     #: Arguments an agent no longer takes, each with what replaces it: passing
     #: one raises with that, not as an unknown argument.
     removed_arguments: ClassVar[Mapping[str, str]] = MappingProxyType({})
+
+    #: Numbers a sweep refuses (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "weight_decay": (
+                "construction builds it into the optimisers, whose chain takes a"
+                " decay step only above 0; no member rebuilds them yet."
+            )
+        }
+    )
 
     def __new__(cls, *positional: Any, **kwargs: Any) -> Self:
         # Python's own TypeError names an unknown argument and nothing else.
@@ -1043,13 +1091,13 @@ class DeclaredAgent(ActorCritic):
         its (state, out)), acting in the environment's units exactly as the
         agent's evaluation acts (ajax.policy.Policy)."""
         agent_state = _train_state(agent_state)
-        seeds = int(jax.tree.leaves(agent_state)[0].shape[0])
+        seeds = int(jax.tree.leaves(agent_state.rng)[0].shape[0])
         if not 0 <= seed_index < seeds:
             raise IndexError(
                 f"seed_index={seed_index}, but the state holds {seeds} seed(s):"
                 f" 0 to {seeds - 1}."
             )
-        one_seed = jax.tree.map(lambda leaf: leaf[seed_index], agent_state)
+        one_seed = one_member(agent_state, seed_index)
         return Policy(self.policy_parts(), one_seed)
 
     @named_arguments
@@ -1278,6 +1326,7 @@ class DeclaredAgent(ActorCritic):
             expert_policy=self.expert,
             offline_data=offline_data,
             unroll_ticks=getattr(self, "unrolls_ticks", False),
+            stop=getattr(self, "stops_on", None),
         )
         context = TrainContext(
             **configs,
@@ -1341,8 +1390,9 @@ class ReplayAgent(
 ):
     """An off-policy agent on a replay of transitions
     (TrainLoop.off_policy): one step per env per iteration and, from
-    learning_starts, one update every train_frequency steps; offline
-    (train_offline) one update per iteration on a replay of the dataset.
+    learning_starts, gradient_steps updates every train_frequency steps;
+    offline (train_offline) one update per iteration on a replay of the
+    dataset.
 
     Beyond DeclaredAgent's names, the family reads
     buffer_size, batch_size and learning_starts, which every
@@ -1352,8 +1402,9 @@ class ReplayAgent(
 
     Args:
         buffer_size: The replay's capacity, in transitions. A run reserves
-            memory for the rows it writes, at most buffer_size // n_envs per
-            env, so a short run's replay is small (ajax.buffers.ring).
+            memory for the rows it writes up to its horizon
+            (total_timesteps), at most buffer_size // n_envs per env, so a
+            short run's replay is small (ajax.buffers.ring).
         batch_size: The rows each update samples.
         learning_starts: The env steps collected before the first update
             (0: none).
@@ -1362,12 +1413,48 @@ class ReplayAgent(
             each tick whose steps collected reach a multiple of it
             (update_steps.reaches_multiple); 1, the default, every tick. An
             evaluation between two updates logs the last one's metrics.
+        gradient_steps: The updates on each tick that trains, each on a
+            batch it samples on a key of its own, as SB3's gradient_steps:
+            at train_frequency 1 and one env, the updates per env step, the
+            replay ratio of D'Oro et al. (2023) and REDQ's G. The logs keep
+            the tick's last update's metrics, and the extensions'
+            post_update runs once a tick, after it, as after DQN's
+            n_gradient_steps. Pretraining and an offline iteration update
+            once.
+        gradient_steps_repeat: What a tick's gradient steps before its last
+            repeat: "update", the whole update; "critic", the update with
+            the actor's and the temperature's steps left out
+            (without_actor_steps), so that the actor steps once a tick, as
+            in REDQ (Chen et al., 2021). The critics' targets then follow
+            the agent's own rule: SAC's step after every critic step, TD3's
+            with its actor, whose policy_delay counts every update. Only an
+            actor-critic gating its actor (policy_update_due) takes it.
+        replay_on_host: Keep the replay's rows in pinned host memory
+            instead of the accelerator's (ajax.buffers.host): the same
+            batches for the same keys, each copied to the device as it is
+            sampled, which then holds the working set only, so more runs
+            share a GPU. Code reading the rows outside the replay's add and
+            sample (DAgger's passes, MEW's recent rewards, the expert share
+            an expert-guided run logs) refuses a host ring as it compiles.
+        replay_final_share: The replay stores each observation once
+            (ajax.buffers.successors): a row's next observation is read off
+            the next row's, and the rows whose next observation differs (an
+            episode a time limit cut, a dataset's terminal row) keep theirs
+            among final observations kept for this share of the ring's rows
+            (and for every row of a ring of at most 4096 rows per env).
+            Its batches are those of a replay storing next_obs whole; a run
+            whose rows need more final observations is refused at the end
+            of its call. None: each row stores its next_obs.
     """
 
     buffer_size: int
     batch_size: int
     learning_starts: int
     train_frequency: int = 1
+    gradient_steps: int = 1
+    gradient_steps_repeat: Literal["update", "critic"] = "update"
+    replay_on_host: bool = False
+    replay_final_share: Optional[float] = 0.02
 
     replays_transitions = True
     # A dataset's next action, which its replay keeps for a reader (TargetBC);
@@ -1430,8 +1517,100 @@ class ReplayAgent(
         online.first_update_timestep = self.update_start()
         return online
 
+    def without_actor_steps(self) -> Any:
+        """The agent as a tick's gradient steps before its last update it
+        under gradient_steps_repeat "critic": policy_update_due and
+        temperature_update_due are the Python False, so its update steps
+        the critics alone and keeps no actor step (one computed for the
+        temperature, as SAC's, is dropped). A copy, as before_env_steps's."""
+        critics_alone: Any = copy.copy(self)
+        critics_alone.leaves_actor_out = True
+        return critics_alone
+
+    def tick_update(
+        self, online: Any, context: TrainContext, gradient_steps: int
+    ) -> Update:
+        """The update of a tick that trains: online's, gradient_steps times
+        (update_steps.scan_on_indexed_keys), the steps before the last on
+        without_actor_steps's copy under gradient_steps_repeat "critic",
+        each followed by the actor's copy of a shared encoder taken from
+        the critic (the loop's post_update follows the last)."""
+
+        def updating(agent: Any) -> Callable[[Any, Any], tuple[Any, Any]]:
+            return lambda agent_state, _: agent.update(agent_state, context)
+
+        if gradient_steps == 1:
+            return updating(online)
+        earlier = online
+        if self.gradient_steps_repeat == "critic":
+            earlier = online.without_actor_steps()
+
+        def earlier_step(agent_state: Any, _: Any) -> tuple[Any, Any]:
+            agent_state, aux = earlier.update(agent_state, context)
+            return mirror_shared_encoder(agent_state), aux
+
+        def update(agent_state: Any, _transition: Any) -> tuple[Any, Any]:
+            # The steps' scan carries one structure, but an update skipping
+            # its actor's step (a policy delay, each earlier step under
+            # "critic") writes the slot of the actor's last metrics
+            # (update_steps.run_actor_if): the state gets it first, as the
+            # loop's one_update reads it, and an agent keeping no actor
+            # metrics drops it after.
+            slotted = with_actor_metrics_slot(
+                agent_state, lambda state: earlier.update(state, context)[0]
+            )
+            stepped, aux = update_steps.scan_on_indexed_keys(
+                earlier_step, slotted, gradient_steps, updating(online)
+            )
+            if agent_state.last_actor_metrics is None:
+                if not online.keeps_actor_metrics():
+                    stepped = stepped.replace(last_actor_metrics=None)
+            return stepped, aux
+
+        return update
+
     def _build_family(self) -> None:
+        if self.gradient_steps < 1:
+            raise ValueError(
+                f"gradient_steps is at least 1, got {self.gradient_steps}."
+            )
+        repeat = self.gradient_steps_repeat
+        if repeat not in ("update", "critic"):
+            raise ValueError(
+                f"gradient_steps_repeat is 'update' or 'critic', got {repeat!r}."
+            )
+        if repeat == "critic" and not isinstance(self, PolicyUpdateStart):
+            raise ValueError(
+                f"{self.name} has no actor step to leave out of its gradient"
+                " steps: gradient_steps_repeat='critic' takes an actor-critic;"
+                " 'update' repeats its whole update."
+            )
+        self._refuse_unrecorded_behaviour()
         self.buffer = self.make_replay_buffer()
+
+    def _refuse_unrecorded_behaviour(self) -> None:
+        """Refuse an extension asking for the distribution each row's action
+        was drawn from (BEHAVIOUR_FIELDS, which supported_buffer_fields lists
+        where the actor is a tanh-squashed Gaussian) where a row holds no
+        single draw of it: a window replayed through the actor's memory, or
+        an n-step row, which sums the steps of several actions."""
+        asked = sorted(
+            BEHAVIOUR_FIELDS.intersection(self.extension_stack.buffer_fields())
+        )
+        n_step = getattr(self, "n_step", 1)
+        reasons = [
+            *(
+                ["its networks have memory"]
+                if self.network_args.memory is not None
+                else []
+            ),
+            *([f"its rows sum n_step={n_step} steps"] if n_step > 1 else []),
+        ]
+        if asked and reasons:
+            raise ValueError(
+                f"{self.name} cannot store {asked}, the distribution of each"
+                f" row's action: {' and '.join(reasons)}."
+            )
 
     def evaluation_kwargs(self) -> dict[str, Any]:
         """DeclaredAgent's, and what each evaluation logs of the replay
@@ -1442,6 +1621,19 @@ class ReplayAgent(
 
     def make_replay_buffer(self) -> BufferType:
         return get_buffer(self.buffer_size, self.batch_size, self.n_envs)
+
+    def sweepable_fields(self) -> frozenset[str]:
+        # The share sizes the replay's arrays, which every member shares.
+        fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
+        return fields.difference({"replay_final_share"})
+
+    def train(self, *args: Any, **kwargs: Any) -> Any:
+        """ActorCritic's, refusing a result whose replay overwrote final
+        observations its rows still needed (replay_final_share)."""
+        state, out = super().train(*args, **kwargs)  # type: ignore[misc]
+        replay = state.collector_state.buffer_state
+        check_final_observations(replay, self.replay_final_share)
+        return state, out
 
     def replay_window(self) -> Optional[int]:
         """The rows one replayed sample spans; None: rows alone."""
@@ -1456,20 +1648,41 @@ class ReplayAgent(
         capacity = self.buffer_size // self.n_envs
         return count_ring_rows(rows_per_env + 1, capacity, minimum)
 
+    def _prepare_call(
+        self,
+        state: Any,
+        n_timesteps: int,
+        start: int,
+        horizon: int,
+        train_options: dict,
+    ) -> tuple[Any, dict]:
+        """ActorCritic's, a call that trains sizing its replay for the run's
+        horizon, as OwnReplayAgent's does: a run in calls allocates it in
+        its first call and never grows it, so each call of the same length
+        runs the same programs (a ring of another length is another program
+        to compile) and copies no ring. A 0-step call (a checkpoint
+        skeleton) keeps its ring."""
+        to_horizon = horizon - start if n_timesteps else 0
+        return super()._prepare_call(state, to_horizon, start, horizon, train_options)
+
     def resumed_state(self, state: Any, n_timesteps: int, train_options: dict) -> Any:
-        """state, its replay grown to the uninterrupted run's ring
-        (replay_length) where it is shorter: the call writes one row per env
-        and tick, none offline. A shorter ring that has overwritten rows is
-        refused (size_ring)."""
+        """state, its replay where replay_on_host keeps it and grown to the
+        uninterrupted run's ring (replay_length) where it is shorter: the
+        run writes one row per env and tick of the n_timesteps to its
+        horizon (_prepare_call), none offline. A shorter ring that has
+        overwritten rows is refused (size_ring)."""
         collector = state.collector_state
-        held, written = count_replay_rows(collector.buffer_state)
+        # Moved first: a ring grows where the run keeps it.
+        replay = placed_replay(collector.buffer_state, self.replay_on_host)
+        held, written = count_replay_rows(replay)
         offline = train_options.get("offline_data") is not None
         ticks = 0 if offline else n_timesteps // self.n_envs
         wanted = self.replay_length(written + ticks)
         rows = size_ring(held, written, wanted, "buffer_size")
-        if rows == held:
+        if rows != held:
+            replay = grow_replay(replay, rows, self.replay_final_share)
+        if replay is collector.buffer_state:
             return state
-        replay = grow_replay(collector.buffer_state, rows)
         return state.replace(collector_state=collector.replace(buffer_state=replay))
 
     def stores_state(self) -> bool:
@@ -1501,7 +1714,14 @@ class ReplayAgent(
             include_raw_next_obs="raw_next_obs" in fields,
             include_return_to_go="return_to_go" in fields,
             include_next_action="next_action" in fields,
+            include_behaviour=BEHAVIOUR_FIELDS.intersection(fields),
             include_is_expert=stored,
+            replay_on_host=self.replay_on_host,
+            replay_final_share=(
+                None
+                if any(e.rewrites_last_observation for e in loop.extensions)
+                else self.replay_final_share
+            ),
             **options,
         )
 
@@ -1538,11 +1758,12 @@ class ReplayAgent(
         )
         recurrent = context.recurrent
         offline = self.before_env_steps()
-        # Offline, every tick updates and the timestep counts the updates.
+        # Offline, every tick updates once and the timestep counts the updates.
         online = self.from_update_start() if loop.offline_data is None else self
+        steps = self.gradient_steps if loop.offline_data is None else 1
         return loop.off_policy(
             partial(self.init, context=context),
-            lambda agent_state, _transition: online.update(agent_state, context),
+            self.tick_update(online, context, steps),
             self.update_start(),
             uniform_steps=self.uniform_steps(),
             recurrent=recurrent,
@@ -2228,6 +2449,8 @@ class OwnReplayAgent(DeclaredAgent):
         precision: Optional[str] = None,
         runs_at_once: Optional[int] = None,
         unroll_ticks: bool = False,
+        checkpoint_path: Optional[str] = None,
+        checkpoint_every: float = SAVE_SECONDS,
         **kwargs: Any,
     ) -> tuple[Any, Any]:
         """ActorCritic.train, then check_run at the tick the call ended at:
@@ -2247,9 +2470,14 @@ class OwnReplayAgent(DeclaredAgent):
             precision=precision,
             runs_at_once=runs_at_once,
             unroll_ticks=unroll_ticks,
+            checkpoint_path=checkpoint_path,
+            checkpoint_every=checkpoint_every,
             **kwargs,
         )
-        self.check_run(state, self.call_end_tick)
+        # A checkpointed call's own calls check (an interrupted one ended early).
+        stopped = self.stops_on is not None and self.stops_on.stopped_at is not None
+        if checkpoint_path is None and not stopped:
+            self.check_run(state, self.call_end_tick)
         return state, out
 
     def make_train(

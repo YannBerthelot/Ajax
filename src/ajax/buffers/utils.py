@@ -4,23 +4,39 @@ import chex
 import flashbax as fbx
 import jax
 import jax.numpy as jnp
+import numpy as np
+from flashbax.buffers import trajectory_buffer
 from flashbax.buffers.trajectory_buffer import (
     TrajectoryBufferSample,
-    TrajectoryBufferState,
 )
 from flashbax.buffers.trajectory_buffer import init as init_ring
 from jax.tree_util import Partial as partial
 
+from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
+from ajax.buffers.successors import (
+    FINAL_SLOT,
+    OBSERVATION_FIELDS,
+    PackedPixels,
+    ReplayState,
+    empty_finals,
+    final_rows,
+    has_own_layout,
+    pack_rows,
+    packs_pixels,
+    read_rows,
+    record_successors,
+    stores_obs_once,
+)
 from ajax.controller import feature_width
 from ajax.environments.utils import check_env_is_gymnax, get_state_action_shapes
-from ajax.random_keys import derive_key
+from ajax.random_keys import derive_key, split_carry_first
 from ajax.state import EnvironmentConfig
 from ajax.types import BufferType, NormalizationInfo
 from ajax.utils import REWARD_CLIP, online_normalize
 
 
 @chex.dataclass(frozen=True)
-class TwoBufferState(TrajectoryBufferState):
+class TwoBufferState(ReplayState):
     """A replay's ring, which collection writes and evicts from, beside a ring
     of rows that stay for the whole run (RLPD's offline buffer, DDPGfD's
     demonstrations). The readers of a replay see the first ring; sampling
@@ -44,17 +60,61 @@ def written_rows(buffer_state: Any) -> jax.Array:
 
 
 def empty_ring_like(buffer_state: Any, rows_per_env: int) -> Any:
-    """An empty ring of rows_per_env rows, with buffer_state's fields."""
+    """An empty ring of rows_per_env rows, with buffer_state's row fields,
+    each row keeping its next observation whole (ajax.buffers.successors):
+    rows written in one go (a dataset, an expert's prefill) seldom follow
+    each other."""
 
     def empty(values: jax.Array) -> jax.Array:
         shape = (values.shape[0], rows_per_env, *values.shape[2:])
         return jnp.zeros(shape, values.dtype)
 
-    return buffer_state.replace(
-        experience=jax.tree.map(empty, buffer_state.experience),
+    state = buffer_state.replace(
+        experience=jax.tree.map(empty, row_schema(buffer_state)),
         current_index=jnp.zeros_like(buffer_state.current_index),
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
+    if isinstance(state, ReplayState):
+        state = state.replace(finals=None, pixels=None)
+    return state
+
+
+def whole_rows(buffer_state: Any) -> dict:
+    """Every slot's fields, each row with its next_obs (rebuilt where the
+    ring takes it from the next row), over the seed axes of current_index:
+    the ring as a replay storing next_obs whole holds it. Host-side."""
+    if not has_own_layout(buffer_state):
+        return dict(buffer_state.experience)
+
+    def one(state: Any) -> dict:
+        n_envs, held = jax.tree.leaves(state.experience)[0].shape[:2]
+        rows = read_rows(state, jnp.arange(n_envs * held).reshape(n_envs, held))
+        # A slot not written yet holds zeros, as a stored ring's does.
+        written = state.is_full | (jnp.arange(held) < state.current_index)
+        next_obs = rows["next_obs"]
+        mask = written.reshape((1, held) + (1,) * (next_obs.ndim - 2))
+        return {**rows, "next_obs": jnp.where(mask, next_obs, jnp.zeros_like(next_obs))}
+
+    for _ in range(jnp.ndim(buffer_state.current_index)):
+        one = jax.vmap(one)
+    return one(buffer_state)
+
+
+def row_schema(buffer_state: Any) -> dict:
+    """The fields a replay's writers give each row, by a value of their shape
+    and dtype: its ring's, with ``next_obs`` where the ring takes it from
+    the next row and observations unpacked where it packs them
+    (ajax.buffers.successors)."""
+    experience: dict = dict(buffer_state.experience)
+    if FINAL_SLOT in experience:
+        del experience[FINAL_SLOT]
+        experience["next_obs"] = experience["obs"]
+    if packs_pixels(buffer_state):
+        width = buffer_state.pixels.width
+        for name in OBSERVATION_FIELDS:
+            shape = (*experience[name].shape[:-1], width)
+            experience[name] = jax.ShapeDtypeStruct(shape, jnp.bool_)
+    return experience
 
 
 def with_retained_rows(
@@ -67,6 +127,7 @@ def with_retained_rows(
         experience=buffer_state.experience,
         current_index=buffer_state.current_index,
         is_full=buffer_state.is_full,
+        finals=getattr(buffer_state, "finals", None),
         retained=retained,
         share=share,
     )
@@ -84,6 +145,9 @@ def sample_two_buffers(
         return TrajectoryBufferSample(experience=online)
     retained_key = derive_key(key, "retained_rows")
     retained = sample(state.retained, retained_key).experience
+    if REPLAY_SLOT in retained:
+        # Below the first ring's slots, which name other rows.
+        retained = {**retained, REPLAY_SLOT: -1 - retained[REPLAY_SLOT]}
     size = jax.tree.leaves(online)[0].shape[0]
     if state.share is None:
         kept, written = written_rows(state.retained), written_rows(state)
@@ -147,6 +211,83 @@ def n_step_rows(
     return rows
 
 
+def rows_on_host(buffer_state: Any) -> bool:
+    """Whether a replay keeps its rows in host memory (ajax.buffers.host)."""
+    return is_on_host(jax.tree.leaves(buffer_state.experience)[0])
+
+
+def add_rows(buffer_state: Any, rows: Any) -> Any:
+    """flashbax's trajectory add of rows [n_envs, T, ...] after each env's
+    last row, on a ring in device or host memory. On the host, the rows are
+    scattered there at the slots flashbax writes, and the write position
+    advances as flashbax's does. A ring storing each observation once takes
+    the rows' next_obs apart, and one packing pixels packs the rows'
+    observations (ajax.buffers.successors)."""
+    rows = pack_rows(buffer_state, rows)
+    if stores_obs_once(buffer_state):
+        stored = {k: v for k, v in rows.items() if k != "next_obs"}
+        final_slot = buffer_state.experience[FINAL_SLOT]
+        stored[FINAL_SLOT] = jnp.zeros((*rows["obs"].shape[:2], 1), final_slot.dtype)
+        after = _add_stored_rows(buffer_state, stored)
+        return record_successors(buffer_state, after, rows)
+    return _add_stored_rows(buffer_state, rows)
+
+
+def _add_stored_rows(buffer_state: Any, rows: Any) -> Any:
+    """add_rows of rows holding the ring's own fields."""
+    if not rows_on_host(buffer_state):
+        return trajectory_buffer.add(buffer_state, rows)
+    chex.assert_trees_all_equal_dtypes(rows, buffer_state.experience)
+    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+    length = jax.tree.leaves(rows)[0].shape[1]
+    slots = (jnp.arange(length) + buffer_state.current_index) % held
+    envs = jnp.repeat(jnp.arange(n_envs), length)
+
+    def write(ring: jax.Array, values: jax.Array) -> jax.Array:
+        values = values.reshape(n_envs * length, *values.shape[2:])
+        return host_scatter(ring, envs, jnp.tile(slots, n_envs), values)
+
+    index = buffer_state.current_index + length
+    return buffer_state.replace(
+        experience=jax.tree.map(write, buffer_state.experience, rows),
+        current_index=index % held,
+        is_full=buffer_state.is_full | (index >= held),
+    )
+
+
+def drawn_rows(
+    buffer_state: Any, key: jax.Array, batch_size: int, length: int
+) -> jax.Array:
+    """The rows flashbax's trajectory sample (period 1) reads for key, as
+    the flat index env * C + slot of each window's rows, [batch_size,
+    length]: its draws, in its order, from its keys (its two splits, each
+    split(key)[1], are fold_in(key, 1) under partitionable threefry)."""
+    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+    max_time = jnp.where(buffer_state.is_full, held, buffer_state.current_index)
+    head = jnp.where(buffer_state.is_full, buffer_state.current_index, 0)
+    max_start = max_time - length
+    num_valid_items = jnp.where(max_start >= 0, max_start + 1, 0)
+    key, items_key = split_carry_first(key, 1)
+    _, batch_key = split_carry_first(key, 1)
+    item = jax.random.randint(items_key, (batch_size,), 0, num_valid_items)
+    env = jax.random.randint(batch_key, (batch_size,), 0, n_envs)
+    slots = ((head + item) % held)[:, None] + jnp.arange(length)
+    return env[:, None] * held + slots % held
+
+
+#: The field a sample of rows alone adds: each row's place in its ring, slot *
+#: n_envs + env, the same each time the row is drawn, whatever its values
+#: round to. A ring's growth (size_ring) keeps it; after a wrap, the row
+#: written over the slot takes it. A draw per row seeds on it (CHEQ's masks).
+REPLAY_SLOT = "replay_slot"
+
+
+def ring_slots(buffer_state: Any) -> jax.Array:
+    """Each slot's REPLAY_SLOT, [n_envs, C], laid out as the ring's rows."""
+    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+    return jnp.arange(held)[None, :] * n_envs + jnp.arange(n_envs)[:, None]
+
+
 def get_buffer(
     buffer_size: int,
     batch_size: int,
@@ -169,6 +310,7 @@ def get_buffer(
     (batch_size, sequence_length, ...). Rows alone, a TwoBufferState also
     draws from its retained ring (:func:`sample_two_buffers`); no window
     reads one, as a run with memory refuses the extensions that write it.
+    Rows alone also hold their REPLAY_SLOT, a retained row's below 0.
 
     n_step above 1 samples rows as well, each one n_step steps long
     (:func:`n_step_rows`, at gamma), both rings' alike: a window never crosses
@@ -201,21 +343,52 @@ def get_buffer(
                 return value.astype(jnp.bool_)
             return value
 
-        return add_with_time_axis(state, jax.tree.map(kept, row, state.experience))
+        row = jax.tree.map(kept, row, row_schema(state))
+        if rows_on_host(state) or has_own_layout(state):
+            return add_rows(state, jax.tree.map(lambda x: jnp.expand_dims(x, 1), row))
+        return add_with_time_axis(state, row)
+
+    def sample_ring(
+        state: Any, key: jax.Array, numbered: bool = False
+    ) -> TrajectoryBufferSample:
+        # numbered: each row also holds its REPLAY_SLOT, read by the draw
+        # that reads the row (a second draw would reuse the key).
+        if has_own_layout(state):  # flashbax's draws, read back as stored
+            rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
+            experience = read_rows(state, rows)
+            if numbered:
+                experience[REPLAY_SLOT] = ring_slots(state).reshape(-1)[rows]
+            return TrajectoryBufferSample(experience=experience)
+        if not rows_on_host(state):
+            if numbered:  # a field of the slots, gathered with the rows
+                slots = {REPLAY_SLOT: ring_slots(state)}
+                state = state.replace(experience={**state.experience, **slots})
+            return buffer.sample(state, key)
+        # A ring in host memory: flashbax's draws, the rows read there.
+        rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
+        experience = jax.tree.map(
+            lambda ring: host_gather(ring, rows), state.experience
+        )
+        if numbered:
+            experience[REPLAY_SLOT] = ring_slots(state).reshape(-1)[rows]
+        return TrajectoryBufferSample(experience=experience)
 
     if sequence_length is not None:
 
         def sample_windows(state: Any, key: jax.Array) -> TrajectoryBufferSample:
-            experience = buffer.sample(state, key).experience
+            experience = sample_ring(state, key).experience
             return TrajectoryBufferSample(experience=as_read(experience))
 
         return buffer.replace(add=add_fn, sample=sample_windows)  # type: ignore[attr-defined]
+
+    def numbered_ring(state: Any, key: jax.Array) -> TrajectoryBufferSample:
+        return sample_ring(state, key, numbered=True)
 
     def sample_rows(
         state: Any, key: jax.Array, reward_stats: Optional[NormalizationInfo] = None
     ) -> TrajectoryBufferSample:
         # (B, n_step, ...)
-        experience = sample_two_buffers(buffer.sample, state, key).experience
+        experience = sample_two_buffers(numbered_ring, state, key).experience
         if n_step > 1:
             rows = n_step_rows(experience, gamma, reward_stats)
         else:
@@ -231,8 +404,9 @@ def get_buffer(
 def stored_observation_dtype(env_args: EnvironmentConfig) -> Any:
     """The dtype a replay keeps its observations in: bool where the env's
     observation space is boolean (MinAtar's images) and the replay keeps the
-    env's own observations, a quarter of float32's memory for the same
-    values, 0.0 and 1.0 (as_read reads them back); float32 otherwise, for
+    env's own observations, the same values, 0.0 and 1.0 (as_read reads
+    them back), which init_buffer then keeps 8 cells to a byte
+    (PackedPixels: a 32nd of float32's memory); float32 otherwise, for
     observations normalised or extended with feature columns and every other
     space."""
     if env_args.store_normalized_obs or feature_width(env_args):
@@ -283,11 +457,16 @@ def count_replay_rows(buffer_state: Any) -> tuple[int, int]:
     return held, int(jnp.max(written))
 
 
-def grow_replay(buffer_state: Any, rows: int) -> Any:
+def grow_replay(
+    buffer_state: Any, rows: int, final_share: Optional[float] = None
+) -> Any:
     """A replay that has overwritten none of its rows, its ring lengthened to
     rows per env: row a stays at slot a, so it is the ring a replay of rows
     per env holds after the same rows; a ring filled exactly writes its next
-    row past its old end. Host-side, before a resumed run."""
+    row past its old end. A ring storing each observation once keeps the
+    final observations a ring of rows per env keeps at final_share (none
+    overwritten either, so each stays where that ring holds it). Host-side,
+    before a resumed run."""
     index = jnp.asarray(buffer_state.current_index)
     held, _ = count_replay_rows(buffer_state)
     axis = jnp.ndim(index) + 1
@@ -295,13 +474,67 @@ def grow_replay(buffer_state: Any, rows: int) -> Any:
     def pad(values: jax.Array) -> jax.Array:
         widths = [(0, 0)] * jnp.ndim(values)
         widths[axis] = (0, rows - held)
+        if is_on_host(values):  # padded in NumPy: never staged on the device
+            return jax.device_put(np.pad(np.asarray(values), widths), values.sharding)
         return jnp.pad(values, widths)
 
-    return buffer_state.replace(
+    grown = buffer_state.replace(
         experience=jax.tree.map(pad, buffer_state.experience),
         current_index=jnp.where(buffer_state.is_full, held, index).astype(index.dtype),
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
+    if not stores_obs_once(buffer_state) or final_share is None:
+        return grown
+    finals = buffer_state.finals
+    extra = final_rows(rows, final_share) - finals.owner.shape[axis]
+
+    def lengthen(values: jax.Array, fill: int) -> jax.Array:
+        widths = [(0, 0)] * jnp.ndim(values)
+        widths[axis] = (0, extra)
+        return jnp.pad(values, widths, constant_values=fill)
+
+    return grown.replace(
+        finals=finals.replace(
+            values=lengthen(finals.values, 0), owner=lengthen(finals.owner, -1)
+        )
+    )
+
+
+def placed_replay(buffer_state: Any, on_host: bool) -> Any:
+    """buffer_state with its rows in host memory (on_host) or on the device,
+    for a resumed run whose state may come from either; buffer_state itself
+    when they already are there. Host-side."""
+    if rows_on_host(buffer_state) == on_host:
+        return buffer_state
+    space = HOST if on_host else jax.memory.Space.Device
+    return buffer_state.replace(
+        experience=jax.device_put(buffer_state.experience, space)
+    )
+
+
+#: The fields a replay row may keep of the distribution its stored action was
+#: drawn from, the behaviour policy an off-policy correction reweights
+#: (Retrace's traces, ReF-ER's and V-trace's ratios). An agent whose actor is
+#: a tanh-squashed diagonal Gaussian stores those an extension names in its
+#: buffer_fields, in agent units, as the actor that acted built them:
+#: - behaviour_loc, behaviour_log_scale: the pre-tanh Gaussian's mean and log
+#:   standard deviation, [action_dim] each (gSDE's: the Gaussian of one step,
+#:   whose log-prob it trains on);
+#: - behaviour_log_prob: the actor's log-density of the stored action, the
+#:   tanh's Jacobian included (REDQ's and ASAC's guarded one), summed over the
+#:   action's dimensions, [1].
+#: A row stores an action the actor drew, the uniform warm-up's draw, or
+#: another, and holds respectively the actor's three values; NaN, NaN and
+#: -action_dim * log 2 (the uniform density on [-1, 1]^action_dim); or NaN in
+#: all three. Which draw a row stores is read off its bits, a continuous draw
+#: being unique: an expert's or a warm-up chooser's action, one an action,
+#: transform_action or choose_replay_action extension put there, and the
+#: rows of a prefill or a dataset hold NaN. Gain mode, a residual policy and
+#: CHEQ store the draw itself, executing another action made from it: that
+#: draw's values.
+BEHAVIOUR_FIELDS = frozenset(
+    {"behaviour_loc", "behaviour_log_scale", "behaviour_log_prob"}
+)
 
 
 def init_buffer(
@@ -316,7 +549,10 @@ def init_buffer(
     include_next_action: bool = False,
     include_policy_action: bool = False,
     include_seam: bool = False,
+    include_behaviour: frozenset = frozenset(),
     rows_per_env: Optional[int] = None,
+    on_host: bool = False,
+    final_share: Optional[float] = None,
 ) -> fbx.flat_buffer.TrajectoryBufferState:
     """
     Initialize the flashbax buffer state with correctly shaped dummy transitions.
@@ -341,8 +577,16 @@ def init_buffer(
       not follow in time: the last row a prefill or a dataset writes, which
       the first step collected comes after. For a replay reading a row's
       successors (:func:`n_step_rows`).
+    include_behaviour: the BEHAVIOUR_FIELDS to keep, the distribution each
+      row's action was drawn from.
     rows_per_env: the ring's length, the rows a run writes to it
       (ajax.buffers.ring); None: the buffer's capacity.
+    on_host: keep the rows in pinned host memory (ajax.buffers.host); the
+      replay's add and sample then write and read them there.
+    final_share: store each observation once (ajax.buffers.successors), a
+      row's next observation read off the next row's, with final
+      observations kept for this share of the ring's rows; None: each row
+      keeps its next_obs.
 
     A field is stored only for a reader: a row is about 40% raw
     observation, which a run without an expert never reads.
@@ -362,6 +606,11 @@ def init_buffer(
     if env_args.policy_action_dim is not None:
         action = jnp.zeros((env_args.policy_action_dim,), dtype=action_dtype)
     obsv = jnp.zeros((observation_shape[0],), stored_observation_dtype(env_args))
+    # Boolean observations (MinAtar's images) are kept 8 cells to a byte.
+    pixels = None
+    if obsv.dtype == jnp.bool_:
+        pixels = PackedPixels(width=observation_shape[0])
+        obsv = jnp.packbits(obsv)
     raw_obsv = jnp.zeros((raw_observation_shape[0],))
     reward = jnp.zeros((1,), dtype=jnp.float32)
     done = jnp.zeros((1,), dtype=jnp.float32)
@@ -390,10 +639,16 @@ def init_buffer(
         schema["policy_action"] = action
     if include_seam:
         schema["seam"] = jnp.zeros((1,), dtype=jnp.float32)
+    for name in sorted(include_behaviour):
+        width = (1,) if name == "behaviour_log_prob" else action.shape
+        schema[name] = jnp.zeros(width, dtype=jnp.float32)
     if actor_carry_dim > 0:
         # R2D2-style stored-state replay: the actor's flattened carry at
         # each step (see ajax.networks.memory.flatten_carry).
         schema["actor_carry"] = jnp.zeros((actor_carry_dim,), dtype=jnp.float32)
+    if final_share is not None:  # next_obs read off the next row
+        del schema["next_obs"]
+        schema[FINAL_SLOT] = jnp.zeros((1,), dtype=jnp.int32)
     if rows_per_env is None:
         state = buffer.init(schema)
     else:
@@ -401,7 +656,22 @@ def init_buffer(
     # flashbax allocates the ring with jnp.empty_like, uninitialised memory
     # since JAX 0.11: the rows never written (which nothing samples) then
     # differed from one run to the next, and with them a saved state's bytes.
-    return state.replace(experience=jax.tree.map(jnp.zeros_like, state.experience))
+    # Its ring, replaced unread, leaves the program (init runs jitted).
+    zeros = (lambda x: host_zeros(x.shape, x.dtype)) if on_host else jnp.zeros_like
+    state = state.replace(experience=jax.tree.map(zeros, state.experience))
+    if final_share is None and pixels is None:
+        return state
+    finals = None
+    if final_share is not None:
+        held = jax.tree.leaves(state.experience)[0].shape[1]
+        finals = empty_finals(env_args.n_envs, final_rows(held, final_share), obsv)
+    return ReplayState(
+        experience=state.experience,
+        current_index=state.current_index,
+        is_full=state.is_full,
+        finals=finals,
+        pixels=pixels,
+    )
 
 
 class ReplayBatch(NamedTuple):
@@ -429,6 +699,12 @@ class ReplayBatch(NamedTuple):
     policy_action: Optional[jax.Array] = None
     # An n-step row's gamma to the power of its steps (n_step_rows).
     bootstrap_discount: Optional[jax.Array] = None
+    # Each row's place in the replay (REPLAY_SLOT), a sample of rows alone's.
+    replay_slot: Optional[jax.Array] = None
+    # The distribution the row's action was drawn from (BEHAVIOUR_FIELDS).
+    behaviour_loc: Optional[jax.Array] = None
+    behaviour_log_scale: Optional[jax.Array] = None
+    behaviour_log_prob: Optional[jax.Array] = None
 
 
 def mean_of_written_rows(buffer_state: Any, field: str) -> jax.Array:
@@ -507,6 +783,10 @@ def as_replay_batch(
         next_action=rows.get("next_action"),
         policy_action=rows.get("policy_action"),
         bootstrap_discount=rows.get("bootstrap_discount"),
+        replay_slot=rows.get(REPLAY_SLOT),
+        behaviour_loc=rows.get("behaviour_loc"),
+        behaviour_log_scale=rows.get("behaviour_log_scale"),
+        behaviour_log_prob=rows.get("behaviour_log_prob"),
     )
 
 

@@ -64,7 +64,15 @@ ROUNDS_APART = {
 #: The values that replace halving where half changes nothing
 #: (tests/agents/test_sweep.py uses the same). PPO's ent_coef is 0 by
 #: default and its clip_range (BUILT_WITH) clips in so short a run.
-VALUES = {("PPO", "ent_coef"): 0.1, ("PPO", "clip_range"): 0.1}
+#: PQN's epsilon_end: half its 0.05 can leave every action of so short a run
+#: unchanged (CartPole's random action is the greedy one half the time).
+#: APO's clip range: a ratio that moves past 0.1 in four short updates.
+VALUES = {
+    ("PPO", "ent_coef"): 0.1,
+    ("PPO", "clip_range"): 0.1,
+    ("PQN", "epsilon_end"): 0.5,
+    ("APO", "clip_range"): 0.001,
+}
 #: The same for every agent declaring the field: a bound small enough to
 #: bind in so short a run, an eps far from the reference's 1e-8, and an
 #: on/off setting's other level, its only change.
@@ -91,10 +99,11 @@ BUILT_ON = {"normalize_observations", "normalize_rewards"}
 #: The library agents without a row, and why.
 NO_ROW = {
     "APG": "differentiates through the simulator: no row in the contract table",
-    "DreamerV3": "its own replay loop refuses a sweep (no sweepable field)",
-    "TDMPC2": "its own replay loop refuses a sweep (no sweepable field)",
+    "DreamerV3": "refuses every sweep (refuses_sweeps)",
+    "TDMPC2": "refuses every sweep (refuses_sweeps)",
     "TDMPC2MultiTask": "trains from a dataset, with its own train",
     "TDJEPA": "trains offline only (train refuses it), its fields static: no sweepable field",
+    "FB": "trains offline only (train refuses it), its fields static: no sweepable field",
 }
 
 #: What a row is built with beyond the contract table's arguments. PPO: a
@@ -107,6 +116,9 @@ BUILT_WITH: dict[str, dict[str, Any]] = {
     # Two envs, not 128: rollouts short enough for RAdam to pass the first
     # steps it takes without eps (optax.scale_by_radam's threshold of 5).
     "PQN": {"n_envs": 2},
+    # Two envs, not ten: four updates, where alpha, the reward rate's moving
+    # average rate, acts from the second (the first sets the rollout's mean).
+    "APO": {"n_envs": 2},
 }
 #: Every row's env cut at 12 steps, so bootstrap_truncations has time limits.
 SHORT_EPISODES = {

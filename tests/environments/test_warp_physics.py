@@ -9,12 +9,16 @@ of MuJoCo, so C MuJoCo is its reference):
   evaluations: SAC (off-policy), PPO and APO (on-policy), TD-MPC2 and
   DreamerV3 (model-based);
 - the contact buffer, which every world of a batch shares, holds a
-  benchmark's batch, and a batch too big for it stops the run.
+  benchmark's batch, and a batch too big for it stops the run;
+- a run trained in segments compiles its resume once: every later segment
+  runs the programs the first resume compiled.
 
 Large tests: they need a GPU, which CI's runners lack, and are skipped
 without one. On a GPU machine: ``uv run pytest
 tests/environments/test_warp_physics.py``.
 """
+
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -30,6 +34,7 @@ from ajax.environments.create import build_env_from_id
 from ajax.logging import LoggingConfig
 from tests.agents.DreamerV3.test_dreamerv3_agent import TINY as DREAMER_TINY
 from tests.agents.TDMPC2.common import TINY_AGENT as TDMPC2_TINY
+from tests.agents.test_member_shared_leaves import program_keys
 
 pytest.importorskip("mujoco_playground")
 #: The package of the "mujoco:" tasks, which sizes their Warp buffers.
@@ -207,3 +212,36 @@ def test_tdmpc2s_episodic_mode_returns_a_state_that_saves_on_warp(tmp_path):
     save_checkpoint(state, str(tmp_path / "state.pkl"))
     returns = np.asarray(evaluations["Eval/episodic mean reward"])
     assert np.all(np.isfinite(returns[:, -1]))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("logged", [False, True], ids=["unlogged", "logged"])
+def test_a_warp_run_resumed_again_runs_the_programs_its_first_resume_compiled(
+    logged: bool, caplog: pytest.LogCaptureFixture
+):
+    """A run trained in segments, as measurements split it and readouts
+    snapshot it: from the second resume on, a segment compiles nothing.
+    Catches a resume whose program follows its state's values or types
+    rather than the run (SAC on Hopper, two seeds: every segment compiled
+    jit(train) again, 8.6 s of its 16.6, as the constraint solver's buffers
+    came out equal on both seeds after one call and not after the next)."""
+    env, _ = build_env_from_id("mujoco:Hopper-v5", n_envs=1, physics="warp")
+    agent = SAC(env, n_envs=1, learning_starts=256)
+    log = LoggingConfig(log_frequency=512, backends=()) if logged else None
+    segment: dict[str, Any] = {"seed": [0, 1], "n_timesteps": 512}
+    segment.update(num_episode_test=2, logging_config=log, total_timesteps=2048)
+    states = [agent.train(**segment)[0]]
+
+    def resume() -> None:
+        states.append(agent.train(initial_state=states[-1], **segment)[0])
+
+    def training(keys: set[str]) -> set[str]:
+        # The call's own programs; one-op helpers on the state aside.
+        names = ("jit_train-", "jit_start-", "jit_chunk-", "jit_log_and_record-")
+        return {key for key in keys if key.startswith(names)}
+
+    first = training(program_keys(resume, caplog))
+    second = training(program_keys(resume, caplog))
+
+    assert first  # the cache is on: the keys name the programs
+    assert second <= first

@@ -7,9 +7,12 @@ logs."""
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import math
 import os
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Mapping, Sequence
@@ -315,6 +318,82 @@ class ProgressPrinter:
         self.write(text)
 
 
+class ProgressFile:
+    """Writes a run's share done to ``path`` for the job scheduler (labd's
+    ``$LAB_PROGRESS``) as ``{"done": share, "total": 1}``, from a train
+    call's reports (``LoggingConfig.on_progress``). The file is replaced
+    whole, never rewritten in place, so a reader never sees half of it.
+    ``members`` side by side (``together``): the share of the slowest one;
+    trained in turn: their mean. ``span``: the run's share at the call's
+    start and end, for a run trained in several calls. A write comes at
+    most every ``every`` seconds of ``clock``, but the one at the call's end.
+    """
+
+    def __init__(
+        self,
+        path: str,
+        members: int,
+        together: bool = True,
+        span: tuple[float, float] = (0.0, 1.0),
+        clock: Callable[[], float] = time.monotonic,
+        every: float = 10.0,
+    ) -> None:
+        self.path, self.members, self.together = path, members, together
+        self.span, self.clock, self.every = span, clock, every
+        self.done: dict[int, float] = {}
+        self.written_at: Optional[float] = None
+        self.lock = threading.Lock()
+
+    def __call__(self, done: float, index: Optional[int]) -> None:
+        with self.lock:
+            member = 0 if index is None else int(index)
+            self.done[member] = max(done, self.done.get(member, 0.0))
+            shares = [self.done.get(m, 0.0) for m in range(self.members)]
+            call = min(shares) if self.together else sum(shares) / self.members
+            now = self.clock()
+            recent = self.written_at is not None and now - self.written_at < self.every
+            if call < 1.0 and recent:
+                return
+            self.written_at = now
+            first, last = self.span
+            self.write(first + call * (last - first))
+
+    def write(self, done: float) -> None:
+        try:
+            handle, temporary = tempfile.mkstemp(dir=os.path.dirname(self.path))
+            with os.fdopen(handle, "w") as file:
+                json.dump({"done": done, "total": 1}, file)
+            os.replace(temporary, self.path)
+        except OSError as error:
+            # A scheduler's display is not worth a run: it goes on without.
+            warn_user(f"Could not write the progress file {self.path}: {error}")
+
+
+def with_progress_file(
+    logging_config: Any,
+    members: int,
+    together: bool,
+    span: tuple[float, float],
+    environ: Mapping[str, str] = os.environ,
+) -> Any:
+    """``logging_config`` reporting to a :class:`ProgressFile` too, after its
+    own ``on_progress``, when ``environ`` names one (``LAB_PROGRESS``, set by
+    labd); unchanged otherwise. A run of ``logging_config=None`` trains as
+    one program, with no reports to write (APG's too)."""
+    path = environ.get("LAB_PROGRESS")
+    if not path or not isinstance(logging_config, LoggingConfig):
+        return logging_config
+    writer = ProgressFile(path, members, together, span)
+    given = logging_config.on_progress
+
+    def report(done: float, index: Optional[int]) -> None:
+        if given is not None:
+            given(done, index)
+        writer(done, index)
+
+    return dataclasses.replace(logging_config, on_progress=report)
+
+
 def run_title(agent_name: str, seeds: Sequence[int], n_timesteps: int) -> str:
     """What a train call's first line names: the agent, its runs, their steps."""
     return f"{agent_name}, {len(seeds)} run(s) of {n_timesteps:,} steps"
@@ -430,9 +509,10 @@ def finished(result: Any, printer: Any) -> Any:
     state, out = result
     if isinstance(out, dict) and not isinstance(out, Evaluations):
         out = Evaluations(out)
+    # The last report runs on the device's timeline, after the training:
+    # the printer's line and a progress file's last write wait for it.
+    jax.effects_barrier()
     if printer is not None:
-        # The last report runs on the device's timeline, after the training.
-        jax.effects_barrier()
         printer.close(out)
     return state, out
 

@@ -66,7 +66,9 @@ class EVarEst(Extension):
     alpha: float = 0.5
     scaling: str = "twice"
     name: str = "evarest"
-    sweepable: ClassVar[frozenset[str]] = frozenset({"alpha"})
+    #: One bias and one variance per critic pool a row's outputs: on a
+    #: critic of vector targets (TD-JEPA's) they would mix its dimensions.
+    requires: ClassVar[frozenset[str]] = frozenset({"value_critic"})
 
     def __post_init__(self) -> None:
         if self.scaling not in SCALINGS:

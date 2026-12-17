@@ -160,6 +160,9 @@ OPTIONS.update(
 CNN = {"Pendulum-v1": (1, 3, 1), "fast": (1, 2, 1), "CartPole-v1": (2, 2, 1)}
 #: The switches other tests run (tests/...).
 ELSEWHERE = {
+    "replay_on_host": "buffers/test_host_replay.py",
+    "gradient_steps": "agents/test_gradient_steps.py",
+    "gradient_steps_repeat": "agents/test_gradient_steps.py",
     "env_params": "agents/test_agent_contract.py",
     "td_target_fn": "agents/DQN/test_DQN.py",
     "td_loss_fn": "agents/PQN/test_PQN.py",
@@ -168,6 +171,7 @@ ELSEWHERE = {
     "episode_length": "environments/test_create.py",
     "system_class": "agents/APG/test_APG.py",
     "controller_factory": "agents/APG/test_APG.py",
+    "objective": "conformance/test_apg_original.py",  # both losses
     "alpha_learning_rate": "agents/CrossQ/test_CrossQ.py",
     "observation_clip": "environments/test_observation_clip.py",
     "share_encoder": "agents/test_share_encoder.py",
@@ -356,6 +360,7 @@ TABLE = {**CASES, "APG": Case(APG, {"horizon": 1, "pid": None}, ())}
 OWN_TESTS = {
     "DreamerV3": "DreamerV3",
     "TDJEPA": "TDJEPA",
+    "FB": "FB",
     "TDMPC2": "TDMPC2",
     "TDMPC2MultiTask": "TDMPC2",
 }

@@ -105,6 +105,7 @@ import jax
 import jax.numpy as jnp
 from flax import struct
 
+from ajax.agents.sweep import number_settings
 from ajax.extensions.capabilities import PHASE_NEEDS, check_capabilities
 from ajax.random_keys import derive_extension_key
 from ajax.user_warnings import warn_user
@@ -274,6 +275,23 @@ def check_extension_experts(
             )
 
 
+#: Why a sweep refuses a number of an extension acting through the agent's
+#: controller (its observers, transforms and warmups), which construction
+#: builds (Extension.unsweepable).
+BUILT_INTO_THE_CONTROLLER = (
+    "it acts through the agent's controller, built with the agent, which no"
+    " member rebuilds."
+)
+
+
+#: Why a sweep refuses a number no sweep test shows reaching training yet: a
+#: short run of its option-smoke row trains alike at two of its values.
+NOT_SHOWN_TO_TRAIN = (
+    "a short run of its test row trains alike at two of its values: no sweep"
+    " test shows it reaching training yet."
+)
+
+
 class Extension:
     """Base class for a composable research feature.
 
@@ -298,8 +316,13 @@ class Extension:
     #: The fields a sweep may vary in one program, as ``"<class>.<field>"``
     #: (``ajax.agents.sweep``): numbers its phases read while training, from
     #: which construction keeps nothing. Each is covered by a test that a
-    #: sweep trains as separate runs of its configurations would.
+    #: sweep trains as separate runs of its configurations would. Every field
+    #: annotated as a number is one (``sweep.number_settings``); a subclass
+    #: declares its others and refuses numbers in :attr:`unsweepable`.
     sweepable: ClassVar[frozenset[str]] = frozenset()
+    #: The numbers a sweep may not vary, each with the reason its refusal
+    #: gives.
+    unsweepable: ClassVar[Mapping[str, str]] = {}
     #: The agent-context keys it cannot work without (:meth:`bind_to_agent`).
     context: ClassVar[frozenset[str]] = frozenset()
     #: The :class:`ExtensionContext` fields its ``pretrain`` reads (``env_args``,
@@ -328,10 +351,24 @@ class Extension:
     #: on the reset observation the replay stores there (ResetCost), instead of
     #: cutting (update_steps.bootstrap_cuts).
     continues_through_terminations: ClassVar[bool] = False
+    #: Whether the extension changes the collector's last observation after
+    #: its row is stored (CHEQ's weight column): each row's next observation
+    #: then differs from the next row's, so the replay keeps next_obs whole
+    #: (ReplayAgent.replay_final_share).
+    rewrites_last_observation: ClassVar[bool] = False
 
     #: Whether the observation normaliser covers the columns :meth:`observe`
     #: appends (an expert's action, already in action units, stays raw).
     observes_normalised: ClassVar[bool] = True
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        declared, refused = set(number_settings(cls)), {}
+        for base in reversed(cls.__mro__):
+            declared.update(vars(base).get("sweepable", ()))
+            refused.update(vars(base).get("unsweepable", {}))
+        cls.unsweepable = refused
+        cls.sweepable = frozenset(declared.difference(refused))
 
     # -- observe: observation features -------------------------------------
     def observation_width(self, env_args: Any) -> int:

@@ -17,6 +17,7 @@ import jax.numpy as jnp
 import optax
 
 from ajax.agents.recurrent import q_values
+from ajax.buffers.utils import BEHAVIOUR_FIELDS
 from ajax.extensions.base import ExtensionStack, merge_metrics
 from ajax.log import unevaluated
 from ajax.networks.convolution import MIN_MULTIPLY_ADDS, one_seed_at_a_time
@@ -48,7 +49,7 @@ TARGET_KEYS = frozenset(
         "predictions",
         "target_value_at",
     }
-)
+).union(BEHAVIOUR_FIELDS)
 
 
 CRITIC_LOSS_KEYS = frozenset(
@@ -61,8 +62,9 @@ CRITIC_LOSS_KEYS = frozenset(
         "critic_state",
         "actor_state",
         "return_to_go",
+        "replay_slots",
     }
-)
+).union(BEHAVIOUR_FIELDS)
 
 
 ACTOR_STEP_KEYS = frozenset({"pi_mean", "actor_params", "actor_state", "agent_loss"})
@@ -102,20 +104,27 @@ def derive_actor_key(agent_state: Any) -> jax.Array:
 
 
 def scan_on_indexed_keys(
-    step: Callable[[Any, Any], tuple[Any, Any]], agent_state: Any, length: int
+    step: Callable[[Any, Any], tuple[Any, Any]],
+    agent_state: Any,
+    length: int,
+    last: Optional[Callable[[Any, Any], tuple[Any, Any]]] = None,
 ) -> tuple[Any, Any]:
     """length steps of step(agent_state, None) -> (agent_state, aux) and the
     last one's aux, the i-th step on the updates' stream restarted from one
     of its keys folded with i; then the stream goes on after that one key. It
     advances once whatever the length, so a count of steps (SAC's and REDQ's
-    critic updates, DQN's gradient steps) moves no later draw."""
+    critic updates, DQN's gradient steps) moves no later draw. last, by
+    default step, is the last step's function (a replay agent's gradient
+    steps, whose earlier ones may leave the actor out)."""
     if length < 1:
         raise ValueError(f"A count of steps is at least 1, got {length}.")
     steps_key, agent_state = agent_state.get_keys_and_new_state()
     indices = jnp.arange(length)
 
-    def step_on_its_key(state: Any, index: jax.Array) -> tuple[Any, Any]:
-        return step(state.replace(rng=fold_index(steps_key, index)), None)
+    def step_on_its_key(
+        state: Any, index: jax.Array, run: Callable = step
+    ) -> tuple[Any, Any]:
+        return run(state.replace(rng=fold_index(steps_key, index)), None)
 
     def step_keeping_no_aux(state: Any, index: jax.Array) -> tuple[Any, None]:
         return step_on_its_key(state, index)[0], None
@@ -127,7 +136,7 @@ def scan_on_indexed_keys(
     state = agent_state
     if length > 1:
         state, _ = jax.lax.scan(step_keeping_no_aux, state, indices[:-1])
-    stepped, aux = step_on_its_key(state, indices[-1])
+    stepped, aux = step_on_its_key(state, indices[-1], last or step)
     return stepped.replace(rng=agent_state.rng), aux
 
 
@@ -338,6 +347,7 @@ def adjust_value_targets(
         "terminated": batch.terminated,
         "predictions": predictions,
         "target_value_at": target_value_at,
+        **behaviour_of(batch),
     }
     target_key, _ = jax.random.split(derive_extensions_key(key))
     timestep = agent_state.collector_state.timestep
@@ -346,6 +356,12 @@ def adjust_value_targets(
     )
     agent_state = agent_state.replace(ext_state=ext_state)
     return jax.lax.stop_gradient(target_q), metrics, agent_state
+
+
+def behaviour_of(batch: Any) -> dict:
+    """The distribution each of batch's rows' actions was drawn from, as the
+    replay keeps it (BEHAVIOUR_FIELDS): None where it does not."""
+    return {name: getattr(batch, name) for name in sorted(BEHAVIOUR_FIELDS)}
 
 
 def compute_extensions_critic_loss(
@@ -371,6 +387,8 @@ def compute_extensions_critic_loss(
         "critic_state": agent_state.critic_state,
         "actor_state": agent_state.actor_state,
         "return_to_go": batch.return_to_go,
+        "replay_slots": batch.replay_slot,
+        **behaviour_of(batch),
     }
     _, loss_key = jax.random.split(derive_extensions_key(key))
     timestep = agent_state.collector_state.timestep

@@ -154,7 +154,10 @@ default comes from is listed here. CleanRL paths are in vwxyzjn/cleanrl at
   environment steps at the defaults, whatever `n_envs` (with `n_envs` at
   or above `train_frequency`, one per iteration). `train_frequency=1`
   updates every iteration. An evaluation between two updates logs the
-  training metrics of the last one.
+  training metrics of the last one. The replay family's `gradient_steps`
+  repeats that update, so each update tick takes `gradient_steps *
+  n_gradient_steps` gradient steps, each on its own batch
+  ([Training](../guide/training.md#gradient-steps)).
 - **Target refresh.** One mechanism covers both classic schemes: every
   `target_update_interval` gradient steps the target moves by `tau`. The
   hard copy is `tau=1.0`; a Polyak average is `tau < 1` with interval `1`.

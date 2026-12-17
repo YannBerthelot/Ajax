@@ -22,6 +22,7 @@ refreshes MCPretrain's critic during training.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Callable, ClassVar, Optional, Tuple
@@ -38,7 +39,7 @@ from ajax.agents.loop import (
     with_actor_metrics_slot,
 )
 from ajax.buffers.dataset import TransitionDataset
-from ajax.buffers.utils import get_batch_from_buffer
+from ajax.buffers.utils import get_batch_from_buffer, row_schema
 from ajax.controller import policy_action_dim, reads_agent_expert
 from ajax.environments.expert_collection import (
     collect_experience_from_expert_policy,
@@ -564,6 +565,12 @@ class MCPretrain(Extension):
     ``mc_pretrain/q_expert_mean``: :class:`MCPretrainResults`).
     """
 
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "online_light_lr_scale": (
+            "pretraining reads it, on concrete values, before the training program."
+        ),
+    }
+
     expert_policy: Callable
     n_mc_steps: int = 10_000
     n_mc_episodes: int = 100
@@ -580,7 +587,7 @@ class MCPretrain(Extension):
     reward_scale: Optional[float] = None
     use_phi_refresh: bool = False
     name: str = "mc_pretrain"
-    requires: ClassVar[frozenset[str]] = frozenset({"critic", "discounted"})
+    requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "discounted"})
     provides: ClassVar[frozenset[str]] = frozenset({"phi_star"})
     context: ClassVar[frozenset[str]] = frozenset(
         {"critic_optimizer_args", "env_args", "gamma", "network_args", "reward_scale"}
@@ -1020,7 +1027,7 @@ def store_expert_transitions(
     every env per add (the buffer's add batch is the env axis), with the
     expert's actions at s and s' as a_expert and next_a_expert, and
     is_expert 1, the last row a seam (init_buffer's include_seam)."""
-    schema = buffer_state.experience
+    schema = row_schema(buffer_state)
     if "actor_carry" in schema:
         raise ValueError(
             "The expert prefill cannot store a recurrent actor's carry"

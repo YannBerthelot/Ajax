@@ -90,7 +90,9 @@ def run(ext: CHEQ, n_timesteps: int, policy: Any = expert, **kwargs: Any) -> Any
 def rows_of(state: Any) -> dict:
     replay = state.collector_state.buffer_state
     n = int(replay.current_index)
-    return {k: np.asarray(v[0, :n]) for k, v in replay.experience.items()}
+    from ajax.buffers.utils import whole_rows
+
+    return {k: np.asarray(v[0, :n]) for k, v in whole_rows(replay).items()}
 
 
 @pytest.mark.parametrize(
@@ -178,16 +180,52 @@ def test_the_spread_tracks_what_the_targets_bootstrap() -> None:
 
 def test_masks_are_a_rows_own_and_each_critics_own() -> None:
     """Algorithm 2 stores m_t^e with the row: a resampled mask would average
-    out over updates and leave the critics fitting one dataset. kappa = 0.8
-    over 4 critics and 512 rows: standard error 0.01, so 0.05 is 5 of them."""
+    out over updates and leave the critics fitting one dataset. A row is its
+    replay slot, drawn in any batch, in any order. kappa = 0.8 over 4 critics
+    and 512 rows: standard error 0.01, so 0.05 is 5 of them."""
     key = jax.random.PRNGKey(0)
-    rows = jax.random.normal(jax.random.PRNGKey(1), (512, 4))
-    masks = row_masks(key, rows, 4, 0.8)
+    slots = jnp.arange(512)
+    masks = row_masks(key, slots, 4, 0.8)
     assert masks.shape == (4, 512, 1)
-    np.testing.assert_array_equal(masks, row_masks(key, rows, 4, 0.8))
-    np.testing.assert_array_equal(masks[:, :8], row_masks(key, rows[:8], 4, 0.8))
+    np.testing.assert_array_equal(masks, row_masks(key, slots, 4, 0.8))
+    np.testing.assert_array_equal(masks[:, :8], row_masks(key, slots[:8], 4, 0.8))
+    reversed_rows = row_masks(key, slots[::-1], 4, 0.8)
+    np.testing.assert_array_equal(masks[:, ::-1], reversed_rows)
     assert abs(float(masks.mean()) - 0.8) < 0.05
     assert bool(jnp.any(masks[0] != masks[1]))
+
+
+def critic_loss_term(state: Any, observations: Any, actions: Any) -> jax.Array:
+    """CHEQ's critic-loss term (mask_rate 0.5) on 8 rows at slots 0 to 7, the
+    critics' errors 2^k on row and critic k, so the term names the masked set."""
+    errors = jnp.sqrt(2.0 ** jnp.arange(16.0)).reshape(2, 8, 1)
+    critic = state.critic_state.replace(apply_fn=lambda *_: errors, obs_norm_info=None)
+    batch = {
+        "observations": observations,
+        "actions": actions,
+        "critic_state": critic,
+        "critic_params": critic.params,
+        "targets": jnp.zeros((8, 1)),
+        "replay_slots": jnp.arange(8),
+    }
+    context = ExtensionContext(step=jnp.asarray(0), rng=jax.random.PRNGKey(0))
+    return CHEQ(mask_rate=0.5).critic_loss(state, state.ext_state[0], batch, context)
+
+
+def test_a_rows_masks_stay_when_its_values_round_apart() -> None:
+    """Catches masks drawn from a row's values: one rounding step apart, as a
+    sweep member's rows are from its separate run's, the row draws other
+    masks and the member trains apart (the critics' Adam second moments 252
+    apart after 64 steps of SAC on Pendulum). Every value one float32 step
+    up: the same rows, so the same masked set."""
+    observations = jnp.arange(24.0).reshape(8, 3) / 7.0
+    actions = jnp.linspace(-1.0, 1.0, 8)[:, None]
+    _, state = run(CHEQ(mask_rate=0.5), 0)
+    term = critic_loss_term(state, observations, actions)
+    up = critic_loss_term(
+        state, jnp.nextafter(observations, jnp.inf), jnp.nextafter(actions, jnp.inf)
+    )
+    assert float(term) == float(up)
 
 
 def test_a_masked_row_leaves_its_critics_loss() -> None:
@@ -211,11 +249,11 @@ def test_a_masked_row_leaves_its_critics_loss() -> None:
             "critic_state": critic,
             "critic_params": critic.params,
             "targets": jnp.zeros((16, 1)),
+            "replay_slots": jnp.arange(16),
         },
         ExtensionContext(step=jnp.asarray(0), rng=jax.random.PRNGKey(0)),
     )
-    x = jnp.concatenate([observations, actions], axis=-1)
-    kept = row_masks(ext_state.mask_key, x, 2, 0.5)
+    kept = row_masks(ext_state.mask_key, jnp.arange(16), 2, 0.5)
     np.testing.assert_allclose(1.0 + term, jnp.mean(kept), rtol=1e-6)
 
 

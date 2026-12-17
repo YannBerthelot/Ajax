@@ -41,6 +41,7 @@ from ajax.agents.APG.APG import APG
 from ajax.extensions.base import COMMON_BATCH_KEYS, Extension
 from ajax.logging.wandb_logging import LoggingConfig
 from tests.agents.DreamerV3.test_dreamerv3_agent import TINY as DREAMER_TINY
+from tests.agents.FB.test_FB import SMALL as FB_SMALL
 from tests.agents.TDJEPA.test_TDJEPA import SMALL as TDJEPA_SMALL
 from tests.agents.TDJEPA.test_TDJEPA import rows as tdjepa_rows
 from tests.agents.TDMPC2.common import TINY_AGENT as TDMPC2_TINY
@@ -145,6 +146,7 @@ WORLD_MODELS: dict[str, Any] = {
 #: their evaluation env, options and updates, and the dataset.
 OFFLINE: dict[str, Any] = {
     "TDJEPA": lambda: ("Pendulum-v1", TDJEPA_SMALL, 48, tdjepa_rows()),
+    "FB": lambda: ("Pendulum-v1", FB_SMALL, 48, tdjepa_rows()),
 }
 
 
@@ -281,9 +283,13 @@ def test_each_fold_gets_a_key_of_its_own(name: str) -> None:
     assert not drawn, f"the agent draws on {drawn} of {len(keys)} fold keys itself"
 
 
-@pytest.mark.parametrize("name", [n for n in AGENTS if "on_target" in _phases(n)])
+@pytest.mark.parametrize(
+    "name", [n for n in AGENTS if {"on_target", "critic_loss"} <= _phases(n)]
+)
 def test_critic_loss_gets_the_target_on_target_returns(name: str) -> None:
-    """As a multiset over each update (a step of the collector)."""
+    """As a multiset over each update (a step of the collector). TD-JEPA folds
+    no critic_loss: its predictors' regression on on_target's target is in
+    tests/agents/TDJEPA/test_TDJEPA_extensions.py."""
     by_step: dict[int, tuple[list, list]] = defaultdict(lambda: ([], []))
     for phase, step, _, _, *values in _run(name).rows:
         if phase in ("on_target", "critic_loss"):

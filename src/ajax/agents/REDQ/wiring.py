@@ -9,7 +9,7 @@ gives each default's source.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, Union
+from typing import Any, Literal, Union
 
 import jax
 from flax import struct
@@ -28,6 +28,7 @@ from ajax.agents.families import (
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.REDQ.presets import MBPO_TARGET_ENTROPY
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.buffers.utils import BEHAVIOUR_FIELDS
 from ajax.controller import policy_action_dim
 from ajax.schedule import Schedule
 
@@ -50,17 +51,6 @@ class REDQWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "REDQ"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "gamma",
-            "reward_scale",
-            "tau",
-        }
-    )
     capabilities = frozenset(
         {
             "actor",
@@ -87,7 +77,7 @@ class REDQWiring(
     stores_expert_actions = True
     supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
         {"raw_next_obs", "return_to_go"}
-    )
+    ).union(BEHAVIOUR_FIELDS)
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self: Any) -> dict[str, Any]:

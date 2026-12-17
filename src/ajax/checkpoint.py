@@ -62,6 +62,10 @@ FORMAT = 3
 #: those that are objects, which load is given again ("to_pass_again").
 AGENT_KEY = "ajax_agent"
 
+#: The key under which train(checkpoint_path=...) records the call it
+#: interrupted and its evaluations so far (read_call).
+CALL_KEY = "ajax_interrupted_call"
+
 #: Arrays of at least this many bytes are stored after the pickle stream
 #: (pickle's out-of-band buffers), each at a page boundary, so that a restore
 #: maps them from the file and copies each one once, to where the state keeps
@@ -157,10 +161,11 @@ def agent_record(agent: Any) -> dict:
     }
 
 
-def save_checkpoint(state: Any, path: str, agent: Any = None) -> None:
+def save_checkpoint(state: Any, path: str, agent: Any = None, call: Any = None) -> None:
     """Save the pytree data of ``state`` to ``path``. Atomic write. With
     ``agent``, its record too (:func:`agent_record`), which :func:`load`
-    builds the agent from."""
+    builds the agent from; with ``call``, an interrupted call's record
+    (:func:`read_call`)."""
     path = os.path.abspath(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     host_state = _to_host_numpy(state)
@@ -169,7 +174,15 @@ def save_checkpoint(state: Any, path: str, agent: Any = None) -> None:
         state_dict = {**state_dict, FORMAT_KEY: FORMAT}
     if agent is not None:
         state_dict = {**state_dict, AGENT_KEY: agent_record(agent)}
+    if call is not None:
+        state_dict = {**state_dict, CALL_KEY: _to_host_numpy(call)}
     _write(state_dict, path)
+
+
+def read_call(path: str) -> Any:
+    """The interrupted call's record save_checkpoint stored at path."""
+    saved = _read(os.path.abspath(path))
+    return saved[CALL_KEY]
 
 
 def restore_into(skeleton: Any, path: str) -> Any:
@@ -189,6 +202,7 @@ def restore_into(skeleton: Any, path: str) -> Any:
         state_dict = dict(state_dict)
         saved_format = state_dict.pop(FORMAT_KEY, 0)
         state_dict.pop(AGENT_KEY, None)
+        state_dict.pop(CALL_KEY, None)
         _check_raw_replay(skeleton, state_dict, saved_format)
     skeleton_dict = serialization.to_state_dict(skeleton)
     _check_episode_keys(skeleton_dict, state_dict, saved_format)
@@ -197,6 +211,7 @@ def restore_into(skeleton: Any, path: str) -> Any:
     state_dict = _without_removed_fields(skeleton, state_dict)
     state_dict = _with_added_fields(skeleton, state_dict)
     state_dict = _with_replay_next_obs(skeleton, state_dict)
+    state_dict = _with_obs_once_replay(skeleton, state_dict)
     state_dict = _with_new_empty_fields(skeleton_dict, state_dict)
     if _took_a_joint_clip(skeleton):
         state_dict = _without_own_gradient_clip(skeleton_dict, state_dict)
@@ -390,6 +405,125 @@ def _with_replay_next_obs(skeleton: Any, state_dict: Any) -> Any:
     }
     saved = saved.replace(experience={**saved.experience, **rebuilt})
     collector = {**state_dict["collector_state"], "buffer_state": saved}
+    return {**state_dict, "collector_state": collector}
+
+
+def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
+    """Give a replay saved in an earlier layout the skeleton's
+    (ajax.buffers.successors): its boolean observations packed 8 cells to a
+    byte where the skeleton packs them, and, where the skeleton stores each
+    observation once, the rows saved with their next_obs (or, from before
+    that, without it: each row's successor, as ``_with_replay_next_obs``)
+    with the next observations that are not the next row's kept as final
+    observations, oldest first, the newest pending. The rows read back the
+    same observations.
+
+    Deliberate expand-then-contract shim (CLAUDE.md, refactoring rule 10),
+    so a run resumes across the change; delete it once no checkpoint from
+    before it remains.
+    """
+    from ajax.buffers.successors import (
+        FINAL_SLOT,
+        OBSERVATION_FIELDS,
+        FinalObservations,
+        has_own_layout,
+        packs_pixels,
+        stores_obs_once,
+    )
+
+    collector = getattr(skeleton, "collector_state", None)
+    buffer: Any = getattr(collector, "buffer_state", None)
+    if not has_own_layout(buffer):
+        return state_dict
+    saved = state_dict["collector_state"]["buffer_state"]
+    to_pack = packs_pixels(buffer) and np.asarray(saved.experience["obs"]).dtype == bool
+    to_once = stores_obs_once(buffer) and FINAL_SLOT not in saved.experience
+    if not (to_pack or to_once):
+        return state_dict
+    experience = {k: np.asarray(v) for k, v in saved.experience.items()}
+    if to_pack:  # compared and kept packed, as the replay does
+        for name in OBSERVATION_FIELDS:
+            if name in experience:
+                experience[name] = np.packbits(experience[name], axis=-1)
+    if not to_once:
+        return _with_replay_layout(buffer, state_dict, saved, experience, None)
+    obs = experience["obs"]  # [..., n_envs, C, dim]
+    successors = np.roll(obs, -1, axis=-2)
+    nexts = experience.pop("next_obs", successors)
+    index = np.asarray(saved.current_index)
+    full = np.asarray(saved.is_full)
+    n_envs, held, width = obs.shape[-3:]
+    kept = buffer.finals.owner.shape[-1]
+    lead = index.shape
+    final_slot = np.zeros((*obs.shape[:-1], 1), np.int32)
+    pending = np.zeros((*lead, n_envs, width), obs.dtype)
+    values = np.zeros((*lead, n_envs, kept, width), obs.dtype)
+    owner = np.full((*lead, n_envs, kept), -1, np.int32)
+    head = np.zeros((*lead, n_envs), np.int32)
+    for at in np.ndindex(*lead):
+        written = held if full[at] else int(index[at])
+        if not written:
+            continue
+        # Oldest first: a wrapped ring starts at its write position.
+        order = (
+            (np.arange(held) + int(index[at])) % held
+            if full[at]
+            else np.arange(written)
+        )
+        rows, following = order[:-1], order[1:]
+        for env in range(n_envs):
+            row_nexts, row_obs = nexts[at][env], obs[at][env]
+            pending[at][env] = row_nexts[order[-1]]
+            # Bit for bit, as the replay compares them.
+            bits = lambda x: np.ascontiguousarray(x).view(np.uint8)  # noqa: E731
+            same = (bits(row_nexts[rows]) == bits(row_obs[following])).all(axis=-1)
+            ends = rows[~same]
+            if len(ends) > kept:
+                raise ValueError(
+                    f"This checkpoint's replay holds {len(ends)} rows per env whose"
+                    " next observation is not the next row's, more than the"
+                    f" {kept} final observations this agent keeps: resume it with"
+                    " a larger replay_final_share, or replay_final_share=None."
+                )
+            values[at][env, : len(ends)] = row_nexts[ends]
+            owner[at][env, : len(ends)] = ends
+            final_slot[at][env, ends, 0] = np.arange(1, len(ends) + 1)
+            head[at][env] = len(ends) % kept
+    finals = FinalObservations(
+        pending=jnp.asarray(pending),
+        values=jnp.asarray(values),
+        owner=jnp.asarray(owner),
+        head=jnp.asarray(head),
+        overflow=jnp.zeros(lead, bool),
+    )
+    experience[FINAL_SLOT] = final_slot
+    return _with_replay_layout(buffer, state_dict, saved, experience, finals)
+
+
+def _with_replay_layout(
+    buffer: Any, state_dict: Any, saved: Any, experience: dict, finals: Any
+) -> Any:
+    """state_dict with saved's replay rebuilt as the skeleton's buffer: its
+    class and pixel packing, the rows experience, the final observations
+    finals (None: saved's, packed where the skeleton packs pixels)."""
+    if finals is None and getattr(saved, "finals", None) is not None:
+        finals = saved.finals
+        if buffer.pixels is not None and np.asarray(finals.pending).dtype == bool:
+            pack = lambda x: jnp.asarray(np.packbits(np.asarray(x), axis=-1))  # noqa: E731
+            finals = finals.replace(
+                pending=pack(finals.pending), values=pack(finals.values)
+            )
+    fields = {
+        "experience": experience,
+        "current_index": saved.current_index,
+        "is_full": saved.is_full,
+        "finals": finals,
+        "pixels": buffer.pixels,
+    }
+    if hasattr(saved, "retained"):  # a TwoBufferState: its kept ring as saved
+        fields.update(retained=saved.retained, share=saved.share)
+    restored = type(buffer)(**fields)
+    collector = {**state_dict["collector_state"], "buffer_state": restored}
     return {**state_dict, "collector_state": collector}
 
 

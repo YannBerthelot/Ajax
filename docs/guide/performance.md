@@ -317,6 +317,12 @@ What to know about it:
   avoids this for the fields it covers
   ([Hyperparameter sweeps](training.md#hyperparameter-sweeps)). The budget, the
   agent's settings and the shapes are all part of the program.
+- **A run in several calls compiles its resume once.** The first resume
+  compiles the program it trains with, and each later call of the same
+  length loads it from the cache. On MuJoCo Warp, a program that traces a
+  Warp call again in the same process, outside a function JAX has already
+  traced, compiles again: Warp numbers each traced call anew. A fresh
+  process numbers them as the last one did, and loads them.
 - **A logged run is cached from JAX 0.11.** The [logging worker](logging.md)
   is fed by a host callback, and JAX 0.10 never stores a program that
   contains one, so on 0.10 a run with a `LoggingConfig` compiles in every
@@ -385,6 +391,43 @@ depends on the agent and the card, and an agent whose seeds all fit, such
 as SAC, only loses: measure before you choose it. A last, smaller group is
 another program to compile. It takes no `devices`, and a CPU run in groups
 stays on one device.
+
+## The replay in host memory
+
+An off-policy agent's replay holds every row its run writes, up to
+`buffer_size`, and late in a long run it is most of what the run keeps on a
+GPU. `replay_on_host=True` keeps the rows in pinned host memory instead
+(SAC, TD3, DQN and every agent on the shared replay; DreamerV3's option of
+the same name does it for its latents). Each update draws its batch from the
+same rows with the same keys and copies it to the device, so a run trains to
+the same numbers, bit for bit, and the device holds the working set only:
+
+```python
+from ajax import SAC
+
+agent = SAC("Pendulum-v1", batch_size=32, learning_starts=64, replay_on_host=True)
+state, _ = agent.train(seed=0, n_timesteps=96, logging_config=None)
+```
+
+On an NVIDIA L40S shared under MPS, 30 seeds of SAC on Hopper (MuJoCo Warp)
+went from 230,000 to 270,000 steps in four resumed calls of 10,000, each
+replay sized for its call (as Ajax did then). With the replay on the device,
+the GPU held 1.25 GB after the last call and peaked at 2.15 GB: a resumed
+call lengthened the replay by copying it, so the peak was about one replay
+more than the memory in use. With the ring at its full 300,000 rows from the
+start, as a run told its horizon now allocates it, it held 1.33 GB and
+peaked at 1.46 GB after every call. With `replay_on_host=True`, it held
+0.32 GB and peaked at 0.45 GB after every call. Side by side on the same
+card, the four calls took 436 s with the option and 426 s without, 2%
+longer.
+
+A run resumed with the option moves its replay to the host, and one resumed
+without it moves the replay back. Code reading the replay's rows outside its
+add and sample (DAgger's passes over the replay, MEW's recent rewards, the
+expert share an expert-guided run logs) refuses a replay in host memory as
+it compiles. On a CPU, host and device memory are the same memory, and the
+option changes nothing. XLA caps pinned host memory at 64 GB by default: set
+`XLA_PJRT_GPU_HOST_MEMORY_LIMIT_GB` higher for more.
 
 ## Updates every few steps on a GPU
 

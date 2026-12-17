@@ -28,6 +28,7 @@ from ajax.agents.families import (
 )
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.buffers.utils import BEHAVIOUR_FIELDS
 from ajax.networks.utils import TORCH_LINEAR
 
 
@@ -46,17 +47,6 @@ class ASACWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "ASAC"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "reward_scale",
-            "tau",
-            "tau_theta",
-        }
-    )
     #: Declared by a base, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
@@ -86,7 +76,7 @@ class ASACWiring(
     stores_expert_actions = True
     supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
         {"raw_next_obs"}
-    )
+    ).union(BEHAVIOUR_FIELDS)
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self: Any) -> dict[str, Any]:

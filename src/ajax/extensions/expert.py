@@ -35,7 +35,12 @@ from ajax.environments.utils import (
     critic_action_units,
 )
 from ajax.evaluate import setup_environment
-from ajax.extensions.base import Extension, ExtensionContext
+from ajax.extensions.base import (
+    BUILT_INTO_THE_CONTROLLER,
+    NOT_SHOWN_TO_TRAIN,
+    Extension,
+    ExtensionContext,
+)
 from ajax.extensions.observe import ExpertActionInput
 from ajax.networks.networks import phi_star_critic_state, predict_value
 from ajax.networks.q_networks import q_network_value
@@ -152,6 +157,14 @@ class OnlineBC(Extension):
     (``requires`` ``agent_expert``); it raises on a batch without ``a_expert`` (an
     agent other than SAC). Until phi* exists the term is 0.
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "bc_coef": NOT_SHOWN_TO_TRAIN,
+        "critic_warmup_frac": (
+            "a Python branch reads it while the program is built (critic_warmup_frac "
+            "<= 0)."
+        ),
+    }
 
     bc_coef: float = 1.0
     critic_warmup_frac: float = 0.15
@@ -508,6 +521,12 @@ class ResidualPolicy(Extension):
     in the replay).
     """
 
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "scale": (
+            "construction builds it into the agent's actions, which no member rebuilds."
+        ),
+    }
+
     scale: float = 1.0
     zero_start: bool = False
     critic_reads_residual: bool = False
@@ -580,6 +599,10 @@ class ExpertGains(Extension):
     multipliers).
     """
 
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "max_factor": BUILT_INTO_THE_CONTROLLER,
+    }
+
     max_factor: float = 10.0
     name: str = "expert_gains"
     requires: ClassVar[frozenset[str]] = frozenset(
@@ -618,6 +641,10 @@ class ExpertWarmup(Extension):
     expert_fraction). One draw decides each step for every env, as SAC drew
     it. It acts in the controller only: no state and no key in the learner.
     The replay flags the steps the expert took, where it keeps is_expert."""
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "fraction": BUILT_INTO_THE_CONTROLLER,
+    }
 
     fraction: float
     name: str = "expert_warmup"
@@ -788,6 +815,13 @@ class JSRLCurriculum(Extension):
     with "performance" the stage (jsrl/stage) and the best moving average
     (jsrl/best).
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "tolerance": (
+            "the curriculum reads it on evaluations only, which the traced check of a"
+            " sweep leaves out."
+        ),
+    }
 
     episode_length: Optional[int] = None
     decay_frac: Optional[float] = None

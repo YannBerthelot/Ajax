@@ -230,7 +230,7 @@ agent at once. The probes check it end to end: a planted fault that runs
 
 | Shape | Agents | One iteration | Budget |
 | --- | --- | --- | --- |
-| `loop.off_policy(init, update, learning_starts, ...)` | the replay agents (<!-- agents: replay -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL, DQN, DAgger, TD-JEPA<!-- /agents -->) and AVG | one step per env (a *tick*); from `learning_starts` on, one `update(state, transition)` | `budget // n_envs` ticks |
+| `loop.off_policy(init, update, learning_starts, ...)` | the replay agents (<!-- agents: replay -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->) and AVG | one step per env (a *tick*); from `learning_starts` on, one `update(state, transition)` | `budget // n_envs` ticks |
 | `loop.on_policy(init, update, n_steps, ...)` | the on-policy agents (PPO, APO, REINFORCE, PQN) | an `n_steps` rollout per env from the agent state `agent_state_at_rollout_start`, then `update(agent_state, rollout, agent_state_at_rollout_start)` | the whole rollouts the budget holds, at least one |
 | `loop.off_policy(..., collect=, n_updates=, evaluation=)` | DreamerV3, TDMPC2 (`OwnReplayAgent`) | the agent's own `collect(state, tick)`, then `n_updates(tick, state)` updates (a train ratio, a burst), then the agent's own `Evaluation` | `budget // n_envs` ticks, or `num_ticks` |
 
@@ -341,7 +341,7 @@ instead.
 | Call | Where it is made |
 | --- | --- |
 | `apply_init` (each `init_state`, then each `pretrain`) | `fresh_state`, fresh runs only (a resumed state already carries both) |
-| `apply_post_update` | after every update: the loop's `maybe_update`, `repeat_update` and `on_policy`; APG, UDRL and `TDMPC2MultiTask` in their own iterations |
+| `apply_post_update` | after every update (a replay agent's iteration's last, with `gradient_steps`): the loop's `maybe_update`, `repeat_update` and `on_policy`; APG, UDRL and `TDMPC2MultiTask` in their own iterations |
 | `apply_eval_metrics` | at every evaluation, merged into the logged metrics (`compose_eval_metrics` in `log.py`) |
 | `apply_reward` | PPO's update, after each rollout and before its targets |
 | `adjust_value_targets`, `compute_extensions_critic_loss` | in the agent's critic step; `critic_step` for SAC, TD3, TQC, REDQ, ASAC, RVISAC, AVG and IQL |

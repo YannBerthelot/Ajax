@@ -9,7 +9,7 @@ docs/algorithms/rvisac.md gives each default's source.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar, Optional
+from typing import Any, Optional
 
 import jax
 from flax import struct
@@ -27,6 +27,7 @@ from ajax.agents.families import (
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.reset_cost import ORTHOGONAL_THIRD, ResetCostState
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.buffers.utils import BEHAVIOUR_FIELDS
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -42,18 +43,14 @@ class RVISACWiring(
 ):
     """RVI-SAC's base: the families it belongs to and its declarations."""
 
+    #: The replay family's phases, and its critics' loss in place of their
+    #: mean squared error (critic_objective).
+    supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
+        {"critic_objective"}
+    )
+
     # -- Declarations: what the framework and the extensions read ------------
     name = "RVISAC"
-    #: The numbers a sweep may vary in one program (ActorCritic.sweepable),
-    #: each checked against separate runs by tests/agents/test_sweep_every_agent.py.
-    sweepable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "actor_learning_rate",
-            "critic_learning_rate",
-            "reward_scale",
-            "tau",
-        }
-    )
     capabilities = frozenset(
         {
             "actor",
@@ -75,7 +72,7 @@ class RVISACWiring(
     stores_expert_actions = True
     supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
         {"raw_next_obs"}
-    )
+    ).union(BEHAVIOUR_FIELDS)
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self: Any) -> dict[str, Any]:

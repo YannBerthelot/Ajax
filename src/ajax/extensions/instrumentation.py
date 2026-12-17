@@ -27,6 +27,7 @@ maths are intentionally kept identical to the EVAREST sources.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Callable, ClassVar, Optional, Tuple
 
@@ -273,7 +274,7 @@ class CriticDiagnostics(Extension):
     critic_loc: str = "auto"  # 'auto' | 'critic' | 'actor'
     concat_action: Any = "auto"  # bool | 'auto'
     name: str = "conditioning_metrics"
-    requires: ClassVar[frozenset[str]] = frozenset({"critic", "stored_steps"})
+    requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "stored_steps"})
     reads_last_rollout: ClassVar[bool] = True
 
     def bind_to_agent(self, **agent_context: Any) -> "CriticDiagnostics":
@@ -379,6 +380,11 @@ class BiasVoreDecomposition(Extension):
     ``value_target_fn`` to measure against an agent's exact target.
     """
 
+    unsweepable: ClassVar[Mapping[str, str]] = dict.fromkeys(
+        ("gamma", "reward_scale"),
+        "a diagnostic's setting: it changes what is logged, not what trains.",
+    )
+
     buffer: Any = None
     on_policy_batch: int = 256
     gamma: float = 0.99
@@ -387,7 +393,7 @@ class BiasVoreDecomposition(Extension):
     # ``(agent_state, batch_dict, rng) -> (target, q_preds)``.
     value_target_fn: Optional[Callable] = None
     name: str = "bias_vore_decomposition"
-    requires: ClassVar[frozenset[str]] = frozenset({"critic", "stored_steps"})
+    requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "stored_steps"})
     reads_last_rollout: ClassVar[bool] = True
 
     def bind_to_agent(self, **agent_context: Any) -> "BiasVoreDecomposition":
@@ -500,6 +506,14 @@ class BiasVorePenalty(Extension):
     with ``actions`` for a Q-critic; DQN's and PQN's ``q_state`` and
     ``actions``), and raises on a batch without them rather than add 0.
     """
+
+    unsweepable: ClassVar[Mapping[str, str]] = {
+        "alpha": ("a Python branch reads it while the program is built (alpha <= 0)."),
+        "loss_scale": (
+            "read only with a coefficient above 0 (the default alpha gives 0), which "
+            "no sweep test covers yet."
+        ),
+    }
 
     alpha: float = 0.5
     coeff_override: Optional[float] = None

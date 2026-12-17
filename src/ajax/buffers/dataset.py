@@ -40,8 +40,8 @@ from typing import Any, Optional
 import jax
 import jax.numpy as jnp
 import numpy as np
-from flashbax.buffers import trajectory_buffer
 
+from ajax.buffers.utils import add_rows, row_schema, whole_rows
 from ajax.environments.interaction import collect_experience_from_expert_policy
 from ajax.state import EnvironmentConfig
 
@@ -175,7 +175,7 @@ def export(
     ``raw_obs`` and ``raw_next_obs`` where it keeps them (else, after a
     termination, ``next_obs`` is the reset observation it stores)."""
     replay = state.collector_state.buffer_state
-    exp = {k: np.asarray(v) for k, v in replay.experience.items()}
+    exp = {k: np.asarray(v) for k, v in whole_rows(replay).items()}
     index, full = np.asarray(replay.current_index), np.asarray(replay.is_full)
     if (index.ndim == 1) != (seed_index is not None):
         raise ValueError("pass seed_index exactly when the state has a seed axis")
@@ -229,6 +229,10 @@ def _replay_rows(
         "return_to_go": col(data.return_to_go),
         "next_action": next_actions(data),
         "seam": np.zeros((len(data.reward), 1), np.float32),
+        # No policy of the agent's drew a dataset's actions (BEHAVIOUR_FIELDS).
+        "behaviour_loc": np.full(data.action.shape, np.nan, np.float32),
+        "behaviour_log_scale": np.full(data.action.shape, np.nan, np.float32),
+        "behaviour_log_prob": col(np.full(len(data.reward), np.nan)),
     }
 
 
@@ -252,16 +256,16 @@ def fill_replay(
     is the reset one, or with ``keep_terminal_obs`` the terminal one
     (``EnvironmentConfig.keep_terminal_obs``).
 
-    The rows go in with one call of flashbax's trajectory add, the add a
-    replay's ``add`` makes one row at a time, given each env's whole run: a
-    loop of one add per row cost about 20 us per row on a GPU (20 s for a
-    million rows).
+    The rows go in with one call of flashbax's trajectory add (add_rows,
+    which a replay in host memory takes too), the add a replay's ``add``
+    makes one row at a time, given each env's whole run: a loop of one add
+    per row cost about 20 us per row on a GPU (20 s for a million rows).
 
     Raises ``ValueError`` when the replay keeps fields ``data`` does not
     hold or of another width, when ``data``'s rows do not divide among its
     envs (flashbax advances every env's row together), or when they
     outnumber its capacity."""
-    schema = buffer_state.experience
+    schema = row_schema(buffer_state)
     rows = _replay_rows(data, keep_terminal_obs)
     n_envs, capacity = jax.tree.leaves(schema)[0].shape[:2]
     missing = sorted(set(schema).difference(set(rows)))
@@ -287,7 +291,7 @@ def fill_replay(
     streams = {k: stream(k) for k in schema}
     if "seam" in streams:
         streams["seam"] = streams["seam"].at[:, -1].set(1.0)
-    return trajectory_buffer.add(buffer_state, streams)
+    return add_rows(buffer_state, streams)
 
 
 def save(data: TransitionDataset, path: str) -> None:

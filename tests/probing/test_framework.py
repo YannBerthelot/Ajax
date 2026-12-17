@@ -120,15 +120,26 @@ from . import readouts as R
 # The critics' residual variance pooled over the critics: faults/ + 1, this + 1.
 # A rate scale's path suffix matched on its last name: faults/ + 1, this + 1.
 # An extension's critic optimiser settings on the actor too: faults/ + 1, this + 2.
+# A replay in host memory drawing, adding or placed amiss: faults/ + 5, this + 2.
+# A replay ring sized to its call, fresh or resumed: faults/ + 2, this + 2.
+# CHEQ's masks drawn on a row's replay slot (two faults): faults/ + 2, this + 2.
+# A replay agent's gradient steps (two faults): faults/ + 2, this + 2.
+# A run saved on a signal or periodically (five faults): faults/ + 5, this + 2.
+CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
+# TD-JEPA's predictor hooks (three faults): faults/ + 3, this + 2.
+# A Gymnasium copy's MuJoCo model left unrestored: faults/ + 1, this + 2.
+# The behaviour distribution a replay row records (seven faults): faults/ + 7, this + 2.
+# FB's preset and six faults: agents.py + 14, faults/ + 6, this + 4.
+# The hyperparameter search's eleven faults (12-17): faults/ + 11, this + 2.
 # DQN's target refreshed one update late (its CleanRL conformance): faults/ + 1, this + 1.
 # REINFORCE's time limits read as terminations (its VPG conformance): faults/ + 1, this + 1.
 # IQL's critics' target on V before its step (its conformance): faults/ + 1, this + 1.
 # DAgger's fit keeping a short last minibatch (its conformance): faults/ + 1, this + 1.
 # APG's reference loss and first-step derivative (its conformance): faults/ + 2, this + 1.
-CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 531})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 576})
+CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 371, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 395, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -337,14 +348,27 @@ def test_the_directory_keeps_to_its_budget() -> None:
     134 for TD-JEPA's zero-shot cell, its preset, three faults and resume
     entry (12-01).
     7 for the faults TD-JEPA's conformance check catches and this line (12-02).
-    3 for an extension's optimiser settings' fault and its notes (12-09)."""
+    3 for an extension's optimiser settings' fault and its notes (12-09).
+    7 for the host replay's five faults and their notes (12-11).
+    4 for the replay ring sized to its call, two faults and notes (12-12).
+    2 for the sweep's traced check: a rate its optimiser keeps (12-13).
+    75 for FB's zero-shot cell, its preset, five faults and resume entry (12-16).
+    2 for the fault only FB's five-update conformance record sees, and this (12-17).
+    4 for CHEQ's masks drawn on a row's replay slot: two faults, two notes (12-13).
+    4 for a replay agent's gradient steps: two faults, two notes (12-14).
+    5 for TD-JEPA's predictor hooks: three faults, two notes (12-14).
+    3 for a Gymnasium copy's MuJoCo model left unrestored: a fault, two notes (12-15).
+    9 for the behaviour distribution a replay row records: seven faults, two notes (12-15).
+    13 for SAC's exact split at its learning_starts and this line (12-09).
+    7 for a run saved on a signal or periodically: 5 faults, 2 notes (12-14).
+    13 for the hyperparameter search's eleven faults and their notes (12-17)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9509, total
+    assert total <= 9657, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

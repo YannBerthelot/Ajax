@@ -525,17 +525,15 @@ def _with_replay_rounding(skeleton: Any, state_dict: Any, change: bool) -> Any:
     want, have = getattr(buffer, "rounded", None), getattr(saved, "rounded", None)
 
     def mode(spec: Any) -> str:
-        if spec is None:
-            return "float32"
-        return f"rounded to {spec.decimals} decimals within +-{spec.clip}"
+        return "float32" if spec is None else spec.describe()
 
     if mode(want) == mode(have):
         return state_dict
     if not change:
         raise ValueError(
             f"This checkpoint's replay stores observations {mode(have)}, the"
-            f" agent's {mode(want)}: resume with the replay_obs_decimals and"
-            " replay_obs_clip it was saved with, or convert it with"
+            f" agent's {mode(want)}: resume with the replay_obs_decimals,"
+            " replay_obs_float16 and replay_obs_clip it was saved with, or convert it with"
             " restore_into(skeleton, path, replay_rounding_change=True)."
         )
 

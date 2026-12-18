@@ -458,8 +458,17 @@ before relying on the default bound. In 1M-row SAC replays (December 2026), the
 largest |observation| was 41 on MuJoCo HalfCheetah-v5, and 45 and 65 on the
 DeepMind Control cheetah-run and walker-walk tasks. Humanoid-v5 reached 5654:
 its contact-force dimensions put 0.5% of all values beyond 127. Two decimals
-allow a bound of at most 327 (the 16-bit range), so store float32 for such
-tasks.
+allow a bound of at most 327 (the 16-bit range), so such tasks store float16
+instead:
+
+`replay_obs_float16=True` keeps the observations as float16: the same bytes,
+with a step relative to the value (2⁻¹¹ of it, 0.05%) instead of a fixed
+0.01. Values below 16 keep a finer step than two decimals, 41 a step of 0.03,
+and Humanoid's contact forces near 5000 a step of 4. The clamp is at float16's
+largest value, 65504, unless `replay_obs_clip` says otherwise, and is counted
+and warned of in the same way. It is the same exploratory option, and the two
+modes cannot be combined. A checkpoint restores only into the mode it was
+saved in.
 
 ## Updates every few steps on a GPU
 

@@ -299,6 +299,61 @@ def test_a_replay_saved_storing_next_obs_resumes_with_the_same_rows(sac_run, tmp
         np.testing.assert_array_equal(np.asarray(got[name]), np.asarray(values))
 
 
+def test_a_run_saved_storing_next_obs_trains_on_as_it_would_have_after_conversion(
+    tmp_path,
+):
+    """Contract (ReplayAgent.replay_final_share: "its batches are those of a
+    replay storing next_obs whole"; checkpoint shim): a run saved by a
+    replay storing next_obs, resumed by an agent storing each observation
+    once, trains on bit for bit as the same run resumed in its own layout:
+    the same parameters, optimiser and collector state, and the same rows.
+    Pendulum's time limit truncates each env at its 200th step, before the
+    save, in a ring that has wrapped; the resumed run's 60 updates draw from
+    rows that hold it. Catches a final observation dropped or put on another
+    row, the pending one lost, or a ring that starts its rows at the wrong
+    slot: each changes a later batch."""
+    from ajax.agents.SAC.SAC import SAC
+    from ajax.buffers.utils import whole_rows
+
+    def agent(share):
+        net = ("8", "relu")
+        return SAC(
+            env_id="Pendulum-v1",
+            n_envs=2,
+            actor_architecture=net,
+            critic_architecture=net,
+            learning_starts=440,  # updates in the resumed call only
+            batch_size=8,
+            buffer_size=200,  # 100 rows per env: wrapped by the save
+            replay_final_share=share,
+        )
+
+    stored, once = agent(None), agent(0.02)
+    run = {"seed": [0, 1], "num_episode_test": 1, "logging_config": None}
+    saved, _ = stored.train(n_timesteps=440, **run)  # 220 steps per env
+    path = str(tmp_path / "stored.pkl")
+    save_checkpoint(jax.device_get(saved), path)
+
+    def resumed(by):
+        skeleton, _ = by.train(n_timesteps=0, **run)
+        state = restore_into(skeleton, path)
+        return jax.device_get(by.train(n_timesteps=120, initial_state=state, **run)[0])
+
+    want, got = resumed(stored), resumed(once)
+    rows = lambda s: whole_rows(s.collector_state.buffer_state)  # noqa: E731
+    jax.tree.map(np.testing.assert_array_equal, rows(got), rows(want))
+
+    def rest(s):
+        return s.replace(collector_state=s.collector_state.replace(buffer_state=None))
+
+    for ours, theirs in zip(
+        jax.tree.leaves(rest(got)), jax.tree.leaves(rest(want)), strict=True
+    ):
+        np.testing.assert_array_equal(ours, theirs)
+    assert np.asarray(want.collector_state.buffer_state.experience["truncated"]).any()
+    assert np.all(np.asarray(want.critic_state.step) > 0)
+
+
 def test_a_replay_buffer_saved_without_raw_next_obs_restores_with_the_next_rows(
     tmp_path,
 ):

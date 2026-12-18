@@ -448,8 +448,11 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
     if not to_once:
         return _with_replay_layout(buffer, state_dict, saved, experience, None)
     obs = experience["obs"]  # [..., n_envs, C, dim]
-    successors = np.roll(obs, -1, axis=-2)
-    nexts = experience.pop("next_obs", successors)
+    # Rebuilt only when not saved: a whole copy of the observations, which a
+    # run converting its large ring has no room to spare.
+    nexts = experience.pop("next_obs", None)
+    if nexts is None:
+        nexts = np.roll(obs, -1, axis=-2)
     index = np.asarray(saved.current_index)
     full = np.asarray(saved.is_full)
     n_envs, held, width = obs.shape[-3:]

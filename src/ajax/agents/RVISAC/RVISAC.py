@@ -47,6 +47,7 @@ from ajax.agents.centering import (
     CenteringRule,
     RVIBatchMean,
     TDErrorCentering,
+    reference_reader,
 )
 from ajax.agents.critics import compute_mean_critic_loss
 from ajax.agents.families import TrainContext
@@ -240,7 +241,8 @@ class RVISAC(RVISACWiring):
         predictions, target_value_at = update_steps.critic_value_readers(
             critic_state, batch.obs, batch.action
         )
-        inputs = CenteringInputs(next_values, target_value_at=target_value_at)
+        at_reference = reference_reader(target_value_at, batch.obs, batch.action)
+        inputs = CenteringInputs(next_values, target_value_at=at_reference)
         offset = self.centering.offset_for_target(agent_state.offset, inputs)
         charged = batch.reward
         if agent_state.reset_cost is not None:

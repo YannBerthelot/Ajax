@@ -6,6 +6,9 @@ Contract (Hisaki & Ono, ICML 2024, Eq. 18; Naik et al., RLC 2024, Eq. 10; RVI's 
 - TDErrorCentering: the target subtracts the stored offset; the next one is offset + step_size mean delta.
 - ReferencePoint: the target subtracts gain times the target critics' mean value at the reference row,
   read when the target is built; zeros stand for a reference given as None.
+- reference_reader turns a critic's array reader into the rule's: the reference row, given as a
+  tuple or list (None: zeros), reaches it as one row as wide and typed as the batch's inputs; a row
+  of another width is refused.
 - Every rule commutes with a constant shift of the values (f(Q + k) = f(Q) + k), RVI's condition on f.
 Expected values are worked by hand below.
 """
@@ -19,6 +22,7 @@ from ajax.agents.centering import (
     ReferencePoint,
     RVIBatchMean,
     TDErrorCentering,
+    reference_reader,
 )
 
 
@@ -85,3 +89,50 @@ def test_each_rule_commutes_with_a_constant_shift_of_the_values(shift):
         reference.offset_for_target(jnp.asarray(0.0), plain) + shift,
         rtol=1e-6,
     )
+
+
+def recording_reader(seen):
+    def target_value_at(observations, actions):
+        seen.append((observations, actions))
+        return jnp.full((observations.shape[0], 1), 2.0)
+
+    return target_value_at
+
+
+@pytest.mark.parametrize(
+    "observation, action, row, taken",
+    [
+        (None, None, [[0.0, 0.0, 0.0]], [[0.0, 0.0]]),
+        ([1.0, -2.0, 0.5], (0.25, 0.0), [[1.0, -2.0, 0.5]], [[0.25, 0.0]]),
+    ],
+    ids=["none-is-zeros", "list-and-tuple"],
+)
+def test_the_reference_reaches_the_critic_as_one_row_of_its_inputs(
+    observation, action, row, taken
+):
+    """Catches a None or a config's list reaching the critic unconverted
+    (RVISAC crashed at its first update), or a row of the wrong shape or dtype."""
+    seen = []
+    at = reference_reader(recording_reader(seen), jnp.ones((4, 3)), jnp.ones((4, 2)))
+    value = ReferencePoint(observation, action, gain=0.5).offset_for_target(
+        jnp.asarray(9.0), CenteringInputs(jnp.zeros((4, 1)), target_value_at=at)
+    )
+    np.testing.assert_allclose(value, 1.0)  # 0.5 * 2
+    ((obs, act),) = seen
+    np.testing.assert_array_equal(obs, row)
+    np.testing.assert_array_equal(act, taken)
+    assert obs.dtype == act.dtype == jnp.float32
+
+
+def test_a_reference_of_another_width_than_the_observations_is_refused():
+    at = reference_reader(recording_reader([]), jnp.ones((4, 3)), jnp.ones((4, 2)))
+    with pytest.raises(ValueError, match="2 values for an input of 3"):
+        at((1.0, 2.0), None)
+
+
+def test_a_reference_given_as_a_list_equals_the_same_tuple():
+    """A config file gives lists: the rule must equal (and hash as) the
+    tuple form, or a run read from TOML differs from the same run in code."""
+    from_toml = ReferencePoint(observation=[0.0, 1.0], action=[0.5])
+    in_code = ReferencePoint(observation=(0.0, 1.0), action=(0.5,))
+    assert from_toml == in_code and hash(from_toml) == hash(in_code)

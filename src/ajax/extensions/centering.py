@@ -9,7 +9,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Optional
+from typing import Any, ClassVar
 
 import jax
 import jax.numpy as jnp
@@ -20,6 +20,7 @@ from ajax.agents.centering import (
     ReferencePoint,
     RVIBatchMean,
     TDErrorCentering,
+    reference_reader,
 )
 from ajax.extensions.base import Extension, ExtensionContext
 
@@ -96,9 +97,13 @@ class ValueCentering(Extension):
             raise ValueError(
                 f"{self.name}: the agent passes no {missing} to on_target."
             )
+        at_reference = None
+        if isinstance(self.rule, ReferencePoint):
+            at_reference = reference_reader(
+                batch["target_value_at"], batch["observations"], batch["actions"]
+            )
         inputs = CenteringInputs(
-            jax.lax.stop_gradient(batch["next_values"]),
-            target_value_at=reference_scorer(batch),
+            jax.lax.stop_gradient(batch["next_values"]), target_value_at=at_reference
         )
         offset = jax.lax.stop_gradient(self.rule.offset_for_target(ext_state, inputs))
         centred = target - offset
@@ -107,27 +112,6 @@ class ValueCentering(Extension):
             inputs = dataclasses.replace(inputs, td_errors=td_errors)
         next_offset = jax.lax.stop_gradient(self.rule.next_offset(offset, inputs))
         return centred, {"centering/offset": offset}, next_offset
-
-
-def reference_scorer(batch: Any) -> Optional[Any]:
-    """The batch's target_value_at at one row given as tuples (None: zeros,
-    as wide as the batch's observations and actions), or None where the
-    batch has none."""
-    target_value_at = batch.get("target_value_at")
-    if target_value_at is None:
-        return None
-    observations, actions = batch["observations"], batch["actions"]
-
-    def at(observation: Optional[tuple], action: Optional[tuple]) -> jax.Array:
-        row = jnp.zeros((1, observations.shape[-1]), observations.dtype)
-        if observation is not None:
-            row = jnp.asarray(observation, observations.dtype).reshape(1, -1)
-        taken = jnp.zeros((1, actions.shape[-1]), actions.dtype)
-        if action is not None:
-            taken = jnp.asarray(action, actions.dtype).reshape(1, -1)
-        return target_value_at(row, taken)
-
-    return at
 
 
 __all__ = ["ValueCentering"]

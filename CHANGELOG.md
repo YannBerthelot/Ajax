@@ -6,6 +6,14 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **RVISAC runs with `centering=ReferencePoint(...)`.** It crashed at its
+  first update, with the default reference (zeros) and with one given:
+  RVISAC passed the rule its critic reader over arrays, and the rule's
+  tuples, `None` or a config's lists reached the critic unconverted.
+  `ajax.agents.centering.reference_reader` now builds the rule's reader for
+  RVISAC and for `ValueCentering` alike; a reference of the wrong width is
+  refused with its sizes, and a list is kept as a tuple.
+
 - **A replay keeps boolean observations 8 cells to a byte.** MinAtar's
   images were stored a byte a cell; a replay now packs them
   (`jnp.packbits`) and unpacks them when it samples, the same batches. With

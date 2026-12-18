@@ -21,7 +21,7 @@ for the next update (``next_offset``).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 import jax
 import jax.numpy as jnp
@@ -83,11 +83,18 @@ class TDErrorCentering:
 class ReferencePoint:
     """offset = gain Q'(s_ref, a_ref), the target critics' mean value at one
     state-action pair, read when the target is built (ASAC's Q(0, 0); zeros
-    where observation or action is None)."""
+    where observation or action is None). A list, as a config file gives
+    one, is kept as a tuple."""
 
     observation: Optional[tuple[float, ...]] = None
     action: Optional[tuple[float, ...]] = None
     gain: float = 1.0
+
+    def __post_init__(self) -> None:
+        for name in ("observation", "action"):
+            values = getattr(self, name)
+            if values is not None:
+                object.__setattr__(self, name, tuple(values))
 
     def offset_for_target(
         self, offset: jax.Array, inputs: CenteringInputs
@@ -103,3 +110,35 @@ class ReferencePoint:
 
 
 CenteringRule = RVIBatchMean | TDErrorCentering | ReferencePoint
+
+
+def reference_reader(
+    target_value_at: Callable[[jax.Array, jax.Array], jax.Array],
+    observations: jax.Array,
+    actions: jax.Array,
+) -> Callable[[Optional[Sequence[float]], Optional[Sequence[float]]], jax.Array]:
+    """CenteringInputs.target_value_at from a critic's reader over arrays
+    (update_steps.critic_value_readers'): it reads one row, the observation
+    and action given as sequences (a config's tuples or lists; None: zeros),
+    shaped and typed as one row of the batch's observations and actions."""
+
+    def as_row(values: Optional[Sequence[float]], like: jax.Array) -> jax.Array:
+        width = like.shape[-1]
+        if values is None:
+            return jnp.zeros((1, width), like.dtype)
+        row = jnp.asarray(values, like.dtype).reshape(1, -1)
+        if row.shape[-1] != width:
+            raise ValueError(
+                f"ReferencePoint: a reference of {row.shape[-1]} values for an"
+                f" input of {width}."
+            )
+        return row
+
+    def at(
+        observation: Optional[Sequence[float]], action: Optional[Sequence[float]]
+    ) -> jax.Array:
+        return target_value_at(
+            as_row(observation, observations), as_row(action, actions)
+        )
+
+    return at

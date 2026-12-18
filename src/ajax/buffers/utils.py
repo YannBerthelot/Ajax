@@ -15,6 +15,7 @@ from jax.tree_util import Partial as partial
 from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
 from ajax.buffers.successors import (
     FINAL_SLOT,
+    FLOAT16_MAX,
     OBSERVATION_FIELDS,
     PackedPixels,
     ReplayState,
@@ -576,7 +577,8 @@ def init_buffer(
     on_host: bool = False,
     final_share: Optional[float] = None,
     obs_decimals: Optional[int] = None,
-    obs_clip: float = 127.0,
+    obs_float16: bool = False,
+    obs_clip: Optional[float] = None,
 ) -> fbx.flat_buffer.TrajectoryBufferState:
     """
     Initialize the flashbax buffer state with correctly shaped dummy transitions.
@@ -612,8 +614,10 @@ def init_buffer(
       observations kept for this share of the ring's rows; None: each row
       keeps its next_obs.
     obs_decimals: keep float observations rounded to this many decimal
-      places, clamped to [-obs_clip, obs_clip] first, as int16
-      (ajax.buffers.successors.RoundedObservations); None: float32.
+      places, clamped to [-obs_clip, obs_clip] first (127 when None), as
+      int16 (ajax.buffers.successors.RoundedObservations); None: float32.
+    obs_float16: keep float observations as float16, clamped to
+      [-obs_clip, obs_clip] first (float16's largest when None).
 
     A field is stored only for a reader: a row is about 40% raw
     observation, which a run without an expert never reads.
@@ -639,10 +643,16 @@ def init_buffer(
         pixels = PackedPixels(width=observation_shape[0])
         obsv = jnp.packbits(obsv)
     rounded = None
-    if obs_decimals is not None and obsv.dtype == jnp.float32:
+    if obs_decimals is not None and obs_float16:
+        raise ValueError(
+            "replay_obs_decimals and replay_obs_float16 are two ways to store"
+            " observations in 16 bits: choose one."
+        )
+    if (obs_decimals is not None or obs_float16) and obsv.dtype == jnp.float32:
+        clip = obs_clip or (FLOAT16_MAX if obs_float16 else 127.0)
         clipped = jnp.zeros(obsv.shape, jnp.int32)
-        rounded = RoundedObservations(clipped, decimals=obs_decimals, clip=obs_clip)
-        obsv = obsv.astype(jnp.int16)
+        rounded = RoundedObservations(clipped, decimals=obs_decimals, clip=clip)
+        obsv = obsv.astype(rounded.dtype)
     raw_obsv = jnp.zeros((raw_observation_shape[0],))
     reward = jnp.zeros((1,), dtype=jnp.float32)
     done = jnp.zeros((1,), dtype=jnp.float32)

@@ -75,15 +75,20 @@ class PackedPixels(struct.PyTreeNode):
 
 #: int16's largest magnitude: clip * 10**decimals must fit it.
 INT16_MAX = 32767
+#: float16's largest finite value: a clip beyond it would store infinities.
+FLOAT16_MAX = 65504.0
 
 
 class RoundedObservations(struct.PyTreeNode):
     """A ring keeping float observations rounded to ``decimals`` places,
     after a clamp to [-clip, clip], as int16 fixed point (the value times
     10**decimals): half float32's bytes, read back as float32 (Grossman and
-    Plancher, "Just Round", ICRA 2023, its SAC setting by default). The
-    stored values are not the env's: an exploratory option, which confirmatory
-    runs leave off.
+    Plancher, "Just Round", ICRA 2023, its SAC setting by default). decimals
+    None keeps them as float16 instead: the same bytes, a step relative to
+    the value (2**-11 of it) rather than fixed, for observations too large
+    for int16's range at a useful step (Humanoid's contact forces, in the
+    thousands). The stored values are not the env's: an exploratory option,
+    which confirmatory runs leave off.
 
     Attributes:
         clipped: [dim] the values the clamp changed so far, per dimension,
@@ -91,29 +96,53 @@ class RoundedObservations(struct.PyTreeNode):
     """
 
     clipped: jax.Array
-    decimals: int = struct.field(pytree_node=False, default=2)
+    decimals: Optional[int] = struct.field(pytree_node=False, default=2)
     clip: float = struct.field(pytree_node=False, default=127.0)
 
     def __post_init__(self) -> None:
-        if not self.clip > 0 or self.clip * 10**self.decimals > INT16_MAX:
+        if self.decimals is None:
+            if not 0 < self.clip <= FLOAT16_MAX:
+                raise ValueError(
+                    f"float16 observations keep clip within float16's"
+                    f" {FLOAT16_MAX}: clip={self.clip}."
+                )
+        elif not self.clip > 0 or self.clip * 10**self.decimals > INT16_MAX:
             raise ValueError(
                 f"Rounded observations keep clip * 10**decimals within int16's"
                 f" {INT16_MAX}: clip={self.clip}, decimals={self.decimals}."
             )
 
+    @property
+    def dtype(self) -> Any:
+        return jnp.int16 if self.decimals is not None else jnp.float16
 
-def round_observations(x: Any, decimals: int, clip: float, xp: Any = jnp) -> Any:
-    """x clamped to [-clip, clip], as int16 hundredths (decimals=2); xp: the
-    array module (NumPy for a checkpoint's rows, read host-side)."""
-    scale = xp.float32(10**decimals)
+    def describe(self) -> str:
+        kept = (
+            "as float16"
+            if self.decimals is None
+            else f"rounded to {self.decimals} decimals"
+        )
+        return f"{kept} within +-{self.clip}"
+
+
+def round_observations(
+    x: Any, decimals: Optional[int], clip: float, xp: Any = jnp
+) -> Any:
+    """x clamped to [-clip, clip], as int16 hundredths (decimals=2), or as
+    float16 (decimals None); xp: the array module (NumPy for a checkpoint's
+    rows, read host-side)."""
     clamped = xp.clip(xp.asarray(x, xp.float32), -clip, clip)
-    return xp.round(clamped * scale).astype(xp.int16)
+    if decimals is None:
+        return clamped.astype(xp.float16)
+    return xp.round(clamped * xp.float32(10**decimals)).astype(xp.int16)
 
 
-def unround_observations(q: Any, decimals: int, xp: Any = jnp) -> Any:
-    """The float32 values int16 fixed point q stands for: a product, which
-    NumPy and XLA round alike (XLA computes a division by a constant as a
-    product by its reciprocal, an ulp from NumPy's quotient)."""
+def unround_observations(q: Any, decimals: Optional[int], xp: Any = jnp) -> Any:
+    """The float32 values q stands for. For int16 fixed point, a product,
+    which NumPy and XLA round alike (XLA computes a division by a constant
+    as a product by its reciprocal, an ulp from NumPy's quotient)."""
+    if decimals is None:
+        return q.astype(xp.float32)
     return q.astype(xp.float32) * xp.float32(10.0**-decimals)
 
 
@@ -361,7 +390,7 @@ def warn_clipped_observations(buffer_state: Any) -> None:
     dims = {int(d): int(clipped[d]) for d in np.flatnonzero(clipped)}
     warnings.warn(
         f"The replay clamped observation values to +-{spec.clip} before"
-        f" rounding them (replay_obs_decimals={spec.decimals}): values clamped"
-        f" per dimension {dims}. Raise replay_obs_clip, or store float32.",
+        f" storing them {spec.describe()}: values clamped per dimension"
+        f" {dims}. Raise replay_obs_clip, store float16, or store float32.",
         stacklevel=2,
     )

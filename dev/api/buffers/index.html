@@ -2963,6 +2963,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.with_final_room" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_final_room
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.placed_replay" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3898,6 +3909,17 @@
     <span class="md-ellipsis">
       
         grow_replay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.with_final_room" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_final_room
       
     </span>
   </a>
@@ -4983,6 +5005,30 @@ row past its old end. A ring storing each observation once keeps the
 final observations a ring of rows per env keeps at final_share (none
 overwritten either, so each stays where that ring holds it). Host-side,
 before a resumed run.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.buffers.utils.with_final_room" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">with_final_room</span>
+
+
+<a href="#ajax.buffers.utils.with_final_room" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">with_final_room</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">,</span> <span class="n">final_share</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>buffer_state, a replay storing each observation once whose store of
+final observations is shorter than its ring keeps at final_share (a
+checkpoint converted into the layout, a grown ring) lengthened to it,
+each one where it was: the store's places after its last are free.
+Host-side.</p>
 
 
     </div>

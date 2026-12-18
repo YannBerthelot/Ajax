@@ -307,18 +307,26 @@ def test_a_run_saved_storing_next_obs_trains_on_as_it_would_have_after_conversio
     replay storing next_obs, resumed by an agent storing each observation
     once, trains on bit for bit as the same run resumed in its own layout:
     the same parameters, optimiser and collector state, and the same rows.
-    Pendulum's time limit truncates each env at its 200th step, before the
-    save, in a ring that has wrapped; the resumed run's 60 updates draw from
-    rows that hold it. Catches a final observation dropped or put on another
-    row, the pending one lost, or a ring that starts its rows at the wrong
-    slot: each changes a later batch."""
+    Episodes of 10 steps end in a time limit, so the saved ring (wrapped)
+    holds 10 final observations per env, more than the 5 rows of the 0-step
+    skeleton's ring it is restored into; the resumed call, on episodes of 5
+    steps, adds them faster than its rows evict them, and its 60 updates
+    draw from rows holding them. Catches a final observation dropped or put
+    on another row, the pending one lost, a ring that starts its rows at the
+    wrong slot (each changes a later batch), and final observations sized
+    by the skeleton's ring, or only by those the checkpoint holds: then the
+    restore refuses them, or the resumed call overwrites them."""
     from ajax.agents.SAC.SAC import SAC
     from ajax.buffers.utils import whole_rows
+    from ajax.environments.create import build_env_from_id
 
-    def agent(share):
+    _, params = build_env_from_id("Pendulum-v1")
+
+    def agent(share, episode=10):
         net = ("8", "relu")
         return SAC(
             env_id="Pendulum-v1",
+            env_params=params.replace(max_steps_in_episode=episode),
             n_envs=2,
             actor_architecture=net,
             critic_architecture=net,
@@ -328,18 +336,20 @@ def test_a_run_saved_storing_next_obs_trains_on_as_it_would_have_after_conversio
             replay_final_share=share,
         )
 
-    stored, once = agent(None), agent(0.02)
+    stored = agent(None)
     run = {"seed": [0, 1], "num_episode_test": 1, "logging_config": None}
     saved, _ = stored.train(n_timesteps=440, **run)  # 220 steps per env
     path = str(tmp_path / "stored.pkl")
     save_checkpoint(jax.device_get(saved), path)
+    ends = np.asarray(saved.collector_state.buffer_state.experience["truncated"])
+    assert np.all(ends.sum(axis=(-2, -1)) == 10)
 
     def resumed(by):
         skeleton, _ = by.train(n_timesteps=0, **run)
         state = restore_into(skeleton, path)
         return jax.device_get(by.train(n_timesteps=120, initial_state=state, **run)[0])
 
-    want, got = resumed(stored), resumed(once)
+    want, got = resumed(agent(None, 5)), resumed(agent(0.02, 5))
     rows = lambda s: whole_rows(s.collector_state.buffer_state)  # noqa: E731
     jax.tree.map(np.testing.assert_array_equal, rows(got), rows(want))
 

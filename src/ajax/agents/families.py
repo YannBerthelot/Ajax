@@ -87,6 +87,7 @@ from ajax.buffers.utils import (
     mean_of_written_rows,
     min_replay_rows,
     placed_replay,
+    with_final_room,
 )
 from ajax.controller import (
     ExecutedActionMaps,
@@ -1681,6 +1682,9 @@ class ReplayAgent(
         rows = size_ring(held, written, wanted, "buffer_size")
         if rows != held:
             replay = grow_replay(replay, rows, self.replay_final_share)
+        # A converted checkpoint's store of final observations fits those
+        # it holds: it gets its share of the ring.
+        replay = with_final_room(replay, self.replay_final_share)
         if replay is collector.buffer_state:
             return state
         return state.replace(collector_state=collector.replace(buffer_state=replay))

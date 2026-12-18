@@ -456,42 +456,40 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
     index = np.asarray(saved.current_index)
     full = np.asarray(saved.is_full)
     n_envs, held, width = obs.shape[-3:]
-    kept = buffer.finals.owner.shape[-1]
     lead = index.shape
-    final_slot = np.zeros((*obs.shape[:-1], 1), np.int32)
     pending = np.zeros((*lead, n_envs, width), obs.dtype)
-    values = np.zeros((*lead, n_envs, kept, width), obs.dtype)
-    owner = np.full((*lead, n_envs, kept), -1, np.int32)
-    head = np.zeros((*lead, n_envs), np.int32)
+    # Each env's rows whose next observation is not the next row's, oldest
+    # first (a wrapped ring starts at its write position), compared bit for
+    # bit as the replay compares them.
+    bits = lambda x: np.ascontiguousarray(x).view(np.uint8)  # noqa: E731
+    ends: dict = {}
     for at in np.ndindex(*lead):
         written = held if full[at] else int(index[at])
         if not written:
             continue
-        # Oldest first: a wrapped ring starts at its write position.
-        order = (
-            (np.arange(held) + int(index[at])) % held
-            if full[at]
-            else np.arange(written)
-        )
+        start = int(index[at]) if full[at] else 0
+        order = (np.arange(written) + start) % held
         rows, following = order[:-1], order[1:]
         for env in range(n_envs):
             row_nexts, row_obs = nexts[at][env], obs[at][env]
             pending[at][env] = row_nexts[order[-1]]
-            # Bit for bit, as the replay compares them.
-            bits = lambda x: np.ascontiguousarray(x).view(np.uint8)  # noqa: E731
             same = (bits(row_nexts[rows]) == bits(row_obs[following])).all(axis=-1)
-            ends = rows[~same]
-            if len(ends) > kept:
-                raise ValueError(
-                    f"This checkpoint's replay holds {len(ends)} rows per env whose"
-                    " next observation is not the next row's, more than the"
-                    f" {kept} final observations this agent keeps: resume it with"
-                    " a larger replay_final_share, or replay_final_share=None."
-                )
-            values[at][env, : len(ends)] = row_nexts[ends]
-            owner[at][env, : len(ends)] = ends
-            final_slot[at][env, ends, 0] = np.arange(1, len(ends) + 1)
-            head[at][env] = len(ends) % kept
+            ends[at, env] = rows[~same]
+    # Sized by the final observations present, and a free place, so that
+    # none is overwritten and the place the next one takes is free: the
+    # skeleton (a 0-step call's) may hold a far shorter ring. A resumed run
+    # gives the store its share of the ring (ReplayAgent.resumed_state).
+    most = max((len(e) for e in ends.values()), default=0)
+    kept = max(buffer.finals.owner.shape[-1], most + 1)
+    final_slot = np.zeros((*obs.shape[:-1], 1), np.int32)
+    values = np.zeros((*lead, n_envs, kept, width), obs.dtype)
+    owner = np.full((*lead, n_envs, kept), -1, np.int32)
+    head = np.zeros((*lead, n_envs), np.int32)
+    for (at, env), env_ends in ends.items():
+        values[at][env, : len(env_ends)] = nexts[at][env][env_ends]
+        owner[at][env, : len(env_ends)] = env_ends
+        final_slot[at][env, env_ends, 0] = np.arange(1, len(env_ends) + 1)
+        head[at][env] = len(env_ends)
     finals = FinalObservations(
         pending=jnp.asarray(pending),
         values=jnp.asarray(values),

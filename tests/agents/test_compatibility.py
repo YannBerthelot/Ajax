@@ -205,7 +205,7 @@ GAPS: dict[str, dict[str, str]] = {
     },
     OWN_CRITIC_LOSS: {
         "EVarEst": "REDQ TQC ASAC AVG IQL APO APO/discrete REINFORCE"
-        " REINFORCE/discrete DQN PQN"
+        " REINFORCE/discrete PQN"
     },
     ROLLOUT_REWARD: {"PreviousReward": "APG"},
     GSDE_OFF_POLICY: {

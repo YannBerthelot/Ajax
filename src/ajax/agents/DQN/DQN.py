@@ -43,6 +43,7 @@ from ajax.agents.DQN.wiring import (
 )
 from ajax.agents.families import TrainContext
 from ajax.agents.update_steps import (
+    bind_critic_objective,
     bootstrap_cuts,
     derive_extensions_key,
     run_if,
@@ -110,7 +111,9 @@ class DQN(DQNWiring):
             target read; a function may return the target alone.
         td_loss_fn: The TD loss: None is default_td_loss, the observation
             kind's reference; compute_mse_td_loss and
-            compute_huber_1_td_loss (ajax.agents.critics) name either.
+            compute_huber_1_td_loss (ajax.agents.critics) name either. An
+            extension's critic_objective (ajax.extensions.base) takes its
+            place, with or without one.
         q_network_cls: The Q-network module: None is QNetwork;
             DuelingQNetwork (ajax.networks.q_networks) the dueling
             architecture.
@@ -229,6 +232,13 @@ class DQN(DQNWiring):
         target_q, next_actions, next_values = targeted, None, None
         if isinstance(targeted, tuple):
             target_q, next_actions, next_values = targeted
+        # Bound to the extensions' states as the previous update left them,
+        # before on_target moves them (Extension.critic_objective).
+        objective = bind_critic_objective(
+            context.extensions, agent_state, sample_key, context.total_timesteps
+        )
+        if objective is not None:
+            td_loss_fn = one_member_objective(objective)
         # The extensions reshape the target, then add their loss terms, each
         # on a key of its own.
         target_key, loss_key = jax.random.split(derive_extensions_key(sample_key))
@@ -268,6 +278,17 @@ class DQN(DQNWiring):
             policy=PolicyAuxiliaries(epsilon=epsilon),
             extensions=merge_metrics(target_metrics, loss_metrics),
         )
+
+
+def one_member_objective(objective: Callable) -> Callable:
+    """An extension's critic_objective as DQN's TD loss: the one Q-network's
+    values at the taken actions are an ensemble of one member, its axis
+    first (Extension.critic_objective)."""
+
+    def td_loss(q_taken: jax.Array, target_q: jax.Array) -> jax.Array:
+        return objective(q_taken[None], target_q)
+
+    return td_loss
 
 
 # -- DQN's equations, in the order the update calls them ---------------------

@@ -483,17 +483,30 @@ def grow_replay(
         current_index=jnp.where(buffer_state.is_full, held, index).astype(index.dtype),
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
+    return with_final_room(grown, final_share)
+
+
+def with_final_room(buffer_state: Any, final_share: Optional[float]) -> Any:
+    """buffer_state, a replay storing each observation once whose store of
+    final observations is shorter than its ring keeps at final_share (a
+    checkpoint converted into the layout, a grown ring) lengthened to it,
+    each one where it was: the store's places after its last are free.
+    Host-side."""
     if not stores_obs_once(buffer_state) or final_share is None:
-        return grown
+        return buffer_state
+    held, _ = count_replay_rows(buffer_state)
     finals = buffer_state.finals
-    extra = final_rows(rows, final_share) - finals.owner.shape[axis]
+    axis = jnp.ndim(buffer_state.current_index) + 1
+    extra = final_rows(held, final_share) - finals.owner.shape[axis]
+    if extra <= 0:
+        return buffer_state
 
     def lengthen(values: jax.Array, fill: int) -> jax.Array:
         widths = [(0, 0)] * jnp.ndim(values)
         widths[axis] = (0, extra)
         return jnp.pad(values, widths, constant_values=fill)
 
-    return grown.replace(
+    return buffer_state.replace(
         finals=finals.replace(
             values=lengthen(finals.values, 0), owner=lengthen(finals.owner, -1)
         )

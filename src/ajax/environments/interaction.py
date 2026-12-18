@@ -1643,7 +1643,8 @@ def init_collector_state(
     replay_on_host: bool = False,
     replay_final_share: Optional[float] = None,
     replay_obs_decimals: Optional[int] = None,
-    replay_obs_clip: float = 127.0,
+    replay_obs_float16: bool = False,
+    replay_obs_clip: Optional[float] = None,
     swept_obs_normalization: Optional[SweptNormalization] = None,
     swept_reward_normalization: Optional[jax.Array] = None,
     swept_bootstrap_truncations: Optional[jax.Array] = None,
@@ -1660,8 +1661,9 @@ def init_collector_state(
     length (init_buffer's rows_per_env), replay_on_host whether it keeps its
     rows in host memory (init_buffer's on_host), replay_final_share whether
     it stores each observation once (init_buffer's final_share),
-    replay_obs_decimals and replay_obs_clip whether it rounds its
-    observations (init_buffer's obs_decimals and obs_clip). A sweep member reads its own
+    replay_obs_decimals, replay_obs_float16 and replay_obs_clip whether it
+    stores its observations in 16 bits (init_buffer's obs_decimals,
+    obs_float16 and obs_clip). A sweep member reads its own
     normalisations: swept_obs_normalization (NormalizationInfo.swept) and
     swept_reward_normalization and swept_bootstrap_truncations
     (CollectorState's)."""
@@ -1722,6 +1724,7 @@ def init_collector_state(
             on_host=replay_on_host,
             final_share=replay_final_share,
             obs_decimals=replay_obs_decimals,
+            obs_float16=replay_obs_float16,
             obs_clip=replay_obs_clip,
         )
         if buffer is not None

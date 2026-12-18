@@ -163,6 +163,7 @@ ELSEWHERE = {
     "replay_on_host": "buffers/test_host_replay.py",
     "replay_obs_decimals": "buffers/test_rounded_obs.py",
     "replay_obs_clip": "buffers/test_rounded_obs.py",
+    "replay_obs_float16": "buffers/test_rounded_obs.py",
     "gradient_steps": "agents/test_gradient_steps.py",
     "gradient_steps_repeat": "agents/test_gradient_steps.py",
     "env_params": "agents/test_agent_contract.py",

@@ -1458,9 +1458,15 @@ class ReplayAgent(
             the paper's algorithm: confirmatory runs store float32 (None).
             A checkpoint restores only into the mode it was saved in
             (restore_into's replay_rounding_change converts it).
+        replay_obs_float16: The same exploratory option, storing float
+            observations as float16: the same memory, with a step relative
+            to the value (2**-11 of it) instead of a fixed one, so it keeps
+            observations int16 cannot hold at a useful step (Humanoid's
+            contact forces, in the thousands). Not with replay_obs_decimals.
         replay_obs_clip: The bound observations are clamped to before
-            they are rounded (clip * 10**decimals within int16). The train
-            call warns, by dimension, when it clamped any.
+            they are stored in 16 bits (clip * 10**decimals within int16);
+            None: 127 when rounding, float16's largest (65504) as float16.
+            The train call warns, by dimension, when it clamped any.
     """
 
     buffer_size: int
@@ -1472,7 +1478,8 @@ class ReplayAgent(
     replay_on_host: bool = False
     replay_final_share: Optional[float] = 0.02
     replay_obs_decimals: Optional[int] = None
-    replay_obs_clip: float = 127.0
+    replay_obs_float16: bool = False
+    replay_obs_clip: Optional[float] = None
 
     replays_transitions = True
     # A dataset's next action, which its replay keeps for a reader (TargetBC);
@@ -1746,6 +1753,7 @@ class ReplayAgent(
                 else self.replay_final_share
             ),
             replay_obs_decimals=self.replay_obs_decimals,
+            replay_obs_float16=self.replay_obs_float16,
             replay_obs_clip=self.replay_obs_clip,
             **options,
         )

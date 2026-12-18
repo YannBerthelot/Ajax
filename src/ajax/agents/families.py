@@ -78,7 +78,10 @@ from ajax.agents.recurrent import make_replay_buffer as make_recurrent_replay_bu
 from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
-from ajax.buffers.successors import check_final_observations
+from ajax.buffers.successors import (
+    check_final_observations,
+    warn_clipped_observations,
+)
 from ajax.buffers.utils import (
     BEHAVIOUR_FIELDS,
     count_replay_rows,
@@ -1445,6 +1448,18 @@ class ReplayAgent(
             Its batches are those of a replay storing next_obs whole; a run
             whose rows need more final observations is refused at the end
             of its call. None: each row stores its next_obs.
+        replay_obs_decimals: An exploratory option, off by default: the
+            replay keeps float observations rounded to this many decimal
+            places, as int16, read back as float32, so their rows take half
+            the memory (Grossman and Plancher, "Just Round", ICRA 2023: 2 is
+            their SAC setting, 1 their PPO one). The agent acts on the env's
+            own observations; its updates read rounded ones, so a run is not
+            the paper's algorithm: confirmatory runs store float32 (None).
+            A checkpoint restores only into the mode it was saved in
+            (restore_into's replay_rounding_change converts it).
+        replay_obs_clip: The bound observations are clamped to before
+            they are rounded (clip * 10**decimals within int16). The train
+            call warns, by dimension, when it clamped any.
     """
 
     buffer_size: int
@@ -1455,6 +1470,8 @@ class ReplayAgent(
     gradient_steps_repeat: Literal["update", "critic"] = "update"
     replay_on_host: bool = False
     replay_final_share: Optional[float] = 0.02
+    replay_obs_decimals: Optional[int] = None
+    replay_obs_clip: float = 127.0
 
     replays_transitions = True
     # A dataset's next action, which its replay keeps for a reader (TargetBC);
@@ -1625,7 +1642,8 @@ class ReplayAgent(
     def sweepable_fields(self) -> frozenset[str]:
         # The share sizes the replay's arrays, which every member shares.
         fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
-        return fields.difference({"replay_final_share"})
+        # So do the rounding's settings, static in its program.
+        return fields.difference({"replay_final_share", "replay_obs_clip"})
 
     def train(self, *args: Any, **kwargs: Any) -> Any:
         """ActorCritic's, refusing a result whose replay overwrote final
@@ -1633,6 +1651,7 @@ class ReplayAgent(
         state, out = super().train(*args, **kwargs)  # type: ignore[misc]
         replay = state.collector_state.buffer_state
         check_final_observations(replay, self.replay_final_share)
+        warn_clipped_observations(replay)
         return state, out
 
     def replay_window(self) -> Optional[int]:
@@ -1722,6 +1741,8 @@ class ReplayAgent(
                 if any(e.rewrites_last_observation for e in loop.extensions)
                 else self.replay_final_share
             ),
+            replay_obs_decimals=self.replay_obs_decimals,
+            replay_obs_clip=self.replay_obs_clip,
             **options,
         )
 

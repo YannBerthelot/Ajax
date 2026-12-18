@@ -161,6 +161,8 @@ CNN = {"Pendulum-v1": (1, 3, 1), "fast": (1, 2, 1), "CartPole-v1": (2, 2, 1)}
 #: The switches other tests run (tests/...).
 ELSEWHERE = {
     "replay_on_host": "buffers/test_host_replay.py",
+    "replay_obs_decimals": "buffers/test_rounded_obs.py",
+    "replay_obs_clip": "buffers/test_rounded_obs.py",
     "gradient_steps": "agents/test_gradient_steps.py",
     "gradient_steps_repeat": "agents/test_gradient_steps.py",
     "env_params": "agents/test_agent_contract.py",

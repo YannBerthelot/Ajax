@@ -429,6 +429,33 @@ it compiles. On a CPU, host and device memory are the same memory, and the
 option changes nothing. XLA caps pinned host memory at 64 GB by default: set
 `XLA_PJRT_GPU_HOST_MEMORY_LIMIT_GB` higher for more.
 
+### Rounded observations, for exploratory runs
+
+`replay_obs_decimals=2` keeps the replay's float observations rounded to two
+decimal places, clamped to ±`replay_obs_clip` (127 by default) first, as
+16-bit integers: the observation arrays, the final observations a replay
+storing each observation once keeps included, take half their float32 bytes.
+Sampling reads them back as float32. This follows Grossman and Plancher,
+"Just Round" (ICRA 2023), whose SAC runs used 2 decimals and PPO runs 1. The
+agent still acts on the environment's own observations, but its updates read
+rounded ones, so a run is not the published algorithm. Use it for
+exploratory measurements at scale, and store float32 (the default, `None`)
+for confirmatory runs and reproductions:
+
+```python
+from ajax import SAC
+
+agent = SAC("Pendulum-v1", batch_size=32, learning_starts=64, replay_obs_decimals=2)
+state, _ = agent.train(seed=0, n_timesteps=96, logging_config=None)
+```
+
+The run's config records the setting, and so does its checkpoint's replay. A
+checkpoint restores only into the rounding it was saved with:
+`restore_into(skeleton, path, replay_rounding_change=True)` converts it
+explicitly. Values beyond the clamp are counted per observation dimension,
+and the train call warns of them by dimension. Check an environment's range
+before relying on the default bound.
+
 ## Updates every few steps on a GPU
 
 An agent that updates every few steps (DQN's `train_frequency`, 10 by

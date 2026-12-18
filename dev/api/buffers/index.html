@@ -4801,7 +4801,8 @@ last row, on a ring in device or host memory. On the host, the rows are
 scattered there at the slots flashbax writes, and the write position
 advances as flashbax's does. A ring storing each observation once takes
 the rows' next_obs apart, and one packing pixels packs the rows'
-observations (ajax.buffers.successors).</p>
+observations, and one rounding them rounds them and counts the values its
+clamp changed (ajax.buffers.successors).</p>
 
 
     </div>
@@ -5081,7 +5082,9 @@ when they already are there. Host-side.</p>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">rows_per_env</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">final_share</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">obs_decimals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">obs_clip</span><span class="o">=</span><span class="mf">127.0</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5115,7 +5118,10 @@ on_host: keep the rows in pinned host memory (ajax.buffers.host); the
 final_share: store each observation once (ajax.buffers.successors), a
   row's next observation read off the next row's, with final
   observations kept for this share of the ring's rows; None: each row
-  keeps its next_obs.</p>
+  keeps its next_obs.
+obs_decimals: keep float observations rounded to this many decimal
+  places, clamped to [-obs_clip, obs_clip] first, as int16
+  (ajax.buffers.successors.RoundedObservations); None: float32.</p>
 <p>A field is stored only for a reader: a row is about 40% raw
 observation, which a run without an expert never reads.</p>
 

@@ -6031,7 +6031,7 @@ builds the agent from; with <code>call</code>, an interrupted call's record
 
 
 <a href="#ajax.checkpoint.restore_into" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">restore_into</span><span class="p">(</span><span class="n">skeleton</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">restore_into</span><span class="p">(</span><span class="n">skeleton</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">replay_rounding_change</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6040,7 +6040,11 @@ builds the agent from; with <code>call</code>, an interrupted call's record
 <p><code>skeleton</code> is a freshly-initialized agent state with the same
 structure as the saved one. The optimizer transformations and apply
 functions come from <code>skeleton</code>; only the pytree data (params,
-optimizer mu/nu/count, buffer arrays, rngs, counters) is replaced.</p>
+optimizer mu/nu/count, buffer arrays, rngs, counters) is replaced.
+A replay restores only into the observation rounding it was saved with
+(ReplayAgent.replay_obs_decimals), so that runs storing rounded and
+float32 observations are not mixed unawares; replay_rounding_change
+converts it to the skeleton's.</p>
 
 
     </div>

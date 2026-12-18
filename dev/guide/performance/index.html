@@ -928,6 +928,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="The replay in host memory">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rounded-observations-for-exploratory-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rounded observations, for exploratory runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3224,6 +3241,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="The replay in host memory">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rounded-observations-for-exploratory-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rounded observations, for exploratory runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4275,6 +4309,33 @@ expert share an expert-guided run logs) refuses a replay in host memory as
 it compiles. On a CPU, host and device memory are the same memory, and the
 option changes nothing. XLA caps pinned host memory at 64 GB by default: set
 <code>XLA_PJRT_GPU_HOST_MEMORY_LIMIT_GB</code> higher for more.</p>
+<h3 id="rounded-observations-for-exploratory-runs">Rounded observations, for exploratory runs<a class="headerlink" href="#rounded-observations-for-exploratory-runs" title="Permanent link">&para;</a></h3>
+<p><code>replay_obs_decimals=2</code> keeps the replay's float observations rounded to two
+decimal places, clamped to ±<code>replay_obs_clip</code> (127 by default) first, as
+16-bit integers: the observation arrays, the final observations a replay
+storing each observation once keeps included, take half their float32 bytes.
+Sampling reads them back as float32. This follows Grossman and Plancher,
+"Just Round" (ICRA 2023), whose SAC runs used 2 decimals and PPO runs 1. The
+agent still acts on the environment's own observations, but its updates read
+rounded ones, so a run is not the published algorithm. Use it for
+exploratory measurements at scale, and store float32 (the default, <code>None</code>)
+for confirmatory runs and reproductions:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">learning_starts</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">replay_obs_decimals</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+<p>The run's config records the setting, and so does its checkpoint's replay. A
+checkpoint restores only into the rounding it was saved with:
+<code>restore_into(skeleton, path, replay_rounding_change=True)</code> converts it
+explicitly. Values beyond the clamp are counted per observation dimension,
+and the train call warns of them by dimension. Check an environment's range
+before relying on the default bound. In 1M-row SAC replays (December 2026), the
+largest |observation| was 41 on MuJoCo HalfCheetah-v5, and 45 and 65 on the
+DeepMind Control cheetah-run and walker-walk tasks. Humanoid-v5 reached 5654:
+its contact-force dimensions put 0.5% of all values beyond 127. Two decimals
+allow a bound of at most 327 (the 16-bit range), so store float32 for such
+tasks.</p>
 <h2 id="updates-every-few-steps-on-a-gpu">Updates every few steps on a GPU<a class="headerlink" href="#updates-every-few-steps-on-a-gpu" title="Permanent link">&para;</a></h2>
 <p>An agent that updates every few steps (DQN's <code>train_frequency</code>, 10 by
 default) collects those steps between two updates. On a GPU, Ajax plans
@@ -4282,10 +4343,10 @@ which steps update before the run, so the steps decide nothing on the
 device. The steps between two updates still run as an inner loop that the
 host launches. <code>train(unroll_ticks=True)</code> compiles them one after another
 instead, so a whole period runs as one CUDA graph:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">DQN</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">DQN</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">learning_starts</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">train_frequency</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">unroll_ticks</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">DQN</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">DQN</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">learning_starts</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">train_frequency</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">unroll_ticks</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <p>With 10 seeds on an NVIDIA L40S, DQN on CartPole-v1 trained 322,000 env
 steps a second this way, against 263,000 without. But each <code>train</code> call
@@ -4296,11 +4357,11 @@ an agent that updates every step, or on a CPU.</p>
 sweep's configurations over the seeds) over several: each device trains a
 consecutive slice of them at the same time, and the results come back in
 the usual order, on the first device.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_steps</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">state</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">),</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">devices</span><span class="o">=</span><span class="n">jax</span><span class="o">.</span><span class="n">devices</span><span class="p">())</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_steps</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">state</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">),</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">devices</span><span class="o">=</span><span class="n">jax</span><span class="o">.</span><span class="n">devices</span><span class="p">())</span>
 </code></pre></div>
 <p>Each seed trains as it does on one device, but for rounding, which a long
 run can amplify, as a change of the seed count does on one device. Each replay
@@ -4315,15 +4376,15 @@ operations one after another, on one core: in the measurements below a call
 used 1.1 to 3.4 of four cores, with 10 seeds as with 50. Asked before it
 starts, JAX shows one device per core, and <code>train</code> then splits the seeds over
 them without <code>devices=</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">JAX_NUM_CPU_DEVICES</span><span class="o">=</span><span class="m">4</span><span class="w"> </span>python<span class="w"> </span>train.py
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">JAX_NUM_CPU_DEVICES</span><span class="o">=</span><span class="m">4</span><span class="w"> </span>python<span class="w"> </span>train.py
 </code></pre></div>
 <p>or, in Python, before anything imports Ajax (importing it starts JAX):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># doc: skip</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_num_cpu_devices&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># doc: skip</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_num_cpu_devices&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
 </code></pre></div>
 <p>A run of one seed, a Gymnasium environment, a run with an <code>evaluation_device</code>
 and one with <code>runs_at_once</code> stay on the default device, and <code>devices=</code> still
@@ -4411,11 +4472,11 @@ layer computes in bfloat16 with its products summed in float32, and every
 network returns float32, so the heads of the shared networks,
 distributions, log-probabilities, losses, targets and normalisers stay
 float32.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_steps</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">state</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">)</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">agent</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">&quot;precision&quot;</span><span class="p">])</span>  <span class="c1"># float32 on a CPU</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_steps</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">state</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">)</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">agent</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">&quot;precision&quot;</span><span class="p">])</span>  <span class="c1"># float32 on a CPU</span>
 </code></pre></div>
 <ul>
 <li><code>"float32"</code>: as before. <code>None</code>, the default, is the agent's original
@@ -4864,7 +4925,7 @@ simulations stepped together on four CPU cores, two runs each.</p>
 <p>This flag keeps the sums in XLA's loops. XLA reads its flags when JAX starts,
 and importing Ajax starts JAX: set it in the shell, or in <code>os.environ</code> before
 the script first imports <code>jax</code> or <code>ajax</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">XLA_FLAGS</span><span class="o">=</span>--xla_cpu_experimental_ynn_fusion_type<span class="o">=</span>-reduce<span class="w"> </span>python<span class="w"> </span>train.py
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nv">XLA_FLAGS</span><span class="o">=</span>--xla_cpu_experimental_ynn_fusion_type<span class="o">=</span>-reduce<span class="w"> </span>python<span class="w"> </span>train.py
 </code></pre></div>
 <table>
 <thead>

@@ -3466,7 +3466,7 @@
 <td>no</td>
 <td>not yet</td>
 <td>not yet</td>
-<td>not yet</td>
+<td>yes</td>
 <td>not yet</td>
 <td>not yet</td>
 </tr>
@@ -4755,7 +4755,7 @@
 <li>memory on this agent has no published form to follow yet: <code>memory</code> on AVG CrossQ UDRL UDRL/discrete</li>
 <li>TD-MPC2's own collector does not run the choose_warmup_action phase in its seed phase yet, and it takes no expert_policy: <code>ExpertWarmup</code> on TDMPC2</li>
 <li>REINFORCE takes no expert and folds no loss phase for extensions yet: <code>BiasVorePenalty</code> on REINFORCE REINFORCE/discrete; <code>BumplessTracking</code> on REINFORCE REINFORCE/discrete; <code>CloningPretrain</code> on REINFORCE REINFORCE/discrete; <code>ExpertActionInput</code> on REINFORCE REINFORCE/discrete; <code>ExpertStateInput</code> on REINFORCE REINFORCE/discrete; <code>ImitationLoss</code> on REINFORCE REINFORCE/discrete; <code>ExpertGains</code> on REINFORCE; <code>OuterLoopReference</code> on REINFORCE; <code>ResidualPolicy</code> on REINFORCE</li>
-<li>critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: <code>EVarEst</code> on REDQ TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete DQN PQN</li>
+<li>critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: <code>EVarEst</code> on REDQ TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN</li>
 <li>APG's closed-loop rollout passes the features no reward yet: <code>PreviousReward</code> on APG</li>
 <li>gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: <code>GSDE</code> on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask</li>
 <li>only PPO folds the reward phase (GAIL's AdversarialReward): <code>AdversarialReward</code> on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask</li>

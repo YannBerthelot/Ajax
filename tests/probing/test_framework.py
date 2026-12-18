@@ -132,11 +132,12 @@ CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 # FB's preset and six faults: agents.py + 14, faults/ + 6, this + 4.
 # The hyperparameter search's eleven faults (12-17): faults/ + 11, this + 2.
 # A converted checkpoint's dropped final observation (12-18): faults/ + 1, this + 2.
+# A converted checkpoint's final observations left without room (12-18): faults/ + 1, this + 2.
 # Rounded replay observations read at the wrong scale (12-18): faults/ + 1, this + 2.
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 572})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 573})
 CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 394, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 396, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -360,6 +361,7 @@ def test_the_directory_keeps_to_its_budget() -> None:
     7 for a run saved on a signal or periodically: 5 faults, 2 notes (12-14).
     13 for the hyperparameter search's eleven faults and their notes (12-17).
     3 for a converted checkpoint's dropped final observation, two notes (12-18).
+    3 for a converted checkpoint's final observations left without room (12-18).
     3 for rounded replay observations read at the wrong scale, two notes (12-18)."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
@@ -367,7 +369,7 @@ def test_the_directory_keeps_to_its_budget() -> None:
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9652, total
+    assert total <= 9655, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

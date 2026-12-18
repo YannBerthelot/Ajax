@@ -5083,8 +5083,9 @@ when they already are there. Host-side.</p>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">on_host</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">final_share</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">obs_decimals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">obs_clip</span><span class="o">=</span><span class="mf">127.0</span><span class="p">,</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="p">)</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">obs_float16</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">obs_clip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5120,8 +5121,10 @@ final_share: store each observation once (ajax.buffers.successors), a
   observations kept for this share of the ring's rows; None: each row
   keeps its next_obs.
 obs_decimals: keep float observations rounded to this many decimal
-  places, clamped to [-obs_clip, obs_clip] first, as int16
-  (ajax.buffers.successors.RoundedObservations); None: float32.</p>
+  places, clamped to [-obs_clip, obs_clip] first (127 when None), as
+  int16 (ajax.buffers.successors.RoundedObservations); None: float32.
+obs_float16: keep float observations as float16, clamped to
+  [-obs_clip, obs_clip] first (float16's largest when None).</p>
 <p>A field is stored only for a reader: a row is about 40% raw
 observation, which a run without an expert never reads.</p>
 

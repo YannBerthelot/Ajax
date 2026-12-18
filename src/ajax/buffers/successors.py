@@ -23,11 +23,13 @@ rows need more would read wrong next observations, so the replay counts it
 from __future__ import annotations
 
 import math
+import warnings
 from typing import Any, Optional
 
 import chex
 import jax
 import jax.numpy as jnp
+import numpy as np
 from flashbax.buffers.trajectory_buffer import TrajectoryBufferState
 from flax import struct
 
@@ -71,6 +73,50 @@ class PackedPixels(struct.PyTreeNode):
     width: int = struct.field(pytree_node=False)
 
 
+#: int16's largest magnitude: clip * 10**decimals must fit it.
+INT16_MAX = 32767
+
+
+class RoundedObservations(struct.PyTreeNode):
+    """A ring keeping float observations rounded to ``decimals`` places,
+    after a clamp to [-clip, clip], as int16 fixed point (the value times
+    10**decimals): half float32's bytes, read back as float32 (Grossman and
+    Plancher, "Just Round", ICRA 2023, its SAC setting by default). The
+    stored values are not the env's: an exploratory option, which confirmatory
+    runs leave off.
+
+    Attributes:
+        clipped: [dim] the values the clamp changed so far, per dimension,
+            counted on each written row's ``obs``.
+    """
+
+    clipped: jax.Array
+    decimals: int = struct.field(pytree_node=False, default=2)
+    clip: float = struct.field(pytree_node=False, default=127.0)
+
+    def __post_init__(self) -> None:
+        if not self.clip > 0 or self.clip * 10**self.decimals > INT16_MAX:
+            raise ValueError(
+                f"Rounded observations keep clip * 10**decimals within int16's"
+                f" {INT16_MAX}: clip={self.clip}, decimals={self.decimals}."
+            )
+
+
+def round_observations(x: Any, decimals: int, clip: float, xp: Any = jnp) -> Any:
+    """x clamped to [-clip, clip], as int16 hundredths (decimals=2); xp: the
+    array module (NumPy for a checkpoint's rows, read host-side)."""
+    scale = xp.float32(10**decimals)
+    clamped = xp.clip(xp.asarray(x, xp.float32), -clip, clip)
+    return xp.round(clamped * scale).astype(xp.int16)
+
+
+def unround_observations(q: Any, decimals: int, xp: Any = jnp) -> Any:
+    """The float32 values int16 fixed point q stands for: a product, which
+    NumPy and XLA round alike (XLA computes a division by a constant as a
+    product by its reciprocal, an ulp from NumPy's quotient)."""
+    return q.astype(xp.float32) * xp.float32(10.0**-decimals)
+
+
 @chex.dataclass(frozen=True)
 class ReplayState(TrajectoryBufferState):
     """A replay's ring, with how its rows are laid out beyond flashbax's.
@@ -79,10 +125,12 @@ class ReplayState(TrajectoryBufferState):
         finals: the final observations of a ring storing each observation
             once (None: its rows keep ``next_obs`` whole).
         pixels: how a ring packs boolean observations (None: as they are).
+        rounded: how a ring rounds float observations (None: float32).
     """
 
     finals: Optional[FinalObservations] = None
     pixels: Optional[PackedPixels] = None
+    rounded: Optional[RoundedObservations] = None
 
 
 def stores_obs_once(buffer_state: Any) -> bool:
@@ -95,22 +143,55 @@ def packs_pixels(buffer_state: Any) -> bool:
     return getattr(buffer_state, "pixels", None) is not None
 
 
+def rounds_obs(buffer_state: Any) -> bool:
+    """Whether a replay keeps its observations rounded (RoundedObservations)."""
+    return getattr(buffer_state, "rounded", None) is not None
+
+
 def has_own_layout(buffer_state: Any) -> bool:
     """Whether a replay's rows are written and read through this module."""
-    return stores_obs_once(buffer_state) or packs_pixels(buffer_state)
+    return (
+        stores_obs_once(buffer_state)
+        or packs_pixels(buffer_state)
+        or rounds_obs(buffer_state)
+    )
 
 
 def pack_rows(buffer_state: Any, rows: dict) -> dict:
     """rows' observations as the replay keeps them: packed where it packs
-    pixels (each cell a bit, of a row's value cast to bool)."""
-    if not packs_pixels(buffer_state):
+    pixels (each cell a bit, of a row's value cast to bool), rounded where it
+    rounds them."""
+    if rounds_obs(buffer_state):
+        spec = buffer_state.rounded
+        pack = lambda x: round_observations(x, spec.decimals, spec.clip)  # noqa: E731
+    elif packs_pixels(buffer_state):
+        pack = lambda x: jnp.packbits(x.astype(jnp.bool_), axis=-1)  # noqa: E731
+    else:
         return rows
-    pack = lambda x: jnp.packbits(x.astype(jnp.bool_), axis=-1)  # noqa: E731
     return {k: pack(v) if k in OBSERVATION_FIELDS else v for k, v in rows.items()}
 
 
+def count_clipped(buffer_state: Any, rows: dict) -> Any:
+    """buffer_state, its count of clamped values (RoundedObservations) raised
+    by those of rows' obs [n_envs, T, dim]."""
+    if not rounds_obs(buffer_state):
+        return buffer_state
+    spec = buffer_state.rounded
+    clipped = jnp.sum(jnp.abs(rows["obs"]) > spec.clip, axis=(0, 1))
+    return buffer_state.replace(
+        rounded=spec.replace(clipped=spec.clipped + clipped.astype(spec.clipped.dtype))
+    )
+
+
 def unpack_rows(buffer_state: Any, rows: dict) -> dict:
-    """rows read from the replay, their observations unpacked to bool."""
+    """rows read from the replay, their observations unpacked to bool, or
+    back to float32 where it rounds them."""
+    if rounds_obs(buffer_state):
+        decimals = buffer_state.rounded.decimals
+        unround = lambda x: unround_observations(x, decimals)  # noqa: E731
+        return {
+            k: unround(v) if k in OBSERVATION_FIELDS else v for k, v in rows.items()
+        }
     if not packs_pixels(buffer_state):
         return rows
     width = buffer_state.pixels.width
@@ -259,3 +340,28 @@ def check_final_observations(buffer_state: Any, share: Optional[float]) -> None:
             " refused. Raise replay_final_share and resume from the last saved"
             " state."
         )
+
+
+def clipped_observations(buffer_state: Any) -> Optional[np.ndarray]:
+    """The values each observation dimension's clamp changed in a rounding
+    replay (RoundedObservations), summed over seeds; None for another."""
+    if not rounds_obs(buffer_state):
+        return None
+    clipped = np.asarray(buffer_state.rounded.clipped)
+    return clipped.reshape(-1, clipped.shape[-1]).sum(axis=0)
+
+
+def warn_clipped_observations(buffer_state: Any) -> None:
+    """Warn, naming the dimensions, when a rounding replay clamped values:
+    their stored rows differ from the env's by more than the rounding."""
+    clipped = clipped_observations(buffer_state)
+    if clipped is None or not clipped.any():
+        return
+    spec = buffer_state.rounded
+    dims = {int(d): int(clipped[d]) for d in np.flatnonzero(clipped)}
+    warnings.warn(
+        f"The replay clamped observation values to +-{spec.clip} before"
+        f" rounding them (replay_obs_decimals={spec.decimals}): values clamped"
+        f" per dimension {dims}. Raise replay_obs_clip, or store float32.",
+        stacklevel=2,
+    )

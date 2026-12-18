@@ -18,6 +18,8 @@ from ajax.buffers.successors import (
     OBSERVATION_FIELDS,
     PackedPixels,
     ReplayState,
+    RoundedObservations,
+    count_clipped,
     empty_finals,
     final_rows,
     has_own_layout,
@@ -25,6 +27,7 @@ from ajax.buffers.successors import (
     packs_pixels,
     read_rows,
     record_successors,
+    rounds_obs,
     stores_obs_once,
 )
 from ajax.controller import feature_width
@@ -75,7 +78,7 @@ def empty_ring_like(buffer_state: Any, rows_per_env: int) -> Any:
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
     if isinstance(state, ReplayState):
-        state = state.replace(finals=None, pixels=None)
+        state = state.replace(finals=None, pixels=None, rounded=None)
     return state
 
 
@@ -114,6 +117,9 @@ def row_schema(buffer_state: Any) -> dict:
         for name in OBSERVATION_FIELDS:
             shape = (*experience[name].shape[:-1], width)
             experience[name] = jax.ShapeDtypeStruct(shape, jnp.bool_)
+    if rounds_obs(buffer_state):
+        for name in OBSERVATION_FIELDS:
+            experience[name] = jax.ShapeDtypeStruct(experience[name].shape, jnp.float32)
     return experience
 
 
@@ -128,6 +134,7 @@ def with_retained_rows(
         current_index=buffer_state.current_index,
         is_full=buffer_state.is_full,
         finals=getattr(buffer_state, "finals", None),
+        rounded=getattr(buffer_state, "rounded", None),
         retained=retained,
         share=share,
     )
@@ -222,7 +229,9 @@ def add_rows(buffer_state: Any, rows: Any) -> Any:
     scattered there at the slots flashbax writes, and the write position
     advances as flashbax's does. A ring storing each observation once takes
     the rows' next_obs apart, and one packing pixels packs the rows'
-    observations (ajax.buffers.successors)."""
+    observations, and one rounding them rounds them and counts the values its
+    clamp changed (ajax.buffers.successors)."""
+    buffer_state = count_clipped(buffer_state, rows)
     rows = pack_rows(buffer_state, rows)
     if stores_obs_once(buffer_state):
         stored = {k: v for k, v in rows.items() if k != "next_obs"}
@@ -566,6 +575,8 @@ def init_buffer(
     rows_per_env: Optional[int] = None,
     on_host: bool = False,
     final_share: Optional[float] = None,
+    obs_decimals: Optional[int] = None,
+    obs_clip: float = 127.0,
 ) -> fbx.flat_buffer.TrajectoryBufferState:
     """
     Initialize the flashbax buffer state with correctly shaped dummy transitions.
@@ -600,6 +611,9 @@ def init_buffer(
       row's next observation read off the next row's, with final
       observations kept for this share of the ring's rows; None: each row
       keeps its next_obs.
+    obs_decimals: keep float observations rounded to this many decimal
+      places, clamped to [-obs_clip, obs_clip] first, as int16
+      (ajax.buffers.successors.RoundedObservations); None: float32.
 
     A field is stored only for a reader: a row is about 40% raw
     observation, which a run without an expert never reads.
@@ -624,6 +638,11 @@ def init_buffer(
     if obsv.dtype == jnp.bool_:
         pixels = PackedPixels(width=observation_shape[0])
         obsv = jnp.packbits(obsv)
+    rounded = None
+    if obs_decimals is not None and obsv.dtype == jnp.float32:
+        clipped = jnp.zeros(obsv.shape, jnp.int32)
+        rounded = RoundedObservations(clipped, decimals=obs_decimals, clip=obs_clip)
+        obsv = obsv.astype(jnp.int16)
     raw_obsv = jnp.zeros((raw_observation_shape[0],))
     reward = jnp.zeros((1,), dtype=jnp.float32)
     done = jnp.zeros((1,), dtype=jnp.float32)
@@ -672,7 +691,7 @@ def init_buffer(
     # Its ring, replaced unread, leaves the program (init runs jitted).
     zeros = (lambda x: host_zeros(x.shape, x.dtype)) if on_host else jnp.zeros_like
     state = state.replace(experience=jax.tree.map(zeros, state.experience))
-    if final_share is None and pixels is None:
+    if final_share is None and pixels is None and rounded is None:
         return state
     finals = None
     if final_share is not None:
@@ -684,6 +703,7 @@ def init_buffer(
         is_full=state.is_full,
         finals=finals,
         pixels=pixels,
+        rounded=rounded,
     )
 
 

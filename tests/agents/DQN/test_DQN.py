@@ -379,3 +379,129 @@ def test_expert_value_metrics_read_the_q_network_at_the_stored_indices():
     np.testing.assert_allclose(
         got["value/q_gap"], (q_expert - q_taken).mean(), rtol=1e-5, atol=1e-6
     )
+
+
+# -- An extension's critic_objective (ajax.extensions.base) ------------------
+# The contract: the objective takes the place of DQN's TD loss; it receives
+# the Q-network's values at the replay batch's actions, an ensemble of one
+# member with its axis first, and the targets as on_target left them. With no
+# extension setting one, the agent's own TD loss stays.
+
+
+@dataclass(frozen=True)
+class StartRecord(Extension):
+    """Keeps the Q-network's parameters as training starts."""
+
+    name: str = "start_record"
+
+    def init_state(self, agent_state, rng):
+        return agent_state.actor_state.params
+
+
+@dataclass(frozen=True)
+class ScaledObjective(StartRecord):
+    """The Q-network's loss: its mean squared error times scale."""
+
+    scale: float = 1.0
+    name: str = "scaled_objective"
+
+    def critic_objective(self, predictions, targets, ext_state, context):
+        return self.scale * jnp.mean((predictions - targets) ** 2)
+
+
+def zero_td_loss(q_taken, target_q):
+    return 0.0 * jnp.mean((q_taken - target_q) ** 2)
+
+
+def assert_q_network_where_it_starts(state):
+    assert int(np.asarray(state.n_updates).ravel()[0]) > 0
+    start = state.ext_state[0]
+    for a, b in zip(
+        jax.tree.leaves(start), jax.tree.leaves(state.actor_state.params), strict=True
+    ):
+        np.testing.assert_array_equal(a, b)
+
+
+def test_an_extension_s_zero_objective_leaves_the_q_network_where_it_starts():
+    """Catches the phase declared but its objective never reaching the loss:
+    the Q-network would step down its own TD loss. A loss of zero has zero
+    gradients, and Adam steps zero on them."""
+    agent = DQN(
+        env_id="CartPole-v1",
+        batch_size=16,
+        learning_starts=32,
+        extensions=(ScaledObjective(scale=0.0),),
+    )
+    state, _ = agent.train(seed=0, n_timesteps=128, logging_config=None)
+    assert_q_network_where_it_starts(state)
+
+
+def test_the_agent_s_own_td_loss_stays_when_no_extension_sets_an_objective():
+    """Catches the default objective (the extensions' mean squared error)
+    put in place of the agent's TD loss when the stack sets none: a TD loss
+    of zero would then no longer hold the Q-network still."""
+    agent = DQN(
+        env_id="CartPole-v1",
+        batch_size=16,
+        learning_starts=32,
+        td_loss_fn=zero_td_loss,
+        extensions=(StartRecord(),),
+    )
+    state, _ = agent.train(seed=0, n_timesteps=128, logging_config=None)
+    assert_q_network_where_it_starts(state)
+
+
+SEEN: dict[str, list] = {"on_target": [], "objective": []}
+
+
+@dataclass(frozen=True)
+class ReadsTheObjective(Extension):
+    """Records the Q-network's whole table of values on the batch, the
+    batch's actions and the target it shifts by one (on_target), then what
+    the objective receives."""
+
+    name: str = "reads_the_objective"
+
+    def on_target(self, agent_state, ext_state, batch, target, context):
+        q_state = agent_state.actor_state
+        table = predict_q(q_state, q_state.params, batch["observations"])
+        shifted = target + 1.0
+
+        def record(table, actions, shifted):
+            SEEN["on_target"].append((table, actions, shifted))
+
+        jax.debug.callback(record, table, batch["actions"], shifted)
+        return shifted
+
+    def critic_objective(self, predictions, targets, ext_state, context):
+        def record(predictions, targets):
+            SEEN["objective"].append((predictions, targets))
+
+        jax.debug.callback(record, predictions, targets)
+        return jnp.mean((predictions - targets) ** 2)
+
+
+def test_the_objective_reads_the_q_values_at_the_taken_actions_and_the_target():
+    """Catches the objective handed the Q-values at other actions (another
+    column of the table, or the greedy one), without the ensemble axis, or
+    the target before on_target's shift. From learning_starts 32 at
+    train_frequency 10, 40 steps make one update: one call each."""
+    for calls in SEEN.values():
+        calls.clear()
+    agent = DQN(
+        env_id="CartPole-v1",
+        batch_size=16,
+        learning_starts=32,
+        extensions=(ReadsTheObjective(),),
+    )
+    agent.train(seed=0, n_timesteps=40, logging_config=None)
+    jax.effects_barrier()
+    assert len(SEEN["on_target"]) == len(SEEN["objective"]) == 1
+    table, actions, shifted = (np.asarray(x) for x in SEEN["on_target"][0])
+    predictions, targets = (np.asarray(x) for x in SEEN["objective"][0])
+    table = table.reshape(16, 2)  # CartPole's two actions
+    taken = actions.reshape(16)
+    expected = table[np.arange(16), taken]
+    assert predictions.shape[-3:] == (1, 16, 1)
+    np.testing.assert_array_equal(predictions.reshape(16), expected)
+    np.testing.assert_array_equal(targets.reshape(16), shifted.reshape(16))

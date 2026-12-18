@@ -80,9 +80,15 @@ class DQNWiring(
     )
     # Its explore pipeline runs the warm-up's chooser (choose_warmup_action);
     # the replay family's collector stores what the run's chooser picks
-    # (choose_replay_action).
+    # (choose_replay_action). critic_objective replaces its TD loss.
     supported_extension_phases = LOOP_PHASES.union(
-        {"on_target", "critic_loss", "choose_warmup_action", "choose_replay_action"}
+        {
+            "on_target",
+            "critic_loss",
+            "critic_objective",
+            "choose_warmup_action",
+            "choose_replay_action",
+        }
     )
     # Unannotated, as the whole contract, so the dataclass makes it no field.
     phase_batch_keys = {  # noqa: RUF012

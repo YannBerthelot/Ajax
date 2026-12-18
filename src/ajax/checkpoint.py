@@ -185,13 +185,17 @@ def read_call(path: str) -> Any:
     return saved[CALL_KEY]
 
 
-def restore_into(skeleton: Any, path: str) -> Any:
+def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False) -> Any:
     """Load ``path`` and graft its data onto ``skeleton``.
 
     ``skeleton`` is a freshly-initialized agent state with the same
     structure as the saved one. The optimizer transformations and apply
     functions come from ``skeleton``; only the pytree data (params,
     optimizer mu/nu/count, buffer arrays, rngs, counters) is replaced.
+    A replay restores only into the observation rounding it was saved with
+    (ReplayAgent.replay_obs_decimals), so that runs storing rounded and
+    float32 observations are not mixed unawares; replay_rounding_change
+    converts it to the skeleton's.
     """
     path = os.path.abspath(path)
     if not os.path.isfile(path):
@@ -211,6 +215,7 @@ def restore_into(skeleton: Any, path: str) -> Any:
     state_dict = _without_removed_fields(skeleton, state_dict)
     state_dict = _with_added_fields(skeleton, state_dict)
     state_dict = _with_replay_next_obs(skeleton, state_dict)
+    state_dict = _with_replay_rounding(skeleton, state_dict, replay_rounding_change)
     state_dict = _with_obs_once_replay(skeleton, state_dict)
     state_dict = _with_new_empty_fields(skeleton_dict, state_dict)
     if _took_a_joint_clip(skeleton):
@@ -445,8 +450,9 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
         for name in OBSERVATION_FIELDS:
             if name in experience:
                 experience[name] = np.packbits(experience[name], axis=-1)
+    rounded = getattr(saved, "rounded", None)
     if not to_once:
-        return _with_replay_layout(buffer, state_dict, saved, experience, None)
+        return _with_replay_layout(buffer, state_dict, saved, experience, None, rounded)
     obs = experience["obs"]  # [..., n_envs, C, dim]
     # Rebuilt only when not saved: a whole copy of the observations, which a
     # run converting its large ring has no room to spare.
@@ -498,18 +504,84 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
         overflow=jnp.zeros(lead, bool),
     )
     experience[FINAL_SLOT] = final_slot
-    return _with_replay_layout(buffer, state_dict, saved, experience, finals)
+    return _with_replay_layout(buffer, state_dict, saved, experience, finals, rounded)
+
+
+def _with_replay_rounding(skeleton: Any, state_dict: Any, change: bool) -> Any:
+    """state_dict, its replay's observations (rows and final ones) in the
+    skeleton's rounding (RoundedObservations): refused unless change, which
+    decodes rounded ones to float32 and rounds float32 ones, counting the
+    values the clamp changes."""
+    from ajax.buffers.successors import (
+        OBSERVATION_FIELDS,
+        round_observations,
+        unround_observations,
+    )
+
+    buffer = getattr(getattr(skeleton, "collector_state", None), "buffer_state", None)
+    if not hasattr(buffer, "experience"):
+        return state_dict
+    saved = state_dict["collector_state"]["buffer_state"]
+    want, have = getattr(buffer, "rounded", None), getattr(saved, "rounded", None)
+
+    def mode(spec: Any) -> str:
+        if spec is None:
+            return "float32"
+        return f"rounded to {spec.decimals} decimals within +-{spec.clip}"
+
+    if mode(want) == mode(have):
+        return state_dict
+    if not change:
+        raise ValueError(
+            f"This checkpoint's replay stores observations {mode(have)}, the"
+            f" agent's {mode(want)}: resume with the replay_obs_decimals and"
+            " replay_obs_clip it was saved with, or convert it with"
+            " restore_into(skeleton, path, replay_rounding_change=True)."
+        )
+
+    def convert(x: Any) -> np.ndarray:
+        x = np.asarray(x)
+        if have is not None:
+            x = unround_observations(x, have.decimals, np)
+        if want is not None:
+            x = round_observations(x, want.decimals, want.clip, np)
+        return x
+
+    experience = dict(saved.experience)
+    rounded = None
+    if want is not None:
+        obs = np.asarray(experience["obs"])
+        if have is not None:
+            obs = unround_observations(obs, have.decimals, np)
+        clipped = (np.abs(obs) > want.clip).sum(axis=(-3, -2)).astype(np.int32)
+        rounded = want.replace(clipped=clipped)
+    for name in OBSERVATION_FIELDS:
+        if name in experience:
+            experience[name] = convert(experience[name])
+    finals = getattr(saved, "finals", None)
+    if finals is not None:
+        finals = finals.replace(
+            pending=convert(finals.pending), values=convert(finals.values)
+        )
+    return _with_replay_layout(buffer, state_dict, saved, experience, finals, rounded)
 
 
 def _with_replay_layout(
-    buffer: Any, state_dict: Any, saved: Any, experience: dict, finals: Any
+    buffer: Any,
+    state_dict: Any,
+    saved: Any,
+    experience: dict,
+    finals: Any,
+    rounded: Any = None,
 ) -> Any:
     """state_dict with saved's replay rebuilt as the skeleton's buffer: its
     class and pixel packing, the rows experience, the final observations
-    finals (None: saved's, packed where the skeleton packs pixels)."""
+    finals (None: saved's, packed where the skeleton packs pixels), and the
+    observation rounding rounded."""
     if finals is None and getattr(saved, "finals", None) is not None:
         finals = saved.finals
-        if buffer.pixels is not None and np.asarray(finals.pending).dtype == bool:
+        pixels = getattr(buffer, "pixels", None)
+        if pixels is not None and np.asarray(finals.pending).dtype == bool:
             pack = lambda x: jnp.asarray(np.packbits(np.asarray(x), axis=-1))  # noqa: E731
             finals = finals.replace(
                 pending=pack(finals.pending), values=pack(finals.values)
@@ -519,10 +591,13 @@ def _with_replay_layout(
         "current_index": saved.current_index,
         "is_full": saved.is_full,
         "finals": finals,
-        "pixels": buffer.pixels,
+        "pixels": getattr(buffer, "pixels", None),
+        "rounded": rounded,
     }
     if hasattr(saved, "retained"):  # a TwoBufferState: its kept ring as saved
         fields.update(retained=saved.retained, share=saved.share)
+    if not hasattr(buffer, "rounded"):  # flashbax's own: rows only
+        fields = {k: fields[k] for k in ("experience", "current_index", "is_full")}
     restored = type(buffer)(**fields)
     collector = {**state_dict["collector_state"], "buffer_state": restored}
     return {**state_dict, "collector_state": collector}

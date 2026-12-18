@@ -3476,6 +3476,15 @@ PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
 <li>
+<p><strong>RVISAC runs with <code>centering=ReferencePoint(...)</code>.</strong> It crashed at its
+  first update, with the default reference (zeros) and with one given:
+  RVISAC passed the rule its critic reader over arrays, and the rule's
+  tuples, <code>None</code> or a config's lists reached the critic unconverted.
+  <code>ajax.agents.centering.reference_reader</code> now builds the rule's reader for
+  RVISAC and for <code>ValueCentering</code> alike; a reference of the wrong width is
+  refused with its sizes, and a list is kept as a tuple.</p>
+</li>
+<li>
 <p><strong>A replay keeps boolean observations 8 cells to a byte.</strong> MinAtar's
   images were stored a byte a cell; a replay now packs them
   (<code>jnp.packbits</code>) and unpacks them when it samples, the same batches. With

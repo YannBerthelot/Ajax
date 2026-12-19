@@ -24,12 +24,12 @@ sample than [SAC](sac.md), at far more compute per step.
 | Discrete actions | no |
 | Continuous actions | yes, a `tanh`-squashed Gaussian, mapped onto the environment's bounds |
 | Memory (`memory=`) | yes, on replayed sequences, without `expert_policy` or most extensions ([Memory](../guide/memory.md)) |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Image observations | no |
 | PID policy | yes, `actor_architecture=PIDPolicy(...)` ([Networks](../guide/networks.md)) |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Offline training | yes, `train_offline` ([Training](../guide/training.md#training-offline)) |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -106,8 +106,7 @@ whole action's value over the task's action dimensions.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Unless noted, paths are in
+Where each default comes from. Unless noted, paths are in
 `watchernyu/REDQ` at `7b5d1bf`, under `redq/algos/`.
 
 | Choice | Source |

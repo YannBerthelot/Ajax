@@ -26,11 +26,11 @@ without a replay buffer; for continuous actions, see [SAC](sac.md).
 | Discrete actions | yes |
 | Continuous actions | no |
 | Memory (`memory=`) | no |
-| Environments | gymnax (Brax and Playground tasks have continuous actions) |
+| Environments | gymnax, Gymnasium (`"gymnasium:"`); Brax and Playground tasks have continuous actions |
 | Image observations | yes, a CNN encoder (`cnn_image_shape`) |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Offline training | yes, `train_offline` ([Training](../guide/training.md#training-offline)) |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `critic_objective`, `action`, `eval_action`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -95,7 +95,7 @@ the notes). On CartPole-v1 they reach a return near 500 within CleanRL's
 | `td_target_fn` | `None` | the target; `None` is vanilla DQN, `compute_double_dqn_td_target` is Double DQN |
 | `td_loss_fn` | `None` | the loss; `None` is the squared error on vector observations and the Huber loss with delta 1 on images |
 | `q_network_cls` | `None` | the network; `None` is `QNetwork`, `DuelingQNetwork` the dueling one |
-| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `None`, `0`, `None` | convolutional encoder for flat image observations; `None` builds the reference network |
+| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `"auto"`, `0`, `None` | convolutional encoder for flat image observations; `"auto"` reads the image an environment declares, `None` keeps the MLP; no `cnn_spec` builds the reference network |
 | `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |
 | `expert_policy` | `None` | an expert, as an action index per row: collection tracks it and stores its actions, and evaluations log its return |
 | `extensions` | `()` | research features (see [Extensions](../guide/extensions.md)) |
@@ -114,8 +114,7 @@ skip and stack, no-op starts and reward clipping are the environment's.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. CleanRL paths are in vwxyzjn/cleanrl at
+Where each default comes from. CleanRL paths are in vwxyzjn/cleanrl at
 `fe8d8a0`, under `cleanrl/`; Mnih et al.'s are in google-deepmind/dqn at
 `9d9b1d1`, under `dqn/`.
 
@@ -202,7 +201,10 @@ default comes from is listed here. CleanRL paths are in vwxyzjn/cleanrl at
 
 The [reproduction results](../reproduction/results.md) set DQN beside
 Stable-Baselines3's on CartPole, with learning curves; the comparison is
-inconclusive so far. The probes (`tests/probing`) train it briefly on tiny
+inconclusive so far. A conformance check
+(`tests/conformance/test_dqn_cleanrl.py`) compares CleanRL's updates 1, 50
+and 51 with Ajax's from the same state and batch, target refresh included, to
+within float32 rounding. The probes (`tests/probing`) train it briefly on tiny
 environments with known answers: its max bootstrap and action indexing,
 discounting, time limits, extension phases, and a run split by a
 checkpoint matching the run left whole. [Performance](../guide/performance.md)

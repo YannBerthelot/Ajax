@@ -25,12 +25,12 @@ them (`critic_width=256`), or train on a GPU
 | Discrete actions | no |
 | Continuous actions | yes, a `tanh`-squashed Gaussian, mapped onto the environment's bounds |
 | Memory (`memory=`) | no: the paper defines no recurrent batch normalisation |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Image observations | no |
 | PID policy | no: its networks are set by `actor_width` and `critic_width` |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Offline training | yes, `train_offline` ([Training](../guide/training.md#training-offline)) |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `critic_objective`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -82,8 +82,7 @@ defaults.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Paths are in `adityab/CrossQ` at
+Where each default comes from. Paths are in `adityab/CrossQ` at
 `a318a26`.
 
 | Choice | Source |

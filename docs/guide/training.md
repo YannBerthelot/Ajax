@@ -131,6 +131,9 @@ state, out = agent.train(seed=[1, 2, 3], n_timesteps=2_000, logging_config=None)
 | `sweep` | `None` | configurations to train in the same program ([Hyperparameter sweeps](#hyperparameter-sweeps)) |
 | `devices` | `None` | devices to split the runs over ([Performance](performance.md#seeds-over-several-devices)) |
 | `precision` | `None` | what the networks compute in: `"float32"`, `"bfloat16"` or `"auto"` ([Performance](performance.md#bfloat16)) |
+| `runs_at_once` | `None` | train the runs in consecutive groups of this many ([Performance](performance.md#seeds-in-groups)) |
+| `unroll_ticks` | `False` | for an agent that updates every few steps, compile the steps between two updates one after another: faster on a GPU, longer to compile ([Performance](performance.md#updates-every-few-steps-on-a-gpu)) |
+| `checkpoint_path`, `checkpoint_every` | `None`, `900` | a file the run saves itself to, every so many seconds and on Ctrl-C ([Checkpoints](checkpoints.md#saving-as-it-goes-and-on-a-signal)) |
 | `on_ids_ready` | `None` | a function given the runs' ids before training starts ([Logging](logging.md#backends)) |
 
 ### The budget
@@ -159,7 +162,7 @@ the agent never trains; a call that ends before it warns.
 | 10,000 | SAC, ASAC, RVI-SAC, DQN |
 | 5,000 | REDQ, CrossQ |
 | 257 | TQC, whose policy acts from the first step |
-| 0 | AVG, IQL |
+| 0 | AVG, IQL, and TD-JEPA and FB, which train offline |
 
 ### Seeds
 
@@ -210,17 +213,17 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
 - **What can vary.** Every number an agent takes, such as SAC's learning
   rates, `gamma` and `tau`, or PPO's `ent_coef` and `clip_range`, unless
   the agent says why not: `print(agent.sweepable_fields())` lists them, and
-  a refused field's message gives the reason. On/off settings vary too, as
-  0 and 1, when both levels compute arrays of the same shapes. Every agent on the
-  shared training loop sweeps these implementation details: `adam_eps`,
-  `max_grad_norm`, `normalize_observations`, `normalize_rewards`,
-  `bootstrap_truncations` and `torch_linear_init`, with `observation_clip`
-  for the on-policy agents, and PPO also `clip_value_loss` and
-  `normalize_advantage`. A bound's "none" is `float("inf")`. A normaliser
-  can be switched off per configuration only on an agent built with it on,
-  which keeps its statistics for every configuration. A setting that
-  changes array shapes or the program (the network sizes, `n_envs`,
-  `batch_size`, `buffer_size`) takes one `train` call per value.
+  a refused field's message gives the reason. APG, the world models, TD-JEPA
+  and FB take no sweep. A setting that changes array shapes or the program
+  (the network sizes, `n_envs`, `batch_size`, `buffer_size`) takes one
+  `train` call per value.
+- **Implementation details vary too**: `adam_eps`, `max_grad_norm`,
+  `normalize_observations`, `normalize_rewards`, `bootstrap_truncations` and
+  `torch_linear_init` on the agents that have them, and PPO's
+  `clip_value_loss`, `normalize_advantage` and `observation_clip`. An on/off
+  setting takes 0 and 1, and a bound's "none" is `float("inf")`. A
+  normaliser can be switched off per configuration only on an agent built
+  with it on, which keeps its statistics for every configuration.
 - **Checked before compiling.** `train` traces a member with the swept
   values as inputs, which takes well under a second, and refuses a field
   that sets a shape or a branch, that the members' training never reads, or
@@ -242,29 +245,22 @@ for configuration, returns in agent.by_configuration(evaluations.returns):
 The sweep compiles once. Each member trains as its separate run would, up
 to floating-point rounding, which grows over a run as it does between two
 machines: on CrossQ, which has no target network to damp it, the two can
-part visibly within a hundred updates. The rounding also depends on how
-many members the program holds, because XLA picks some of its kernels by
-array size: on a CPU, it hands a sum of 4,096 numbers or more to the
-YNNPACK library, which adds them in another order
-([Performance](performance.md#many-mjx-simulations-at-once-on-a-cpu)).
-PPO with gSDE on Pendulum, with 4 environments, sums its exploration noise
-over members x environments x 64 features. From 16 members, seeds 0 and 1
-end one update 2e-3 away from the same seeds in a program of two, in a
-sweep and in a run of 16 seeds alike, and the rollouts that follow widen
-the gap. To compare a member with its separate run, run both with that
-page's flag, which keeps every sum in XLA's own loops: in that run they
-then agreed to 7e-12. To tell whether one configuration beats another, give
-each one's per-seed scores (`returns[:, -1]` above) to the tests of
-[Comparing agents](comparing-agents.md).
+part visibly within a hundred updates. The rounding also depends on how many
+members the program holds, because XLA picks some of its kernels by array
+size. On a CPU it hands large sums to the YNNPACK library, which adds them in
+another order; to compare a member with its separate run there, run both with
+[the flag that keeps every sum in XLA's own loops](performance.md#many-mjx-simulations-at-once-on-a-cpu).
+To tell whether one configuration beats another, give each one's per-seed
+scores (`returns[:, -1]` above) to the tests of
+[Comparing agents](comparing-agents.md). To search a space rather than train
+a grid, see [Hyperparameter search](hyperparameter-search.md).
 
-An agent of your own lists the fields a sweep may vary in a `sweepable`
-class attribute, inheriting its base classes', and refuses an inherited one
-in `unsweepable`, with its reason. A field qualifies when a member changing
-it trains as a separate run built with the value does
-(`tests/agents/test_sweep_every_agent.py`). An extension of your own does
-the same with its own `sweepable` (`MEW`'s is `{"speed"}`): numbers its
-phases read while training, which construction stores nothing from
-(`tests/agents/test_sweep.py`).
+In an agent or an extension of your own, every field annotated as a number
+(`float`, or a schedule) joins the sweepable ones. The class attribute
+`sweepable` adds others, such as an on/off setting, and `unsweepable` refuses
+one, with its reason. A field qualifies when a member changing it trains as a
+separate run built with the value does, which the tests check
+(`tests/agents/test_sweep_every_agent.py`, `tests/agents/test_sweep.py`).
 
 ### Parallel environments
 

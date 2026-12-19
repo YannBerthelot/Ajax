@@ -23,11 +23,11 @@ more. With demonstrations and no reward, see
 | Discrete actions | yes |
 | Continuous actions | yes, a Gaussian; `squash=True` bounds it with `tanh` |
 | Memory (`memory=`) | yes: GRU, LSTM, transformer, Mamba, without `expert_policy` or most extensions ([Memory](../guide/memory.md)) |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Image observations | yes, a CNN encoder (`cnn_image_shape`) |
 | PID policy | yes, `actor_architecture=PIDPolicy(...)` ([Networks](../guide/networks.md)) |
 | Several seeds in one call | yes, `train(seed=[...])` |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `reward`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `network_settings`, `action_noise_key`, `post_update`, `eval_metrics`, `observe`, `reward`, `on_target`, `critic_loss`, `critic_objective`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -86,23 +86,23 @@ The defaults are ppo2's MuJoCo configuration.
 | `log_std_state_independent`, `log_std_init` | `True`, `0.0` | one learned log standard deviation per action dimension, and its initial value |
 | `log_std_bounds` | `None` | the `(low, high)` clip of that log standard deviation; `None` leaves it unclipped |
 | `squash` | `False` | bound the Gaussian with `tanh` |
+| `action_units` | `"unit"` | `"env"` clips the sample to the box in the environment's units, as SB3 does (it refuses `squash`, an expert and discrete actions); `"unit"` maps `[-1, 1]` onto the box |
 | `actor_bias_init`, `critic_bias_init` | `None` | initialisers by name ([Networks](../guide/networks.md)) |
 | `encoder_kernel_init` | `"orthogonal(np.sqrt(2))"` | the hidden layers' initialiser; None is the same one |
 | `torch_linear_init` | `False` | every dense layer at torch `nn.Linear`'s default (kernel and bias uniform in ±1/√fan_in), as SB3 with `ortho_init=False`, in place of the initialisers set |
-| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `None`, `0`, `None` | convolutional encoder for flat image observations |
+| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `"auto"`, `0`, `None` | convolutional encoder for flat image observations; `"auto"` reads the image an environment declares, `None` keeps the MLP |
 | `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |
 | `expose_recent_rollout` | `False` | keep the last rollout on the state even when no extension reads it |
 | `expert_policy` | `None` | an expert the collector tracks: its actions feed the observation features and a residual policy (`ResidualPolicy`), and the evaluation reports its return next to the agent's |
 | `extensions` | `()` | research features (see [Extensions](../guide/extensions.md)) |
 
 A sweep ([Hyperparameter sweeps](../guide/training.md#hyperparameter-sweeps))
-can vary the implementation details among these in one program: those
-every agent on the shared loop takes (`adam_eps`, `max_grad_norm`, the
-normalisers, `bootstrap_truncations`, `torch_linear_init`), and PPO's own
-`observation_clip`, `clip_value_loss` and `normalize_advantage`. An on/off
-setting takes 0 and 1, and a bound's "none" is `inf`. `share_encoder` and
-`log_std_state_independent` change the networks, so each value takes its
-own `train` call.
+varies most of the numbers above in one program, and implementation details
+too: `adam_eps`, `max_grad_norm`, the normalisers, `bootstrap_truncations`,
+`torch_linear_init`, `observation_clip`, `clip_value_loss` and
+`normalize_advantage`. An on/off setting takes 0 and 1, and a bound's "none"
+is `inf`. `share_encoder`, `log_std_state_independent` and `log_std_init`
+build the networks, so each value takes its own `train` call.
 
 `squash`, `mean_kernel_init`, `num_resets_per_eval` and `num_evals`
 reproduce choices of Brax's PPO. They are off by default, as is
@@ -144,8 +144,7 @@ Three things stay yours to set, or cannot be matched:
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Unless noted, paths are in OpenAI
+Where each default comes from. Unless noted, paths are in OpenAI
 Baselines at `ea25b9e`, under `baselines/`.
 
 | Choice | Source |
@@ -198,10 +197,11 @@ Baselines at `ea25b9e`, under `baselines/`.
   recomputed with the current critic. `unroll_length=n_steps` keeps each
   environment's rollout as one fragment. A length that does not split the
   rollout evenly into the minibatches is refused at construction.
-- **Actions.** A continuous PPO samples an unbounded Gaussian. Ajax clips
-  the sample to `[-1, 1]` and maps that range onto the environment's
-  bounds, so on gymnax Pendulum (torque in `[-2, 2]`) one unit of the
-  Gaussian is two units of torque. Evaluation uses the mean action.
+- **Actions.** A continuous PPO samples an unbounded Gaussian. By default
+  Ajax clips the sample to `[-1, 1]` and maps that range onto the
+  environment's bounds (`action_units="unit"`), so on gymnax Pendulum
+  (torque in `[-2, 2]`) one unit of the Gaussian is two units of torque.
+  Evaluation uses the mean action.
 - **Exploration noise.** The Gaussian learns one log standard deviation
   per action dimension, whatever the observation, starting at 0 (a standard
   deviation of 1) and never clipped, as in ppo2, CleanRL and PureJaxRL.

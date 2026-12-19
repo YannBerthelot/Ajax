@@ -29,7 +29,7 @@ command-conditioned policies.
 | Environments | gymnax, Brax, MuJoCo Playground, Gymnasium |
 | Image observations | yes, a CNN encoder (`cnn_image_shape`) |
 | Several seeds in one call | yes, `train(seed=[...])` |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `action`, `transform_action`, `actuate`, `choose_replay_action` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `action`, `transform_action`, `actuate`, `choose_replay_action` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -112,8 +112,7 @@ wherever the actor reads it.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. "The paper" is Srivastava et al., 2019;
+Where each default comes from. "The paper" is Srivastava et al., 2019;
 "the notebook" is the authors' LunarLander notebook (`UpsideDownAgent`).
 
 | Choice | Source |

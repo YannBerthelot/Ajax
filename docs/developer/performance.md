@@ -41,10 +41,10 @@ training run for each agent:
   documented preset in the script: APG trains on a Pendulum tracking task (it
   differentiates through the environment), DAgger imitates the training
   guide's PD controller on Pendulum (it needs an expert), and DreamerV3 and
-  TD-MPC2 run shrunken models that keep every code path. SAC has a second scenario,
-  `SAC/inverted_pendulum`, a Brax task whose episodes terminate, for the
-  auto-reset and terminal targets. The offline `TDMPC2MultiTask` is not
-  benchmarked.
+  TD-MPC2 run shrunken models that keep every code path. SAC has a second
+  scenario, `SAC/inverted_pendulum`, a Brax task whose episodes terminate, for
+  the auto-reset and terminal targets. The offline agents (TD-JEPA, FB and
+  `TDMPC2MultiTask`) are not benchmarked.
 - **The measurement.** For each agent the script first runs a 400-step
   warm-up (recorded as `compile_s`, compilation included), then three
   measured trials, each on a freshly built agent. A fresh agent traces and
@@ -62,13 +62,13 @@ experiments run; steps per second then count every seed's steps.
 
 ### The baseline
 
-[`benchmarks/agent_baseline.jsonl`](../../benchmarks/agent_baseline.jsonl)
-is the reference a change is compared with. It holds the run of 2026-10-28:
+[`benchmarks/agent_baseline.jsonl`](../../benchmarks/agent_baseline.jsonl) is
+the reference a change is compared with. It holds the run of 2026-10-28:
 `batch/perf-memory` at `80723b1`, macOS on Apple silicon, CPU only, the
-compile cache off (`AJAX_NO_COMPILE_CACHE=1`), the script's defaults (4
-envs, 8,000 steps, one seed) with five trials, 18 entries (every exported
-agent but `TDMPC2MultiTask`, plus `SAC/inverted_pendulum`). The report's
-[section of that date](../../PERFORMANCE_REPORT.md) gives the medians.
+compile cache off (`AJAX_NO_COMPILE_CACHE=1`), the script's defaults (4 envs,
+8,000 steps, one seed) with five trials, 18 entries (17 agents, plus
+`SAC/inverted_pendulum`). The report's [section of that
+date](../../PERFORMANCE_REPORT.md) gives the medians.
 
 The baseline before it, of 2026-10-12 (`a8a13c2`, JAX 0.7.2, three trials,
 14 entries), is in git history. Most agents run faster since, through JAX

@@ -256,7 +256,7 @@ and steps its environments from Python.
   across devices ([Brax][brax-agents], [Stoix][stoix]).
 - **You want to sweep any hyperparameter of any agent in one program.**
   `train(sweep=...)` varies an agent's numbers, not the settings that set
-  shapes or code, and APG, DreamerV3, TD-MPC2 and TD-JEPA take no sweep
+  shapes or code, and APG, the world models, TD-JEPA and FB take no sweep
   ([Hyperparameter sweeps](../guide/training.md#hyperparameter-sweeps)). Any
   other value compiles a program of its own. Rejax vmaps over
   hyperparameters as well as seeds ([README][rejax]).
@@ -274,9 +274,8 @@ and steps its environments from Python.
 - **You want an algorithm in one file, with nothing imported.** PureJaxRL's
   implementations are single files, not a library to import ([README][pjx]);
   an Ajax agent's file holds its algorithm, on a shared loop, networks and
-  logging. PureJaxRL's README compares its speed with PyTorch
-  implementations; [Ajax's speeds](../guide/performance.md#cpu-or-gpu)
-  include no comparison with PureJaxRL.
+  logging. [Performance](../guide/performance.md#against-other-libraries)
+  times the two side by side.
 - **You need an algorithm Ajax does not have,** such as A2C, TRPO or
   invalid-action masking: SB3, sb3-contrib or SBX have them
   ([algorithms][sb3-algos], [contrib][contrib], [README][sbx]).

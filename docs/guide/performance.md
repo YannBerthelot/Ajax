@@ -1,298 +1,22 @@
 # Performance
 
 A run's time splits into two parts: compiling the program, and running it.
-For short runs and hyperparameter sweeps the first often dominates; for long
-runs, the second. This page says what Ajax does about each and how to get
-the most out of a machine. The numbers come from
-[PERFORMANCE_REPORT.md](../../PERFORMANCE_REPORT.md), where every
-measurement is described in full. They belong to the machine they were
-measured on: use them for orders of magnitude, not as promises. They are
-CPU measurements unless a line says otherwise.
+For short runs the first often dominates; for long runs, the second. This
+page says what Ajax does about each, how to get the most out of a machine,
+and how Ajax compares [with other libraries](#against-other-libraries).
 
-## Against other libraries
+| You want to | See |
+| --- | --- |
+| relaunch a script without compiling it again | [The compile cache](#the-compile-cache) |
+| fill a device | [Seeds share one program](#seeds-share-one-program), [seeds in groups](#seeds-in-groups), [over several devices or every CPU core](#seeds-over-several-devices) |
+| fit a replay agent in memory | [The replay's memory](#the-replays-memory) |
+| speed up a GPU run | [bfloat16](#bfloat16), [updates every few steps](#updates-every-few-steps-on-a-gpu) |
+| choose a device | [CPU or GPU](#cpu-or-gpu) |
 
-The same algorithms, with the same settings, in Ajax and in
-[Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3),
-[SBX](https://github.com/araffin/sbx), [CleanRL](https://github.com/vwxyzjn/cleanrl),
-[PureJaxRL](https://github.com/luchris429/purejaxrl),
-[Brax](https://github.com/google/brax) and
-[purejaxql](https://github.com/mttga/purejaxql), each run its own documented
-way with 1, 10 and 50 seeds, on four cores of a CPU or on one NVIDIA L40S,
-whichever trains that library faster at that number of seeds.
-
-Ajax trains many seeds, or many configurations, in one program, for fast
-experiments and hyperparameter searches: its speed grows with the number of
-seeds, where a library that runs one seed per process stops at one process
-per core. With one seed it can be slower ([One seed and
-many](#one-seed-and-many)).
-
-![Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device](performance-figures/speed-by-family.svg)
-
-How long that takes: the wall clock to train every seed for 1,000,000 steps
-at those speeds, each library on its faster device. On HalfCheetah, Warp is
-MuJoCo Warp, which runs on the L40S only, and MJX is MJX's pure-JAX physics;
-Ajax has a line for each, each on its faster device.
-
-![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family-light.svg#only-light)
-![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family-dark.svg#only-dark)
-
-And Ajax against each library, with as many seeds:
-
-![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-light.svg#only-light)
-![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-dark.svg#only-dark)
-
-<!-- speed-by-family:start -->
-With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
-
-- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 77.6 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 0.9 times SB3's speed (PPO, HalfCheetah-v5) to 1.7 times octax's speed (PPO, octax:brix)
-- **DQN and PQN**: 1.0 times purejaxql's speed (PQN, CartPole-v1) to 2.0 times octax's speed (PQN, octax:brix)
-
-With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
-
-- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 89.7 times SB3's speed (TD3, Pendulum-v1)
-- **PPO**: 1.0 times PureJaxRL's speed (PPO, Breakout-MinAtar) to 1.6 times octax's speed (PPO, octax:brix)
-- **DQN and PQN**: 0.9 times purejaxql's speed (PQN, CartPole-v1) to 1.7 times octax's speed (PQN, octax:brix)
-
-| Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together) | Fastest other (env steps/s, all seeds together) | Ajax ÷ fastest other (above 1: Ajax faster) |
-|---|---|---:|---|---|---:|
-| SAC | Pendulum-v1 | 1 | 5,737 (one L40S, one program) | Brax, 4,064 (one L40S, one process) | 1.41 |
-| SAC | Pendulum-v1 | 10 | 33,834 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.32 |
-| SAC | Pendulum-v1 | 50 | 33,818 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.32 |
-| SAC | HalfCheetah-v5 | 1 | 650 (one L40S, one program) | Brax, 413 (one L40S, one process) | 1.57 |
-| SAC | HalfCheetah-v5 | 10 | 5,553 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 13.44 |
-| SAC | HalfCheetah-v5 | 50 | 15,409 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 37.29 |
-| TD3 | Pendulum-v1 | 1 | 6,895 (one L40S, one program) | CleanRL, 547 (one L40S, one process) | 12.61 |
-| TD3 | Pendulum-v1 | 10 | 44,274 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 77.63 |
-| TD3 | Pendulum-v1 | 50 | 51,157 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 89.70 |
-| TD3 | HalfCheetah-v5 | 1 | 663 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.28 |
-| TD3 | HalfCheetah-v5 | 10 | 5,679 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 10.95 |
-| TD3 | HalfCheetah-v5 | 50 | 18,261 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 35.22 |
-| PPO | CartPole-v1 | 1 | 153,975 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 0.93 |
-| PPO | CartPole-v1 | 10 | 983,365 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 1.08 |
-| PPO | CartPole-v1 | 50 | 4,198,491 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 1.01 |
-| PPO | HalfCheetah-v5 | 1 | 1,208 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.69 |
-| PPO | HalfCheetah-v5 | 10 | 6,589 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.93 |
-| PPO | HalfCheetah-v5 | 50 | 29,491 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.00 |
-| PPO | Breakout-MinAtar | 1 | 116,116 (one L40S, one program) | PureJaxRL, 105,458 (one L40S, one program) | 1.10 |
-| PPO | Breakout-MinAtar | 10 | 533,396 (one L40S, one program) | PureJaxRL, 552,843 (one L40S, one program) | 0.96 |
-| PPO | Breakout-MinAtar | 50 | 973,813 (one L40S, one program) | PureJaxRL, 988,196 (one L40S, one program) | 0.99 |
-| PPO | octax:brix | 1 | 79,487 (one L40S, one program) | octax, 77,164 (one L40S, one program) | 1.03 |
-| PPO | octax:brix | 10 | 96,202 (one L40S, one program) | octax, 55,422 (one L40S, one program) | 1.74 |
-| PPO | octax:brix | 50 | 76,329 (one L40S, one program) | octax, 48,763 (one L40S, one program) | 1.57 |
-| DQN | CartPole-v1 | 1 | 20,328 (one L40S, one program) | PureJaxRL, 18,221 (one L40S, one program) | 1.12 |
-| DQN | CartPole-v1 | 10 | 267,494 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 1.29 |
-| DQN | CartPole-v1 | 50 | 1,209,215 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 1.24 |
-| DQN | Breakout-MinAtar | 1 | 7,555 (one L40S, one program) | PureJaxRL, 7,176 (one L40S, one program) | 1.05 |
-| DQN | Breakout-MinAtar | 10 | 42,980 (one L40S, one program) | PureJaxRL, 35,163 (one L40S, one program) | 1.22 |
-| DQN | Breakout-MinAtar | 50 | 75,040 (one L40S, one program) | PureJaxRL, 48,434 (one L40S, one program) | 1.55 |
-| PQN | CartPole-v1 | 1 | 282,244 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 1.10 |
-| PQN | CartPole-v1 | 10 | 2,191,692 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 1.01 |
-| PQN | CartPole-v1 | 50 | 6,184,234 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.91 |
-| PQN | Breakout-MinAtar | 1 | 522,668 (one L40S, one program) | purejaxql, 468,370 (one L40S, one program) | 1.12 |
-| PQN | Breakout-MinAtar | 10 | 1,312,047 (one L40S, one program) | purejaxql, 1,250,800 (one L40S, one program) | 1.05 |
-| PQN | Breakout-MinAtar | 50 | 2,143,074 (one L40S, one program) | purejaxql, 2,050,704 (one L40S, one program) | 1.05 |
-| PQN | octax:brix | 1 | 87,347 (one L40S, one program) | octax, 79,627 (one L40S, one program) | 1.10 |
-| PQN | octax:brix | 10 | 114,684 (one L40S, one program) | octax, 56,230 (one L40S, one program) | 2.04 |
-| PQN | octax:brix | 50 | 86,506 (one L40S, one program) | octax, 49,681 (one L40S, one program) | 1.74 |
-
-Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor or one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
-<!-- speed-by-family:end -->
-
-- **Seeds and devices**: Ajax, PureJaxRL and purejaxql train every seed in
-  one program. On the CPU, Ajax's ten and fifty seeds are also timed with a
-  JAX device per core (`JAX_NUM_CPU_DEVICES=4`, see
-  [Every CPU core](#every-cpu-core)), its seeds split over them. SB3, SBX,
-  CleanRL and Brax train one seed per process: on the
-  four cores, all the processes at once or four at a time, one per core (ten
-  seeds in 2.5 rounds of four, fifty in 12.5); on the GPU, one after another,
-  at their one-seed speed. Each library shows its fastest way at each number
-  of seeds, and the table names it.
-- **HalfCheetah**: Ajax, Brax and PureJaxRL step gymnasium-mjx's
-  HalfCheetah-v5 on MJX: its MuJoCo Warp implementation on the GPU, about
-  fifteen times faster there with 50 environments, and its pure-JAX one on
-  the CPU, where Warp does not run. SB3, SBX and CleanRL step C MuJoCo
-  through Gymnasium; CleanRL's scripts need Gymnasium 0.29, so they step
-  HalfCheetah-v4, the same model.
-- **Breakout-MinAtar**: Ajax, PureJaxRL and purejaxql step gymnax's JAX
-  Breakout-MinAtar; SB3, SBX and CleanRL step MinAtar's NumPy original
-  (`minatar` 1.0.15) through Gymnasium, with gymnax's three actions and its
-  cut at 1,000 steps. Every library reads the 10 x 10 x 4 image with
-  MinAtar's network (Young and Tian, 2019): a 3x3 convolution of 16
-  channels, then a dense layer of 128 units.
-- **octax:brix**: Ajax and octax's own agents (`octax.agents`, built on
-  rejax) step octax's JAX CHIP-8 emulator running Brix; only these two are
-  timed there. Both read the last 4 frames of the 32 x 64 screen with
-  octax's network: convolutions of 32, 64 and 64 channels, then a dense
-  layer of 256 units. Ajax steps octax 0.1.1, as its `octax` extra installs
-  it. octax's own agents run at the commit of riiswa/octax#21, which makes
-  their convolutions slide over the screen's rows and columns (its 0.1.1
-  release slides them over frames and rows). Only the GPU is timed: on four
-  CPU cores a cell would take hours. With 50 seeds both libraries train
-  fewer steps per second than with 10: octax's emulator costs more per step
-  with 25,600 environments. Its lean version, proposed in riiswa/octax#22,
-  kept Ajax's 50 seeds level with 10 in a separate run.
-- **CartPole, Breakout-MinAtar and octax:brix**: Brax's PPO has no discrete
-  actions, so it skips them.
-- **What is timed**: environment steps per second over every seed, during a
-  stretch of training once the updates run. Compilation, start-up and
-  evaluations are left out. The machine is shared, so every number in the
-  table ran on four cores closed to every other process meanwhile, with their
-  SMT siblings and the rest of their L3 cache; a GPU run's host threads too.
-  The figure's two exceptions are SBX's SAC with fifty processes, timed
-  earlier on shared cores: they need about 100 GB of memory, more than was
-  free while the cores were closed. Each record notes how busy its cores were.
-- **Which Ajax**: its CartPole cells and PPO on HalfCheetah were timed again
-  after three changes to its GPU step (#551, #552, #555), and its
-  Breakout-MinAtar cells came after them; its other cells are from before
-  them. On the GPU, #551 and #555 also made SAC about 3 to
-  4% faster. Its PPO Breakout-MinAtar cells were timed again after #571,
-  which runs a shared encoder once per minibatch: 1.4 to 1.9 times as fast
-  as before with 10 and 50 seeds, and once more after #578, where PPO keeps
-  0/1 images in a byte. Its PQN cells were timed again after #577, where PQN
-  bootstraps from the Q-values it acts with, and #580, where PQN keeps 0/1
-  images as booleans; its TD3 cells after #577, where TD3's actor step
-  applies one critic. Its octax:brix cells were timed again after #596
-  and #597, where seeds training together run octax's convolutions, then
-  the actor and PPO's values, one seed at a time; its PPO cell with one
-  seed ran before #597, which leaves one seed's speed as it was. octax's
-  own cells are from before: their code did not change.
-  Its PPO and SAC cells on HalfCheetah with 50 seeds and MJX's physics on the
-  GPU were timed again with the card to themselves: the first run had shared
-  it with another user's jobs.
-- **Off by default**: `train(unroll_ticks=True)` runs an agent that updates
-  every few steps as one GPU graph per update. DQN on CartPole with 10 seeds
-  then trained at about 322,000 environment steps per second on the L40S,
-  against 263,000 by default (#555), and each call compiles about 16 s
-  longer. The figure and table keep the default.
-
-The settings, the same in every library where it takes them; they are
-CleanRL's and PureJaxRL's defaults for PPO on CartPole and DQN, the defaults
-SB3 and CleanRL share for SAC, TD3 and PPO on HalfCheetah, and purejaxql's for
-PQN. On Breakout-MinAtar, they are MinAtar's DQN (Young and Tian, 2019), the
-PPO paper's Atari settings as CleanRL's `ppo_atari.py` has them, and
-purejaxql's MinAtar configuration for PQN:
-
-??? note "Settings"
-
-    <!-- speed-settings:start -->
-    | Setting | SAC | TD3 | PPO, CartPole-v1 | PPO, HalfCheetah-v5 | PPO, Breakout-MinAtar | PPO, octax:brix | DQN, CartPole-v1 | DQN, Breakout-MinAtar | PQN, CartPole-v1 | PQN, Breakout-MinAtar | PQN, octax:brix |
-    |---|---|---|---|---|---|---|---|---|---|---|---|
-    | Environments per seed | 1 | 1 | 4 | 1 | 8 | 512 | 1 | 1 | 32 | 128 | 512 |
-    | Rollout steps per environment |  |  | 128 | 2,048 | 128 | 32 |  |  | 64 | 32 | 32 |
-    | Epochs per rollout |  |  | 4 | 10 | 4 | 4 |  |  | 4 | 2 | 4 |
-    | Minibatches per epoch |  |  | 4 | 32 | 4 | 32 |  |  | 16 | 32 | 32 |
-    | Batch size | 256 | 256 |  |  |  |  | 128 | 32 |  |  |  |
-    | Replay buffer | 1,000,000 | 1,000,000 |  |  |  |  | 10,000 | 100,000 |  |  |  |
-    | Updates per environment step | 1 | 1 |  |  |  |  |  |  |  |  |  |
-    | Environment steps per update |  |  |  |  |  |  | 10 | 1 |  |  |  |
-    | Environment steps per target copy |  |  |  |  |  |  | 500 | 1,000 |  |  |  |
-    | Updates start after | 1,000 | 1,000 |  |  |  |  | 1,000 | 5,000 |  |  |  |
-    | Convolution before the hidden layers |  |  |  |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |  | 16 channels, 3x3 |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |
-    | Hidden layers | 256-256 | 256-256 | 64-64 | 64-64 | 128 | 256 | 120-84 | 128 | 256-256 | 128 | 256 |
-    | Activation | relu | relu | tanh | tanh | relu | relu | relu | relu | relu | relu | relu |
-    | Layer norm |  |  |  |  |  |  |  |  | yes | yes | yes |
-    | Learning rate | 0.0003 | 0.0003 | 0.00025 | 0.0003 | 0.00025 | 0.0005 | 0.00025 | 0.00025 | 0.0001 | 0.0005 | 0.0005 |
-    | Discount | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 |
-    | Target smoothing | 0.005 | 0.005 |  |  |  |  |  |  |  |  |  |
-    | Policy delay |  | 2 |  |  |  |  |  |  |  |  |  |
-    | Target noise (clip) |  | 0.2 (0.5) |  |  |  |  |  |  |  |  |  |
-    | Exploration noise |  | 0.1 |  |  |  |  |  |  |  |  |  |
-    | Epsilon (final, decay share) |  |  |  |  |  |  | 1 to 0.05 (50%) | 1 to 0.1 (2%) | 1 to 0.2 (20%) | 1 to 0.05 (10%) | 1 to 0.05 (10%) |
-    | GAE lambda |  |  | 0.95 | 0.95 | 0.95 | 0.95 |  |  |  |  |  |
-    | Q(lambda) |  |  |  |  |  |  |  |  | 0.95 | 0.65 | 0.9 |
-    | Clip range |  |  | 0.2 | 0.2 | 0.1 | 0.2 |  |  |  |  |  |
-    | Entropy coefficient |  |  | 0.01 | 0 | 0.01 | 0.01 |  |  |  |  |  |
-    | Gradient norm clip |  |  | 0.5 | 0.5 | 0.5 |  |  |  | 10 | 10 |  |
-    | Observation and reward normalisation |  |  | no | yes | no | no |  |  |  |  |  |
-
-    - CleanRL's PQN: 120-84 layers with layer norm (fixed in pqn.py); on Breakout-MinAtar, MinAtar's network with layer norm (pqn_minatar.py).
-    - PureJaxRL's PPO: 256-256 layers on HalfCheetah (fixed in ppo_continuous_action.py); on Breakout-MinAtar, MinAtar's network in place of its MLP, the image its scripts flatten restored in the network.
-    - PureJaxRL's DQN: on Breakout-MinAtar, MinAtar's network in place of its MLP, the image its script flattens restored in the network.
-    - CleanRL's DQN: on Breakout-MinAtar, dqn_jax.py with MinAtar's network in place of its MLP (dqn_jax_minatar.py).
-    - CleanRL's PPO: on Breakout-MinAtar, ppo.py with MinAtar's network, one shared by the actor and the critic as in ppo_atari.py (ppo_minatar.py).
-    - Brax's PPO: minibatches of whole 64-step unrolls, GAE within each, observations normalised but not rewards (Brax has no reward normaliser).
-    <!-- speed-settings:end -->
-
-[benchmarks/speed](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/speed)
-has the method, each library's versions, the scripts and the records.
-
-### How long a run takes
-
-The time figure takes each speed out to 1,000,000 steps per seed. Full runs
-of Ajax's SAC, timed from launch to end with start-up included, land within
-5% of it (within 2% from 10 seeds), and the speed holds as the replay buffers
-fill:
-
-<!-- speed-full-runs:start -->
-| Seeds | Projected from the timed stretch (min) | Full run, launch to end (min) | Its last 99% ÷ 11 times its first 9% (time over time) |
-|---:|---:|---:|---:|
-| 1 | 25.6 | 26.7 | 0.99 |
-| 10 | 30.0 | 30.5 | 0.97 |
-| 50 | 54.1 | 53.8 | 0.98 |
-
-SAC on HalfCheetah-v5, 1,000,000 steps per seed, MuJoCo Warp on one NVIDIA L40S, no evaluation.
-<!-- speed-full-runs:end -->
-
-The time figure leaves each library's start-up out. Ajax's, from launch to
-the end of a first call that runs through the first update (imports,
-building the environment, compiling), on each cell's shown device: cold,
-with empty compile caches as on a first run, and warm, with the caches Ajax
-and MuJoCo Warp keep by default filled by an earlier run:
-
-<!-- speed-startup:start -->
-| Algorithm | Task | Seeds | Device | Cold (s) | Warm (s) |
-|---|---|---:|---|---:|---:|
-| SAC | Pendulum-v1 | 1 | one NVIDIA L40S | 22 | 5 |
-| SAC | Pendulum-v1 | 10 | one NVIDIA L40S | 23 | 6 |
-| SAC | Pendulum-v1 | 50 | one NVIDIA L40S | 24 | 5 |
-| SAC | HalfCheetah-v5 | 1 | one NVIDIA L40S | 61 | 14 |
-| SAC | HalfCheetah-v5 | 10 | one NVIDIA L40S | 54 | 14 |
-| SAC | HalfCheetah-v5 | 50 | one NVIDIA L40S | 52 | 14 |
-| TD3 | Pendulum-v1 | 1 | one NVIDIA L40S | 22 | 5 |
-| TD3 | Pendulum-v1 | 10 | one NVIDIA L40S | 23 | 5 |
-| TD3 | Pendulum-v1 | 50 | one NVIDIA L40S | 23 | 5 |
-| TD3 | HalfCheetah-v5 | 1 | one NVIDIA L40S | 48 | 14 |
-| TD3 | HalfCheetah-v5 | 10 | one NVIDIA L40S | 51 | 14 |
-| TD3 | HalfCheetah-v5 | 50 | one NVIDIA L40S | 51 | 15 |
-| PPO | CartPole-v1 | 1 | four CPU cores | 6 | 3 |
-| PPO | CartPole-v1 | 10 | one NVIDIA L40S | 16 | 5 |
-| PPO | CartPole-v1 | 50 | one NVIDIA L40S | 16 | 5 |
-| PPO | HalfCheetah-v5 | 1 | four CPU cores | 31 | 21 |
-| PPO | HalfCheetah-v5 | 10 | one NVIDIA L40S | 37 | 14 |
-| PPO | HalfCheetah-v5 | 50 | one NVIDIA L40S | 39 | 14 |
-| DQN | CartPole-v1 | 1 | one NVIDIA L40S | 17 | 6 |
-| DQN | CartPole-v1 | 10 | one NVIDIA L40S | 17 | 6 |
-| DQN | CartPole-v1 | 50 | one NVIDIA L40S | 18 | 5 |
-| PQN | CartPole-v1 | 1 | one NVIDIA L40S | 14 | 4 |
-| PQN | CartPole-v1 | 10 | one NVIDIA L40S | 16 | 4 |
-| PQN | CartPole-v1 | 50 | one NVIDIA L40S | 15 | 4 |
-<!-- speed-startup:end -->
-
-### One seed and many
-
-PPO on HalfCheetah shows both sides. With one seed, SB3 trains faster: 1,756
-environment steps per second on four CPU cores, against Ajax's 1,208 there
-(715 on the L40S; on the CPU, runs on the same locked cores ranged from about
-700 to 1,200). The difference is the physics. For one HalfCheetah on four
-cores, a step of MJX's physics takes about 0.6 ms, a step of C MuJoCo's about
-0.03 ms. MJX alone takes about 1.2 s of each 2,048-step iteration of Ajax;
-SB3's whole iteration takes 1.16 s, 0.75 s collecting and 0.41 s updating.
-
-With more seeds, SB3's speed stays where four processes, one per core, put it
-(sixteen processes at once ran slower, 6,161 environment steps per second),
-while Ajax's seeds share one program on the L40S. From about a dozen seeds,
-Ajax trains faster. Timed on 29 November 2026 for this note, on the same
-locked cores and GPU (seeds 11 to 20 are not in the records):
-
-| Seeds | Ajax, one L40S (env steps/s, all seeds together) | SB3, four CPU cores, four at a time (env steps/s, all seeds together) | Ajax ÷ SB3 (above 1: Ajax faster) |
-| ---: | ---: | ---: | ---: |
-| 10 | 6,589 | 7,093 | 0.93 |
-| 11 | 7,207 | 7,093 | 1.02 |
-| 12 | 7,819 | 7,093 | 1.10 |
-| 16 | 10,204 | 7,093 | 1.44 |
-| 20 | 12,714 | 7,093 | 1.79 |
-| 50 | 29,491 | 7,093 | 4.16 |
+The numbers belong to the machine they were measured on: use them for orders
+of magnitude, not as promises. They are CPU measurements unless a line says
+otherwise. [PERFORMANCE_REPORT.md](../../PERFORMANCE_REPORT.md) describes
+the measurements.
 
 ## The compile cache
 
@@ -317,12 +41,13 @@ What to know about it:
   avoids this for the fields it covers
   ([Hyperparameter sweeps](training.md#hyperparameter-sweeps)). The budget, the
   agent's settings and the shapes are all part of the program.
-- **A run in several calls compiles its resume once.** The first resume
-  compiles the program it trains with, and each later call of the same
-  length loads it from the cache. On MuJoCo Warp, a program that traces a
-  Warp call again in the same process, outside a function JAX has already
-  traced, compiles again: Warp numbers each traced call anew. A fresh
-  process numbers them as the last one did, and loads them.
+- **A run in several calls compiles its programs once.** The first call
+  sizes the replay for the run's horizon, so later calls of the same length
+  load their programs from the cache. Pass `total_timesteps`, the run's whole
+  length, to every call. On MuJoCo Warp, a program that traces a Warp call
+  again in the same process compiles again, since Warp numbers each traced
+  call anew; a fresh process numbers them as the last one did, and loads
+  them.
 - **A logged run is cached from JAX 0.11.** The [logging worker](logging.md)
   is fed by a host callback, and JAX 0.10 never stores a program that
   contains one, so on 0.10 a run with a `LoggingConfig` compiles in every
@@ -343,21 +68,19 @@ What to know about it:
 `train` runs all seeds as one vmapped program, so the fixed cost of
 compiling and launching is paid once for all of them; running seeds in
 separate calls pays it again for each. Until the device is busy, extra
-seeds add little time. An early GPU measurement of SAC, from May 2026 on an
-older version of Ajax, with small replay buffers and short runs
-(`benchmarks/seed_scaling.jsonl`, `benchmarks/seed_scaling_p3d.jsonl`):
+seeds add little time. SAC on one NVIDIA L40S, from the
+[comparison with other libraries](#against-other-libraries):
 
-| Seeds | Pendulum, wall time | Plane3DCircle, wall time |
-| --- | --- | --- |
-| 1 | 9.81 s | 15.77 s |
-| 4 | 10.51 s | 17.46 s |
-| 16 | 10.43 s | 18.75 s |
-| 32 | 11.08 s | 19.12 s |
-| 100 | | 18.37 s |
+| Seeds | HalfCheetah-v5 (env steps/s, all seeds together) | Pendulum-v1 (env steps/s, all seeds together) |
+| ---: | ---: | ---: |
+| 1 | 650 | 5,737 |
+| 10 | 5,553 | 33,834 |
+| 50 | 15,409 | 33,818 |
 
-Thirty-two seeds gave 28 times the throughput of one on Pendulum, and a
-hundred seeds 86 times on Plane3DCircle. Each seed of a replay agent keeps
-its own buffer, so memory grows with the number of seeds.
+On Pendulum the total stops growing by 10 seeds, so 50 take five times as
+long as 10.
+Each seed of a replay agent keeps its own buffer, so memory grows with the
+number of seeds.
 
 The scaling depends on the workload. In the report's scan of real
 hyperparameter sweeps (wide networks, critic ensembles), going from 20 to 50
@@ -392,15 +115,36 @@ as SAC, only loses: measure before you choose it. A last, smaller group is
 another program to compile. It takes no `devices`, and a CPU run in groups
 stays on one device.
 
-## The replay in host memory
+## The replay's memory
 
-An off-policy agent's replay holds every row its run writes, up to
-`buffer_size`, and late in a long run it is most of what the run keeps on a
-GPU. `replay_on_host=True` keeps the rows in pinned host memory instead
-(SAC, TD3, DQN and every agent on the shared replay; DreamerV3's option of
-the same name does it for its latents). Each update draws its batch from the
-same rows with the same keys and copies it to the device, so a run trains to
-the same numbers, bit for bit, and the device holds the working set only:
+Late in a long run, an off-policy agent's replay is most of what the run
+keeps in memory. A run reserves the rows it writes up to its horizon, at most
+`buffer_size`, for each seed.
+
+**Each observation is stored once.** A row's next observation is almost
+always the next row's, so the replay keeps `obs` alone and reads `next_obs`
+off the next row when it samples. The rows where the two differ, mostly
+episodes a time limit cut, keep theirs in a small store, sized by
+`replay_final_share`, a share of the replay's rows. The batches are the same
+as with `next_obs` stored whole.
+
+| `replay_final_share` | What it keeps |
+| --- | --- |
+| `"auto"` (default) | room for 1 / the environment's time limit, all that cut episodes can need; 0.1, with a warning, where the environment declares no limit. `next_obs` whole where no share is a bound: limits under 10 steps, offline training, FB, TD-JEPA, `PriorData`, `CHEQ` |
+| a number in (0, 1] | that share: 1 / the time limit in agent steps, for an environment that declares none; more for one that also cuts episodes by a rule of its own |
+| `None` | `next_obs` whole |
+
+A run that needs more room than its share stops with an error naming a share
+that is enough. Boolean images, as MinAtar's, also take 1 bit a cell. Code that reads the replay
+itself gets whole rows from `ajax.buffers.utils.whole_rows(buffer_state)`.
+
+### The replay in host memory
+
+`replay_on_host=True` keeps the rows in pinned host memory instead of the
+GPU's, on every agent of the shared replay; DreamerV3's option of the same
+name does it for its latents. Each update draws its batch from the same rows
+with the same keys and copies it to the device, so a run trains to the same
+numbers, bit for bit, and the device holds the working set only:
 
 ```python
 from ajax import SAC
@@ -409,17 +153,12 @@ agent = SAC("Pendulum-v1", batch_size=32, learning_starts=64, replay_on_host=Tru
 state, _ = agent.train(seed=0, n_timesteps=96, logging_config=None)
 ```
 
-On an NVIDIA L40S shared under MPS, 30 seeds of SAC on Hopper (MuJoCo Warp)
-went from 230,000 to 270,000 steps in four resumed calls of 10,000, each
-replay sized for its call (as Ajax did then). With the replay on the device,
-the GPU held 1.25 GB after the last call and peaked at 2.15 GB: a resumed
-call lengthened the replay by copying it, so the peak was about one replay
-more than the memory in use. With the ring at its full 300,000 rows from the
-start, as a run told its horizon now allocates it, it held 1.33 GB and
-peaked at 1.46 GB after every call. With `replay_on_host=True`, it held
-0.32 GB and peaked at 0.45 GB after every call. Side by side on the same
-card, the four calls took 436 s with the option and 426 s without, 2%
-longer.
+For 30 seeds of SAC on Hopper (MuJoCo Warp) at 270,000 steps, on an NVIDIA
+L40S shared under MPS, the GPU's memory peaked at 0.45 GB with the option.
+Without it, the peak was 2.15 GB in calls that each lengthened the replay,
+and 1.46 GB with the replay at its full length from the start, as a run told
+its horizon allocates it. Four calls of 10,000 steps took 436 s with the
+option and 426 s without, 2% longer.
 
 A run resumed with the option moves its replay to the host, and one resumed
 without it moves the replay back. Code reading the replay's rows outside its
@@ -433,8 +172,7 @@ option changes nothing. XLA caps pinned host memory at 64 GB by default: set
 
 `replay_obs_decimals=2` keeps the replay's float observations rounded to two
 decimal places, clamped to ±`replay_obs_clip` (127 by default) first, as
-16-bit integers: the observation arrays, the final observations a replay
-storing each observation once keeps included, take half their float32 bytes.
+16-bit integers, half their float32 bytes.
 Sampling reads them back as float32. This follows Grossman and Plancher,
 "Just Round" (ICRA 2023), whose SAC runs used 2 decimals and PPO runs 1. The
 agent still acts on the environment's own observations, but its updates read
@@ -611,7 +349,7 @@ What reaches bfloat16: the shared networks' observation encoders (the
 hidden layers before any memory; image encoders and memory cells stay
 float32), PQN's and APG's hidden layers, TD-MPC2's world model and policy
 prior, and DreamerV3's model, recurrent state and stored latents (half the
-replay, without loss). On bob's L40S (2026-11-20, float32 and bfloat16
+replay, without loss). On an NVIDIA L40S (2026-11-20, float32 and bfloat16
 alternating in one process, HalfCheetah on MuJoCo Warp), environment steps
 per second were 1.51x for DreamerV3 (4 seeds), 1.18x for TD-MPC2 and 1.03x
 for SAC, and 0.93x for PPO, whose 64-wide layers are too small to gain:
@@ -654,12 +392,9 @@ Environment steps per second per seed, higher is faster, with 10 seeds trained t
 <!-- agent-timing:end -->
 
 The Breakout rows, here and by seeds below, train with MinAtar's network,
-Ajax's default on MinAtar's games since #572: PPO's after #578, PQN's after
-#580 and UDRL's after #576, with UDRL at 16 environments per seed, the
-setting #574 gives the benchmark. Their records' commits 39403af, 93f4872,
-01ab737 and b4b0db7 are local: main at 1a9e961, bab8cfc, 2cf13b2 and 8d258a7
-with timing records and UDRL's setting added. UDRL's rows came before it
-took its paper's algorithm in 0.8.0 (#582) and have not been timed again.
+Ajax's default on MinAtar's games, UDRL with 16 environments per seed.
+UDRL's rows came before it took its paper's algorithm in 0.8.0 (#582) and
+have not been timed again.
 
 Each agent has the [benchmark's](../reproduction/benchmark.md) settings,
 except that the off-policy agents started their updates by step 256 in these
@@ -817,6 +552,276 @@ Evaluation runs `num_episode_test` whole episodes every `log_frequency`
 steps, on top of training: evaluate as often as your curves need, not more.
 Without a `LoggingConfig` the evaluation is not compiled at all, and the
 program can be cached.
+
+## Against other libraries
+
+The same algorithms, with the same settings, in Ajax and in
+[Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3),
+[SBX](https://github.com/araffin/sbx), [CleanRL](https://github.com/vwxyzjn/cleanrl),
+[PureJaxRL](https://github.com/luchris429/purejaxrl),
+[Brax](https://github.com/google/brax) and
+[purejaxql](https://github.com/mttga/purejaxql), each run its own documented
+way with 1, 10 and 50 seeds, on four cores of a CPU or on one NVIDIA L40S,
+whichever trains that library faster at that number of seeds.
+
+Ajax trains many seeds, or many configurations, in one program, for fast
+experiments and hyperparameter searches: its speed grows with the number of
+seeds, where a library that runs one seed per process stops at one process
+per core. With one seed it can be slower ([One seed and
+many](#one-seed-and-many)).
+
+![Environment steps per second of each library against the number of seeds, by algorithm and task, on its faster device](performance-figures/speed-by-family.svg)
+
+How long that takes: the wall clock to train every seed for 1,000,000 steps
+at those speeds, each library on its faster device. On HalfCheetah, Warp is
+MuJoCo Warp, which runs on the L40S only, and MJX is MJX's pure-JAX physics;
+Ajax has a line for each, each on its faster device.
+
+![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family-light.svg#only-light)
+![The wall clock to train every seed for 1,000,000 steps, by library, algorithm and task, against the number of seeds](performance-figures/time-to-train-by-family-dark.svg#only-dark)
+
+And Ajax against each library, with as many seeds:
+
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-light.svg#only-light)
+![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-dark.svg#only-dark)
+
+<!-- speed-by-family:start -->
+With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
+
+- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 77.6 times SB3's speed (TD3, Pendulum-v1)
+- **PPO**: 0.9 times SB3's speed (PPO, HalfCheetah-v5) to 1.7 times octax's speed (PPO, octax:brix)
+- **DQN and PQN**: 1.0 times purejaxql's speed (PQN, CartPole-v1) to 2.0 times octax's speed (PQN, octax:brix)
+
+With 50 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
+
+- **SAC and TD3**: 8.3 times Brax's speed (SAC, Pendulum-v1) to 89.7 times SB3's speed (TD3, Pendulum-v1)
+- **PPO**: 1.0 times PureJaxRL's speed (PPO, Breakout-MinAtar) to 1.6 times octax's speed (PPO, octax:brix)
+- **DQN and PQN**: 0.9 times purejaxql's speed (PQN, CartPole-v1) to 1.7 times octax's speed (PQN, octax:brix)
+
+| Algorithm | Task | Seeds | Ajax (env steps/s, all seeds together) | Fastest other (env steps/s, all seeds together) | Ajax ÷ fastest other (above 1: Ajax faster) |
+|---|---|---:|---|---|---:|
+| SAC | Pendulum-v1 | 1 | 5,737 (one L40S, one program) | Brax, 4,064 (one L40S, one process) | 1.41 |
+| SAC | Pendulum-v1 | 10 | 33,834 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.32 |
+| SAC | Pendulum-v1 | 50 | 33,818 (one L40S, one program) | Brax, 4,064 (one L40S, one after another) | 8.32 |
+| SAC | HalfCheetah-v5 | 1 | 650 (one L40S, one program) | Brax, 413 (one L40S, one process) | 1.57 |
+| SAC | HalfCheetah-v5 | 10 | 5,553 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 13.44 |
+| SAC | HalfCheetah-v5 | 50 | 15,409 (one L40S, one program) | Brax, 413 (one L40S, one after another) | 37.29 |
+| TD3 | Pendulum-v1 | 1 | 6,895 (one L40S, one program) | CleanRL, 547 (one L40S, one process) | 12.61 |
+| TD3 | Pendulum-v1 | 10 | 44,274 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 77.63 |
+| TD3 | Pendulum-v1 | 50 | 51,157 (one L40S, one program) | SB3, 570 (four CPU cores, four at a time) | 89.70 |
+| TD3 | HalfCheetah-v5 | 1 | 663 (one L40S, one program) | CleanRL, 518 (one L40S, one process) | 1.28 |
+| TD3 | HalfCheetah-v5 | 10 | 5,679 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 10.95 |
+| TD3 | HalfCheetah-v5 | 50 | 18,261 (one L40S, one program) | CleanRL, 518 (one L40S, one after another) | 35.22 |
+| PPO | CartPole-v1 | 1 | 153,975 (four CPU cores, one program) | PureJaxRL, 166,151 (four CPU cores, one program) | 0.93 |
+| PPO | CartPole-v1 | 10 | 983,365 (one L40S, one program) | PureJaxRL, 912,574 (one L40S, one program) | 1.08 |
+| PPO | CartPole-v1 | 50 | 4,198,491 (one L40S, one program) | PureJaxRL, 4,152,211 (one L40S, one program) | 1.01 |
+| PPO | HalfCheetah-v5 | 1 | 1,208 (four CPU cores, one program) | SB3, 1,756 (four CPU cores, one process) | 0.69 |
+| PPO | HalfCheetah-v5 | 10 | 6,589 (one L40S, one program) | SB3, 7,093 (four CPU cores, four at a time) | 0.93 |
+| PPO | HalfCheetah-v5 | 50 | 29,491 (one L40S, one program) | PureJaxRL, 29,489 (one L40S, one program) | 1.00 |
+| PPO | Breakout-MinAtar | 1 | 116,116 (one L40S, one program) | PureJaxRL, 105,458 (one L40S, one program) | 1.10 |
+| PPO | Breakout-MinAtar | 10 | 533,396 (one L40S, one program) | PureJaxRL, 552,843 (one L40S, one program) | 0.96 |
+| PPO | Breakout-MinAtar | 50 | 973,813 (one L40S, one program) | PureJaxRL, 988,196 (one L40S, one program) | 0.99 |
+| PPO | octax:brix | 1 | 79,487 (one L40S, one program) | octax, 77,164 (one L40S, one program) | 1.03 |
+| PPO | octax:brix | 10 | 96,202 (one L40S, one program) | octax, 55,422 (one L40S, one program) | 1.74 |
+| PPO | octax:brix | 50 | 76,329 (one L40S, one program) | octax, 48,763 (one L40S, one program) | 1.57 |
+| DQN | CartPole-v1 | 1 | 20,328 (one L40S, one program) | PureJaxRL, 18,221 (one L40S, one program) | 1.12 |
+| DQN | CartPole-v1 | 10 | 267,494 (one L40S, one program) | PureJaxRL, 207,331 (one L40S, one program) | 1.29 |
+| DQN | CartPole-v1 | 50 | 1,209,215 (one L40S, one program) | PureJaxRL, 979,100 (one L40S, one program) | 1.24 |
+| DQN | Breakout-MinAtar | 1 | 7,555 (one L40S, one program) | PureJaxRL, 7,176 (one L40S, one program) | 1.05 |
+| DQN | Breakout-MinAtar | 10 | 42,980 (one L40S, one program) | PureJaxRL, 35,163 (one L40S, one program) | 1.22 |
+| DQN | Breakout-MinAtar | 50 | 75,040 (one L40S, one program) | PureJaxRL, 48,434 (one L40S, one program) | 1.55 |
+| PQN | CartPole-v1 | 1 | 282,244 (one L40S, one program) | purejaxql, 257,118 (one L40S, one program) | 1.10 |
+| PQN | CartPole-v1 | 10 | 2,191,692 (one L40S, one program) | purejaxql, 2,166,592 (one L40S, one program) | 1.01 |
+| PQN | CartPole-v1 | 50 | 6,184,234 (one L40S, one program) | purejaxql, 6,770,231 (one L40S, one program) | 0.91 |
+| PQN | Breakout-MinAtar | 1 | 522,668 (one L40S, one program) | purejaxql, 468,370 (one L40S, one program) | 1.12 |
+| PQN | Breakout-MinAtar | 10 | 1,312,047 (one L40S, one program) | purejaxql, 1,250,800 (one L40S, one program) | 1.05 |
+| PQN | Breakout-MinAtar | 50 | 2,143,074 (one L40S, one program) | purejaxql, 2,050,704 (one L40S, one program) | 1.05 |
+| PQN | octax:brix | 1 | 87,347 (one L40S, one program) | octax, 79,627 (one L40S, one program) | 1.10 |
+| PQN | octax:brix | 10 | 114,684 (one L40S, one program) | octax, 56,230 (one L40S, one program) | 2.04 |
+| PQN | octax:brix | 50 | 86,506 (one L40S, one program) | octax, 49,681 (one L40S, one program) | 1.74 |
+
+Environment steps per second over every seed together, from a stretch of training once the updates run on four cores of an AMD EPYC 9454 48-Core Processor or one NVIDIA L40S ([records](https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/speed/results/speed.jsonl)).
+<!-- speed-by-family:end -->
+
+- **Seeds and devices**: Ajax, PureJaxRL and purejaxql train every seed in
+  one program. On the CPU, Ajax's ten and fifty seeds are also timed with a
+  JAX device per core (`JAX_NUM_CPU_DEVICES=4`, see
+  [Every CPU core](#every-cpu-core)), its seeds split over them. SB3, SBX,
+  CleanRL and Brax train one seed per process: on the
+  four cores, all the processes at once or four at a time, one per core (ten
+  seeds in 2.5 rounds of four, fifty in 12.5); on the GPU, one after another,
+  at their one-seed speed. Each library shows its fastest way at each number
+  of seeds, and the table names it.
+- **HalfCheetah**: Ajax, Brax and PureJaxRL step gymnasium-mjx's
+  HalfCheetah-v5 on MJX: its MuJoCo Warp implementation on the GPU, about
+  fifteen times faster there with 50 environments, and its pure-JAX one on
+  the CPU, where Warp does not run. SB3, SBX and CleanRL step C MuJoCo
+  through Gymnasium; CleanRL's scripts need Gymnasium 0.29, so they step
+  HalfCheetah-v4, the same model.
+- **Breakout-MinAtar**: Ajax, PureJaxRL and purejaxql step gymnax's JAX
+  Breakout-MinAtar; SB3, SBX and CleanRL step MinAtar's NumPy original
+  (`minatar` 1.0.15) through Gymnasium, with gymnax's three actions and its
+  cut at 1,000 steps. Every library reads the 10 x 10 x 4 image with
+  MinAtar's network (Young and Tian, 2019): a 3x3 convolution of 16
+  channels, then a dense layer of 128 units.
+- **octax:brix**: Ajax and octax's own agents (`octax.agents`, built on
+  rejax) step octax's JAX CHIP-8 emulator running Brix; only these two are
+  timed there. Both read the last 4 frames of the 32 x 64 screen with
+  octax's network: convolutions of 32, 64 and 64 channels, then a dense
+  layer of 256 units. Ajax steps octax 0.1.1, as its `octax` extra installs
+  it. octax's own agents run at the commit of riiswa/octax#21, which makes
+  their convolutions slide over the screen's rows and columns (its 0.1.1
+  release slides them over frames and rows). Only the GPU is timed: on four
+  CPU cores a cell would take hours. With 50 seeds both libraries train
+  fewer steps per second than with 10: octax's emulator costs more per step
+  with 25,600 environments. Its lean version, proposed in riiswa/octax#22,
+  kept Ajax's 50 seeds level with 10 in a separate run.
+- **CartPole, Breakout-MinAtar and octax:brix**: Brax's PPO has no discrete
+  actions, so it skips them.
+- **What is timed**: environment steps per second over every seed, during a
+  stretch of training once the updates run. Compilation, start-up and
+  evaluations are left out. The machine is shared, so every number in the
+  table ran on four cores closed to every other process meanwhile, with their
+  SMT siblings and the rest of their L3 cache; a GPU run's host threads too.
+  The figure's exception is SBX's SAC with fifty processes, timed
+  earlier on shared cores: they need about 100 GB of memory, more than was
+  free while the cores were closed. Each record notes how busy its cores were.
+- **Which Ajax**: most cells were timed again as Ajax's code changed. SAC's
+  are from before two changes that make it about 3 to 4% faster on the GPU
+  (#551, #555). octax's own cells are from before Ajax's last change, as
+  octax's code did not change.
+- **Off by default**: `train(unroll_ticks=True)`, which makes DQN on CartPole
+  about 1.2 times as fast
+  ([above](#updates-every-few-steps-on-a-gpu)). The figure and table keep the
+  default.
+
+The settings, the same in every library where it takes them; they are
+CleanRL's and PureJaxRL's defaults for PPO on CartPole and DQN, the defaults
+SB3 and CleanRL share for SAC, TD3 and PPO on HalfCheetah, and purejaxql's for
+PQN. On Breakout-MinAtar, they are MinAtar's DQN (Young and Tian, 2019), the
+PPO paper's Atari settings as CleanRL's `ppo_atari.py` has them, and
+purejaxql's MinAtar configuration for PQN:
+
+??? note "Settings"
+
+    <!-- speed-settings:start -->
+    | Setting | SAC | TD3 | PPO, CartPole-v1 | PPO, HalfCheetah-v5 | PPO, Breakout-MinAtar | PPO, octax:brix | DQN, CartPole-v1 | DQN, Breakout-MinAtar | PQN, CartPole-v1 | PQN, Breakout-MinAtar | PQN, octax:brix |
+    |---|---|---|---|---|---|---|---|---|---|---|---|
+    | Environments per seed | 1 | 1 | 4 | 1 | 8 | 512 | 1 | 1 | 32 | 128 | 512 |
+    | Rollout steps per environment |  |  | 128 | 2,048 | 128 | 32 |  |  | 64 | 32 | 32 |
+    | Epochs per rollout |  |  | 4 | 10 | 4 | 4 |  |  | 4 | 2 | 4 |
+    | Minibatches per epoch |  |  | 4 | 32 | 4 | 32 |  |  | 16 | 32 | 32 |
+    | Batch size | 256 | 256 |  |  |  |  | 128 | 32 |  |  |  |
+    | Replay buffer | 1,000,000 | 1,000,000 |  |  |  |  | 10,000 | 100,000 |  |  |  |
+    | Updates per environment step | 1 | 1 |  |  |  |  |  |  |  |  |  |
+    | Environment steps per update |  |  |  |  |  |  | 10 | 1 |  |  |  |
+    | Environment steps per target copy |  |  |  |  |  |  | 500 | 1,000 |  |  |  |
+    | Updates start after | 1,000 | 1,000 |  |  |  |  | 1,000 | 5,000 |  |  |  |
+    | Convolution before the hidden layers |  |  |  |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |  | 16 channels, 3x3 |  | 16 channels, 3x3 | 32, 64, 64 channels; 8x4, 4x4, 3x3 |
+    | Hidden layers | 256-256 | 256-256 | 64-64 | 64-64 | 128 | 256 | 120-84 | 128 | 256-256 | 128 | 256 |
+    | Activation | relu | relu | tanh | tanh | relu | relu | relu | relu | relu | relu | relu |
+    | Layer norm |  |  |  |  |  |  |  |  | yes | yes | yes |
+    | Learning rate | 0.0003 | 0.0003 | 0.00025 | 0.0003 | 0.00025 | 0.0005 | 0.00025 | 0.00025 | 0.0001 | 0.0005 | 0.0005 |
+    | Discount | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 |
+    | Target smoothing | 0.005 | 0.005 |  |  |  |  |  |  |  |  |  |
+    | Policy delay |  | 2 |  |  |  |  |  |  |  |  |  |
+    | Target noise (clip) |  | 0.2 (0.5) |  |  |  |  |  |  |  |  |  |
+    | Exploration noise |  | 0.1 |  |  |  |  |  |  |  |  |  |
+    | Epsilon (final, decay share) |  |  |  |  |  |  | 1 to 0.05 (50%) | 1 to 0.1 (2%) | 1 to 0.2 (20%) | 1 to 0.05 (10%) | 1 to 0.05 (10%) |
+    | GAE lambda |  |  | 0.95 | 0.95 | 0.95 | 0.95 |  |  |  |  |  |
+    | Q(lambda) |  |  |  |  |  |  |  |  | 0.95 | 0.65 | 0.9 |
+    | Clip range |  |  | 0.2 | 0.2 | 0.1 | 0.2 |  |  |  |  |  |
+    | Entropy coefficient |  |  | 0.01 | 0 | 0.01 | 0.01 |  |  |  |  |  |
+    | Gradient norm clip |  |  | 0.5 | 0.5 | 0.5 |  |  |  | 10 | 10 |  |
+    | Observation and reward normalisation |  |  | no | yes | no | no |  |  |  |  |  |
+
+    - CleanRL's PQN: 120-84 layers with layer norm (fixed in pqn.py); on Breakout-MinAtar, MinAtar's network with layer norm (pqn_minatar.py).
+    - PureJaxRL's PPO: 256-256 layers on HalfCheetah (fixed in ppo_continuous_action.py); on Breakout-MinAtar, MinAtar's network in place of its MLP, the image its scripts flatten restored in the network.
+    - PureJaxRL's DQN: on Breakout-MinAtar, MinAtar's network in place of its MLP, the image its script flattens restored in the network.
+    - CleanRL's DQN: on Breakout-MinAtar, dqn_jax.py with MinAtar's network in place of its MLP (dqn_jax_minatar.py).
+    - CleanRL's PPO: on Breakout-MinAtar, ppo.py with MinAtar's network, one shared by the actor and the critic as in ppo_atari.py (ppo_minatar.py).
+    - Brax's PPO: minibatches of whole 64-step unrolls, GAE within each, observations normalised but not rewards (Brax has no reward normaliser).
+    <!-- speed-settings:end -->
+
+[benchmarks/speed](https://github.com/YannBerthelot/Ajax/tree/main/benchmarks/speed)
+has the method, each library's versions, the scripts and the records.
+
+### How long a run takes
+
+The time figure takes each speed out to 1,000,000 steps per seed. Full runs
+of Ajax's SAC, timed from launch to end with start-up included, land within
+5% of it (within 2% from 10 seeds), and the speed holds as the replay buffers
+fill:
+
+<!-- speed-full-runs:start -->
+| Seeds | Projected from the timed stretch (min) | Full run, launch to end (min) | Its last 99% ÷ 11 times its first 9% (time over time) |
+|---:|---:|---:|---:|
+| 1 | 25.6 | 26.7 | 0.99 |
+| 10 | 30.0 | 30.5 | 0.97 |
+| 50 | 54.1 | 53.8 | 0.98 |
+
+SAC on HalfCheetah-v5, 1,000,000 steps per seed, MuJoCo Warp on one NVIDIA L40S, no evaluation.
+<!-- speed-full-runs:end -->
+
+The time figure leaves each library's start-up out. Ajax's, from launch to
+the end of a first call that runs through the first update (imports,
+building the environment, compiling), on each cell's shown device: cold,
+with empty compile caches as on a first run, and warm, with the caches Ajax
+and MuJoCo Warp keep by default filled by an earlier run:
+
+<!-- speed-startup:start -->
+| Algorithm | Task | Seeds | Device | Cold (s) | Warm (s) |
+|---|---|---:|---|---:|---:|
+| SAC | Pendulum-v1 | 1 | one NVIDIA L40S | 22 | 5 |
+| SAC | Pendulum-v1 | 10 | one NVIDIA L40S | 23 | 6 |
+| SAC | Pendulum-v1 | 50 | one NVIDIA L40S | 24 | 5 |
+| SAC | HalfCheetah-v5 | 1 | one NVIDIA L40S | 61 | 14 |
+| SAC | HalfCheetah-v5 | 10 | one NVIDIA L40S | 54 | 14 |
+| SAC | HalfCheetah-v5 | 50 | one NVIDIA L40S | 52 | 14 |
+| TD3 | Pendulum-v1 | 1 | one NVIDIA L40S | 22 | 5 |
+| TD3 | Pendulum-v1 | 10 | one NVIDIA L40S | 23 | 5 |
+| TD3 | Pendulum-v1 | 50 | one NVIDIA L40S | 23 | 5 |
+| TD3 | HalfCheetah-v5 | 1 | one NVIDIA L40S | 48 | 14 |
+| TD3 | HalfCheetah-v5 | 10 | one NVIDIA L40S | 51 | 14 |
+| TD3 | HalfCheetah-v5 | 50 | one NVIDIA L40S | 51 | 15 |
+| PPO | CartPole-v1 | 1 | four CPU cores | 6 | 3 |
+| PPO | CartPole-v1 | 10 | one NVIDIA L40S | 16 | 5 |
+| PPO | CartPole-v1 | 50 | one NVIDIA L40S | 16 | 5 |
+| PPO | HalfCheetah-v5 | 1 | four CPU cores | 31 | 21 |
+| PPO | HalfCheetah-v5 | 10 | one NVIDIA L40S | 37 | 14 |
+| PPO | HalfCheetah-v5 | 50 | one NVIDIA L40S | 39 | 14 |
+| DQN | CartPole-v1 | 1 | one NVIDIA L40S | 17 | 6 |
+| DQN | CartPole-v1 | 10 | one NVIDIA L40S | 17 | 6 |
+| DQN | CartPole-v1 | 50 | one NVIDIA L40S | 18 | 5 |
+| PQN | CartPole-v1 | 1 | one NVIDIA L40S | 14 | 4 |
+| PQN | CartPole-v1 | 10 | one NVIDIA L40S | 16 | 4 |
+| PQN | CartPole-v1 | 50 | one NVIDIA L40S | 15 | 4 |
+<!-- speed-startup:end -->
+
+### One seed and many
+
+PPO on HalfCheetah shows both sides. With one seed, SB3 trains faster: 1,756
+environment steps per second on four CPU cores, against Ajax's 1,208 there
+(715 on the L40S; on the CPU, runs on the same locked cores ranged from about
+700 to 1,200). The difference is the physics. For one HalfCheetah on four
+cores, a step of MJX's physics takes about 0.6 ms, a step of C MuJoCo's about
+0.03 ms. MJX alone takes about 1.2 s of each 2,048-step iteration of Ajax;
+SB3's whole iteration takes 1.16 s, 0.75 s collecting and 0.41 s updating.
+
+With more seeds, SB3's speed stays where four processes, one per core, put it
+(sixteen processes at once ran slower, 6,161 environment steps per second),
+while Ajax's seeds share one program on the L40S. From about a dozen seeds,
+Ajax trains faster. Timed on 29 November 2026 for this note, on the same
+locked cores and GPU (seeds 11 to 20 are not in the records):
+
+| Seeds | Ajax, one L40S (env steps/s, all seeds together) | SB3, four CPU cores, four at a time (env steps/s, all seeds together) | Ajax ÷ SB3 (above 1: Ajax faster) |
+| ---: | ---: | ---: | ---: |
+| 10 | 6,589 | 7,093 | 0.93 |
+| 11 | 7,207 | 7,093 | 1.02 |
+| 12 | 7,819 | 7,093 | 1.10 |
+| 16 | 10,204 | 7,093 | 1.44 |
+| 20 | 12,714 | 7,093 | 1.79 |
+| 50 | 29,491 | 7,093 | 4.16 |
 
 ## Agent speeds
 

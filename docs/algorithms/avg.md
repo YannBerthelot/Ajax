@@ -25,12 +25,12 @@ budget too small for a replay buffer. Where a replay buffer fits,
 | Discrete actions | no |
 | Continuous actions | yes, a `tanh`-squashed Gaussian, mapped onto the environment's bounds |
 | Memory (`memory=`) | no: with one-transition updates, a memory block could learn nothing temporal |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Image observations | no |
 | PID policy | yes, `actor_architecture=PIDPolicy(...)` ([Networks](../guide/networks.md)) |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Offline training | no: it keeps no replay |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -76,8 +76,7 @@ its observations and never its rewards, so it has no
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Paths are in `gauthamvasan/avg`, at
+Where each default comes from. Paths are in `gauthamvasan/avg`, at
 `6b6822c` where a line is given.
 
 | Choice | Source |

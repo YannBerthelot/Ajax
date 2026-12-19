@@ -51,11 +51,12 @@ src/ajax/
 ├── agents/families.py   declared agents: fields as hyperparameters, the replay, incremental, on-policy, own-iteration and own-replay families
 ├── agents/loop.py       TrainLoop, the shared loop (brax's forced resets included)
 ├── agents/update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, the target update
-├── agents/minibatch.py  the on-policy rollout split, minibatches and epochs
+├── agents/minibatch.py  the on-policy minibatch schemes, minibatches and epochs
 ├── agents/critics.py    the Q-critics' regression (continuous and discrete actions)
 ├── agents/diagnostics.py  KL, explained variance, policy std
 ├── agents/recurrent.py  replay buffers and R2D2-style sequence replay for memory=, and PPO's networks with or without memory
 ├── agents/cloning.py    the behaviour-cloning loss and fit (CloningPretrain's)
+├── agents/presets.py, sweep.py, devices.py   per-task presets; train(sweep=); train(devices=, runs_at_once=)
 ├── extensions/base.py   Extension, ExtensionStack, ExtensionContext, the phases
 ├── environments/interaction.py  collect_experience: act, step and store
 ├── perf_utils.py        build_resumable_train: initialise or resume, then one jitted scan;
@@ -66,10 +67,14 @@ src/ajax/
 ```
 
 **Agent anatomy.** Every agent but `TDMPC2MultiTask` is a *declared agent*:
-one file, `src/ajax/agents/<AGENT>/<AGENT>.py`, with its hyperparameters as
-dataclass fields, its `init` and `update`, its equations, and its state and
-metrics. A family of `agents/families.py` builds the rest: the constructor,
-the run config, the replay or the rollouts, the train function. The world
+a folder `src/ajax/agents/<AGENT>/` whose main file, `<AGENT>.py`, reads as
+the algorithm: its hyperparameters as dataclass fields, its `init` and
+`update`, and its equations. `wiring.py` beside it holds what the agent
+shares with others or declares to the framework (its mixins and family, its
+capabilities, how its settings reach the networks and optimisers, its state
+and metrics), and `presets.py` the settings of its references
+(`Agent.preset`). A family of `agents/families.py` builds the rest: the
+constructor, the run config, the replay or the rollouts, the train function. The world
 models' folders also hold their maths by role: DreamerV3's networks, world
 model, actor-critic, learner, optimiser, replay and configuration;
 TD-MPC2's networks, one update (`core.py`), optimisers, planner, replay and
@@ -88,8 +93,9 @@ work the same way everywhere and are fixed in one place
 ([Architecture](docs/developer/architecture.md#the-shared-training-loop)
 walks through it). An agent supplies only its algorithm:
 
-- `init(key) -> agent_state`: a fresh state. One-shot pretraining (behaviour
-  cloning) is an extension's, on a key the loop splits off.
+- `init(key) -> agent_state`: a fresh state (a declared agent's `init` also
+  takes a `TrainContext`, below). One-shot pretraining (behaviour cloning) is
+  an extension's, on a key the loop splits off.
 - `update(...) -> (agent_state, aux)`: one update. `aux` holds the metrics as
   flax dataclasses nested exactly one level, as TD3's
   `AuxiliaryLogs(policy=..., value=...)`, logged as `value/critic_loss`; the
@@ -160,18 +166,17 @@ changing it, so an agent's surface stays its algorithm's hyperparameters plus
 ships, and [Writing an extension](docs/developer/writing-an-extension.md)
 shows how to write one.
 
-An extension is a frozen dataclass subclassing `Extension`. It holds its own
-settings and overrides only the *phases* it touches
-([Extension phases](docs/developer/extension-phases.md) lists them, with
-what each receives); the other phases keep their defaults, which change
-nothing. An agent applies a phase of its `ExtensionStack` in list order with
-one helper per phase (`apply_reward`, `adjust_value_targets`,
+An extension is a frozen dataclass subclassing `Extension`, overriding only
+the *phases* it touches ([Writing an extension](docs/developer/writing-an-extension.md)
+gives the contract, [Extension phases](docs/developer/extension-phases.md)
+each phase's signature, when it runs and which agents fold it). An agent
+applies a phase of its `ExtensionStack` in list order with one helper per
+phase (`apply_reward`, `adjust_value_targets`,
 `compute_extensions_critic_loss`, `compute_extensions_actor_loss`,
 `apply_post_update`; the loop calls `apply_init` and `apply_eval_metrics`),
-which builds the `ExtensionContext` (`step`, `rng`, `total_steps`) and
-threads the extensions' state. On an empty stack a helper changes nothing
-(a loss term is `0.0`), so an agent without extensions traces nothing extra
-and never guards a call.
+which builds the `ExtensionContext` and threads the extensions' state. On an
+empty stack a helper changes nothing (a loss term is `0.0`), so an agent
+without extensions traces nothing extra and never guards a call.
 
 Every agent lists the phases it folds in `supported_extension_phases`: the
 shared loop's `LOOP_PHASES` (in `ajax.agents.loop`) plus those its update
@@ -184,15 +189,9 @@ the common ones (`COMMON_BATCH_KEYS`, in `ajax/extensions/base.py`): an
 agent on `critic_step` and `actor_step` declares their sets
 (`REPLAY_BATCH_KEYS`, or `TARGET_KEYS`, `CRITIC_LOSS_KEYS` and
 `ACTOR_STEP_KEYS` with its own rows'), plus any it adds. An extension
-reading an undeclared key is refused when the agent is built.
-
-What changes during training lives in `agent_state.ext_state` (one entry per
-extension), never on `self`: extensions are static arguments of the compiled
-program, so they stay hashable and unchanged. An extension that needs what
-the agent builds (environment, network config, buffer, discount) overrides
-`bind_to_agent(**agent_context)` to return a new instance holding it, as
-`MCPretrain` does; a declared agent's family binds the stack to the keys of
-the agent's `extension_context` (`DeclaredAgent.make_context`).
+reading an undeclared key is refused when the agent is built. A declared
+agent's family binds the stack to the keys of the agent's `extension_context`
+(`DeclaredAgent.make_context`).
 
 ## Adding an agent
 
@@ -216,7 +215,7 @@ A new agent `FOO` declares itself on a family of `agents/families.py`:
 
 | Family | For an agent that | As | Read first |
 | --- | --- | --- | --- |
-| `ReplayAgent` | learns from a replay | SAC, TD3, REDQ, ASAC, RVI-SAC, CrossQ, TQC, IQL, DQN, DAgger | `agents/IQL/IQL.py` |
+| `ReplayAgent` | learns from a replay | SAC, TD3, REDQ, ASAC, RVI-SAC, CrossQ, TQC, IQL, DQN, DAgger, TD-JEPA, FB | `agents/IQL/IQL.py` |
 | `IncrementalAgent` | updates on each step as it comes, without a replay | AVG | `agents/AVG/AVG.py` |
 | `OnPolicyAgent` | learns from rollouts | PPO, APO, REINFORCE, PQN | `agents/PPO/PPO.py`, and the on-policy family below |
 | `OwnIterationAgent` | runs an iteration of its own | UDRL, APG | the own-iteration family below |
@@ -228,18 +227,34 @@ config, in the real loop and in CI. Then add paper fidelity one piece at a
 time, each with its conformance check or probe. The steps below list what an
 agent needs; this is the order to build it in.
 
-**1. `FOO/FOO.py`, the one file.** Its hyperparameters are the fields of a
-dataclass, declared once with the paper's defaults: the family generates the
+**1. `FOO/FOO.py`, the algorithm, and `FOO/wiring.py`.** Its hyperparameters
+are the fields of a dataclass in `FOO.py`, declared once with the paper's
+defaults; `FOOWiring`, in `wiring.py`, is the class it extends (the mixins and
+family, the declarations below, the state and metrics). The family generates the
 constructor (keyword-only after `env_id`), logs the run config, builds the
 optimisers, the replay and the train function (`ReplayAgent.make_train`, on
 `loop.off_policy`; an on-policy agent's is `OnPolicyAgent.make_train`, on
-`loop.on_policy`). The file reads top-down: the class, its equations in the
-order `update` calls them, then its state and metrics. The template below
-is a replay agent's; an on-policy agent's file has the same parts.
+`loop.on_policy`). `FOO.py` reads top-down: the class, then its equations in
+the order `update` calls them. The template below is a replay agent's; an
+on-policy agent's files have the same parts.
 
 ```python
+# FOO/wiring.py: what the framework and the extensions read, and the state
+@dataclass(kw_only=True, eq=False, repr=False)
+class FOOWiring(GradientClipping, ExpertGuided, ReplayAgent):
+    # The contract, unannotated (an annotation would make it a field).
+    name = "FOO"
+    capabilities = frozenset({"actor", "discounted", "off_policy", "q_critic", "replay"})
+
+
+@struct.dataclass(kw_only=True)
+class FOOState(BaseAgentState):
+    """FOO carries only actor + critic + collector."""
+
+
+# FOO/FOO.py: the algorithm
 @dataclass(kw_only=True, eq=False, repr=False)  # literal: the API docs read it
-class FOO(GradientClipping, ExpertGuided, ReplayAgent):
+class FOO(FOOWiring):
     """FOO (Author et al., year): the paper's algorithm box, each line one
     function below."""
 
@@ -289,21 +304,12 @@ class FOO(GradientClipping, ExpertGuided, ReplayAgent):
             value=critic_aux, policy=actor_aux, extensions=metrics
         )
 
-    # The contract, unannotated (an annotation would make it a field).
-    name = "FOO"
-    capabilities = frozenset({"actor", "discounted", "off_policy", "q_critic", "replay"})
-
 
 # FOO's equations, in the order update calls them; a function returning a
 # loss or a target value starts with compute_.
 def compute_foo_target(agent_state, batch, gamma, reward_scale): ...  # -> target
 def compute_foo_value_loss(critic, batch, params, target): ...  # -> (loss, aux)
 def compute_foo_policy_loss(agent_state, params): ...  # -> (loss, aux, pi_mean)
-
-
-@struct.dataclass(kw_only=True)
-class FOOState(BaseAgentState):
-    """FOO carries only actor + critic + collector."""
 ```
 
 A declared agent has no `<AGENT>Config`: its fields are its configuration.
@@ -346,7 +352,7 @@ optimizer_settings), and the others say what they do:
   reference's optimiser (its Adam's `eps`, its betas): the family sets none,
   so an agent states its reference's;
 - `setup()` derives or checks what needs the built env and networks (IQL's
-  value optimiser, PPO's rollout split checks), after the family has built
+  value optimiser, PPO's minibatch-scheme checks), after the family has built
   the replay;
 - `choose_behaviour(context)` replaces collection's action pipeline.
 
@@ -420,7 +426,8 @@ vary is listed in `unsweepable` with the reason a refusal gives. A bool
 sweeps once its code computes both levels (`ajax.agents.sweep.switch`) and
 it is declared in `sweepable`, as are an `Optional` bound whose "none" is
 `+inf`. `tests/agents/test_sweepable_by_default.py` traces every sweepable
-field and names any that construction keeps.
+field and names any that construction keeps. `train` runs the same check on
+a sweep before compiling it (`ajax.agents.sweep.traced_refusals`).
 
 **2. Export and document.** Import it in `src/ajax/__init__.py` and add it
 to `__all__`. Give it a page under `docs/algorithms/` (and in `mkdocs.yml`'s
@@ -500,115 +507,26 @@ pins them. Add none.
 
 ## Testing
 
-Two kinds of tests check the code, each answering its own question
-([Testing](docs/developer/testing.md) is the full guide):
-
-- *Unit tests* (`tests/<area>/`, `tests/agents/<AGENT>/`) check one component
-  against an exact contract, with no learning. Where agents or extensions
-  share a contract, the test is generic (`tests/agents/test_*_contract.py`,
-  `tests/extensions/test_phase_contract.py`, ...): it runs every one of them,
-  and a new one fails it until it joins.
-- *Probing tests* (`tests/probing`) train an agent briefly on a tiny generic
-  environment whose answer is known, and check only what learning shows: the
-  right value, the right action, the right count.
-
-**Every test names the realistic bug it would catch**, in its name or
-docstring. If you cannot name one, do not write the test. When a concern
-deserves protection, add a
-[planted fault](docs/developer/testing.md#planted-faults) and make sure a test
-catches it.
-
-A setting copied from a reference implementation (an ordering, a default, a
-constant) may have a test, which cites the reference. Whether a setting should
-follow the reference is for code review. *Pins* record what a
-tiny run produces today, so a restructuring can show it changed nothing:
-`tests/agents/test_agent_pins.py` (tiny runs' fingerprints),
-`tests/agents/test_agent_surface.py` (every public name the agent modules
-define, and each agent's run config),
-`tests/extensions/test_sac_extensions_equivalence.py` and
-`tests/test_downstream_api.py` (the names downstream projects import). The
-fingerprints hold to 1e-3 across platforms; on one machine, `uv run python -m
-tests.exact_pins record DIR`, then `compare DIR` after the change, shows a
-restructuring bitwise: every leaf of tiny runs' final states, their logged
-evaluations and the text of their training programs' jaxprs. *Slow
-tests* (`@pytest.mark.slow`) are the long trainings.
-
-The tests come in two tiers. The *fast tier* is the tests not marked slow:
-every pull request must pass it. A fast test may run a tiny training, of at
-most 128 gradient steps: `tests/conftest.py` counts each test's gradient steps
-(the larger of the agent's update count and each train state's step) and
-fails a fast test past the line (`AJAX_FAST_MAX_UPDATES`); a test that trains
-belongs in `tests/probing`, or is marked slow. It also times each test and
-lists those past 30 s (`AJAX_FAST_MAX_SECONDS`) without failing them:
-compiles, not trainings, set those times. The *slow tier* is everything that
-trains: `tests/probing`, which `tests/conftest.py` marks slow but for the
-harness's own checks, and the tests marked slow elsewhere; a workflow of its
-own runs it (below).
-
-Every directory of `tests/` that holds Python files is a package (an empty
-`__init__.py`; `tests/test_repo_hygiene.py` checks it), so tests import shared
-helpers by their full name: `from tests.agents.extension_stubs import
-CounterExt`. The benchmark scripts the tests import are on the path through
-`pythonpath` in `pyproject.toml`.
+[Testing](docs/developer/testing.md) is the full guide: the kinds of tests and
+where they live, the fast and slow tiers, how CI splits the suite, the
+probing framework, the planted faults and the pins. CLAUDE.md holds the rule
+that every test names the realistic bug it would catch. Before pushing, run
+the cheap checks:
 
 ```bash
 uv run pytest --collect-only -q   # everything imports and collects
 uv run pytest tests/agents/TD3    # the tests of what you changed
-uv run pytest -m "not slow" -n auto   # the fast tier, a worker per core
-make ci       # the pull-request gate: ci-precommit, ci-test, ci-conformance, docs
-make ci-all   # the gate and the slow tier (ci-slow)
+uv run pytest tests/probing/test_framework.py  # any change under src/ajax: no training
 ```
 
-The `make` targets hide the GPU (`CPU_ENV`) so tests never compete with a
-running experiment; elsewhere set `JAX_PLATFORMS=cpu` while a GPU is busy.
-
-The tests marked `large` need an NVIDIA GPU and are skipped without one, on
-CI's runners too. `make ci-gpu` runs them by hand on a GPU machine. Run it
-before merging a change to resuming, the replay, sweeps or MuJoCo Warp
-([The GPU tier](docs/developer/testing.md#the-gpu-tier)).
-
-**CI** ([ci.yml](.github/workflows/ci.yml)) runs on CPU for every pull
-request and push to `main`: pre-commit, the fast tier in six shards under
-coverage (at least 90%, combined), the conformance checks and the strict
-docs build. *Lint and Test*, the one check branch protection requires,
-passes only when all of them passed. The *Slow tier* workflow
-([slow.yml](.github/workflows/slow.yml)) runs everything that trains, on
-x86, the platform most users train on: daily on main when main changed, by
-hand, and on a pull request each time the label `run-slow-tier` is added. A
-pull request that changes how an agent trains gets the label before it
-merges. [How CI splits the suite](docs/developer/testing.md#how-ci-splits-the-suite)
-gives the jobs and their shards; `make file-durations` and `make durations`
-refresh the recorded times the shards are split by.
-
-### The probing tests
-
-A unit test checks a contract; it cannot show that an agent learns what it
-should. A probe trains an agent on a tiny problem whose answer is known
-exactly (a value, a best action, a count) and compares what it learned with
-the right answer and named wrong ones (a discount applied twice), so a failure
-names the mistake. [The probing framework](docs/developer/testing.md#the-probing-framework)
-describes the harness, its verdict over seeds, calibration and digests. A
-known bug stays visible as a strict xfail naming the defect, never as a
-looser tolerance.
-
-A planted fault (`tests/probing/faults/<family>.jsonl`) quotes the source it
-edits, so any change under `src/ajax` can break one: such a change runs
-`tests/probing/test_framework.py` locally before the push (text and
-collection only, no training). As the gate runs no probe, every fault names
-in its `fast` field the fast tests that catch it, measured by planting it in
-a scratch copy and running the fast tests that execute its lines
-(`uv run python -m tests.fault_catches SCRATCH [FAMILY ...]`). A new fault
-comes with its fast catch, and `JAX_PLATFORMS=cpu uv run python -m
-tests.probing.faults SCRATCH ID` shows each node it lists failing on an
-assertion, not crashing
-([Planted faults](docs/developer/testing.md#planted-faults)).
+`make ci` runs the whole pull-request gate, about half an hour of CPU that CI
+spends for you.
 
 ## Performance
 
-CLAUDE.md ("Performance no-regression guardrail") sets the rule; here is the
-check. `benchmarks/agent_bench.py` times a fixed run per agent; `--compare`
-fails when one is slower than `--tol` (10% by default) against a baseline.
-Capturing requires `--out`, so a quick check never overwrites the baseline.
+CLAUDE.md ("Performance no-regression guardrail") sets the rule, and
+[Performance](docs/developer/performance.md) gives the benchmark and how to
+compare a change with the baseline:
 
 ```bash
 export JAX_PLATFORMS=cpu

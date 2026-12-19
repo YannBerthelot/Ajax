@@ -35,6 +35,8 @@ Phases
 ------
 ``init_state``   build the extension's pytree state (once, on fresh init)
 ``pretrain``     one-shot, before the training loop (MC/BC pre-training)
+``reward``       replace a rollout's rewards before the agent's targets read
+                 them (PPO)
 ``on_target``    transform the TD / value target
 ``critic_loss``  extra additive critic-loss term (summed over extensions)
 ``critic_objective`` the critics' regression loss in place of the agent's

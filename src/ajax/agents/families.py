@@ -1060,7 +1060,7 @@ class DeclaredAgent(ActorCritic):
 
     def setup(self) -> None:
         """What the agent derives or checks once its env, networks and family
-        are built: IQL's value optimiser, PPO's checks of its rollout split
+        are built: IQL's value optimiser, PPO's checks of its minibatch scheme
         (they need n_envs)."""
 
     def check_recurrent_options(self, extensions: Sequence[Extension]) -> None:

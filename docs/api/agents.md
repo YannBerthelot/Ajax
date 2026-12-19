@@ -20,6 +20,8 @@ notes on using it:
 | TD3 | `ajax.agents.TD3.TD3.TD3` | [TD3](../algorithms/td3.md#api) |
 | TQC | `ajax.agents.TQC.TQC.TQC` | [TQC](../algorithms/tqc.md#api) |
 | IQL | `ajax.agents.IQL.IQL.IQL` | [IQL](../algorithms/iql.md#api) |
+| TDJEPA | `ajax.agents.TDJEPA.TDJEPA.TDJEPA` | [TD-JEPA](../algorithms/tdjepa.md#api) |
+| FB | `ajax.agents.FB.FB.FB` | [FB](../algorithms/fb.md#api) |
 | AVG | `ajax.agents.AVG.AVG.AVG` | [AVG](../algorithms/avg.md#api) |
 | DQN | `ajax.agents.DQN.DQN.DQN` | [DQN](../algorithms/dqn.md#api) |
 | PQN | `ajax.agents.PQN.PQN.PQN` | [PQN](../algorithms/pqn.md#api) |
@@ -35,14 +37,15 @@ notes on using it:
 
 Every agent is also exported from `ajax` itself (`from ajax import SAC`).
 
-Every agent but DreamerV3 and TD-MPC2 is a declared agent: its
+Every agent but `TDMPC2MultiTask` is a declared agent: its
 hyperparameters are the fields of a dataclass on a family of
 `ajax.agents.families`, which builds its constructor (keyword-only after
 `env_id`), run config and train function: a replay
 (<!-- agents: replay -->SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->: `ReplayAgent`), each
 step as it comes (AVG: `IncrementalAgent`), rollouts (PPO, APO, REINFORCE, PQN:
-`OnPolicyAgent`) or an iteration of its own (UDRL, APG:
-`OwnIterationAgent`); [Agent families](../algorithms/index.md#agent-families)
+`OnPolicyAgent`), an iteration of its own (UDRL, APG:
+`OwnIterationAgent`) or a replay of its own (DreamerV3, TD-MPC2:
+`OwnReplayAgent`); [Agent families](../algorithms/index.md#agent-families)
 lists them. Its fields are fixed once built:
 `dataclasses.replace(agent, gamma=0.9)` builds another.
 
@@ -75,8 +78,9 @@ An extension author meets it in
 
 ::: ajax.controller
 
-PPO's update cuts its rollout into minibatches in one of three ways (a
-rollout split), which also says where the advantages are computed: `"flat"`, ppo2's shuffled single steps,
+PPO's update cuts its rollout into minibatches in one of three ways (its
+minibatch scheme), which also says where the advantages are computed:
+`"flat"`, ppo2's shuffled single steps,
 GAE once on the rollout; `"time"`, brax's shuffled fragments of
 `unroll_length` steps, GAE in each minibatch from the current critic;
 `"recurrent"`, sequences of `bptt_length` steps, GAE once.

@@ -113,16 +113,17 @@ Only blocks both agents use. Each ships with oracle tests (§10).
 
 ### 4.1 Surface
 ```
-TDMPC2(env_id, n_envs=1, model_size=5, enc_dim=None, mlp_dim=None, latent_dim=None,
-       num_enc_layers=None, num_q=None, simnorm_dim=8, num_bins=101, vmax=10.0,
-       dropout=0.01, horizon=3, rho=0.5, consistency_coef=20.0,
+TDMPC2(env_id, n_envs=1, env_params=None, weight_decay=0.0, episode_length=1000,
+       action_repeat=1, extensions=(), model_size=5, enc_dim=None, mlp_dim=None,
+       latent_dim=None, num_enc_layers=None, num_q=None, simnorm_dim=8, num_bins=101,
+       vmax=10.0, dropout=0.01, horizon=3, rho=0.5, consistency_coef=20.0,
        reward_coef=0.1, value_coef=0.1, learning_rate=3e-4, enc_lr_scale=0.3,
-       grad_clip_norm=20.0, pi_eps=1e-5, tau=0.01, entropy_coef=1e-4,
-       log_std_min=-10.0, log_std_max=2.0, batch_size=256, buffer_size=1_000_000,
-       seed_steps=None, gamma=None, discount_denom=5, discount_min=0.95,
+       grad_clip_norm=20.0, pi_eps=1e-5, tau=0.01, entropy_coef=1e-4, log_std_min=-10.0,
+       log_std_max=2.0, batch_size=256, buffer_size=1_000_000, seed_steps=None,
+       updates_per_step=1.0, gamma=None, discount_denom=5, discount_min=0.95,
        discount_max=0.995, iterations=6, num_samples=512, num_elites=64,
-       num_pi_trajs=24, min_std=0.05, max_std=2.0, temperature=0.5,
-       episode_length=1000, action_repeat=1, env_params=None, extensions=())
+       num_pi_trajs=24, min_std=0.05, max_std=2.0, temperature=0.5, episodic=False,
+       termination_coef=1.0)
 ```
 - `model_size ∈ {1, 5, 19, 48, 317}` fills the `None` widths from the reference table;
   an explicit width overrides it. `iterations += 2` when the action dim ≥ 20.
@@ -327,35 +328,36 @@ agent and in its run config; the docstrings list the memory per seed, buffer and
 training working set (the seed vmap multiplies it).
 
 ### 5.7 Extension support
-`ActorCritic.supported_extension_phases` (empty by default; every agent declares its
-own) checked in `ActorCritic.__init__` against `extension_stack.implemented_phases()`. Both new agents declare `{pretrain, post_update, eval_metrics}` (+
-`init_state`). `on_target`, `critic_loss`, `actor_loss`,
-`action`, `eval_action` are rejected with a clear message until a concrete use defines
-their semantics on latent agents.
+`ActorCritic.supported_extension_phases` (empty by default; every agent
+declares its own) checked in `ActorCritic.__init__` against
+`extension_stack.implemented_phases()`. Both new agents declare `{pretrain,
+post_update, eval_metrics, observe}` (+ `init_state`). `on_target`,
+`critic_loss`, `actor_loss`, `action`, `eval_action` are rejected with a clear
+message until a concrete use defines their semantics on latent agents.
 
 ## 6. DreamerV3 (M5 world model, M6 actor-critic + optimizer, M7 agent)
 
 ### 6.1 Surface
 ```
-DreamerV3(env_id, n_envs=16, model_size='12m', units=None, deter=None, hidden=None,
-          classes=None, stoch=32, blocks=8, enc_layers=3, dec_layers=3,
-          rew_layers=1, con_layers=1, actor_layers=3, critic_layers=3, bins=255,
-          free_nats=1.0, unimix=0.01, actor_unimix=0.01, dyn_scale=1.0, rep_scale=0.1,
-          rec_scale=1.0, rew_scale=1.0, con_scale=1.0, actor_scale=1.0,
-          critic_scale=1.0, repval_scale=0.3, train_ratio=512, batch_size=16,
-          batch_length=64, imag_horizon=15, return_horizon=333, lam=0.95,
-          repval_lam=0.95, actent=3e-4, slowreg=1.0, slow_rate=0.02,
-          retnorm_rate=0.01, retnorm_limit=1.0, minstd=0.1, maxstd=1.0,
-          learning_rate=4e-5, agc=0.3, agc_pmin=1e-3, beta1=0.9, beta2=0.999,
-          eps=1e-20, warmup=1000, replay_capacity=5_000_000, episode_length=1000,
-          action_repeat=1, env_params=None, extensions=())
+DreamerV3(env_id, n_envs=16, env_params=None, weight_decay=0.0, episode_length=1000,
+          action_repeat=1, extensions=(), replay_on_host=False, model_size='12m',
+          units=None, deter=None, hidden=None, classes=None, stoch=32, blocks=8,
+          enc_layers=3, dec_layers=3, rew_layers=1, con_layers=1, bins=255,
+          free_nats=1.0, unimix=0.01, dyn_scale=1.0, rep_scale=0.1, rec_scale=1.0,
+          rew_scale=1.0, con_scale=1.0, actor_layers=3, critic_layers=3,
+          actor_unimix=0.01, actor_scale=1.0, critic_scale=1.0, repval_scale=0.3,
+          imag_horizon=15, return_horizon=333, lam=0.95, repval_lam=0.95, actent=3e-4,
+          slowreg=1.0, slow_rate=0.02, retnorm_rate=0.01, retnorm_limit=1.0, minstd=0.1,
+          maxstd=1.0, learning_rate=4e-5, agc=0.3, agc_pmin=1e-3, beta1=0.9,
+          beta2=0.999, eps=1e-20, warmup=1000, train_ratio=512, batch_size=16,
+          batch_length=64, replay_capacity=5_000_000)
 ```
 - Presets (d = units = hidden, deter = 8d, classes = d/16): `1m` (code only), `12m`,
   `25m`, `50m`, `100m`, `200m`, `400m`. Explicit widths override.
 - `gamma = 1 − 1/return_horizon` (renamed from the reference's `horizon` to avoid the
   clash with APG/TD-MPC2; the continue target folds γ in, `contdisc`).
 - No boolean variant flags: replay context, online queue and contdisc are always on
-  (paper-era behaviour). f32 only (bf16 deferred to the GPU milestone, registered).
+  (paper-era behaviour). f32 by default; `train(precision="bfloat16")` computes in bf16 (D4).
 - Discrete and continuous actions; `n_timesteps` counts rows.
 - Paper DMC-proprio protocol (documented): `model_size='12m', n_envs=16,
   train_ratio=512, action_repeat=2, episode_length=1000, n_timesteps=250_000`.
@@ -390,6 +392,7 @@ repval (not stop-gradiented, trains the world model, fixed γ, ~is_last mask);
   run needs the ring of its total rows; a shorter state ring (sized by an earlier,
   shorter call) has overwritten nothing, so row `a` sits at slot `a`, and it grows by
   zero-padding to exactly the uninterrupted run's ring (`grow_rings`).
+  With `replay_on_host=True` the ring sits in pinned host memory (`ajax.buffers.host`).
 - Items = all fully written windows of `L = batch_length + 1 = 65` rows (stride 1,
   crossing episodes). Physical indices are `(start + k) mod C`, read with `take` and
   written with modular scatters (never `dynamic_slice` on the ring).

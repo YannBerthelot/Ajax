@@ -1,0 +1,10 @@
+# What conformance_ppo2.py needs beyond the container image tensorflow/tensorflow:1.15.5-py3
+# (Python 3.6.9, TensorFlow 1.15.5, numpy 1.18.5): baselines @ea25b9e's gym range
+# (setup.py: gym>=0.15.4,<0.16), Atari with its ROMs (atari-py 0.2.6 is the last to
+# bundle them), OpenCV for its frame wrappers, and scipy, which baselines.common imports.
+# Installed with --no-deps beside the image's packages (README.md).
+gym==0.15.7
+cloudpickle==1.2.2
+atari-py==0.2.6
+opencv-python-headless==4.5.4.60
+scipy==1.5.4

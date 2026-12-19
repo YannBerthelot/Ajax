@@ -12082,7 +12082,9 @@ the critic (the loop's post_update follows the last).</p>
     <div class="doc doc-contents ">
 
         <p>ActorCritic's, refusing a result whose replay overwrote final
-observations its rows still needed (replay_final_share).</p>
+observations its rows still needed (replay_final_share), and warning
+when its rounding clamped observations; a traced call is not
+checked.</p>
 
 
     </div>

@@ -3714,9 +3714,29 @@ check.</p>
 </thead>
 <tbody>
 <tr>
+<td>IQL</td>
+<td>ikostrikov/implicit_q_learning (JAX, the authors' code)</td>
+<td><code>tests/conformance/test_iql_original.py</code></td>
+</tr>
+<tr>
 <td>PQN</td>
 <td>purejaxql (JAX)</td>
 <td><code>tests/conformance/test_pqn_purejaxql.py</code></td>
+</tr>
+<tr>
+<td>DAgger's fit (<code>IterationFit</code>)</td>
+<td>HumanCompatibleAI/imitation's behaviour cloning (PyTorch, SB3)</td>
+<td><code>tests/conformance/test_dagger_imitation.py</code></td>
+</tr>
+<tr>
+<td>DQN</td>
+<td>CleanRL <code>dqn_jax.py</code> (JAX, run unmodified)</td>
+<td><code>tests/conformance/test_dqn_cleanrl.py</code></td>
+</tr>
+<tr>
+<td>REINFORCE</td>
+<td>Spinning Up's VPG (PyTorch, run unmodified)</td>
+<td><code>tests/conformance/test_reinforce_spinup.py</code></td>
 </tr>
 <tr>
 <td>TD3</td>
@@ -3732,6 +3752,11 @@ check.</p>
 <td>REDQ</td>
 <td>watchernyu/REDQ (PyTorch)</td>
 <td><code>tests/conformance/test_redq_original.py</code></td>
+</tr>
+<tr>
+<td>APG's <code>contextual_controller</code></td>
+<td>buswayne/in-context-controller (PyTorch, records only: no licence)</td>
+<td><code>tests/conformance/test_apg_original.py</code></td>
 </tr>
 <tr>
 <td>AVG</td>
@@ -3802,13 +3827,17 @@ their tolerances are fixed per quantity rather than taken from rounding.</p>
 <ul>
 <li><strong>Vendored.</strong> The originals are vendored under
   <code>benchmarks/reference/vendor</code>, except RVI-SAC's and IBRL's, whose
-  repositories have no licence: only their records are committed.</li>
+  repositories have no licence: only their records are committed (APG's
+  reference, buswayne/in-context-controller, likewise).</li>
 <li><strong>In environments of their own.</strong> A PyTorch original runs in
   <code>benchmarks/reference/envs/torch</code>; ASAC's, CrossQ's and ReBRAC's on the
   versions their authors pinned (<code>benchmarks/reference/envs/asac</code>:
   stable-baselines3 2.4 and gymnasium 1.0; <code>benchmarks/reference/envs/crossq</code>:
   jax, flax and Stable-Baselines3; <code>benchmarks/reference/envs/jax_offline</code>:
-  ReBRAC's flax). Each environment is built on first use under
+  ReBRAC's flax, which also runs IQL's original; <code>benchmarks/reference/envs/cleanrl</code>: CleanRL's gymnasium
+  0.29; <code>benchmarks/reference/envs/spinup</code>: Spinning Up's VPG;
+  <code>benchmarks/reference/envs/imitation</code>: imitation, installed at its pinned
+  commit rather than vendored). Each environment is built on first use under
   <code>~/.cache/ajax/reference-envs</code>, once per lock file, so all checkouts share
   it; set <code>AJAX_REFERENCE_ENVS</code> to build them elsewhere.</li>
 <li><strong>Recorded.</strong> Each original records its states to disk; CI keeps those

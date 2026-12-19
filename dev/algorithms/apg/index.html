@@ -3599,6 +3599,11 @@ reference-tracking task (<code>train_curriculum</code>, the paper's Algorithm 2)
 <td><code>PIDHeadConfig</code>: close the controller with a learnable PID layer</td>
 </tr>
 <tr>
+<td><code>objective</code></td>
+<td><code>"return"</code></td>
+<td>what the update descends: minus the closed-loop return, or <code>"reference_mse"</code>, the in-context controller reference code's loss on a tracking task (the outputs <code>y_0</code> to <code>y_{T-1}</code> averaged over <code>T</code>, so the last step's reward is left out), <code>contextual_controller</code>'s default</td>
+</tr>
+<tr>
 <td><code>squash</code></td>
 <td><code>True</code></td>
 <td>bound actions to [-1, 1] with <code>tanh</code>; without it they are clipped there</td>
@@ -3705,7 +3710,18 @@ the <code>APG</code> docstrings).</p>
   Ajax gives each stage a fixed <code>n_timesteps</code>.</li>
 <li><strong>Weight decay</strong> applies to every parameter; the reference decays only
   tensors of two or more dimensions (no difference at <code>weight_decay=0</code>).</li>
+<li><strong>Positions.</strong> Ajax's transformer adds a learned relative-distance bias
+  to its attention; the reference adds learned absolute position
+  embeddings to its inputs.</li>
+<li><strong>The plant.</strong> The reference's closed loop advances its plant two steps
+  per control (each control is integrated twice); Ajax's tracking tasks step
+  the plant once.</li>
 </ul>
+<p>Everything else of an update matches the reference
+(<code>tests/conformance/test_apg_original.py</code>, against records of its first two
+updates): <code>contextual_controller</code> descends its loss
+(<code>objective="reference_mse"</code>), uses its exact GELU and has no derivative
+term at an episode's first step, as the owner chose on 2026-12-10.</p>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Budget.</strong> One update uses <code>n_envs * horizon</code> steps of <code>n_timesteps</code>.</li>
@@ -3731,8 +3747,10 @@ the <code>APG</code> docstrings).</p>
 <li><strong>Tasks.</strong> <code>ajax.environments.model_reference</code> turns a plant into a
   reference-tracking task: <code>ModelReferenceWrapper</code>, a <code>StepReference</code> signal
   and a <code>LinearReferenceModel</code> whose response the plant must match. On such a
-  task the loss is the paper's closed-loop matching cost and <code>m_rmse</code> its
-  M-RMSE.</li>
+  task <code>matching_loss</code> is the paper's closed-loop matching cost and <code>m_rmse</code>
+  its M-RMSE; <code>contextual_controller</code> descends the reference code's version
+  of it (<code>objective="reference_mse"</code>), whose last output is the one before
+  the last action.</li>
 </ul>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <p>No learning curves are published for APG yet. The probes (<code>tests/probing</code>)
@@ -3782,7 +3800,8 @@ speed with the other agents'.</p>
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">squash</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">system_class</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">controller_factory</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="p">)</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">objective</span><span class="o">=</span><span class="s2">&quot;return&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -4063,6 +4082,32 @@ trainer without touching Ajax.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>objective</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>What the update descends. "return": minus the mean
+closed-loop return, sum_k r_k over the horizon. "reference_mse":
+the in-context controller's reference code's loss on a tracking
+task, MSELoss over the outputs y_0 .. y_{T-1}, the output stored
+before each step's control (buswayne/in-context-controller at
+7eb094ce17, transformer_onestep_CL.py:43,
+train_onestep_lin_CL.py:217): minus the rewards of steps 0 to
+T-2 (each scores the output after its action, y_1 .. y_{T-1})
+over T, the term of y_0, which no action moves, left out. It
+ignores the last step's reward. contextual_controller's default;
+matching_loss and m_rmse log the return either way.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;return&#39;</code>
+            </td>
+          </tr>
       </tbody>
     </table>
         <p>An expert_policy runs in the rollout alongside the controller: a
@@ -4118,13 +4163,14 @@ features read it, its gradient included.</p>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.0005</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">weight_decay</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">warmup_steps</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">pid</span><span class="o">=</span><span class="n">_DEFAULT_PID</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">pid</span><span class="o">=</span><span class="n">_CONTEXTUAL_PID</span><span class="p">,</span>
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">beta_2</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">lr_schedule</span><span class="o">=</span><span class="s2">&quot;warmup_cosine&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">max_grad_norm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(),</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="p">)</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">objective</span><span class="o">=</span><span class="s2">&quot;reference_mse&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4139,13 +4185,16 @@ clipping. The schedule steps the matrices alone; the biases,
 LayerNorm scales and PID gains keep the peak rate, as the reference
 schedules its first parameter group only. Its transformer layers are
 the reference's too (no biases in attention, MLP or LayerNorm,
-LayerNorm epsilon 1e-5, an MLP 4x wide), started as its GPT
+LayerNorm epsilon 1e-5, an MLP 4x wide with the exact GELU of torch's
+nn.GELU()), started as its GPT
 (APG_MEMORY_INITS).</p>
 <p>Two deviations, each backed by runs on the pendulum tracking task:
 actions are tanh-bounded (the reference leaves them unbounded), and
 the PID head starts at the identity rather than the reference's
-all-ones gains (_DEFAULT_PID). docs/algorithms/apg.md gives the
-sources.</p>
+all-ones gains (_CONTEXTUAL_PID); its first step has no derivative
+term, as the reference's. docs/algorithms/apg.md gives the
+sources. The update descends the reference's loss
+(objective="reference_mse", APG's objective).</p>
 <p>A checkpoint saved before 0.6.0 restores with bias=True,
 layer_norm_epsilon=1e-6 and mlp_ratio=2, the layers Ajax had then;
 final_norm=False rebuilds the transformer without its final
@@ -4312,7 +4361,8 @@ learning-rate schedule at every stage boundary.</p>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">ki_init</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">kd_init</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">anti_windup</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">zero_first_derivative</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">

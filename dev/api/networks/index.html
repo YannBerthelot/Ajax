@@ -10647,7 +10647,8 @@ pre-norm stacks do; the GRU and LSTM outputs are the cells' own.</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">bias</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">layer_norm_epsilon</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">mlp_ratio</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">gelu_approximate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -11460,6 +11461,22 @@ With a downstream <code>tanh</code> bound, a value of about 3 (where
 <code>tanh</code> is within 0.5 % of its rail) is a sensible choice: it
 stops the integral from winding up while the applied input is
 pinned, so the loop does not overshoot when it comes off the rail.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="ajax.modules.pid_head.PIDOutputHead.zero_first_derivative">zero_first_derivative</span></code></td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>an episode's first step, the step its reset
+flag marks (APG's rollouts flag their first), has no derivative
+term, as the in-context controller's reference computes it
+(buswayne/in-context-controller at 7eb094ce17,
+transformer_onestep.py:226, derivative_term[:, 0] = 0); False
+takes z_{-1} = 0 there, so the first step adds K_D z_0.</p>
               </div>
             </td>
           </tr>

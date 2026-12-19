@@ -48,7 +48,8 @@ several seeds in a single compiled program.
   its page, and [Compatibility](../guide/compatibility.md) says which
   extension runs on which agent.
 - **Continuous actions:** every continuous agent acts in `[-1, 1]`, squashed
-  by `tanh` or clipped there, and Ajax maps that range onto the
+  by `tanh` or clipped there (PPO and REINFORCE can act in the environment's
+  units with `action_units="env"`), and Ajax maps that range onto the
   environment's bounds before each step: `centre + half_range * action`. On
   gymnax Pendulum, whose torque lies in `[-2, 2]`, the agents reach the whole
   range. Experts are written in the environment's units; Ajax reads them in
@@ -79,7 +80,7 @@ from. The other pages use these names, and a family's class in
 
 `TDMPC2MultiTask` is outside the families: it learns from a dataset only.
 
-Two properties follow the replay agents:
+Three properties follow the replay agents:
 
 - **Training offline.** The replay agents
   (<!-- agents: offline -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->)
@@ -89,6 +90,8 @@ Two properties follow the replay agents:
   (<!-- agents: sequence-replay -->SAC, ASAC, RVI-SAC, REDQ, TQC, TD3<!-- /agents -->)
   take `memory=` and then replay sequences
   ([Memory](../guide/memory.md#off-policy-sequence-replay)).
+- **Replay in host memory.** `replay_on_host=True` keeps the rows in pinned
+  host memory ([Performance](../guide/performance.md#the-replay-in-host-memory)).
 
 A test compares each of these lists with the classes
 (`tests/test_docs_agent_sets.py`).

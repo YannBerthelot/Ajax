@@ -31,7 +31,7 @@ transition gradients and the reference-tracking wrapper.
 | Environments | gymnax environments with transition gradients: Pendulum, MountainCarContinuous, PointRobot, Reacher, Swimmer |
 | Families of systems | yes, `system_class=` |
 | Several seeds in one call | yes, `train(seed=[...])` |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `transform_action`, `actuate` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `transform_action`, `actuate` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 Brax and Playground environments are not supported: they take no per-step
@@ -133,8 +133,7 @@ earlier versions: see `final_norm` in [Memory](../guide/memory.md).
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Unless noted, paths are in
+Where each default comes from. Unless noted, paths are in
 `buswayne/in-context-controller` at `7eb094ce17`.
 
 | Choice | Source |
@@ -173,7 +172,7 @@ Everything else of an update matches the reference
 (`tests/conformance/test_apg_original.py`, against records of its first two
 updates): `contextual_controller` descends its loss
 (`objective="reference_mse"`), uses its exact GELU and has no derivative
-term at an episode's first step, as the owner chose on 2026-12-10.
+term at an episode's first step, as of 0.9.0.
 
 ## Notes
 

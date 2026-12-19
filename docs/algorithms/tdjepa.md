@@ -118,8 +118,7 @@ Each evaluation infers its task vector by least squares from
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Paths are in `facebookresearch/td_jepa`
+Where each default comes from. Paths are in `facebookresearch/td_jepa`
 at `840a745`.
 
 | Choice | Source |

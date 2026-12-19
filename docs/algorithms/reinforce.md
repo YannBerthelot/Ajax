@@ -24,10 +24,10 @@ on: a baseline to compare against, or a starting point for teaching.
 | Discrete actions | yes |
 | Continuous actions | yes, a Gaussian, clipped and mapped onto the environment's bounds |
 | Memory (`memory=`) | no |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Image observations | no |
 | Several seeds in one call | yes, `train(seed=[...])` |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `action`, `eval_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `network_settings`, `action_noise_key`, `post_update`, `eval_metrics`, `observe`, `action`, `eval_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -65,6 +65,7 @@ The defaults are those of Spinning Up's `vpg()`.
 | `normalize_advantage` | `True` | standardise the advantages over the rollout |
 | `actor_architecture`, `critic_architecture` | `("64", "tanh", "64", "tanh")` | hidden layers |
 | `max_grad_norm` | `None` | clips each network's gradient to this global norm |
+| `action_units` | `"unit"` | `"env"` clips a continuous sample to the box in the environment's units, `"unit"` to `[-1, 1]` mapped onto it ([Actions](../guide/environments.md#actions)) |
 | `normalize_observations`, `normalize_rewards` | `False` | running normalisation |
 | `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |
 | `extensions` | `()` | research features (see [Extensions](../guide/extensions.md)) |
@@ -100,8 +101,7 @@ Both steps read the advantages and returns computed before either moves.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Paths are in openai/spinningup at
+Where each default comes from. Paths are in openai/spinningup at
 `038665d`, under `spinup/`; `vpg.py` and `core.py` are in
 `algos/pytorch/vpg/`.
 
@@ -152,7 +152,10 @@ default comes from is listed here. Paths are in openai/spinningup at
 The [reproduction results](../reproduction/results.md) set REINFORCE beside
 Spinning Up's VPG. On CartPole, over 200,000 steps and 96 seeds, Ajax's
 final returns are similar to the reference's (within ±25). On Pendulum
-neither learns at that budget, and the comparison is inconclusive.
+neither learns at that budget, and the comparison is inconclusive. A
+conformance check (`tests/conformance/test_reinforce_spinup.py`) compares
+`vpg()`'s first two updates with Ajax's from the same state and rollout, to
+within float32 rounding.
 
 ## API
 

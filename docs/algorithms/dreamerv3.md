@@ -28,7 +28,7 @@ it with [TD-MPC2](tdmpc2.md), which plans with its model at every step.
 | Discrete actions | yes |
 | Continuous actions | yes, a Gaussian around a `tanh`-bounded mean, clipped and mapped onto the environment's bounds |
 | Memory | built in: the world model is recurrent (`memory=` is not accepted) |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Observations | flat vectors only; the environment must not normalise observations or rewards |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe` (the features join the observation the encoder reads and the decoder reconstructs; [which extensions run](../guide/compatibility.md)) |
@@ -103,8 +103,7 @@ images, which Ajax's DreamerV3 does not encode yet.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default and step comes from is listed here. Unless noted, paths are in
+Where each default and step comes from. Unless noted, paths are in
 `danijar/dreamerv3` at `29eb964` (the paper-era `2411f7d` with its
 replay-context fix).
 

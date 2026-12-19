@@ -178,9 +178,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ steps.bisect.outputs.result }}
           ISSUE: ${{ needs.report.outputs.issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ "$RESULT" = flaky ]; then
             note="The failing tests pass when re-run at the head: flaky, no bisect."
+          elif [ "$RESULT" = failed ]; then
+            note="The bisect failed and names no commit: see its log ($RUN_URL)."
           else
             pr=$(gh pr list --state merged --search "$RESULT" --json number -q '.[0].number // empty')
             note="Bisect over the merges since the last green run: first bad commit $RESULT${pr:+ (#$pr)}."

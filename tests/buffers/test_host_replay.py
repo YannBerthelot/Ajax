@@ -135,6 +135,19 @@ def test_a_resumed_replay_moves_where_it_is_kept_and_grows_there():
     assert int(grown.current_index) == 5 and not bool(grown.is_full)
 
 
+@pytest.mark.parametrize("on_host", [True, False], ids=["host", "device"])
+def test_a_replay_copied_to_numpy_resumes_where_the_agent_keeps_it(on_host):
+    """Catches a resume asking a NumPy ring (a state copied off the device to
+    keep it) for its placement, which only a JAX array has."""
+    device, _ = _filled(get_buffer(RING * 2, 4, 2), 2, 5)
+
+    placed = placed_replay(jax.tree.map(np.asarray, device), on_host=on_host)
+
+    for name, ring in device.experience.items():
+        np.testing.assert_array_equal(placed.experience[name], ring)
+        assert is_on_host(placed.experience[name]) == on_host
+
+
 def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
     """The option changes no number: two seeds of SAC, a call given no
     further horizon and a resumed call that grows the ring to the run's,
@@ -253,3 +266,64 @@ def test_sac_reading_a_behaviour_field_from_a_host_replay_trains_on_a_gpu() -> N
     ring = replay.experience["behaviour_log_prob"]
     uniform = np.float32(-np.log(2.0))  # Pendulum's one action dimension on [-1, 1]
     np.testing.assert_array_equal(np.asarray(ring)[:, 0, :20, 0], uniform)
+
+
+@pytest.mark.large
+@pytest.mark.skipif(jax.default_backend() != "gpu", reason="needs a GPU")
+@pytest.mark.parametrize(
+    "env, options",
+    [("gymnasium:Pendulum-v1", {}), ("Pendulum-v1", {"runs_at_once": 2})],
+    ids=["seed by seed", "in groups of two, then one"],
+)
+def test_a_resume_seed_by_seed_never_puts_a_host_replay_on_the_gpu(env, options):
+    """Catches each seed's rows cut from the host ring onto the GPU, where
+    the seeds then trained and were joined: TD-JEPA on a Gymnasium
+    environment held 2.6 times its replay there, resumed, and ran out of
+    memory. A CPU keeps such a cut on the host, so only a GPU shows it. The
+    fresh run, whose rings never leave the host, gives the memory training
+    itself takes; a quarter of the rings is far above what the resume's few
+    other programs may add to it."""
+    rows = 1_000_000
+    agent = SAC(
+        env,
+        n_envs=1,
+        buffer_size=rows,
+        batch_size=8,
+        learning_starts=16,
+        actor_architecture=("8", "relu"),
+        critic_architecture=("8", "relu"),
+        replay_on_host=True,
+    )
+    call = {"seed": [0, 1, 2], "n_timesteps": 32, "total_timesteps": rows, **options}
+
+    def peak() -> int:
+        return jax.devices()[0].memory_stats()["peak_bytes_in_use"]
+
+    fresh, _ = agent.train(logging_config=None, **call)
+    before = peak()
+    state, _ = agent.train(logging_config=None, initial_state=fresh, **call)
+
+    rings = jax.tree.leaves(state.collector_state.buffer_state.experience)
+    assert {ring.sharding.memory_kind for ring in rings} == {"pinned_host"}
+    assert peak() - before < sum(ring.nbytes for ring in rings) / 4
+    np.testing.assert_array_equal(state.collector_state.timestep, [64] * 3)
+
+
+@pytest.mark.large
+@pytest.mark.skipif(jax.default_backend() != "gpu", reason="needs a GPU")
+def test_one_seed_picked_out_of_a_state_resumes_with_its_replay_on_the_host():
+    """Catches a resume that believes the type of a host ring the caller
+    indexed, which says host while its rows are on the GPU, and so leaves
+    them there for the whole run."""
+    options = {"n_envs": 1, "buffer_size": 200, "batch_size": 8, "learning_starts": 16}
+    agent = SAC("Pendulum-v1", replay_on_host=True, **options)
+    call = {"n_timesteps": 32, "total_timesteps": 64, "logging_config": None}
+    both, _ = agent.train(seed=[0, 1], **call)
+    picked = jax.tree.map(lambda leaf: leaf[1:], both)
+    rows = np.asarray(both.collector_state.buffer_state.experience["obs"])[1:, :, :32]
+
+    state, _ = agent.train(seed=[1], initial_state=picked, **call)
+
+    rings = state.collector_state.buffer_state.experience
+    assert {x.sharding.memory_kind for x in jax.tree.leaves(rings)} == {"pinned_host"}
+    np.testing.assert_array_equal(np.asarray(rings["obs"])[:, :, :32], rows)

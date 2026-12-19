@@ -56,7 +56,9 @@ from 0.8.0", after the changes, says what to do for each.
   memory falls from 7.60 to 0.65 GiB.
 - **A replay can live in host memory.** `replay_on_host=True`, on every
   agent of the shared replay, keeps the rows in pinned host memory and
-  copies each batch to the device. A run trains to the same numbers. For 30
+  copies each batch to the device. A run trains to the same numbers. Its
+  rows also stay in host memory when it resumes, whether its seeds train
+  together, one after another, in groups or over `devices`. For 30
   SAC seeds on Hopper at 270,000 steps on an L40S, the GPU peaked at 0.45 GB
   instead of 2.15, for 2% more time
   ([Performance](docs/guide/performance.md#the-replay-in-host-memory)).
@@ -88,7 +90,9 @@ from 0.8.0", after the changes, says what to do for each.
   `devices` ([Checkpoints and resuming](docs/guide/checkpoints.md)).
 - **A run on a Gymnasium environment resumes.** Its state now holds what the
   Python simulators need, and a run cut and resumed on Hopper or Ant
-  computes the uncut run's evaluations and state exactly.
+  computes the uncut run's evaluations and state exactly. As every other
+  resume, it takes over the state it is given: save that state first to use
+  it again.
 - **A run of several seeds on MuJoCo Warp resumes**, and trains in groups
   (`runs_at_once`) or over `devices`. Warp keeps one contact buffer for all
   its worlds, which Ajax took for a row per seed.

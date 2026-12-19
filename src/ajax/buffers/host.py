@@ -24,6 +24,16 @@ def is_on_host(ring: jax.Array) -> bool:
     return jax.typeof(ring).memory_space == HOST
 
 
+def rows_of(values: jax.Array, part: int | slice) -> jax.Array:
+    """values[part], outside a trace, in the memory values is in. On a GPU,
+    indexing a host array puts the result on the device while its type still
+    says host (JAX 0.11), which is_on_host then believes; the CPU keeps it on
+    the host and hides it."""
+    if not is_on_host(values):
+        return values[part]
+    return jax.jit(lambda x: x[part], out_shardings=values.sharding)(values)
+
+
 def host_zeros(shape: tuple[int, ...], dtype: jnp.dtype) -> jax.Array:
     """Zeros in host memory."""
     # A host scalar broadcast in host memory: zeros made on the device and
@@ -75,4 +85,4 @@ def host_scatter(
     )
 
 
-__all__ = ["HOST", "host_gather", "host_scatter", "host_zeros", "is_on_host"]
+__all__ = ["HOST", "host_gather", "host_scatter", "host_zeros", "is_on_host", "rows_of"]

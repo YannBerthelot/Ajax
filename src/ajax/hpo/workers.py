@@ -64,11 +64,13 @@ def search_funnel(
     ``candidates``.
 
     Args:
-        make_agent, score, num_episode_test, max_programs: as in
-            :func:`ajax.hpo.search`.
+        make_agent: builds the agent, as in :func:`ajax.hpo.search`.
         eval_every: environment steps between evaluations; every stage's
             timesteps are a whole number of them.
+        score: one score per seed, as in :func:`ajax.hpo.search`.
+        num_episode_test: the episodes of an evaluation.
         seed: BOHB's; the training seeds are 0, 1, ...
+        max_programs: the most programs the space may make.
         checkpoint_every: seconds of training between two saves of a block.
     """
     uneven = [s.timesteps for s in funnel.stages if s.timesteps % eval_every]

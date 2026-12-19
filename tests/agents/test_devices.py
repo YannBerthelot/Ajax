@@ -46,6 +46,7 @@ from ajax.agents.devices import (
 from ajax.agents.PPO.PPO import PPO
 from ajax.agents.SAC.SAC import SAC
 from ajax.agents.TDMPC2.TDMPC2 import TDMPC2
+from ajax.buffers.host import HOST
 from ajax.logging.wandb_logging import LoggingConfig
 from tests.agents.TDMPC2.test_TDMPC2 import PENDULUM_PARAMS, PENDULUM_S, TINY
 from tests.probing import readouts
@@ -99,6 +100,18 @@ def test_each_device_trains_its_slice_and_results_keep_the_members_order():
     np.testing.assert_array_equal(out["double"], [0.0, 2.0, 4.0, 6.0, 8.0])
     np.testing.assert_array_equal(out["sum"], [0.0, 11.0, 22.0, 33.0, 44.0])
     assert out["double"].devices() == {CPU}
+
+
+def test_a_ring_in_host_memory_splits_over_devices_and_stays_there():
+    """Catches the slices of a replay kept in host memory (replay_on_host)
+    sent to their devices' own memory, which the ring may outgrow: on a CPU
+    JAX refused the move, so no such run resumed over several devices."""
+    ring = jax.device_put(np.arange(12.0, dtype=np.float32).reshape(3, 4), HOST)
+
+    out = train_on_devices(lambda ring: {"ring": ring}, (ring,), [CPU, CPU])
+
+    assert out["ring"].sharding.memory_kind == "pinned_host"
+    np.testing.assert_array_equal(out["ring"], np.arange(12.0).reshape(3, 4))
 
 
 def test_a_failure_on_one_device_is_raised():

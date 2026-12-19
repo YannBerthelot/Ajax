@@ -11,7 +11,7 @@ sweep's check):
 
 - a packed SAC run on Warp with its replay on the host resumes;
 - a Warp run in groups resumes;
-- a run with its replay on the host resumes in groups (xfail: not fixed);
+- a run with its replay on the host resumes in groups;
 - a sweep on Warp passes the one-program check and trains each member;
 - a resumed train call repeated compiles no new program
   (xfail on Warp: each trace of a Warp custom call takes a new call_id).
@@ -101,15 +101,9 @@ def test_a_warp_run_in_groups_resumes():
     np.testing.assert_array_equal(state.collector_state.timestep, [2 * STEPS] * 2)
 
 
-@pytest.mark.xfail(
-    reason="Not fixed (found 2026-12-15): a resumed run cuts its host ring"
-    " into groups whose program does not compile on a GPU. Groups of 1 fail"
-    " on a host-to-host Copy-start, groups of 2 on RuntimeProgramInputMismatch.",
-    raises=jax.errors.JaxRuntimeError,
-)
 def test_a_run_with_its_replay_on_the_host_resumes_in_groups():
-    """Catches a resumed run in groups whose host ring the groups' program
-    cannot read on a GPU. Pendulum, no Warp: the same agent's packed
+    """Catches the groups' rows of a host ring cut onto the GPU under a type
+    that says host, whose program then did not compile. Pendulum, no Warp: the same agent's packed
     resumes compile."""
     agent = tiny_sac("Pendulum-v1", replay_on_host=True)
 

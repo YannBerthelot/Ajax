@@ -13,12 +13,14 @@ Contract (docs/guide/performance.md, ``ActorCritic.train``):
     Gymnasium environment are refused.
 """
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
 from ajax.agents.devices import cpu_devices_to_split, member_groups, train_in_groups
 from ajax.agents.PPO.PPO import PPO
+from ajax.buffers.host import HOST
 from ajax.logging.progress import RETURN, ProgressPrinter
 from tests.agents.test_devices import CPU, ROUNDING
 from tests.probing import readouts
@@ -50,6 +52,29 @@ def test_groups_train_one_after_another_and_results_keep_the_members_order():
     assert seen == [[0.0, 1.0], [2.0, 3.0], [4.0]]
     np.testing.assert_array_equal(out["double"], [0.0, 2.0, 4.0, 6.0, 8.0])
     np.testing.assert_array_equal(out["sum"], [0.0, 11.0, 22.0, 33.0, 44.0])
+
+
+def test_groups_never_hold_a_host_ring_twice():
+    """Catches a run in groups keeping the whole of a replay in host memory
+    beside its groups' rows, while they train or once they are joined: late
+    in a run the replay is most of the host memory a job books."""
+
+    def held() -> int:
+        arrays = [x for x in jax.live_arrays() if x.shape[-2:] == (4096, 3)]
+        return sum(x.nbytes for x in arrays)
+
+    ring = jax.device_put(np.ones((3, 4096, 3), np.float32), HOST)
+    whole, seen, results = ring.nbytes, [], []
+
+    def train(ring):
+        seen.append(held())
+        results.append(ring)  # alive until the join frees them
+        return ring
+
+    out = train_in_groups(train, (ring,), 1)
+
+    assert seen == [whole] * 3
+    assert held() == whole == out.nbytes
 
 
 def tiny_ppo() -> PPO:

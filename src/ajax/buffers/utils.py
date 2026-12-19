@@ -563,12 +563,22 @@ def with_whole_next_obs(buffer_state: Any) -> Any:
 def placed_replay(buffer_state: Any, on_host: bool) -> Any:
     """buffer_state with its rows in host memory (on_host) or on the device,
     for a resumed run whose state may come from either; buffer_state itself
-    when they already are there. Host-side."""
-    if rows_on_host(buffer_state) == on_host:
+    when they already are there. Host-side. Where they are is read off the
+    arrays' placement too: a host ring indexed (a seed picked out of a state)
+    is on the device under a type that says host (ajax.buffers.host.rows_of).
+    """
+    sharding = getattr(jax.tree.leaves(buffer_state.experience)[0], "sharding", None)
+    there = rows_on_host(buffer_state) == on_host
+    if sharding is None:  # a state copied to NumPy: it has no placement
+        target = HOST if on_host else jax.memory.Space.Device
+    else:
+        kind = "pinned_host" if on_host else "device"
+        there = there and sharding.memory_kind == kind
+        target = sharding.with_memory_kind(kind)
+    if there:
         return buffer_state
-    space = HOST if on_host else jax.memory.Space.Device
     return buffer_state.replace(
-        experience=jax.device_put(buffer_state.experience, space)
+        experience=jax.device_put(buffer_state.experience, target)
     )
 
 

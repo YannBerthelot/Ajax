@@ -517,9 +517,10 @@ the cheap checks:
 uv run pytest --collect-only -q   # everything imports and collects
 uv run pytest tests/agents/TD3    # the tests of what you changed
 uv run pytest tests/probing/test_framework.py  # any change under src/ajax: no training
-make ci       # the pull-request gate: ci-precommit, ci-test, ci-conformance, docs
-make ci-all   # the gate and the slow tier (ci-slow)
 ```
+
+`make ci` runs the whole pull-request gate, about half an hour of CPU that CI
+spends for you.
 
 ## Performance
 

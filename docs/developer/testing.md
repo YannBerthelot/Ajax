@@ -266,11 +266,12 @@ summary (`-rxX`): the fix's pull request then removes the mark.
 ## How CI splits the suite
 
 The tests come in two tiers. The *fast tier* is the tests not marked slow,
-which every pull request must pass. A fast test may train, but for at most
-128 gradient steps: `tests/conftest.py` fails a fast test past them, and
-lists those past about 30 s without failing them. The *slow tier* is every
-test that trains: `tests/probing` (marked slow as it is collected, but for
-the harness's own checks) and the tests marked slow elsewhere.
+which every pull request must pass. A fast test may train, but for at most 128
+gradient steps: `tests/conftest.py` fails a fast test past them
+(`AJAX_FAST_MAX_UPDATES`), and lists those past 30 s (`AJAX_FAST_MAX_SECONDS`)
+without failing them. The *slow tier* is every test that trains:
+`tests/probing` (marked slow as it is collected, but for the harness's own
+checks) and the tests marked slow elsewhere.
 
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on CPU for
 every pull request and every push to `main`:
@@ -278,8 +279,8 @@ every pull request and every push to `main`:
 | Job | What it runs |
 | --- | --- |
 | Pre-commit | ruff lint, ruff-format and mypy on every file |
-| Tests (6 shards) | the tests not marked slow (the probing harness's checks among them), conformance excluded, under coverage, a pytest-xdist worker per vCPU, at XLA optimisation level 0, on arm64 runners. The shards split the test files by recorded time (`--shard I/6 --shard-by file`, `tests/.file_durations`); a file without a recorded time still lands in one, so a new test file always runs somewhere |
-| Coverage | the six shards' coverage data combined and checked against a floor |
+| Tests (6 shards) | the tests not marked slow (the probing harness's checks among them), conformance excluded, under coverage, a pytest-xdist worker per vCPU, at XLA optimisation level 0, on arm64 runners. The shards split the test files by recorded time (`--shard I/6 --shard-by file`, `tests/.file_durations`); a file without a recorded time still lands in one, so a new test file always runs somewhere; `make file-durations` refreshes the times from CI's junit reports, `make durations` the slow tier's |
+| Coverage | the six shards' coverage data combined and checked against the 90% floor |
 | Conformance | `tests/conformance`: one training step of each agent that has a check against its original implementation (above) |
 | Docs | `mkdocs build --strict` with the `docs` group alone: a broken link, a page left out of the navigation or a docstring naming a parameter the signature lacks fails it |
 | Lint and Test | passes only when every job above passed; the one check branch protection requires |

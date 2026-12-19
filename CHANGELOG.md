@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A replay's step no longer slows with its length.** A replay storing each
+  observation once copied one of its columns, whole, at every step, and
+  built an index array as long as the ring to number the rows it sampled.
+  Batches are unchanged, but for one case: rows added
+  together that filled the whole ring could read a wrong next observation.
+
 - **`hpo.search_funnel`: a wide search on few seeds, shared by several
   GPUs.** Each stage scores configurations on more seeds or longer runs and
   passes on its best (successive halving, Karnin et al., ICML 2013). Workers,

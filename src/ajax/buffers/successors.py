@@ -281,10 +281,12 @@ def _write(ring: jax.Array, envs: jax.Array, slots: jax.Array, values: jax.Array
 
 def record_successors(before: Any, after: Any, rows: dict) -> Any:
     """after, the replay before with rows [n_envs, T, ...] written after
-    each env's newest row (final_slot 0), given the rows' next
+    each env's newest row (all but their final_slot), given the rows' next
     observations: those that are not their successor's observation (the
     newest row's before them included) kept as final observations, the last
-    one pending."""
+    one pending. final_slot is read once, then written once, from what was
+    read: XLA copies the whole column at every step otherwise, not knowing
+    that the read comes first."""
     finals: FinalObservations = before.finals
     obs, nexts = rows["obs"], rows["next_obs"]  # [n_envs, T, dim]
     n_envs, held = jax.tree.leaves(after.experience)[0].shape[:2]
@@ -305,23 +307,32 @@ def record_successors(before: Any, after: Any, rows: dict) -> Any:
     places = (finals.head[:, None] + rank) % kept
     envs = jnp.broadcast_to(jnp.arange(n_envs)[:, None], (n_envs, length))
     # A place is still in use where its row is in the replay and names it.
-    final_slot = after.experience[FINAL_SLOT]
+    final_slot = before.experience[FINAL_SLOT]
     previous_owner = jnp.take_along_axis(finals.owner, places, axis=1)
     named = _read(final_slot, (envs * held + jnp.maximum(previous_owner, 0)))[..., 0]
-    in_use = (previous_owner >= 0) & (named == places + 1)
+    written_over = (previous_owner - before.current_index) % held < length
+    # One read, not one fused into each of its uses, some after the write.
+    named = jax.lax.optimization_barrier(named)
+    in_use = (previous_owner >= 0) & ~written_over & (named == places + 1)
     added = jnp.sum(differs, axis=1)
     overflow = jnp.any(differs & in_use) | jnp.any(added > kept)
-    # Rows without a final observation write past the ring, each to a slot
-    # of its own (the writes' indices stay distinct): nothing.
-    beyond = held + jnp.arange(n_envs * length).reshape(n_envs, length)
-    target = jnp.where(differs, owners, beyond).reshape(-1)
+    # A place in use keeps its final observation (the run is refused), which
+    # makes the write below depend on the read above.
+    recorded = differs & ~in_use
+    # Each new row names its final observation, or none (0). The row before
+    # them is written only where it has one now, else past the ring: nothing
+    # (so too where the rows fill the ring and one took its slot).
+    names = jnp.where(recorded, places + 1, 0)
+    names = jnp.concatenate([names, jnp.zeros_like(names[:, :1])], axis=1)
+    before_them = jnp.where(recorded[:, :1] & (length < held), previous_slot, held)
+    new = jnp.broadcast_to(slots, (n_envs, length))
     final_slot = _write(
         final_slot,
-        envs.reshape(-1),
-        target,
-        (places + 1).reshape(-1, 1).astype(final_slot.dtype),
+        jnp.repeat(jnp.arange(n_envs), length + 1),
+        jnp.concatenate([before_them, new], axis=1).reshape(-1),
+        names.reshape(-1, 1).astype(final_slot.dtype),
     )
-    drop = jnp.where(differs, places, kept)  # past the ring: dropped
+    drop = jnp.where(recorded, places, kept)  # past the ring: dropped
     finals = finals.replace(
         pending=nexts[:, -1],
         values=finals.values.at[envs, drop].set(values, mode="drop"),

@@ -233,12 +233,18 @@ def test_checkpoint_path_refuses_runs_trained_in_groups(tmp_path):
         )
 
 
-def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(tmp_path):
+@pytest.mark.parametrize(
+    "sweep", [None, [{"actor_learning_rate": 1e-3}, {"actor_learning_rate": 1e-4}]]
+)
+def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(
+    tmp_path, sweep
+):
     """Catches periodic saves that stop the run, that record only their own
     segment's evaluations, or that a crash (no signal, no chance to save)
-    loses: the run resumed from the last save ends as the uninterrupted one."""
+    loses: the run resumed from the last save ends as the uninterrupted one.
+    A sweep does too, and is not refused because it saves itself."""
     path = str(tmp_path / "run.ckpt")
-    options = {"seed": [0, 1], "n_timesteps": 32 * 12}
+    options = {"seed": [0, 1], "n_timesteps": 32 * 12, "sweep": sweep}
     agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
     whole, whole_out = agent.train(**options, logging_config=evaluations())
 

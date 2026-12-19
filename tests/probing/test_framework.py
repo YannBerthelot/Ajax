@@ -130,12 +130,12 @@ CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 # A Gymnasium copy's MuJoCo model left unrestored: faults/ + 1, this + 2.
 # The behaviour distribution a replay row records (seven faults): faults/ + 7, this + 2.
 # FB's preset and six faults: agents.py + 14, faults/ + 6, this + 4.
-# The hyperparameter search's eleven faults (12-17): faults/ + 11, this + 2.
+# The hyperparameter search's twenty faults (12-17): faults/ + 20, this + 2.
 # A converted checkpoint's dropped final observation (12-18): faults/ + 1, this + 2.
 # A converted checkpoint's final observations left without room (12-18): faults/ + 1, this + 2.
 # Rounded replay observations read at the wrong scale (12-18): faults/ + 1, this + 2.
 # float16 replay observations stored without their clamp (12-18): faults/ + 1, this + 2.
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 574})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 583})
 CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
 CAPS.update({"test_framework.py": 398, "test_value_chains.py": 1163})
@@ -360,7 +360,7 @@ def test_the_directory_keeps_to_its_budget() -> None:
     9 for the behaviour distribution a replay row records: seven faults, two notes (12-15).
     13 for SAC's exact split at its learning_starts and this line (12-09).
     7 for a run saved on a signal or periodically: 5 faults, 2 notes (12-14).
-    13 for the hyperparameter search's eleven faults and their notes (12-17).
+    22 for the hyperparameter search's twenty faults and their notes (12-17).
     3 for a converted checkpoint's dropped final observation, two notes (12-18).
     3 for a converted checkpoint's final observations left without room (12-18).
     3 for rounded replay observations read at the wrong scale, two notes (12-18).
@@ -371,7 +371,7 @@ def test_the_directory_keeps_to_its_budget() -> None:
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9658, total
+    assert total <= 9667, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

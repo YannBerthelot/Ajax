@@ -446,6 +446,7 @@ class TrainLoop:
         offline_data: Optional[TransitionDataset] = None,
         unroll_ticks: bool = False,
         stop: Optional[StopRequest] = None,
+        plans_ticks: Optional[bool] = None,
     ) -> TrainLoop:
         """The loop of one ``make_train`` call; starts the logging worker
         when ``logging_config`` names a backend."""
@@ -490,6 +491,7 @@ class TrainLoop:
             progress=getattr(logging_config, "on_progress", None),
             unroll_ticks=unroll_ticks,
             stop=stop,
+            plans_ticks=plans_ticks,
         )
 
     def check_stop(self, returns_iterations: bool) -> None:

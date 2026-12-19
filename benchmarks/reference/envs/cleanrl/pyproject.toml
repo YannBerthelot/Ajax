@@ -1,0 +1,31 @@
+# CleanRL's dqn_jax.py (../../vendor/cleanrl), run unmodified for DQN's
+# conformance check (tests/conformance/test_dqn_cleanrl.py): the speed
+# comparison's CleanRL env (benchmarks/speed/envs/cleanrl) without what DQN on
+# CartPole does not import (MuJoCo, Stable-Baselines3, MinAtar). Gymnasium
+# stays at 0.29, the vector API the script is written for; torch is CPU-only
+# (the replay buffer and the tensorboard writer import it).
+[project]
+name = "conformance-cleanrl"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+    "gymnasium==0.29.1",
+    "torch==2.15.0",
+    "jax==0.11.2",
+    "flax==0.12.12",
+    "optax==0.2.9",
+    "tyro==1.0.17",
+    "tensorboard==2.21.0",
+    "numpy",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

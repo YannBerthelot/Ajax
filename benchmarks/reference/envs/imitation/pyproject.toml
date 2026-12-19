@@ -1,0 +1,25 @@
+# HumanCompatibleAI/imitation, DAgger's reference code, pinned at the commit
+# docs/algorithms/dagger.md cites (e5ef188), for DAgger's conformance check
+# (tests/conformance/test_dagger_imitation.py). imitation is a package
+# (MIT), installed from that commit rather than vendored; its own pins
+# (gymnasium 0.29, Stable-Baselines3 2.2) resolve here, torch CPU-only.
+[project]
+name = "conformance-imitation"
+version = "0"
+requires-python = "==3.11.*"
+dependencies = [
+    "imitation @ git+https://github.com/HumanCompatibleAI/imitation@e5ef18806c449ca47153b494a02471c5e2ae3a14",
+    "torch==2.5.1",
+    "numpy<2",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

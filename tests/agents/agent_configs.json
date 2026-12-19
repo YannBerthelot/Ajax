@@ -25,6 +25,7 @@
    "max_grad_norm": 1.0,
    "memory": null,
    "n_envs": 8,
+   "objective": "return",
    "pid": null,
    "squash": true,
    "system_class": null,

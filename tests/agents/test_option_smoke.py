@@ -174,6 +174,7 @@ ELSEWHERE = {
     "episode_length": "environments/test_create.py",
     "system_class": "agents/APG/test_APG.py",
     "controller_factory": "agents/APG/test_APG.py",
+    "objective": "conformance/test_apg_original.py",  # both losses
     "alpha_learning_rate": "agents/CrossQ/test_CrossQ.py",
     "observation_clip": "environments/test_observation_clip.py",
     "share_encoder": "agents/test_share_encoder.py",

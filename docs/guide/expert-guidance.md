@@ -98,7 +98,8 @@ stateful expert is refused when the agent is built.
 
 ## Which agents take an expert
 
-Every agent but REINFORCE and the world models takes an `expert_policy=`:
+Every agent but REINFORCE, the world models, TD-JEPA and FB takes an
+`expert_policy=`:
 collection tracks it along each trajectory, the extensions read it, and
 evaluations log its return. DAgger requires one, as the expert labels every
 state it visits. [Compatibility](compatibility.md) lists which expert
@@ -169,23 +170,21 @@ defaults collect about a million) and train for tens of thousands of steps.
 The agents in brackets accept each piece, as
 [Compatibility](compatibility.md) lists them from the code. "The off-policy
 actor-critics" are
-<!-- agents: off-policy-actor-critics -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL<!-- /agents -->;
-"the replay agents" are
-<!-- agents: replay -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->.
+<!-- agents: off-policy-actor-critics -->SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL<!-- /agents -->.
 "Developed with Ajax" marks a feature with no external reference.
 
 | You want to | Use | Method |
 | --- | --- | --- |
-| Start the replay with good experience | `ExpertPrefill(n_steps)`; `PriorData` with a [transition dataset](../api/buffers.md) (the replay agents but DAgger) | expert prefill; prior data in the replay as RLPD (Ball et al., 2023), without its symmetric sampling, and optional offline updates |
-| Keep good experience for the whole run | `RetainedDemonstrations(n_steps)`, with `CloningPretrain` for a BC start (the replay agents but DAgger) | DDPGfD (Vecerik et al., 2017); BC start plus prefill (Bhatt et al., 2026) |
-| Learn online with half of each batch from recorded data | `RLPD` on LayerNorm critics (the replay agents but DAgger) | RLPD (Ball et al., 2023) |
+| Start the replay with good experience | `ExpertPrefill(n_steps)`; `PriorData` with a [transition dataset](../api/buffers.md) (the off-policy actor-critics but AVG, and DQN; `PriorData` also on TD-JEPA and FB) | expert prefill; prior data in the replay as RLPD (Ball et al., 2023), without its symmetric sampling, and optional offline updates |
+| Keep good experience for the whole run | `RetainedDemonstrations(n_steps)`, with `CloningPretrain` for a BC start (the off-policy actor-critics but AVG, and DQN) | DDPGfD (Vecerik et al., 2017); BC start plus prefill (Bhatt et al., 2026) |
+| Learn online with half of each batch from recorded data | `RLPD` on LayerNorm critics (the off-policy actor-critics but AVG, and DQN) | RLPD (Ball et al., 2023) |
 | Clone the expert, warm up a fresh critic, then fine-tune | `porl(CloningPretrain(expert))`, the keyword arguments of SAC or REDQ | PORL (Xiao et al., 2025) |
 | Train on recorded transitions alone, then fine-tune online | `agent.train_offline(dataset, n_updates)` (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA, FB<!-- /agents -->) | offline training on the agent's own update; IQL (Kostrikov et al., 2022) |
 | Keep the actor near the dataset's actions | `ImitationLoss(None, target="replay", alpha=2.5)` (the off-policy actor-critics but AVG) | TD3+BC (Fujimoto and Gu, 2021) on TD3 |
 | Keep the critic's target near the dataset's actions too | `TargetBC`, with TD3+BC's term (SAC, TD3, REDQ, CrossQ, TQC) | ReBRAC (Tarasov et al., 2023) on TD3 |
 | Keep the critic low on actions the dataset lacks | `ConservativeQ` (the off-policy actor-critics but TD3), `CalQL` (SAC, REDQ, CrossQ, TQC, IQL) | CQL (Kumar et al., 2020), Cal-QL (Nakamoto et al., 2023) |
 | Imitate demonstrations, with no reward and no expert | `AdversarialReward` with a transition dataset (PPO, continuous actions) | GAIL (Ho and Ermon, 2016) |
-| Start the actor as a copy of the expert | `CloningPretrain` (the off-policy actor-critics, APO, DAgger) | behaviour cloning |
+| Start the actor as a copy of the expert | `CloningPretrain` (the off-policy actor-critics, APO, DAgger, TD-JEPA, FB) | behaviour cloning |
 | Imitate the expert, with no reward | the `DAgger` agent | DAgger (Ross, Gordon and Bagnell, 2011); `ImitationLoss` with a replay agent's own expert is its aggregation plus the RL loss |
 | Keep the actor near the expert early on | `ImitationLoss` (the off-policy actor-critics, APO, DAgger; with a stateless expert on PPO, APG, UDRL), `OnlineBC` (SAC) | TD3+BC's actor term (Fujimoto and Gu, 2021), kickstarting (Schmitt et al., 2018) with `anneal_frac`; `OnlineBC` developed with Ajax |
 | Copy the expert only where the critic rates it higher | `ImitationLoss(q_filter=True)` (the off-policy actor-critics) | Q-filtered behaviour cloning (Nair et al., 2018) |
@@ -197,7 +196,7 @@ actor-critics" are
 | Keep the expert's memory true to what ran | `BumplessTracking` | the conditioning technique (Hanus et al., 1987) |
 | Give the critic a head start | `MCPretrain`, then `CriticBlend`, `MCVarianceCorrection`, `PhiRefresh` (SAC) | developed with Ajax |
 | Make the target account for the expert | `IBRL`, `LCBGatedBootstrap` (SAC, TD3, REDQ, TQC, IQL) | IBRL (Hu et al., 2023); the LCB gate developed with Ajax |
-| Measure how the critic rates the expert | `ExpertValueMetrics` (the replay agents but DAgger) | |
+| Measure how the critic rates the expert | `ExpertValueMetrics` (the off-policy actor-critics but AVG, and DQN) | |
 
 Each piece is imported from its module; the [Extensions](extensions.md#catalogue)
 catalogue describes every one:

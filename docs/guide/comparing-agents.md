@@ -9,7 +9,7 @@ one agent, [`estimate`](#one-agent-how-sure-is-a-number) says how well a
 number is known.
 
 ```python
-# doc: skip (trains 5 to 25 seeds of each agent: tens of minutes on a CPU; tests/test_compare.py covers compare)
+# doc: skip (trains 5 to 25 seeds of each agent: tens of minutes on a CPU)
 import ajax
 from ajax.compare import compare, last_third
 
@@ -66,6 +66,23 @@ scores instead of assuming a distribution. An "equal" rules out gaps much
 larger than the resolution; it says nothing about smaller ones. On normal
 scores with 32 runs each (`n = 8`, `K = 4`) the resolution is about 0.75
 standard deviations.
+
+To report the scores rather than test them, `ajax.stats` has the
+interquartile mean (IQM, the mean of the middle half of the seeds) and
+percentile bootstrap intervals over the seeds, as rliable reports them
+(Agarwal et al., NeurIPS 2021):
+
+```python
+from ajax.stats import interval, paired_difference
+
+sac = [-151.0, -139.0, -162.0, -144.0]  # final returns of seeds 0 to 3
+td3 = [-158.0, -149.0, -171.0, -150.0]  # the same seeds
+score, (low, high) = interval(sac)  # SAC's IQM and its 95% interval
+gap, (gap_low, gap_high) = paired_difference(sac, td3)  # IQM(SAC) - IQM(TD3)
+```
+
+`paired_difference` resamples whole seeds, so what a seed gives both agents
+stays out of the interval.
 
 ## Paired runs
 
@@ -174,7 +191,7 @@ success rate, say. `estimate` trains `n` seeds per `train` call until each
 chosen metric is known well enough, or `max_seeds` have trained:
 
 ```python
-# doc: skip (trains 16 to 128 seeds: tens of minutes on a CPU; tests/test_compare.py covers estimate)
+# doc: skip (trains 16 to 128 seeds: tens of minutes on a CPU)
 from ajax.compare import estimate, final_return, half_width, threshold
 
 

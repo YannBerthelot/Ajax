@@ -30,7 +30,9 @@ print(evaluations["Cond/critic_srank"])  # one row per seed, one column per eval
 ```
 
 - **Extensions are fixed for a run.** They are compiled into the training
-  program, so changing a setting means a new agent and a new compilation.
+  program, so changing a setting means a new agent and a new compilation,
+  but for the numbers one program can
+  [sweep](training.md#hyperparameter-sweeps) (`{"MEW.speed": [1e-6, 1e-4]}`).
   Two extensions with equal settings compare and hash equal, so a second
   agent built the same way traces the same program, which the
   [compile cache](performance.md#the-compile-cache) can load instead of
@@ -58,7 +60,7 @@ that runs the part of training it touches, and each agent's code stays
 readable next to its paper. The exceptions are the expert an agent tracks
 along each trajectory, `expert_policy`, and `eval_expert_policy`, an expert
 whose return the evaluations log and nothing else reads; every agent but
-REINFORCE and the world models takes both ([Expert guidance](expert-guidance.md)).
+REINFORCE, the world models, TD-JEPA and FB takes both ([Expert guidance](expert-guidance.md)).
 
 ## Which agent runs which phase
 
@@ -66,22 +68,22 @@ An extension acts at one or more *phases* of training: a critic target, a
 loss term, the action taken, a metric at evaluation. The
 [catalogue](#catalogue) names each extension's phases, and
 [Extension phases](../developer/extension-phases.md) describes what each one
-receives. There are sixteen: `pretrain`, `reward`, `observe`, `on_target`,
-`critic_loss`, `critic_objective`, `actor_loss`, `action`, `eval_action`, `transform_action`,
-`actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory`,
-`post_update` and `eval_metrics`.
+receives.
 
 The phases an agent runs are those its code declares, in
 `supported_extension_phases`, which this table and each agent's page list.
 All run the shared loop's `pretrain`, `post_update` and `eval_metrics`, and
-all but the world models `optimizer_settings`, which sets a
-network's optimiser (a critic-only Adam `eps`); the others depend on what
-the agent's update and collection have:
+all but the world models `optimizer_settings`, which sets a network's
+optimiser (a critic-only Adam `eps`). PPO, APO and REINFORCE run `GSDE`'s
+`network_settings` and `action_noise_key`. The table gives the others:
+`reward`, `observe`, `on_target`, `critic_loss`, `critic_objective`,
+`actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`,
+`choose_warmup_action`, `choose_replay_action` and `track_memory`.
 
 | Agent | Other phases it runs |
 | --- | --- |
-| SAC, TD3, CrossQ | all but `reward` |
-| REDQ, ASAC, RVISAC, IQL | all but `reward` and `critic_objective` |
+| SAC, TD3, CrossQ, RVISAC | all but `reward` |
+| REDQ, ASAC, IQL | all but `reward` and `critic_objective` |
 | TQC | all but `reward`, `critic_objective` and `choose_warmup_action` |
 | AVG | all but `reward`, `critic_objective` and `choose_replay_action` |
 | PPO | all but `choose_warmup_action` and `choose_replay_action` |
@@ -90,6 +92,7 @@ the agent's update and collection have:
 | PQN | `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `track_memory` |
 | DAgger | `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` |
 | TD-JEPA | `observe`, `on_target` and `critic_objective` (at its predictors, [Extension phases](../developer/extension-phases.md#td-jepas-predictors)), `actor_loss`, `action`, `eval_action`, `track_memory` |
+| FB | `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` |
 | UDRL | `observe`, `actor_loss`, `action`, `transform_action`, `actuate`, `choose_replay_action` |
 | APG | `observe`, `actor_loss`, `transform_action`, `actuate` |
 | REINFORCE | `observe`, `action`, `eval_action`, `track_memory` |
@@ -117,8 +120,8 @@ Each agent declares what its algorithm has, in `capabilities`:
 | `vector_critic` | a learned vector per row, regressed on a vector target plus its own bootstrap | TD-JEPA (its predictors) |
 | `discounted` | it maximises a discounted return, not the average reward | all but ASAC, RVISAC, APO, UDRL, DAgger, APG |
 | `entropy_temperature` | a maximum-entropy objective, whose temperature the agent's state holds | SAC, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG |
-| `policy_density` | a stochastic policy, with a density over its actions | all with an actor but TD3, DAgger, APG |
-| `replay` | its updates sample stored past transitions | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, DQN, DAgger, UDRL, DreamerV3, TDMPC2, TDMPC2MultiTask |
+| `policy_density` | a stochastic policy, with a density over its actions | all with an actor but TD3, DAgger, APG, TD-JEPA, FB |
+| `replay` | its updates sample stored past transitions | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, DQN, DAgger, UDRL, TD-JEPA, FB, DreamerV3, TDMPC2, TDMPC2MultiTask |
 | `off_policy` | its update stays correct on actions its policy did not choose | all but PPO, APO, REINFORCE, APG |
 | `one_step_target` | its target bootstraps one step ahead, `r + γ V(s′)`, not on a multi-step or lambda-return | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG, IQL, DQN |
 | `next_action_target` | its target scores the critic at a next action, not a state value | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG, DQN, PQN, TDMPC2, TDMPC2MultiTask |
@@ -127,8 +130,8 @@ Each agent declares what its algorithm has, in `capabilities`:
 | `target_critic` | a slowly updated copy of its critic, which its bootstrap reads | SAC, TD3, REDQ, TQC, ASAC, RVISAC, IQL, DQN, TDMPC2, TDMPC2MultiTask |
 | `distributional_critic` | its critic predicts quantiles of the return | TQC |
 | `warmup` | it acts uniformly at random for its first steps (`learning_starts`) | SAC, TD3, REDQ, CrossQ, ASAC, RVISAC, AVG, IQL, DQN, TDMPC2 |
-| `obs_networks` | its networks read the observation, not a world model's latent state | all but DreamerV3, TDMPC2, TDMPC2MultiTask |
-| `reward_learning` | it learns from the reward, not from an expert's labels alone | all but DAgger |
+| `obs_networks` | its networks read the observation, not a world model's latent state or a learned representation | all but DreamerV3, TDMPC2, TDMPC2MultiTask, TD-JEPA, FB |
+| `reward_learning` | it learns from the reward, not from an expert's labels alone or without any reward | all but DAgger, TD-JEPA, FB |
 
 A run adds what its configuration and its stack give:
 
@@ -342,8 +345,8 @@ residual RL is Johannink et al., 2019; JSRL is Uchendu et al., 2023; the
 kernel's bandwidth follows the median heuristic of SVGD (Liu and Wang, 2016);
 effective rank is Kumar et al., 2021, and dormant units Sokar et al., 2023;
 IBRL is Hu et al., *Imitation Bootstrapped Reinforcement Learning*, 2023 (all
-cited in the code). EDGE, the LCB gates and the bias-variance (EVarEst)
-measurements were developed with Ajax and have no external reference.
+cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
+gates were developed with Ajax and have no external reference.
 
 ## Measuring a replay agent's critic
 

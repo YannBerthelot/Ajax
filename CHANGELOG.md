@@ -4,376 +4,289 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
-## Unreleased
+## 0.9.0
 
-- **A replay's step no longer slows with its length.** A replay storing each
-  observation once copied one of its columns, whole, at every step, and
-  built an index array as long as the ring to number the rows it sampled.
-  Batches are unchanged, but for one case: rows added
-  together that filled the whole ring could read a wrong next observation.
+2026-12-19. What a user of 0.8.0 meets:
 
-- **`hpo.search_funnel`: a wide search on few seeds, shared by several
-  GPUs.** Each stage scores configurations on more seeds or longer runs and
-  passes on its best (successive halving, Karnin et al., ICML 2013). Workers,
-  one per GPU, take blocks of runs from one folder: a free worker refines
-  what already stands in the top, and otherwise draws new configurations
-  with BOHB from every result so far (ASHA's rule, Li et al., MLSys 2020). A
-  block left by a stopped worker is taken over from its last save, and a
-  finished search goes on with more `candidates`.
+- **Replays take less memory.** A replay stores each observation once,
+  packs 0/1 images, and can live in host memory (`replay_on_host`) or keep
+  16-bit observations.
+- **Long runs survive interruptions.** `train(checkpoint_path=...)` saves
+  as it goes and on Ctrl-C or SIGTERM, and the same call resumes. Runs on
+  Gymnasium and MuJoCo Warp now resume too.
+- **Sweeps reach nearly every setting**, extensions' fields included, in
+  one program, and `train` checks a sweep before compiling it.
+- **`ajax.stats`**, the IQM and its bootstrap intervals, and an
+  experimental **`ajax.hpo`**, hyperparameter search.
+- **FB**, forward-backward representations, offline and zero-shot.
+- **Two extensions, EVarEst and gSDE**, and new phases to write others:
+  replace the critics' loss, set a network's optimiser.
+- **More seeds train faster on large images**, such as octax's games.
+- **Each agent's main file holds the algorithm alone**, the rest beside it.
 
-- **`hpo.Hyperband(iterations=k)`** runs the brackets `k` times, BOHB's model
-  learning from each. **`hpo.confirm`** takes several baselines by name,
-  trains the arms of one program in one sweep, and now returns a
-  `Confirmation` per baseline instead of one.
+Some changes are breaking: CHEQ's and `APG.contextual_controller`'s results,
+the replay's layout, and a few helpers' names and signatures. "Upgrading
+from 0.8.0", after the changes, says what to do for each.
 
-- **A sweep trains with `checkpoint_path`.** `train(sweep=...,
-  checkpoint_path=...)` was refused, every swept field named as one the
-  program keeps fixed: the check that traces a sweep's members compared two
-  loops cut into pieces timed by the clock. It now traces them uncut.
+### Memory and speed
 
-- **A sweep resumes on a GPU.** A call that ended before its first update,
-  like the `n_timesteps=0` call that makes the state a checkpoint is restored
-  into, was refused there when it swept a setting only the updates read
-  (`tau`, most extensions' fields): "it reaches nothing the members train".
-  On a CPU it was accepted. Checkpoints saved before this load unchanged.
+- **Breaking: a replay stores each observation once.** A row's next
+  observation is almost always the next row's, so the replay agents' ring
+  keeps `obs` alone and reads `next_obs` off the next row when it samples.
+  The rows where the two differ, mostly episodes a time limit cut, keep
+  theirs in a small store of final observations. The batches are the same.
+  Hopper's 30-seed 1M-row replay falls from 3.13 to 2.01 GiB.
 
-- **RVISAC runs with `centering=ReferencePoint(...)`.** It crashed at its
-  first update, with the default reference (zeros) and with one given:
-  RVISAC passed the rule its critic reader over arrays, and the rule's
-  tuples, `None` or a config's lists reached the critic unconverted.
-  `ajax.agents.centering.reference_reader` now builds the rule's reader for
-  RVISAC and for `ValueCentering` alike; a reference of the wrong width is
-  refused with its sizes, and a list is kept as a tuple.
+  `replay_final_share` sizes that store, as a share of the replay's rows:
+  - `"auto"`, the default, is 1 / the environment's time limit in agent
+    steps, all that cut episodes can need. Where the environment declares no
+    limit it is 0.1, with a warning.
+  - `"auto"` stores `next_obs` whole, as before, where no share is a bound
+    (FB, TD-JEPA, offline training, `PriorData`) and for limits under 10
+    steps. With CHEQ, which rewrites the last observation, `next_obs` is
+    always whole.
+  - `None` always stores `next_obs` whole.
 
-- **A replay keeps boolean observations 8 cells to a byte.** MinAtar's
-  images were stored a byte a cell; a replay now packs them
-  (`jnp.packbits`) and unpacks them when it samples, the same batches. With
-  each observation stored once, a 10-seed Breakout DQN's 1M host ring falls
-  from 7.60 to 0.65 GiB and its process from 10.0 to 2.6 GiB. A checkpoint
-  with unpacked observations resumes packed.
+  A run can stop early for this: an environment that also cuts episodes by
+  its own rule, or a share set too low, can need more places than the store
+  has. The run then stops at the end of the chunk, before a save, and the
+  error names a share that is enough.
+- **A replay packs boolean observations**, 8 cells to a byte. With each
+  observation stored once, a 10-seed Breakout DQN's 1M-row replay in host
+  memory falls from 7.60 to 0.65 GiB.
+- **A replay can live in host memory.** `replay_on_host=True`, on every
+  agent of the shared replay, keeps the rows in pinned host memory and
+  copies each batch to the device. A run trains to the same numbers. For 30
+  SAC seeds on Hopper at 270,000 steps on an L40S, the GPU peaked at 0.45 GB
+  instead of 2.15, for 2% more time
+  ([Performance](docs/guide/performance.md#the-replay-in-host-memory)).
+- **A replay can keep 16-bit observations**, for exploratory runs:
+  `replay_obs_decimals=2` rounds them to two decimals (Grossman and
+  Plancher, ICRA 2023) and `replay_obs_float16=True` stores float16, for
+  ranges as wide as Humanoid's. Both halve the observations' memory.
+  Updates then read rounded observations, so reproductions keep the default,
+  float32.
+- **A run trained in several calls compiles its programs once.** The replay
+  is sized for the run's horizon (`total_timesteps`) in the first call, so
+  no later call grows it, and resumed calls load their programs from the
+  compile cache. A run told a far horizon holds that horizon's replay from
+  its first call.
+- **More seeds train faster on large images.** Seeds batched together run a
+  large convolution one seed at a time instead of as one grouped
+  convolution. On octax's games with 50 seeds on an L40S, PPO went from
+  53,000 to 102,000 env steps a second and PQN from 60,000 to 123,000.
+  MinAtar's smaller network keeps its batched program. octax:brix is back in
+  the speed comparison, timed again with this change.
 
-- **`ajax.hpo`: hyperparameter search on few, wide processes.**
-  `hpo.search` runs Hyperband's brackets of successive halving (Li et al.,
-  JMLR 2018) over candidates BOHB proposes (Falkner et al., ICML 2018).
-  Each bracket's candidates train as one sweep on shared tuning seeds, and
-  survivors resume, so the process narrows as it cuts. A candidate's score
-  is the IQM of its seeds' scores. The search writes its record after each
-  rung, restarts from it, and reports its share to labd. `hpo.confirm`
-  tests the pick against a baseline on fresh seeds with paired AdaStop, and
-  reports intervals and, when nothing is detected, the smallest gap the
-  test could have detected. `hpo.pilot` measures whether a task's early
-  ranks foretell its final ones. Guide: Hyperparameter search.
+### Checkpoints and resuming
 
-- **`ajax.stats`: the IQM and bootstrap intervals over seeds.** `iqm`,
-  `interval` (a percentile bootstrap of one arm) and `paired_difference`
-  (rows resampled together, for arms trained on the same seeds), as rliable
-  reports them (Agarwal et al., NeurIPS 2021). The benchmark figures read
-  their IQM from here.
+- **`train(..., checkpoint_path=path)` saves the run as it goes**, every
+  `checkpoint_every` seconds (15 minutes by default), and on SIGINT or
+  SIGTERM, when it raises `ajax.interrupt.TrainingInterrupted`. The same
+  call made again resumes, returns what the uninterrupted call returns, and
+  removes the file. It works with a sweep, but not with `runs_at_once` or
+  `devices` ([Checkpoints and resuming](docs/guide/checkpoints.md)).
+- **A run on a Gymnasium environment resumes.** Its state now holds what the
+  Python simulators need, and a run cut and resumed on Hopper or Ant
+  computes the uncut run's evaluations and state exactly.
+- **A run of several seeds on MuJoCo Warp resumes**, and trains in groups
+  (`runs_at_once`) or over `devices`. Warp keeps one contact buffer for all
+  its worlds, which Ajax took for a row per seed.
+- **A resumed run of several seeds runs the fresh run's program.** The two
+  programs rounded apart, and training amplified the difference. SAC's split
+  runs on Hopper now match the uninterrupted run bit for bit.
 
-- **A replay stores each observation once.** A row's next observation is
-  almost always the next row's, so a replay agent's ring now keeps `obs`
-  alone and rebuilds `next_obs` when it samples: from the next row, from the
-  newest row's pending one, or, where they differ (a time limit's final
-  observation, a dataset's terminal row, a seam), from a small ring of final
-  observations per env. The batches are those of a ring storing `next_obs`
-  whole. `ReplayAgent.replay_final_share` sizes those final observations, as
-  a share of the ring's rows. Its default, `"auto"`, is 1 / the env's time
-  limit in agent steps, all that cut episodes can need; 0.1, with a warning,
-  where the env declares no limit; and `next_obs` stored whole, as `None`
-  does, for limits under 10 steps and where no share is a bound: FB and
-  TD-JEPA (they keep terminal observations), offline training and
-  `PriorData`. An env that also truncates episodes by itself can need more:
-  the run then stops at the end of the chunk, before a save, and names a
-  share that is enough.
-  Hopper's 30-seed 1M ring falls from 3.13 to 2.01 GiB. An extension that
-  rewrites the last observation after its row is stored (CHEQ) keeps
-  `next_obs` whole, and a checkpoint storing `next_obs` resumes into the new
-  layout.
+### Sweeps
 
-- **FB: forward-backward representations, zero-shot from reward-free
-  transitions.** `ajax.FB` (Touati and Ollivier, NeurIPS 2021; Touati,
-  Rapin and Ollivier, ICLR 2023) learns a successor measure `F(s, a, z)ᵀ
-  B(s')` and a policy `π(s, z)` for every task vector on the sphere, offline
-  (`train_offline`), with the ICLR 2023 paper's loss, networks and
-  defaults. A trained state's networks are read on any batch
-  (`agent.backward`, `agent.forward`, `agent.task_actions`), and the task vector of
-  a reward given at the data's states with `agent.reward_vector` (`E[r B]`,
-  for values) and `agent.infer_task` (on the sphere, for the policy). The
-  same inference without an agent is `ajax.zero_shot.reward_task_vector` and
-  `infer_task_from_measure`; `ReplayRewardTask` takes the agent's inference
-  (`infer`, least squares by default, as before). One update matches the
-  reference's (`facebookresearch/controllable_agent`) to float32 rounding
-  (`tests/conformance/test_fb_original.py`).
-
-- **A run trained in several calls compiles its resume once.** A resume
-  of several seeds hands back unbatched the leaves equal on every seed, so
-  that it runs the program the uninterrupted run runs. Equal values alone
-  decided it, and a leaf the training batches can be equal by chance (on
-  MuJoCo Warp, the constraint solver's buffers often are): the program then
-  changed from one call to the next and compiled again each time (SAC on
-  Hopper, two seeds, 8.6 s of a 16.6 s call). A resume now keeps unbatched
-  only the equal leaves its program keeps so, which vmap tells in an
-  abstract trace of the call (`ajax.agents.base.kept_unbatched`). It also
-  makes weakly typed leaves strong, as a resumed run returns them, so the
-  first resume no longer compiles a program of its own. A later resume
-  then reads its programs back from the persistent compile cache. A leaf
-  that is equal by chance now resumes batched, as it trains: such a resume
-  can round apart from before by an ulp.
-
-- **A sweep on a Playground or gymnasium-mjx task passes the one-program
-  check.** The check traces a member twice (the agent's own, and the agent
-  built with another value) and compares the programs. On these tasks the
-  first trace in a process held two ops the later ones lacked: the fresh
-  auto-reset made the reset it reads shapes from, on the step's first
-  trace, with a key built in that trace. Every swept field was refused
-  ("still holds the value the agent was built with"), on the CPU and on
-  MuJoCo Warp alike. The key is now made inside `eval_shape`.
-
-- **A packed run on MuJoCo Warp resumes.** Warp's `DataWarp` keeps a few
-  fields (one contact buffer and its counters for all worlds, some
-  zero-size) that vmap never batches, so the state of a run of several
-  seeds holds leaves without a row per seed. Resuming it failed with an
-  IndexError, and `agent.policy(state, seed_index)` sliced those leaves as
-  if they had one. Both now ask vmap which leaves hold a row per member
-  (`ajax.agents.devices.member_batched`) and keep the others whole.
-
-- **A run on MuJoCo Warp trains and resumes in groups or over devices.**
-  With `runs_at_once` or `devices`, train joined the parts' results leaf by
-  leaf: two groups of one seed returned Warp's shared contact buffer twice
-  its size (and its counters twice), and a resume cut it by seed, which
-  Warp refused ("does not match naconmax"). The parts now take the rows of
-  the leaves vmap batches and a copy of the others, and the joined state
-  keeps one shared buffer, shaped as in a run of all the seeds at once.
-
-- **An environment can vary with the run's seed.** Under train's seed vmap
-  an environment receives only PRNG keys. A task env defining
-  `for_seed(self, seed)` now trains and evaluates each run on
-  `task.for_seed(s)`, `s` the integer the run trains with (a traced int32
-  scalar): seed 3 gets the same task alone or packed with other seeds, and
-  a sweep's configurations share each seed's. A Brax or Playground
-  evaluation, which builds its env again, keeps the seed. Such an env takes
-  no `evaluation_device`. Environments without `for_seed` train as before.
-  See "A task per seed" in the environments guide.
-
-- **Extensions reach TD-JEPA's predictors as they reach SAC's critics.**
-  TD-JEPA now folds `on_target` once per predictor and update (T_phi's, then
-  T_psi's), before its step: the batch holds the predictor's name, its
-  bootstrap and the other encoder's target latent, and readers of each
-  member's predictions and of the hidden features its output layer reads.
-  A `critic_objective` replaces both predictors' regression loss, and
-  `optimizer_settings`' `"critic"` reaches their optimisers
-  (`PREDICTOR_OUTPUT_BIAS` names their output bias for `rate_scales`).
-  Without extensions it trains bit for bit as before. The predictors are a
-  new algorithm capability, `vector_critic`, which gives a run `critic`;
-  `CriticDiagnostics`, `BiasVoreDecomposition`, `MCPretrain` and `EVarEst`,
-  which read or fit one value per row, now need the new run capability
-  `value_critic` (a `q_critic` or a `v_critic`) instead, so every agent
-  takes them as before and TD-JEPA refuses them.
-  `ajax.latent.losses.latent_td_target` and `latent_regression_loss` are
-  `latent_td_loss`'s two halves.
-
-- **`train(..., checkpoint_path=path)` saves the run as it goes and on
-  SIGINT or SIGTERM.** Every `checkpoint_every` seconds (15 minutes) the
-  call saves its state and evaluations over the one file at `path` and goes
-  on; on Ctrl-C, a stopped job or a reboot it saves within about a second and
-  raises `ajax.interrupt.TrainingInterrupted`. The same call made again
-  resumes and returns what the uninterrupted call returns, then removes the
-  file. A second signal stops at once. Training runs in pieces of about
-  a second for this, the evaluations on their ticks. It takes no
-  `runs_at_once` or `devices` (Checkpoints and resuming).
-- **A run on a Gymnasium environment resumes.** Training on
-  `"gymnasium:<task>"` refused a saved state, whose copies' simulators live
-  in Python. Each train call now ends by saving, in the environment state's
-  new `saved` bytes, what every training copy's next step reads: its
-  wrappers' counters (TimeLimit's elapsed steps), its generator, and MuJoCo's
-  integration state (`mj_getState`) with the state before its last step. A
-  resume puts them back first and replays that step, so the quantities
-  MuJoCo derives (Ant's reward reads its torso position before stepping)
-  are the uncut run's too. A run cut, checkpointed and resumed on Hopper or
-  Ant computes the uncut run's evaluations and state exactly, and
-  `benchmarks/mujoco_curves.py train --side gymnasium` now runs in chunks.
-- **A resumed run of several seeds runs the fresh run's program.** A
-  resume handed every leaf of the state back batched per seed, while a
-  fresh run keeps the leaves its seeds share (step and Adam counts)
-  unbatched; the two programs rounded apart by an ulp, which training
-  amplified. SAC resumed exactly at `learning_starts` on Hopper returned
-  216 where the uninterrupted run returned 202, 5,000 steps later. A resume
-  now hands the leaves equal on every seed back unbatched, and SAC's split
-  runs match the uninterrupted run bit for bit. Fresh runs are unchanged;
-  a run of one seed resumes as before.
-- **`benchmarks/mujoco_curves.py train` checkpoints its runs.** It trains in
-  chunks of `--chunk` steps (100,000 by default), saving the state after
-  each; the same command run again after an interruption goes on from the
-  last chunk saved. `--max-chunks N` stops after N chunks with exit code 3.
-  `agent_suite.AjaxTrainer` now takes the agent it trains instead of a
-  benchmark label.
-- **A replay agent can take several gradient steps per tick.** Every agent
-  on a replay (SAC, TD3, TQC, CrossQ, REDQ, ASAC, RVI-SAC, IQL, DQN, DAgger,
-  TD-JEPA) takes `gradient_steps` (default 1): the updates on each tick that
-  trains, each on a batch sampled for it, as Stable-Baselines3's
-  `gradient_steps`, and with one environment the replay ratio of the
-  high-ratio methods. `gradient_steps_repeat="critic"` leaves the actor and
-  the temperature out of all but the tick's last update, so the critics step
-  `gradient_steps` times and the actor once, as in REDQ. The default trains
-  as before.
 - **Every number an agent or an extension takes sweeps unless its class
-  says why not.** A field annotated `float` (or a float or a schedule) joins
-  `train(sweep=...)` with no declaration; one that cannot sweep is listed in
-  `unsweepable` with the reason a refusal gives. Bools, ints and
-  `Optional` settings stay declared, since each needs code before it can
-  vary. This adds APO's `ent_coef`, `clip_range` and `alpha`, ASAC's `p_0`,
-  PQN's `epsilon_end`, TQC's `gamma` and 13 numbers of 7 extensions
-  (`ConservativeQ.alpha`, `ResetCost.gain` and others). APG, DreamerV3,
-  TD-MPC2 and TD-JEPA say once why they take no sweep (`refuses_sweeps`).
-- **`train` checks a sweep by tracing its members before compiling them.**
-  A swept field must trace as a number, reach what the members train, and
-  leave nothing of the value the agent was built with in their program;
-  otherwise `train` refuses it before training and says which of the three
-  failed. This catches a value construction keeps in a configuration no
-  declaration foresaw, as an n-step replay keeps `gamma`. It takes well
-  under a second for the agents on the shared loop. A resumed sweep is not
-  checked again.
-- **CHEQ draws a row's masks from its place in the replay, not its
-  values.** The masks were drawn from the bits of the row's values, so a
-  value one rounding step apart drew other masks. A sweep member's rows
-  round apart from its separate run's, so every sweep with CHEQ in the
-  stack trained apart from its separate runs, whatever it varied (the
-  critics' Adam second moments 252 apart within 64 steps). A sampled row
-  now carries its slot (`replay_slots` in the critic-loss batch), and
-  `CHEQ.scale_rate` sweeps. A CHEQ run draws other masks than before, so
-  its numbers change.
+  says why not.** Fields annotated `float` join `train(sweep=...)` with no
+  declaration, and a refusal gives the reason listed in `unsweepable`. An
+  extension's fields are named `"<class>.<field>"`:
+  `sweep={"MEW.speed": [1e-6, 1e-4]}`.
+- **Implementation details sweep too**, on every agent of the shared loop:
+  `adam_eps`, `max_grad_norm`, `normalize_observations`,
+  `normalize_rewards` and two new settings. `bootstrap_truncations=False`
+  stores a time limit as a termination, as ppo2 and CleanRL do, and
+  `torch_linear_init=True` starts every layer as torch's `nn.Linear`. PPO
+  adds `clip_value_loss`, `normalize_advantage` and `observation_clip`.
+  On/off settings take 0 and 1, and a bound's "none" is `inf`.
+- **`train` checks a sweep before compiling it.** A swept field must trace
+  as a number, reach what the members train, and leave nothing of the
+  agent's own value in their program. Otherwise `train` refuses it and says
+  which of the three failed.
 
-- **A replay agent's run in calls compiles its programs once.** SAC, TD3,
-  DQN and every agent on the shared replay size their replay for the run's
-  horizon (`total_timesteps`), as DreamerV3 and TD-MPC2 already did: a run
-  trained in resumed calls allocates the replay in its first call and never
-  grows it. Each call then has the same shapes, so from the second resumed
-  call on its training and evaluation programs load from the compile cache
-  instead of compiling. For a small SAC on a CPU, a call's compiling fell
-  from 1.24 s to 0.24 s. No call copies the replay into a longer one any
-  more, which lowered the GPU's peak for 30 SAC seeds on Hopper at 270,000
-  steps from 2.15 to 1.46 GB. A run told a far horizon now holds that
-  horizon's replay from its first call; a run whose horizon is its call's
-  end is unchanged. The numbers are the same.
-- **A replay agent can keep its replay in host memory.** With
-  `replay_on_host=True` (SAC, TD3, DQN and every agent on the shared
-  replay), the replay's rows live in pinned host memory, as DreamerV3's
-  `replay_on_host` keeps its latents: each update's batch is drawn from the
-  same rows with the same keys and copied to the device, so a run trains to
-  the same numbers, bit for bit, and the device holds the working set only.
-  For 30 SAC seeds on Hopper at 270,000 steps on an L40S, the GPU held
-  0.32 GB and peaked at 0.45 GB, against 1.25 and 2.15 GB, for 2% more
-  time ([Performance](docs/guide/performance.md#the-replay-in-host-memory)).
-  A resumed run moves its replay where the agent keeps it. Off by default;
-  a run without it is unchanged.
-- **An extension can replace the critics' loss.** A new phase,
-  `critic_objective(predictions, targets)`, puts an extension's regression
-  loss in place of the critics' mean squared error on SAC, TD3, CrossQ and
-  PPO; each agent keeps its own factors around it (TD3's sum over its
-  critics, PPO's `vf_coef * 0.5`). A stack holds one such extension, and
-  PPO takes one only with `clip_value_loss=False`. Every run without one is
-  unchanged.
-- **The critic objective reads its extension's state and context:**
-  `critic_objective(predictions, targets, ext_state, context)`. The agent
-  binds it once per update, before the critic's step
-  (`ExtensionStack.bind_critic_objective`), so it reads the state as the
-  previous update left it, which its `on_target` may then update, and the
-  collector's step: a schedule, a temperature or a dual on the loss's
-  weights. It replaces the two-argument form and the stack's
-  `critic_objective` property, neither of them released.
-- **The critics' residual is logged.** SAC, TD3, CrossQ, RVI-SAC and PPO
-  log `value/residual_mean`, the mean of `Q(s, a) - target` (signed: an
-  overestimate is positive), and `value/residual_var`, each critic's
-  variance of it over the batch, averaged over the critics
-  (`ajax.agents.diagnostics.regression_residual`). Training is unchanged.
-- **A learning-rate scale per parameter path.** `OptimizerConfig.rate_scales`
-  holds `(path suffix, scale)` pairs: the parameters whose path ends with a
-  suffix step at the rate times its scale, and `0` freezes them.
-  `ajax.networks.utils.CRITIC_OUTPUT_BIAS` names the critic's value-layer
-  bias, `(num, 1)` in an ensemble, which `vector_learning_rate` does not
-  reach. A suffix no parameter has is refused. Networks build their
-  optimisers with `ajax.networks.utils.tx_from_config`; nothing changes
-  without scales.
-- **An extension can set its networks' optimisers.** A new phase,
-  `optimizer_settings()`, returns `OptimizerConfig` fields per network,
-  `{"critic": {"eps": 1e-3}}` or the critic's `rate_scales`, applied to
-  that network alone over the agent's reference, as `network_settings`
-  sets the networks. Every agent but TD-JEPA and the world models, whose
-  optimisers are their own, runs it; a network the agent lacks is refused.
-- **EVarEst** (`ajax.extensions.evarest.EVarEst`): the critics regress by
-  `alpha * bias^2 + (1 - alpha) * variance` of each critic's residuals
-  (Berthelot et al., EWRL 2025), with `alpha = 0` (AVEC's residual
-  variance) allowed. `scaling="twice"`, the default, trains `2 L(alpha)` as
-  the authors' code did; `"over_alpha"` trains the paper's written
-  `L(alpha) / alpha`. `EVarEst.alpha` sweeps in one program. Unlike
-  `BiasVorePenalty`, each critic of an ensemble has its own bias and
-  variance, and on PPO the loss sits inside `vf_coef`.
-- **Extensions' fields sweep in one program.** `train`'s `sweep` takes an
-  extension's sweepable fields as `"<class>.<field>"`, beside the agent's:
-  `sweep={"MEW.speed": [1e-6, 1e-4]}`. An extension opts its fields in with
-  a `sweepable` class attribute; `MEW.speed` and `KernelRepulsion.coef` are
-  the first. Each configuration's values pass the extension's own checks
-  before training.
-- **Implementation details sweep in one program, for every agent.** `train`'s
-  `sweep` now varies, on every agent of the shared training loop, `adam_eps`
-  (now a setting of each agent, at its reference value), `max_grad_norm`,
-  `normalize_observations`, `normalize_rewards` and two new settings:
-  `bootstrap_truncations` (default `True`; `False` stores a time limit as a
-  termination, as ppo2 and CleanRL read gym's) and `torch_linear_init`
-  (default `False`; `True` starts every layer as torch's `nn.Linear`, as SB3
-  with `ortho_init=False`). PPO also sweeps `clip_value_loss`,
-  `normalize_advantage` and `observation_clip`. On/off settings take 0 and 1
-  (a sweep now accepts `True` and `False`), and a bound's "none" is `inf`.
-  Each member trains as its separate run, up to floating-point rounding, and
-  a sweep over these resumes from its state. A normaliser can be switched
-  off per configuration only on an agent built with it on. The defaults and
-  every run without a sweep are unchanged.
-- **More seeds train faster on large images.** Seeds batched together run
-  a large convolution as one dense convolution per seed, not one grouped
-  convolution, and compute a gradient holding one a seed at a time. On
-  octax's games with 50 seeds on an L40S, PPO went from 53,000 to 97,000
-  env steps a second and PQN from 60,000 to 120,000. MinAtar's network
-  keeps its batched program. The actor while it acts and PPO's values of a
-  rollout run one seed at a time too, which took PPO with 50 seeds a further
-  5% to 102,000 and PQN 2% to 123,000.
-- **gSDE, as Stable-Baselines3's `use_sde=True`:** the `GSDE(sample_freq=n)`
-  extension gives PPO, APO and REINFORCE state-dependent exploration noise,
-  each env's noise matrix kept for `n` steps of a rollout. Extensions gain
-  two phases for it, `network_settings` and `action_noise_key`.
-- **Actions in the environment's units:** PPO and REINFORCE take
-  `action_units="env"`, which sends the Gaussian's sample to the
-  environment clipped to its box instead of mapping `[-1, 1]` onto it, as
-  Stable-Baselines3 does. The default, `"unit"`, is unchanged.
-- **Clearer names for shared training helpers.** `ajax.schedule.at` is now
-  `schedule_value_at`; the extensions' `apply_on_target` (on
-  `ExtensionStack` and in `ajax.agents.update_steps`) is now
-  `adjust_value_targets`; in `ajax.agents.minibatch`, `RolloutSplit`,
-  `choose_rollout_split`, `check_rollout_split` and `run_epochs` are now
-  `MinibatchScheme`, `choose_minibatch_scheme`, `check_minibatch_scheme` and
-  `train_on_minibatches_for_epochs`; `ajax.networks.sharing.with_critic_encoder`
-  is now `use_critic_encoder`, and `ajax.agents.recurrent.predict_value_in_pieces`
-  is now `predict_value_in_chunks`. For the soft actor-critics,
-  `ajax.controller.make_scored_actions` and `ScoredActions` are now
-  `executed_action_maps` and `ExecutedActionMaps`, whose maps are `at_obs`
-  and `at_next_obs` (`TrainContext.make_scored_actions` is now
-  `executed_action_maps` too), and
-  `ajax.agents.temperature.keep_actor_then_update_temperature` is now
-  `apply_actor_step_when_due_then_update_temperature`. The old names still work, with a
-  warning, and go in a later release. Upgrade note: `compute_rollout_values` takes
-  `num_minibatches` instead of `pieces` and chooses itself whether to value
-  the rollout in chunks (only a critic with a convolution does), and
-  `predict_value_in_chunks` takes `num_chunks` instead of `pieces`.
-- **Every agent's source reads as the algorithm.** Each agent's main file,
-  `ajax/agents/<Agent>/<Agent>.py`, keeps the hyperparameters and the
-  algorithm: its initial state, its update and the steps and losses in it.
-  What the agent shares with others (the families it belongs to, its
-  declarations, how its settings reach the networks and optimisers, its
-  checks, state and metrics) is in `wiring.py` beside it, and its presets in
-  `presets.py`. Every name still imports from `ajax.agents.<Agent>.<Agent>`.
-  Each agent's page lists where its defaults come from. No agent's
-  behaviour changes.
-- **octax:brix is back in the speed comparison**, timed again with these
-  changes on octax 0.1.1, as Ajax's `octax` extra installs it.
+### Statistics and hyperparameter search
+
+- **`ajax.stats`: the IQM and bootstrap intervals over seeds**, as rliable
+  reports them (Agarwal et al., NeurIPS 2021): `iqm`, `interval` for one
+  arm, and `paired_difference` for arms trained on the same seeds.
+- **Experimental: `ajax.hpo`, hyperparameter search on few, wide
+  processes.** It has been validated on PPO CartPole only, and its API may
+  change in any release.
+  - `hpo.search` runs Hyperband's brackets (Li et al., JMLR 2018) over
+    candidates BOHB proposes (Falkner et al., ICML 2018), each bracket one
+    sweep, narrowed as it cuts.
+  - `hpo.search_funnel` searches wide on few seeds and spends more on the
+    best, shared by one worker per GPU.
+  - `hpo.confirm` tests the pick against baselines on fresh seeds, and
+    `hpo.pilot` measures whether a task's early ranks foretell its final
+    ones.
+
+  Both searches restart from their last save
+  ([Hyperparameter search](docs/guide/hyperparameter-search.md)).
+
+### Agents
+
+- **FB: forward-backward representations** (Touati and Ollivier, NeurIPS
+  2021; Touati, Rapin and Ollivier, ICLR 2023). `ajax.FB` learns offline,
+  from transitions without rewards, a policy for every task vector. The
+  vector of a reward comes from `agent.infer_task` (for the policy) or
+  `agent.reward_vector` (for values). Its updates match the authors' code to
+  float32 rounding; no learning results are recorded yet.
+- **A replay agent can take several gradient steps per tick:**
+  `gradient_steps`, as Stable-Baselines3's. With
+  `gradient_steps_repeat="critic"` the actor and the temperature step only
+  on the tick's last update, as in REDQ.
+- **Actions in the environment's units.** PPO and REINFORCE take
+  `action_units="env"`, which clips the Gaussian's sample to the
+  environment's box, as Stable-Baselines3 does, instead of mapping
+  `[-1, 1]` onto it.
+- **Breaking: `APG.contextual_controller` follows its reference's code in
+  three more places** (Busetto et al., 2024). It descends that code's loss
+  (`objective="reference_mse"`, a new setting of APG), its transformer uses
+  the exact GELU, and its PID has no derivative term at an episode's first
+  step. Plain APG is unchanged.
+- **The critics' residual is logged**, as `value/residual_mean` (positive
+  for an overestimate) and `value/residual_var`, by SAC, TD3, CrossQ,
+  RVI-SAC and PPO.
+- **More updates checked against their originals:** DQN (CleanRL),
+  REINFORCE (Spinning Up), IQL (the authors' code) and DAgger's fit
+  (`imitation`) match to float32 rounding on the updates recorded.
+
+### Extensions
+
+- **EVarEst** (Berthelot et al., EWRL 2025): the critics regress on
+  `alpha * bias^2 + (1 - alpha) * variance` of their residuals; `alpha=0` is
+  AVEC's residual variance.
+- **gSDE**: `GSDE(sample_freq=n)` gives PPO, APO and REINFORCE
+  state-dependent exploration noise, as Stable-Baselines3's `use_sde=True`.
+- **An extension can replace the critics' loss.** The phase
+  `critic_objective(predictions, targets, ext_state, context)` takes the
+  place of the regression loss of SAC, TD3, CrossQ, RVI-SAC, DQN, PPO and
+  TD-JEPA. A stack holds one such extension, and PPO takes one only with
+  `clip_value_loss=False`.
+- **An extension can set its networks' optimisers**, with the phase
+  `optimizer_settings()`. `OptimizerConfig.rate_scales` scales the learning
+  rate of the parameters under a path, and 0 freezes them.
+- **Extensions reach TD-JEPA's predictors** as they reach SAC's critics.
+  They are a new capability, `vector_critic`; extensions that read one value
+  per row now need `value_critic`.
+- **A replay row can keep the distribution its action was drawn from.** An
+  extension asks for `behaviour_loc`, `behaviour_log_scale` and
+  `behaviour_log_prob` through `buffer_fields`, on SAC, ASAC, RVI-SAC, REDQ,
+  CrossQ and TQC.
+- **Breaking: CHEQ draws a row's masks from its place in the replay**, not
+  from its values. One rounding step in a value drew other masks, so a sweep
+  with CHEQ trained apart from its separate runs.
+
+### Environments and logging
+
+- **An environment can vary with the run's seed.** A task defining
+  `for_seed(self, seed)` trains and evaluates each run on its own variant,
+  the same alone or packed with other seeds ("A task per seed" in the
+  environments guide).
+- **A run under labd reports its progress:** with `LAB_PROGRESS` set,
+  `train` writes its share done to that file.
+
+### Fixes
+
+- RVISAC crashed at its first update with `centering=ReferencePoint(...)`.
+
+### The code's layout and names
+
+- **Every agent's source reads as the algorithm.** `<Agent>.py` keeps the
+  hyperparameters, the initial state, the update and its losses. What agents
+  share is in `wiring.py` beside it, and presets are in `presets.py`. The
+  agents' classes and functions still import from
+  `ajax.agents.<Agent>.<Agent>`, and each agent's page lists where its
+  defaults come from.
+- **Clearer names for shared training helpers.** The old names are listed
+  below; they still work, with a warning.
+
+### Upgrading from 0.8.0
+
+Agents not named below train to the same numbers as in 0.8.0 from the same
+seed, but for float32 rounding on large images (octax's) and in runs of
+several seeds resumed part-way. Their 0.8.0 checkpoints resume.
+
+- **CHEQ's results change**: it draws other masks. *What to do:* compare
+  runs of this version, and run baselines with CHEQ again. No setting brings
+  the old masks back.
+- **`APG.contextual_controller`'s results change**: another loss, the exact
+  GELU and no derivative term at an episode's first step. *What to do:*
+  - `objective="return"` descends 0.8.0's loss, and
+    `pid=PIDHeadConfig()` (`ajax.modules.pid_head`) keeps its PID.
+  - The GELU has no argument here. Plain APG with
+    `memory=MemoryConfig(..., gelu_approximate=True)`, the default there,
+    keeps 0.8.0's.
+  - A controller trained by 0.8.0 loads, its parameters unchanged, but acts
+    slightly differently with the exact GELU.
+- **A replay's state has another layout.** It keeps no `next_obs` of its own,
+  and MinAtar's images are packed. *What to do:*
+  - Code that reads `buffer_state.experience["next_obs"]` or the images
+    reads `ajax.buffers.utils.whole_rows(buffer_state)`, or passes
+    `replay_final_share=None` to keep `next_obs` stored.
+  - A 0.8.0 checkpoint resumes as it is: the restore moves it to the new
+    layout, or keeps `next_obs` where `replay_final_share=None`. A
+    checkpoint saved by 0.9.0 does not load in 0.8.0.
+  - On an environment with no declared time limit, set `replay_final_share`
+    to 1 / its limit in agent steps. That also silences the warning.
+  - If a run stops because its final observations overflowed, pass the share
+    the error names. With `checkpoint_path`, the same call then resumes from
+    the last save.
+- **Changed signatures:**
+  - `ajax.agents.recurrent.compute_rollout_values` takes `num_minibatches`
+    instead of `pieces`, and itself chooses whether to value the rollout in
+    chunks (only a critic with a convolution does).
+  - `ajax.extensions.cheq.row_masks` takes `slots`, the rows' places in the
+    replay, instead of `rows`.
+  - `PPO.minibatch_step` takes `minibatch_scheme` instead of `split`.
+  - TD-JEPA's `compute_representation_losses` takes `targets` and
+    `objective` instead of `target` and `discount`.
+  - The `ValueAuxiliaries` of SAC, TD3, RVISAC and PPO, and
+    `ajax.agents.critics.CoreCriticAux`, need `residual_mean` and
+    `residual_var`. An agent that builds one itself passes them on from the
+    critic loss's.
+- **Removed:** `ajax.agents.minibatch.observations_as_read`
+  (`train_on_minibatches_for_epochs` now reads the observations back itself)
+  and `ajax.extensions.centering.reference_scorer` (use
+  `ajax.agents.centering.reference_reader`).
+- **Extensions of your own:** one that requires the capability `critic` and
+  reads one value per row should require `value_critic`, since `critic` now
+  includes TD-JEPA's vector predictors.
+- **Renamed, the old name working with a `FutureWarning`** until a later
+  release:
+
+  | Module | 0.8.0 | 0.9.0 |
+  | --- | --- | --- |
+  | `ajax.schedule` | `at` | `schedule_value_at` |
+  | `ajax.agents.update_steps`, `ExtensionStack` | `apply_on_target` | `adjust_value_targets` |
+  | `ajax.agents.minibatch` | `RolloutSplit` | `MinibatchScheme` |
+  | | `choose_rollout_split` | `choose_minibatch_scheme` |
+  | | `check_rollout_split` | `check_minibatch_scheme` |
+  | | `run_epochs` | `train_on_minibatches_for_epochs` |
+  | `ajax.networks.sharing` | `with_critic_encoder` | `use_critic_encoder` |
+  | `ajax.agents.recurrent` | `predict_value_in_pieces(pieces=)` | `predict_value_in_chunks(num_chunks=)` |
+  | `ajax.controller`, `TrainContext` | `make_scored_actions` | `executed_action_maps` |
+  | `ajax.controller` | `ScoredActions` | `ExecutedActionMaps` |
+  | `ajax.agents.temperature` | `keep_actor_then_update_temperature` | `apply_actor_step_when_due_then_update_temperature` |
+
+  Two of them changed more than their name. `ExecutedActionMaps`' fields are
+  `at_obs` and `at_next_obs`, where `ScoredActions` had `map_actions` and
+  `map_next_actions`; the old field names are gone.
+  `train_on_minibatches_for_epochs` takes `cut_into_minibatches` and
+  `gradient_step` as keywords, where `run_epochs` had `minibatches` and
+  `step`, and it adds an `entropy_key` to each minibatch.
 
 ## 0.8.0
 

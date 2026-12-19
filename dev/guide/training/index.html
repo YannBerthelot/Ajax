@@ -3720,7 +3720,9 @@ is <code>jax.tree.map(lambda x: x[i], state)</code>.</p>
 is, and so do libraries that expect a row per run, such as
 <a href="https://github.com/google-research/rliable">rliable</a>.</p>
 <p>A seed gives the same run on the same machine and library versions. Two
-programs compiled apart, or on other hardware, may round differently.</p>
+programs compiled apart, or on other hardware, may round differently, and
+so may one seed in a program of many seeds and in a program of a few
+(<a href="#hyperparameter-sweeps">Hyperparameter sweeps</a> says why).</p>
 <h3 id="hyperparameter-sweeps">Hyperparameter sweeps<a class="headerlink" href="#hyperparameter-sweeps" title="Permanent link">&para;</a></h3>
 <p><code>sweep</code> trains several configurations of the agent in the same program,
 each with every seed:</p>
@@ -3775,9 +3777,20 @@ each with every seed:</p>
 <p>The sweep compiles once. Each member trains as its separate run would, up
 to floating-point rounding, which grows over a run as it does between two
 machines: on CrossQ, which has no target network to damp it, the two can
-part visibly within a hundred updates. To tell whether one configuration
-beats another, give each one's per-seed scores (<code>returns[:, -1]</code> above) to
-the tests of <a href="../comparing-agents/">Comparing agents</a>.</p>
+part visibly within a hundred updates. The rounding also depends on how
+many members the program holds, because XLA picks some of its kernels by
+array size: on a CPU, it hands a sum of 4,096 numbers or more to the
+YNNPACK library, which adds them in another order
+(<a href="../performance/#many-mjx-simulations-at-once-on-a-cpu">Performance</a>).
+PPO with gSDE on Pendulum, with 4 environments, sums its exploration noise
+over members x environments x 64 features. From 16 members, seeds 0 and 1
+end one update 2e-3 away from the same seeds in a program of two, in a
+sweep and in a run of 16 seeds alike, and the rollouts that follow widen
+the gap. To compare a member with its separate run, run both with that
+page's flag, which keeps every sum in XLA's own loops: in that run they
+then agreed to 7e-12. To tell whether one configuration beats another, give
+each one's per-seed scores (<code>returns[:, -1]</code> above) to the tests of
+<a href="../comparing-agents/">Comparing agents</a>.</p>
 <p>An agent of your own lists the fields a sweep may vary in a <code>sweepable</code>
 class attribute, inheriting its base classes', and refuses an inherited one
 in <code>unsweepable</code>, with its reason. A field qualifies when a member changing

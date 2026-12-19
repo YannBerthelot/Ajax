@@ -261,6 +261,19 @@ def agent_episode_length(
     return sim_steps // action_repeat
 
 
+def shortest_time_limit(env: EnvType, env_params: Optional[EnvParams]) -> Optional[int]:
+    """The fewest agent steps after which env's time limit cuts an episode
+    (per-env params may hold several limits); None where it declares none."""
+    if get_env_type(env) == "brax":
+        limit = getattr(env, "episode_length", None)
+    else:
+        params = env_params if env_params is not None else env.default_params
+        limit = getattr(params, "max_steps_in_episode", None)
+    if limit is None:
+        return None
+    return int(np.min(np.asarray(limit))) // env_action_repeat(env)
+
+
 def _action_bounds(
     env: EnvType, env_params: Optional[EnvParams], n_envs: Optional[int] = None
 ) -> Optional[tuple[jax.Array, jax.Array]]:

@@ -366,20 +366,69 @@ def read_rows(buffer_state: Any, rows: jax.Array) -> dict:
     return unpack_rows(buffer_state, {**fields, "next_obs": next_obs})
 
 
-def check_final_observations(buffer_state: Any, share: Optional[float]) -> None:
-    """Raise when a run's rows needed more final observations than its
-    replay keeps: some of its batches then read wrong next observations."""
+#: Where a replay sizes its own share of final observations
+#: (automatic_share): the least share, the room it leaves over one time limit
+#: after another, and the share past which rows keep next_obs whole.
+LEAST_SHARE, SHARE_MARGIN, MOST_SHARE = 0.02, 2.0, 0.1
+
+
+def automatic_share(time_limit: Optional[int]) -> Optional[float]:
+    """The share of a ring's rows to keep final observations for on an env
+    whose time limit cuts an episode every time_limit rows at most. None, next_obs
+    stored whole: no limit known, or one so short (under 20 steps) that the
+    final observations, which stay on the device, would cost too much."""
+    if time_limit is None or time_limit < 1:
+        return None
+    share = max(LEAST_SHARE, SHARE_MARGIN / time_limit)
+    return share if share <= MOST_SHARE else None
+
+
+def check_final_observations(buffer_state: Any) -> None:
+    """Raise once a replay's rows needed more final observations than it
+    keeps: its batches may then read wrong next observations. It waits for
+    the state. Reads it through callbacks: the training loop calls it
+    between its chunks, under the seeds' vmap."""
     if not stores_obs_once(buffer_state):
         return
-    if bool(jnp.any(buffer_state.finals.overflow)):
-        raise ValueError(
-            "More of this run's replay rows ended an episode early (a time"
-            " limit, a dataset's terminal row) than the replay keeps final"
-            f" observations for (replay_final_share={share} of its rows), so"
-            " some next observations were overwritten: this call's result is"
-            " refused. Raise replay_final_share and resume from the last saved"
-            " state."
-        )
+    overflowed: list = []
+    jax.debug.callback(
+        lambda x: overflowed.append(np.any(x)), buffer_state.finals.overflow
+    )
+    jax.effects_barrier()
+    if not any(overflowed):
+        return
+    rows = buffer_state.experience
+    held, kept = rows["truncated"].shape[-2], buffer_state.finals.owner.shape[-1]
+
+    def flagged(name: str) -> jax.Array:
+        flags = rows[name]
+        if is_on_host(flags):
+            flags = jax.device_put(flags, jax.memory.Space.Device)
+        return flags[..., 0] > 0
+
+    cut = jnp.sum(flagged("truncated") & ~flagged("terminated"), axis=-1)
+    written = jnp.where(buffer_state.is_full, held, buffer_state.current_index)
+    rates: list = []
+    jax.debug.callback(
+        lambda cut, written: rates.append(
+            np.max(np.maximum(np.max(cut, axis=-1), kept + 1) / written)
+        ),
+        cut,
+        written,
+    )
+    jax.effects_barrier()
+    # Half as much again: the rows to come may end episodes more often.
+    enough = math.ceil(150 * max(rates)) / 100
+    advice = "None (each row then stores its next_obs)"
+    if enough <= 0.5:
+        advice = f"{enough} or more, or {advice}"
+    raise ValueError(
+        f"This run's replay keeps final observations for {kept} of its {held} rows"
+        " per env, and its episodes were cut (a time limit, the env's own"
+        " truncation) more often than that: some next observations were"
+        " overwritten, so the run stops. Pass replay_final_share="
+        f"{advice}. A run saved before this (checkpoint_path) resumes with it."
+    )
 
 
 def clipped_observations(buffer_state: Any) -> Optional[np.ndarray]:

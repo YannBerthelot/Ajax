@@ -79,6 +79,7 @@ from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
 from ajax.buffers.successors import (
+    automatic_share,
     check_final_observations,
     warn_clipped_observations,
 )
@@ -91,6 +92,7 @@ from ajax.buffers.utils import (
     min_replay_rows,
     placed_replay,
     with_final_room,
+    with_whole_next_obs,
 )
 from ajax.controller import (
     ExecutedActionMaps,
@@ -106,6 +108,7 @@ from ajax.environments.utils import (
     get_env_type,
     get_raw_env,
     get_state_action_shapes,
+    shortest_time_limit,
     steps_in_python,
 )
 from ajax.evaluate import ValueEstimate, policy_returns
@@ -1447,9 +1450,16 @@ class ReplayAgent(
             episode a time limit cut, a dataset's terminal row) keep theirs
             among final observations kept for this share of the ring's rows
             (and for every row of a ring of at most 4096 rows per env).
-            Its batches are those of a replay storing next_obs whole; a run
-            whose rows need more final observations is refused at the end
-            of its call. None: each row stores its next_obs.
+            Its batches are those of a replay storing next_obs whole. None:
+            each row stores its next_obs. "auto" takes the share from the
+            env's time limit: twice what it can need, at least 0.02; and
+            None where no limit bounds the need or little memory would be
+            saved (no time limit or one under 20 steps, an agent keeping
+            terminal observations, a dataset in the replay). Only an env
+            that truncates episodes by itself, well before its limit, can
+            need more: the run then stops at the end of the chunk (the ticks
+            between two evaluations or saves; a call with neither, at its
+            end), naming a share that is enough.
         replay_obs_decimals: An exploratory option, off by default: the
             replay keeps float observations rounded to this many decimal
             places, as int16, read back as float32, so their rows take half
@@ -1477,7 +1487,7 @@ class ReplayAgent(
     gradient_steps: int = 1
     gradient_steps_repeat: Literal["update", "critic"] = "update"
     replay_on_host: bool = False
-    replay_final_share: Optional[float] = 0.02
+    replay_final_share: Union[float, None, Literal["auto"]] = "auto"
     replay_obs_decimals: Optional[int] = None
     replay_obs_float16: bool = False
     replay_obs_clip: Optional[float] = None
@@ -1600,6 +1610,13 @@ class ReplayAgent(
             raise ValueError(
                 f"gradient_steps is at least 1, got {self.gradient_steps}."
             )
+        share = self.replay_final_share
+        in_range = type(share) in (int, float) and 0 < cast(float, share) <= 1
+        if not (in_range or share in (None, "auto")):
+            raise ValueError(
+                "replay_final_share is 'auto', None or a share of the replay's rows"
+                f" in (0, 1], got {share!r}."
+            )
         repeat = self.gradient_steps_repeat
         if repeat not in ("update", "critic"):
             raise ValueError(
@@ -1648,6 +1665,24 @@ class ReplayAgent(
     def make_replay_buffer(self) -> BufferType:
         return get_buffer(self.buffer_size, self.batch_size, self.n_envs)
 
+    def final_share(self, offline: bool = False) -> Optional[float]:
+        """replay_final_share as a number, or None, next_obs stored whole;
+        offline: the call trains on a dataset. A collected row keeps a final
+        observation where a time limit cut its episode (bootstrap_obs), and
+        with keeps_terminal_obs at each termination, which nothing bounds,
+        as nothing bounds a dataset's."""
+        extensions = self.extension_stack.extensions
+        if any(e.rewrites_last_observation for e in extensions):
+            return None
+        if self.replay_final_share != "auto":
+            return self.replay_final_share
+        if offline or any(e.writes_dataset_rows for e in extensions):
+            return None
+        if self.keeps_terminal_obs:
+            return None
+        env_args = self.env_args
+        return automatic_share(shortest_time_limit(env_args.env, env_args.env_params))
+
     def sweepable_fields(self) -> frozenset[str]:
         # The share sizes the replay's arrays, which every member shares.
         fields: frozenset[str] = super().sweepable_fields()  # type: ignore[misc]
@@ -1665,7 +1700,7 @@ class ReplayAgent(
         # program) holds no values to read: the checks read a run's result.
         if any(isinstance(x, jax.core.Tracer) for x in jax.tree.leaves(replay)):
             return state, out
-        check_final_observations(replay, self.replay_final_share)
+        check_final_observations(replay)
         warn_clipped_observations(replay)
         return state, out
 
@@ -1713,11 +1748,14 @@ class ReplayAgent(
         ticks = 0 if offline else n_timesteps // self.n_envs
         wanted = self.replay_length(written + ticks)
         rows = size_ring(held, written, wanted, "buffer_size")
+        share = self.final_share(offline)
+        if share is None:
+            replay = with_whole_next_obs(replay)
         if rows != held:
-            replay = grow_replay(replay, rows, self.replay_final_share)
+            replay = grow_replay(replay, rows, share)
         # A converted checkpoint's store of final observations fits those
-        # it holds: it gets its share of the ring.
-        replay = with_final_room(replay, self.replay_final_share)
+        # it holds, an earlier run's its own share: it gets this one's.
+        replay = with_final_room(replay, share)
         if replay is collector.buffer_state:
             return state
         return state.replace(collector_state=collector.replace(buffer_state=replay))
@@ -1754,11 +1792,7 @@ class ReplayAgent(
             include_behaviour=BEHAVIOUR_FIELDS.intersection(fields),
             include_is_expert=stored,
             replay_on_host=self.replay_on_host,
-            replay_final_share=(
-                None
-                if any(e.rewrites_last_observation for e in loop.extensions)
-                else self.replay_final_share
-            ),
+            replay_final_share=self.final_share(loop.offline_data is not None),
             replay_obs_decimals=self.replay_obs_decimals,
             replay_obs_float16=self.replay_obs_float16,
             replay_obs_clip=self.replay_obs_clip,

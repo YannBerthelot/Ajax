@@ -505,9 +505,10 @@ def grow_replay(
 def with_final_room(buffer_state: Any, final_share: Optional[float]) -> Any:
     """buffer_state, a replay storing each observation once whose store of
     final observations is shorter than its ring keeps at final_share (a
-    checkpoint converted into the layout, a grown ring) lengthened to it,
-    each one where it was: the store's places after its last are free.
-    Host-side."""
+    checkpoint converted into the layout, a grown ring, a larger share)
+    lengthened to it. The free places open where the next one is written:
+    after the last one, before the oldest ones of a store that has wrapped,
+    whose rows then name them by their new places. Host-side."""
     if not stores_obs_once(buffer_state) or final_share is None:
         return buffer_state
     held, _ = count_replay_rows(buffer_state)
@@ -517,16 +518,46 @@ def with_final_room(buffer_state: Any, final_share: Optional[float]) -> Any:
     if extra <= 0:
         return buffer_state
 
-    def lengthen(values: jax.Array, fill: int) -> jax.Array:
-        widths = [(0, 0)] * jnp.ndim(values)
-        widths[axis] = (0, extra)
-        return jnp.pad(values, widths, constant_values=fill)
+    head = finals.head[..., None]
+    places = jnp.arange(finals.owner.shape[axis] + extra)
+    free = (places >= head) & (places < head + extra)
+    source = jnp.where(places < head, places, jnp.maximum(places - extra, 0))
 
+    def lengthen(values: jax.Array, fill: int) -> jax.Array:
+        wide = free.shape + (1,) * (jnp.ndim(values) - free.ndim)
+        moved = jnp.take_along_axis(values, source.reshape(wide), axis=axis)
+        return jnp.where(free.reshape(wide), jnp.asarray(fill, values.dtype), moved)
+
+    names = buffer_state.experience[FINAL_SLOT]  # 1 + the place, 0: none
+    renamed = np.asarray(names)
+    renamed = renamed + extra * (renamed > np.asarray(head)[..., None])
+    renamed = jax.device_put(renamed.astype(names.dtype), names.sharding)
     return buffer_state.replace(
+        experience={**buffer_state.experience, FINAL_SLOT: renamed},
         finals=finals.replace(
             values=lengthen(finals.values, 0), owner=lengthen(finals.owner, -1)
-        )
+        ),
     )
+
+
+def with_whole_next_obs(buffer_state: Any) -> Any:
+    """buffer_state, a replay storing each observation once, with each row's
+    next_obs in its ring instead. Host-side, before a resumed run whose
+    agent keeps no final observations."""
+    if not stores_obs_once(buffer_state):
+        return buffer_state
+    experience, finals = dict(buffer_state.experience), buffer_state.finals
+    names = np.asarray(experience.pop(FINAL_SLOT))[..., 0]
+    obs = np.asarray(experience["obs"])  # [..., n_envs, C, dim]
+    nexts = np.roll(obs, -1, axis=-2)
+    newest = (np.asarray(buffer_state.current_index) - 1) % obs.shape[-2]
+    newest = np.broadcast_to(newest[..., None], names.shape[:-1])[..., None, None]
+    np.put_along_axis(nexts, newest, np.asarray(finals.pending)[..., None, :], axis=-2)
+    *envs, slots = np.nonzero(names)
+    places = names[(*envs, slots)] - 1
+    nexts[(*envs, slots)] = np.asarray(finals.values)[(*envs, places)]
+    experience["next_obs"] = jax.device_put(nexts, experience["obs"].sharding)
+    return buffer_state.replace(experience=experience, finals=None)
 
 
 def placed_replay(buffer_state: Any, on_host: bool) -> Any:

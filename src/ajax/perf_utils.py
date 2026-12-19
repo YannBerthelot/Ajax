@@ -338,6 +338,7 @@ def build_chunked_train(
     loops: Optional[bool] = None,
     planned: Optional[PlannedTicks] = None,
     stop: Optional[StopRequest] = None,
+    check: Callable[[Any], None] = lambda _: None,
 ) -> Callable:
     """:func:`build_resumable_train`'s train with the evaluations between
     chunks of ticks, as Brax trains: the ticks up to the next one that
@@ -391,6 +392,10 @@ def build_chunked_train(
     piece the stop asks to stop after (a signal, a save due), its last tick
     ``stop.stopped_at``, the evaluation due on that tick done: a call
     resuming the state goes on as the run would have.
+
+    ``check(agent_state)`` reads the state after each chunk (each piece with
+    ``stop``), before its evaluation and before a save could take it: it
+    raises to end a run that is no longer sound.
 
     The train function has build_resumable_train's signature but ``shared``,
     and returns ``(agent_state, out)``. It is a Python loop over jitted
@@ -521,6 +526,7 @@ def build_chunked_train(
                     if stop is not None:
                         stop.begin()
                     agent_state, aux = trained(agent_state, cut_begin, cut_end, piece)
+                    check(agent_state)
                     length = cut_end - cut_begin + 1
                     stops = stop is not None and stop.trained(agent_state, length)
                     if cut_end in evaluates:

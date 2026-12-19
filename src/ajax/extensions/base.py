@@ -356,6 +356,10 @@ class Extension:
     #: then differs from the next row's, so the replay keeps next_obs whole
     #: (ReplayAgent.replay_final_share).
     rewrites_last_observation: ClassVar[bool] = False
+    #: Whether the extension writes a dataset's rows to the agent's replay
+    #: (PriorData), whose episodes may end anywhere: no time limit bounds the
+    #: final observations they need (ReplayAgent.replay_final_share's "auto").
+    writes_dataset_rows: ClassVar[bool] = False
 
     #: Whether the observation normaliser covers the columns :meth:`observe`
     #: appends (an expert's action, already in action units, stays raw).

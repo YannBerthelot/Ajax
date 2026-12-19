@@ -31,6 +31,7 @@ from ajax.buffers.utils import (
     grow_replay,
     init_buffer,
     whole_rows,
+    with_final_room,
 )
 from ajax.environments.create import build_env_from_id
 from ajax.state import EnvironmentConfig
@@ -214,10 +215,10 @@ def test_more_ends_than_final_observations_are_refused():
     add = jax.jit(add_rows)
     # 4096 rows' ends kept, the newest one pending: all still fit.
     once = add(once, _ending_rows(EVERY_ROW_UP_TO + 1, jax.random.PRNGKey(3)))
-    check_final_observations(once, 1e-6)
+    check_final_observations(once)
     once = add(once, _ending_rows(2, jax.random.PRNGKey(4)))
     with pytest.raises(ValueError, match="replay_final_share"):
-        check_final_observations(once, 1e-6)
+        check_final_observations(once)
 
 
 def test_a_small_ring_keeps_a_final_observation_for_every_row():
@@ -229,7 +230,30 @@ def test_a_small_ring_keeps_a_final_observation_for_every_row():
     add = jax.jit(add_rows)
     for wrap in range(3):
         once = add(once, _ending_rows(RING, jax.random.PRNGKey(wrap)))
-    check_final_observations(once, 1e-6)
+    check_final_observations(once)
+
+
+def test_a_wrapped_store_given_more_room_goes_on_where_it_writes(monkeypatch):
+    """A replay saved at one share resumes at a larger one once its store of
+    final observations has wrapped: catches room added at the store's end,
+    not where it writes next, whose next final observations overwrite the
+    oldest ones their rows still need, and rows left naming the old places."""
+    monkeypatch.setattr("ajax.buffers.successors.EVERY_ROW_UP_TO", 0)
+    rows = 40
+    buffer = get_buffer(rows, 4, 1)
+    stored = init_buffer(buffer, _env_args(1), rows_per_env=rows)
+    once = init_buffer(buffer, _env_args(1), rows_per_env=rows, final_share=0.1)
+    add = jax.jit(buffer.add)
+    # An end every 10 rows: 6 in 65 rows, the ring and the store of 4 wrapped.
+    for row in _stream(1, 65, tuple(range(9, 65, 10)), jax.random.PRNGKey(6)):
+        stored, once = add(stored, row), add(once, row)
+    check_final_observations(once)
+    once = with_final_room(once, 0.5)
+    _assert_same(whole_rows(once), dict(stored.experience))
+    for row in _stream(1, 10, tuple(range(10)), jax.random.PRNGKey(7)):
+        stored, once = add(stored, row), add(once, row)
+    check_final_observations(once)
+    _assert_same(whole_rows(once), dict(stored.experience))
 
 
 def test_a_replay_agent_s_train_traces_under_eval_shape():

@@ -2897,6 +2897,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.slots_of" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slots_of
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.get_buffer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3843,6 +3854,17 @@
     <span class="md-ellipsis">
       
         ring_slots
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.slots_of" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slots_of
       
     </span>
   </a>
@@ -4846,6 +4868,27 @@ split(key)[1], are fold_in(key, 1) under partitionable threefry).</p>
     <div class="doc doc-contents ">
 
         <p>Each slot's REPLAY_SLOT, [n_envs, C], laid out as the ring's rows.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.buffers.utils.slots_of" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">slots_of</span>
+
+
+<a href="#ajax.buffers.utils.slots_of" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">slots_of</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>ring_slots of the rows at flat indices env * C + slot, computed from
+them: building the whole ring's at every sample costs time with its length.</p>
 
 
     </div>

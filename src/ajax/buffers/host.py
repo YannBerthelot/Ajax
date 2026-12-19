@@ -1,10 +1,11 @@
 """Replay rings in host memory.
 
 A ring kept in pinned host memory sits in the state like any other array,
-and the training program reads and writes it in place: XLA runs the host
-ring's row writes, gathers and scatters on the CPU (its host offloading),
-the same operations on the same values, so the stored rows are bitwise those
-of a device ring, and the device holds only the working set. Every op picks
+and the training program reads and writes it in place: on a GPU, the host
+ring's row writes, gathers and scatters are GPU kernels that reach the
+pinned memory over PCIe, the same operations on the same values, so the
+stored rows are bitwise those of a device ring, and the device holds only
+the working set. Every op picks
 its side from the ring's own memory space, so a state restored onto the
 device still runs. DreamerV3's stored latents (``replay_on_host``) use these.
 """

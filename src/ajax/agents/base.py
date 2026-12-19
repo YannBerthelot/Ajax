@@ -1147,6 +1147,10 @@ class ActorCritic:
             # times, so two traces of one program could differ.
             agent = copy.copy(agent)
             agent.stops_on = None
+            # Its updates gated, not planned: a call that ends before its
+            # first update (a resume's n_timesteps=0 skeleton) plans none, and
+            # every setting only an update reads would look unused.
+            agent.plans_ticks = False
             run = agent._make_member_runner(True, call_options, train_options)
 
             # The values last: the program's inputs past the first three
@@ -1554,6 +1558,9 @@ class ActorCritic:
 
     #: train's checkpoint_path: the request the call's loop stops on.
     stops_on: Optional[StopRequest] = None
+
+    #: How its loop runs its ticks (TrainLoop.plans_ticks).
+    plans_ticks: Optional[bool] = None
 
     #: Whether train's loop stops between chunks (ajax.agents.loop).
     stops_between_chunks: ClassVar[bool] = False

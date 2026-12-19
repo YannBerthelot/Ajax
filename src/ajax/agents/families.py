@@ -1331,6 +1331,7 @@ class DeclaredAgent(ActorCritic):
             offline_data=offline_data,
             unroll_ticks=getattr(self, "unrolls_ticks", False),
             stop=getattr(self, "stops_on", None),
+            plans_ticks=getattr(self, "plans_ticks", None),
         )
         context = TrainContext(
             **configs,

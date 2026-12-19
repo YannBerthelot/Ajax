@@ -248,6 +248,27 @@ def test_tracing_refuses_what_a_member_cannot_vary(
         make().train(seed=0, n_timesteps=32, sweep=sweep, logging_config=None)
 
 
+@pytest.mark.parametrize("n_timesteps", [0, 8], ids=["a-resumes-skeleton", "a-piece"])
+def test_a_sweep_may_stop_before_its_first_update_however_its_ticks_run(
+    n_timesteps: int,
+) -> None:
+    """A call that ends in the warm-up (16 steps here) sweeps a setting only
+    the updates read, its ticks planned before the run as on a GPU: 0 steps
+    make the state a checkpoint is restored into. Catches a sweep that
+    trains on a GPU and is refused when it resumes, its setting said to
+    reach nothing (12-19: EVarEst's runs after a GPU fault)."""
+    agent = tiny(SAC)
+    agent.plans_ticks = True
+    state, _ = agent.train(
+        seed=[0, 1],
+        n_timesteps=n_timesteps,
+        total_timesteps=32,
+        sweep={"tau": [0.005, 0.05]},
+        logging_config=None,
+    )
+    assert np.all(np.asarray(state.collector_state.timestep) == n_timesteps)
+
+
 #: Proven by tests/agents/test_sweep.py's
 #: test_an_extensions_field_trains_as_its_separate_runs, on rows where they
 #: act (MEW anneals only past its history).

@@ -25,6 +25,12 @@ PyPI as `ajax-rl`.
   program keeps fixed: the check that traces a sweep's members compared two
   loops cut into pieces timed by the clock. It now traces them uncut.
 
+- **A sweep resumes on a GPU.** A call that ended before its first update,
+  like the `n_timesteps=0` call that makes the state a checkpoint is restored
+  into, was refused there when it swept a setting only the updates read
+  (`tau`, most extensions' fields): "it reaches nothing the members train".
+  On a CPU it was accepted. Checkpoints saved before this load unchanged.
+
 - **RVISAC runs with `centering=ReferencePoint(...)`.** It crashed at its
   first update, with the default reference (zeros) and with one given:
   RVISAC passed the rule its critic reader over arrays, and the rule's

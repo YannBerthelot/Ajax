@@ -85,6 +85,9 @@ from ajax.types import EnvType
 # runs, and the deviations of contextual_controller, predate the map of
 # actions onto the env's bounds: the torque was capped at +-1 of +-2.
 _DEFAULT_PID = PIDHeadConfig()
+# contextual_controller's: also the reference's first step, with no derivative
+# term (PIDOutputHead.zero_first_derivative; owner's decision 2026-12-10).
+_CONTEXTUAL_PID = PIDHeadConfig(zero_first_derivative=True)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -130,6 +133,17 @@ class APG(APGWiring):
             it must honour the Controller contract (ajax.agents.APG.networks).
             Downstream projects plug their own architectures into the same
             trainer without touching Ajax.
+        objective: What the update descends. "return": minus the mean
+            closed-loop return, sum_k r_k over the horizon. "reference_mse":
+            the in-context controller's reference code's loss on a tracking
+            task, MSELoss over the outputs y_0 .. y_{T-1}, the output stored
+            before each step's control (buswayne/in-context-controller at
+            7eb094ce17, transformer_onestep_CL.py:43,
+            train_onestep_lin_CL.py:217): minus the rewards of steps 0 to
+            T-2 (each scores the output after its action, y_1 .. y_{T-1})
+            over T, the term of y_0, which no action moves, left out. It
+            ignores the last step's reward. contextual_controller's default;
+            matching_loss and m_rmse log the return either way.
 
     An expert_policy runs in the rollout alongside the controller: a
     residual policy or gain mode acts through it, and the observation
@@ -151,8 +165,13 @@ class APG(APGWiring):
     squash: bool = True
     system_class: Optional[SystemClass] = None
     controller_factory: Optional[ControllerFactory] = None
+    objective: str = "return"
 
     def __post_init__(self) -> None:
+        if self.objective not in ("return", "reference_mse"):
+            raise ValueError(
+                f"objective must be 'return' or 'reference_mse', got {self.objective!r}."
+            )
         # Resolved before the run config records them: the log keeps what runs.
         self.memory = with_default_init(
             parse_memory_config(self.memory), APG_MEMORY_INITS
@@ -178,11 +197,12 @@ class APG(APGWiring):
         learning_rate: float = 5e-4,
         weight_decay: float = 0.0,
         warmup_steps: int = 5000,
-        pid: Optional[PIDHeadConfig] = _DEFAULT_PID,
+        pid: Optional[PIDHeadConfig] = _CONTEXTUAL_PID,
         beta_2: float = 0.95,
         lr_schedule: Optional[str] = "warmup_cosine",
         max_grad_norm: Optional[float] = None,
         actor_architecture: Sequence[str] = (),
+        objective: str = "reference_mse",
         **kwargs: Any,
     ) -> APG:
         """The in-context controller of Busetto et al. 2024.
@@ -196,14 +216,17 @@ class APG(APGWiring):
         LayerNorm scales and PID gains keep the peak rate, as the reference
         schedules its first parameter group only. Its transformer layers are
         the reference's too (no biases in attention, MLP or LayerNorm,
-        LayerNorm epsilon 1e-5, an MLP 4x wide), started as its GPT
+        LayerNorm epsilon 1e-5, an MLP 4x wide with the exact GELU of torch's
+        nn.GELU()), started as its GPT
         (APG_MEMORY_INITS).
 
         Two deviations, each backed by runs on the pendulum tracking task:
         actions are tanh-bounded (the reference leaves them unbounded), and
         the PID head starts at the identity rather than the reference's
-        all-ones gains (_DEFAULT_PID). docs/algorithms/apg.md gives the
-        sources.
+        all-ones gains (_CONTEXTUAL_PID); its first step has no derivative
+        term, as the reference's. docs/algorithms/apg.md gives the
+        sources. The update descends the reference's loss
+        (objective="reference_mse", APG's objective).
 
         A checkpoint saved before 0.6.0 restores with bias=True,
         layer_norm_epsilon=1e-6 and mlp_ratio=2, the layers Ajax had then;
@@ -233,9 +256,11 @@ class APG(APGWiring):
                 bias=bias,
                 layer_norm_epsilon=layer_norm_epsilon,
                 mlp_ratio=mlp_ratio,
+                gelu_approximate=False,
             ),
             pid=pid,
             system_class=system_class,
+            objective=objective,
             **kwargs,
         )
 
@@ -275,6 +300,9 @@ class APG(APGWiring):
                 expert_policy=self.expert,
             )
             matching_loss = -returns.mean()
+            objective = matching_loss
+            if self.objective == "reference_mse":  # the field's docstring
+                objective = -(rollout.reward[:-1].sum(0) / horizon).mean()
             # Along the rollout: what the controller saw (the env's own
             # observations, which APG does not normalise, with their features)
             # and its actions.
@@ -297,7 +325,7 @@ class APG(APGWiring):
                 extensions_key,
                 context.total_timesteps,
             )
-            return matching_loss + extra, (matching_loss, metrics)
+            return objective + extra, (matching_loss, metrics)
 
         (loss, (matching_loss, metrics)), grads = jax.value_and_grad(
             compute_loss, has_aux=True

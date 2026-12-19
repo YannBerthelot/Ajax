@@ -1143,6 +1143,10 @@ class ActorCritic:
 
         def program(agent: ActorCritic, names: Sequence[str]) -> Any:
             values = {name: jnp.asarray(first[name], jnp.float32) for name in names}
+            # Without train's checkpoint_path: it cuts the loop into pieces it
+            # times, so two traces of one program could differ.
+            agent = copy.copy(agent)
+            agent.stops_on = None
             run = agent._make_member_runner(True, call_options, train_options)
 
             # The values last: the program's inputs past the first three

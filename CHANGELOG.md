@@ -6,6 +6,11 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A sweep trains with `checkpoint_path`.** `train(sweep=...,
+  checkpoint_path=...)` was refused, every swept field named as one the
+  program keeps fixed: the check that traces a sweep's members compared two
+  loops cut into pieces timed by the clock. It now traces them uncut.
+
 - **RVISAC runs with `centering=ReferencePoint(...)`.** It crashed at its
   first update, with the default reference (zeros) and with one given:
   RVISAC passed the rule its critic reader over arrays, and the rule's

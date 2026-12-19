@@ -87,7 +87,9 @@ from 0.8.0", after the changes, says what to do for each.
   SIGTERM, when it raises `ajax.interrupt.TrainingInterrupted`. The same
   call made again resumes, returns what the uninterrupted call returns, and
   removes the file. It works with a sweep, but not with `runs_at_once` or
-  `devices` ([Checkpoints and resuming](docs/guide/checkpoints.md)).
+  `devices`, on a Gymnasium environment, or for an agent that trains in one
+  program, such as APG
+  ([Checkpoints and resuming](docs/guide/checkpoints.md)).
 - **A run on a Gymnasium environment resumes.** Its state now holds what the
   Python simulators need, and a run cut and resumed on Hopper or Ant
   computes the uncut run's evaluations and state exactly. As every other

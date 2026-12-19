@@ -1644,7 +1644,7 @@ class ActorCritic:
                     warnings.warn(
                         f"Saving {path} took {time.monotonic() - began:.0f} s: a"
                         " stop on SIGTERM may not finish within a reboot's grace"
-                        " (about 90 s on bob).",
+                        " (systemd's default is 90 s).",
                         stacklevel=2,
                     )
                 if stop.signum is not None:

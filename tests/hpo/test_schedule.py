@@ -56,11 +56,19 @@ def test_chosen_brackets_run_most_aggressive_first():
         Hyperband(max_timesteps=81, min_timesteps=1, brackets=(5,)).chosen()
 
 
+def test_iterations_run_the_brackets_again_in_turn():
+    """BOHB's outer loop: every chosen bracket, once per iteration."""
+    hb = Hyperband(max_timesteps=81, min_timesteps=27, eta=3, iterations=2)
+    assert hb.in_order() == [(0, 1), (0, 0), (1, 1), (1, 0)]
+
+
 def test_settings_that_make_no_bracket_are_refused():
     with pytest.raises(ValueError):
         Hyperband(max_timesteps=10, min_timesteps=20)
     with pytest.raises(ValueError):
         Hyperband(max_timesteps=10, min_timesteps=1, eta=1)
+    with pytest.raises(ValueError):
+        Hyperband(max_timesteps=10, min_timesteps=1, iterations=0)
 
 
 def test_a_rung_is_a_value():

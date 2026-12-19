@@ -183,3 +183,24 @@ def test_a_small_ring_keeps_a_final_observation_for_every_row():
     for wrap in range(3):
         once = add(once, _ending_rows(RING, jax.random.PRNGKey(wrap)))
     check_final_observations(once, 1e-6)
+
+
+def test_a_replay_agent_s_train_traces_under_eval_shape():
+    """jax.eval_shape traces train without running it (the probes in
+    tests/probing/test_episode_ends.py do): catches a check of the run's
+    result that reads a traced value, which raises TracerBoolConversionError."""
+    from ajax.agents.SAC.SAC import SAC
+
+    net = ("8", "relu")
+    agent = SAC(
+        env_id="Pendulum-v1",
+        actor_architecture=net,
+        critic_architecture=net,
+        learning_starts=16,
+        batch_size=8,
+        buffer_size=64,
+    )
+    shapes, _ = jax.eval_shape(
+        lambda: agent.train(seed=[0], n_timesteps=32, logging_config=None)
+    )
+    assert shapes.collector_state.buffer_state.finals.overflow.dtype == jnp.bool_

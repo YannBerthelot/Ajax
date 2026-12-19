@@ -89,6 +89,30 @@ def search(
         max_programs: the most programs the space may make (the product of
             its per-program choices): each is compiled at every rung.
     """
+    in_program, per_program = programs_of(make_agent, space, max_programs)
+    seeds = list(range(seed, seed + plan.seeds))
+    path = os.path.join(out_dir, "search.json")
+    record = _read(path) or {"tuning_seeds": seeds, "brackets": {}, "observations": []}
+    model = BOHB(space, seed=seed)
+    for budget, configuration, value in record["observations"]:
+        model.observe(budget, configuration, value)
+    brackets = plan.in_order()
+    total = sum(plan.timesteps(s, eval_every) for _, s in brackets)
+    run = _Run(make_agent, plan, out_dir, eval_every, score, num_episode_test)
+    with _progress_kept_from_train() as progress_path:
+        run.progress = (progress_path, total)
+        for iteration, s in brackets:
+            run.bracket(
+                iteration, s, record, model, in_program, per_program, seeds, path
+            )
+    return _result(record, plan, seeds, path, eval_every)
+
+
+def programs_of(
+    make_agent: Callable[..., Any], space: Space, max_programs: int
+) -> tuple[list[str], list[str]]:
+    """The space's settings one program sweeps and those that need a program
+    per value (:func:`ajax.hpo.space.split`), refused past ``max_programs``."""
     in_program, per_program = split(space, make_agent().sweepable_fields())
     # split gives a program per value of a choice only.
     choices = [space[n] for n in per_program]
@@ -98,20 +122,7 @@ def search(
             f"The space makes {programs} programs ({', '.join(per_program)}),"
             f" more than max_programs={max_programs}: each compiles at every rung."
         )
-    seeds = list(range(seed, seed + plan.seeds))
-    path = os.path.join(out_dir, "search.json")
-    record = _read(path) or {"tuning_seeds": seeds, "brackets": {}, "observations": []}
-    model = BOHB(space, seed=seed)
-    for budget, configuration, value in record["observations"]:
-        model.observe(budget, configuration, value)
-    brackets = plan.chosen()
-    total = sum(plan.timesteps(s, eval_every) for s in brackets)
-    run = _Run(make_agent, plan, out_dir, eval_every, score, num_episode_test)
-    with _progress_kept_from_train() as progress_path:
-        run.progress = (progress_path, total)
-        for s in brackets:
-            run.bracket(s, record, model, in_program, per_program, seeds, path)
-    return _result(record, plan, seeds, path, eval_every)
+    return in_program, per_program
 
 
 class _Run:
@@ -121,15 +132,20 @@ class _Run:
         self.progress: tuple[Optional[str], int] = (None, 1)
         self.trained = 0
 
-    def bracket(self, s, record, model, in_program, per_program, seeds, path):
+    def bracket(
+        self, iteration, s, record, model, in_program, per_program, seeds, path
+    ):
         rungs = self.plan.rungs(s, self.eval_every)
-        own = record["brackets"].setdefault(str(s), {"rungs": []})
+        name = f"{iteration}-{s}"
+        own = record["brackets"].setdefault(name, {"rungs": []})
         if "candidates" not in own:
             # Equal draws (a space of choices alone) would train twice.
             drawn = list(
                 {
                     json.dumps(c, sort_keys=True): c
-                    for c in model.propose(rungs[0].candidates)
+                    for c in model.propose(
+                        rungs[0].candidates, seed=[seeds[0], iteration, s]
+                    )
                 }.values()
             )
             own["candidates"] = [
@@ -150,7 +166,7 @@ class _Run:
                 live, done = own["rungs"][i]["kept"], rung.timesteps
                 continue
             if i and not states:
-                states = self._load(s, candidates, live, seeds)
+                states = self._load(name, candidates, live, seeds)
             for key, members in _groups(candidates, live).items():
                 states[key] = self._train(
                     candidates, members, states.get(key), seeds, rung.timesteps - done
@@ -177,7 +193,7 @@ class _Run:
                 }
             )
             if i + 1 < len(rungs):
-                states = self._cut(states, set(kept), len(seeds), s)
+                states = self._cut(states, set(kept), len(seeds), name)
             live, done = kept, rung.timesteps
             _write(path, record)
         own["done"] = True
@@ -215,7 +231,7 @@ class _Run:
     def _scores(self, curves: list) -> np.ndarray:
         return np.asarray(self.score(np.asarray(curves, dtype=float)), dtype=float)
 
-    def _cut(self, states, kept, n_seeds, s):
+    def _cut(self, states, kept, n_seeds, name):
         """Each group's state cut to its kept candidates' rows (members run
         configuration-major: candidate k's seeds are rows k*n to k*n+n), and
         written for a restart; a group with none kept is dropped."""
@@ -226,12 +242,12 @@ class _Run:
                 continue
             blocks = [slice(r * n_seeds, (r + 1) * n_seeds) for r in rows]
             state = joined(member_parts(group["state"], blocks))
-            save_checkpoint(state, self._state_path(s, key))
+            save_checkpoint(state, self._state_path(name, key))
             members = [group["members"][r] for r in rows]
             found[key] = {"agent": group["agent"], "state": state, "members": members}
         return found
 
-    def _load(self, s, candidates, live, seeds):
+    def _load(self, name, candidates, live, seeds):
         """The groups' states written after the last rung, for a restart:
         each restored into a 0-step train of the same sweep, whose state has
         the structure the file's has (a swept learning rate keeps its value
@@ -250,12 +266,12 @@ class _Run:
                 sweep=sweep,
                 logging_config=None,
             )
-            state = restore_into(skeleton, self._state_path(s, key))
+            state = restore_into(skeleton, self._state_path(name, key))
             found[key] = {"agent": agent, "state": state, "members": members}
         return found
 
-    def _state_path(self, s: int, key: str) -> str:
-        return os.path.join(self.out_dir, f"bracket-{s}", f"{key}.ckpt")
+    def _state_path(self, bracket: str, key: str) -> str:
+        return os.path.join(self.out_dir, f"bracket-{bracket}", f"{key}.ckpt")
 
 
 def _groups(candidates: list, live: list) -> dict[str, list[int]]:
@@ -288,7 +304,10 @@ def _result(
     assert best is not None, "every bracket ends at the full budget"
     value, pick, values = best
     _, interval = stats.interval(values)
-    steps = sum(plan.timesteps(int(s), granularity) for s in record["brackets"])
+    steps = sum(
+        plan.timesteps(int(name.split("-")[1]), granularity)
+        for name in record["brackets"]
+    )
     return Result(pick, value, interval, list(values), seeds, steps, path)
 
 

@@ -6,6 +6,31 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **`hpo.search_funnel`: a wide search on few seeds, shared by several
+  GPUs.** Each stage scores configurations on more seeds or longer runs and
+  passes on its best (successive halving, Karnin et al., ICML 2013). Workers,
+  one per GPU, take blocks of runs from one folder: a free worker refines
+  what already stands in the top, and otherwise draws new configurations
+  with BOHB from every result so far (ASHA's rule, Li et al., MLSys 2020). A
+  block left by a stopped worker is taken over from its last save, and a
+  finished search goes on with more `candidates`.
+
+- **`hpo.Hyperband(iterations=k)`** runs the brackets `k` times, BOHB's model
+  learning from each. **`hpo.confirm`** takes several baselines by name,
+  trains the arms of one program in one sweep, and now returns a
+  `Confirmation` per baseline instead of one.
+
+- **A sweep trains with `checkpoint_path`.** `train(sweep=...,
+  checkpoint_path=...)` was refused, every swept field named as one the
+  program keeps fixed: the check that traces a sweep's members compared two
+  loops cut into pieces timed by the clock. It now traces them uncut.
+
+- **A sweep resumes on a GPU.** A call that ended before its first update,
+  like the `n_timesteps=0` call that makes the state a checkpoint is restored
+  into, was refused there when it swept a setting only the updates read
+  (`tau`, most extensions' fields): "it reaches nothing the members train".
+  On a CPU it was accepted. Checkpoints saved before this load unchanged.
+
 - **RVISAC runs with `centering=ReferencePoint(...)`.** It crashed at its
   first update, with the default reference (zeros) and with one given:
   RVISAC passed the rule its critic reader over arrays, and the rule's

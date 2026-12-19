@@ -73,6 +73,53 @@ after another, and the cut ranks all candidates together. `max_programs`
 (8 by default) caps how many the space may make, since each one compiles at
 every rung. A range over such a setting is refused.
 
+## A funnel over several GPUs
+
+`search_funnel` searches wide on few seeds, then spends more seeds on the
+best. It works in blocks of runs, shared by one worker per GPU:
+
+```python
+funnel = hpo.Funnel(
+    stages=[
+        hpo.Stage(seeds=2, timesteps=32, keep=2),  # every configuration
+        hpo.Stage(seeds=4, timesteps=96),  # the best half
+    ],
+    candidates=4,
+    runs_per_block=4,
+)
+result = hpo.search_funnel(make_ppo, space, funnel, "hpo-funnel", eval_every=32)
+```
+
+For SAC on a MuJoCo task, a funnel could be 5 seeds of 100,000 steps
+(`keep=10`), then 10 seeds of 300,000 (`keep=5`), then 30 seeds, over 200
+configurations in blocks of 100 runs.
+
+**Few seeds are enough to screen, not to choose.** A good configuration has
+only to reach the top of the first stage; the later stages measure it
+better. This is successive halving (Karnin et al., ICML 2013) with seeds as
+the budget. A stage may also train longer than the one before. It then
+starts its runs again, so no block's replay has to stay on disk.
+
+**Workers never wait for a stage to end.** A free worker refines
+configurations that already stand in the top `1/keep`, and otherwise draws
+a new block with BOHB from every result so far. This is ASHA's rule (Li et
+al., MLSys 2020). Some configurations are refined that later results push
+out of the top.
+
+**To use several GPUs**, run the same script once per GPU, on one machine
+and with the same folder. `search_funnel` returns the pick to the last
+worker to finish and `None` to the others. A block saves itself as it
+trains. If a worker stops, the next free one takes its block over from the
+last save. Which block learns from which results depends on timing, so a
+search with several workers doesn't replay exactly. Each block's file lists
+the blocks it was drawn from (`known`).
+
+**To search further**, call it again with more `candidates`: it goes on
+from what the folder holds. `patience=k` stops drawing once `k` blocks in a
+row leave the best first-stage score where it was.
+
+The pick is exploratory here too: test it with `confirm`.
+
 ## What "best" means
 
 A candidate's score at a rung is the IQM over its tuning seeds of each
@@ -131,9 +178,9 @@ needed: the width falls by `eta` at each rung).
 - Population-based training (PBT, PB2). It yields a schedule rather than a
   configuration, and copying the leaders' weights is fragile under RL's
   noise.
-- Asynchronous promotion (ASHA). Members of one program share one step
-  counter, so a bracket's rungs are synchronous; separate searches run as
-  separate jobs.
+- Asynchronous promotion inside one program: its members share one step
+  counter, so a bracket's rungs are synchronous. The funnel promotes whole
+  blocks asynchronously instead.
 - Gaussian-process models, multi-objective search, learning-curve
   extrapolation.
 - Equivalence claims: "equal" stays "not detected".

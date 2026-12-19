@@ -89,15 +89,7 @@ def search(
         max_programs: the most programs the space may make (the product of
             its per-program choices): each is compiled at every rung.
     """
-    in_program, per_program = split(space, make_agent().sweepable_fields())
-    # split gives a program per value of a choice only.
-    choices = [space[n] for n in per_program]
-    programs = math.prod(len(c.values) for c in choices if isinstance(c, Choice))
-    if programs > max_programs:
-        raise ValueError(
-            f"The space makes {programs} programs ({', '.join(per_program)}),"
-            f" more than max_programs={max_programs}: each compiles at every rung."
-        )
+    in_program, per_program = programs_of(make_agent, space, max_programs)
     seeds = list(range(seed, seed + plan.seeds))
     path = os.path.join(out_dir, "search.json")
     record = _read(path) or {"tuning_seeds": seeds, "brackets": {}, "observations": []}
@@ -114,6 +106,23 @@ def search(
                 iteration, s, record, model, in_program, per_program, seeds, path
             )
     return _result(record, plan, seeds, path, eval_every)
+
+
+def programs_of(
+    make_agent: Callable[..., Any], space: Space, max_programs: int
+) -> tuple[list[str], list[str]]:
+    """The space's settings one program sweeps and those that need a program
+    per value (:func:`ajax.hpo.space.split`), refused past ``max_programs``."""
+    in_program, per_program = split(space, make_agent().sweepable_fields())
+    # split gives a program per value of a choice only.
+    choices = [space[n] for n in per_program]
+    programs = math.prod(len(c.values) for c in choices if isinstance(c, Choice))
+    if programs > max_programs:
+        raise ValueError(
+            f"The space makes {programs} programs ({', '.join(per_program)}),"
+            f" more than max_programs={max_programs}: each compiles at every rung."
+        )
+    return in_program, per_program
 
 
 class _Run:

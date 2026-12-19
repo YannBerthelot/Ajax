@@ -76,7 +76,7 @@ This path is gymnax only: Brax and MuJoCo Playground environments take no
 per-step parameters and have their own gradient machinery. For those,
 `differentiable_reset=True` in `build_env_from_id` lets gradients flow
 through the automatic reset as well
-([Environments](environments.md#episode-keys)).
+([Environments](environments.md#brax-and-playground)).
 
 ## Families of systems
 
@@ -222,10 +222,13 @@ configuration:
 - Adam with betas (0.9, 0.95) (AdamW once `weight_decay` is above its
   default of 0), a 5,000-update linear warm-up, then cosine decay to a
   tenth of the learning rate;
-- no gradient clipping (`max_grad_norm=None`, where `APG` clips by default).
+- no gradient clipping (`max_grad_norm=None`, where `APG` clips by default);
+- the reference code's loss (`objective="reference_mse"`, where `APG`
+  descends minus the mean return).
 
-The transformer's layers (no biases, LayerNorm epsilon 1e-5), the optimiser
-and the unclipped gradients are the reference code's
+The transformer's layers (no biases, LayerNorm epsilon 1e-5, the exact GELU),
+the loss, the optimiser, the unclipped gradients and the PID layer's first
+step, which has no derivative term, are the reference code's
 (buswayne/in-context-controller at 7eb094ce17). Ajax departs from it in two
 places, each backed by runs on the pendulum tracking test bed: actions are
 `tanh`-bounded, and the PID layer starts as the identity (gains 1, 0, 0)

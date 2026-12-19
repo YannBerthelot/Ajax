@@ -98,6 +98,8 @@ For DQN, SB3's Huber loss is `td_loss_fn=compute_huber_1_td_loss`
 | `model.predict(obs, deterministic=True)` | `agent.predict(state, obs)`, or `agent.policy(state)` for a policy with memory | [Train, evaluate, deploy](../guide/deploy.md) |
 | `model.save(path)`, `PPO.load(path)` | `agent.save(state, path)`, `agent, state = PPO.load(path)` | [Checkpoints](../guide/checkpoints.md#save-and-load-an-agent) |
 | `model.learn(..., reset_num_timesteps=False)` | `agent.train(initial_state=state, ...)` | [Training an agent](../guide/training.md#continuing-a-run) |
+| `CheckpointCallback(...)` | `train(..., checkpoint_path=path)`: the run saves itself, and the same call resumes it | [Checkpoints](../guide/checkpoints.md#saving-as-it-goes-and-on-a-signal) |
+| `use_sde=True` (PPO) | `extensions=(GSDE(),)` | [Extensions](../guide/extensions.md#catalogue) |
 | a Gymnasium environment | `"gymnasium:<id>"`, stepped in Python and slower | [Environments](../guide/environments.md#gymnasium-environments) |
 | `RecurrentPPO` (sb3-contrib) | `PPO(env_id, memory={"kind": "lstm", "hidden_size": 64})` | [Memory](../guide/memory.md) |
 

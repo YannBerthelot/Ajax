@@ -123,7 +123,7 @@ it pays for each probe and for nothing between probes, most of that in the SVDs.
 So the overhead falls with the steps between probes: about 10% measured at a
 probe every 300 to 500 steps of a small task on a CPU, so about 1% at one every
 5,000 steps, and 0.5% for 100 probes over a million steps. `layers=` and a longer
-`probe_interval` reduce it. A probe takes 13 MB per seed on SAC's defaults.
+`probe_interval` reduce it.
 `PERFORMANCE_REPORT.md` has the measurements.
 
 ## Resuming

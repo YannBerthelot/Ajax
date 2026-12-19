@@ -100,9 +100,10 @@ the original.
 | [Normalisation](guide/environments.md#normalisation) | running observation statistics, and rewards divided by the spread of the discounted return |
 | [Differentiable simulation](guide/differentiable-simulation.md) | APG through gymnax dynamics, across distributions of physical parameters |
 | [Logging](guide/logging.md) | evaluations as arrays, Weights & Biases or TensorBoard, [evaluation on another device](guide/logging.md#evaluating-on-another-device) |
-| [Checkpoints](guide/checkpoints.md) | save a run and resume it in another process |
+| [Checkpoints](guide/checkpoints.md) | save a run and resume it in another process; a long run saves itself as it goes |
 | [Performance](guide/performance.md) | seeds, CPU or GPU, and the persistent compile cache |
 | [Comparing agents](guide/comparing-agents.md) | AdaStop, which trains more seeds only while the answer is unclear, and confidence intervals |
+| [Hyperparameter search](guide/hyperparameter-search.md) | experimental: Hyperband and BOHB on sweeps |
 | [Reproduction](reproduction/index.md) | Ajax agents trained beside reference implementations, under a written protocol |
 
 ## Documentation

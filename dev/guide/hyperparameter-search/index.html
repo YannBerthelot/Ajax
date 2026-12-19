@@ -915,6 +915,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-funnel-over-several-gpus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A funnel over several GPUs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-best-means" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3055,6 +3066,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-funnel-over-several-gpus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A funnel over several GPUs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-best-means" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3148,10 +3170,11 @@ on fresh seeds, not as a result.</p>
 </code></pre></div>
 <p>Then test the pick against the defaults on seeds the search never saw:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># doc: skip (trains up to 30 seeds of each arm)</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">verdict</span> <span class="o">=</span> <span class="n">hpo</span><span class="o">.</span><span class="n">confirm</span><span class="p">(</span><span class="n">make_ppo</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">pick</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">eval_every</span><span class="o">=</span><span class="mi">32</span><span class="p">)</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">verdict</span><span class="o">.</span><span class="n">decision</span>  <span class="c1"># &quot;larger&quot;, &quot;smaller&quot; or &quot;equal&quot; (none detected)</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">verdict</span><span class="o">.</span><span class="n">difference</span>  <span class="c1"># the paired IQM difference and its 95% interval</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">verdict</span><span class="o">.</span><span class="n">resolution</span>  <span class="c1"># with &quot;equal&quot;: the smallest gap the test could see</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">verdicts</span> <span class="o">=</span> <span class="n">hpo</span><span class="o">.</span><span class="n">confirm</span><span class="p">(</span><span class="n">make_ppo</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">pick</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">eval_every</span><span class="o">=</span><span class="mi">32</span><span class="p">)</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">verdict</span> <span class="o">=</span> <span class="n">verdicts</span><span class="p">[</span><span class="s2">&quot;default&quot;</span><span class="p">]</span>  <span class="c1"># the pick against the agent&#39;s defaults</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">verdict</span><span class="o">.</span><span class="n">decision</span>  <span class="c1"># &quot;larger&quot;, &quot;smaller&quot; or &quot;equal&quot; (none detected)</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">verdict</span><span class="o">.</span><span class="n">difference</span>  <span class="c1"># the paired IQM difference and its 95% interval</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">verdict</span><span class="o">.</span><span class="n">resolution</span>  <span class="c1"># with &quot;equal&quot;: the smallest gap the test could see</span>
 </code></pre></div>
 <h2 id="how-it-searches">How it searches<a class="headerlink" href="#how-it-searches" title="Permanent link">&para;</a></h2>
 <p><strong>Hyperband's brackets of successive halving</strong> (Li et al., JMLR 2018;
@@ -3160,7 +3183,10 @@ a few steps and keeps the best third. It trains those further, and so on,
 until one candidate reaches the full budget. Brackets differ in how short
 their first rung is; by default the search runs all of them, one after
 another. <code>Hyperband(..., brackets=(s,))</code> runs one; <code>brackets=(plan.s_max,)</code>
-is plain successive halving.</p>
+is plain successive halving. <code>iterations=k</code> runs the brackets <code>k</code> times in
+turn, as BOHB does, its model learning from each: a task whose early rungs
+foretell nothing (the pilot's <code>min_timesteps</code> is the full budget) still gets
+several candidates.</p>
 <p><strong>BOHB's candidates</strong> (Falkner et al., ICML 2018). A third are drawn at
 random. The rest come from a model of where the good scores lie, fitted on
 the longest rung with enough of them, so later brackets aim where earlier
@@ -3181,6 +3207,43 @@ combinations is a program of its own. At each rung the programs train one
 after another, and the cut ranks all candidates together. <code>max_programs</code>
 (8 by default) caps how many the space may make, since each one compiles at
 every rung. A range over such a setting is refused.</p>
+<h2 id="a-funnel-over-several-gpus">A funnel over several GPUs<a class="headerlink" href="#a-funnel-over-several-gpus" title="Permanent link">&para;</a></h2>
+<p><code>search_funnel</code> searches wide on few seeds, then spends more seeds on the
+best. It works in blocks of runs, shared by one worker per GPU:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">funnel</span> <span class="o">=</span> <span class="n">hpo</span><span class="o">.</span><span class="n">Funnel</span><span class="p">(</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="n">stages</span><span class="o">=</span><span class="p">[</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>        <span class="n">hpo</span><span class="o">.</span><span class="n">Stage</span><span class="p">(</span><span class="n">seeds</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">timesteps</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="mi">2</span><span class="p">),</span>  <span class="c1"># every configuration</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>        <span class="n">hpo</span><span class="o">.</span><span class="n">Stage</span><span class="p">(</span><span class="n">seeds</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">timesteps</span><span class="o">=</span><span class="mi">96</span><span class="p">),</span>  <span class="c1"># the best half</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="p">],</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">candidates</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">runs_per_block</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">)</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">result</span> <span class="o">=</span> <span class="n">hpo</span><span class="o">.</span><span class="n">search_funnel</span><span class="p">(</span><span class="n">make_ppo</span><span class="p">,</span> <span class="n">space</span><span class="p">,</span> <span class="n">funnel</span><span class="p">,</span> <span class="s2">&quot;hpo-funnel&quot;</span><span class="p">,</span> <span class="n">eval_every</span><span class="o">=</span><span class="mi">32</span><span class="p">)</span>
+</code></pre></div>
+<p>For SAC on a MuJoCo task, a funnel could be 5 seeds of 100,000 steps
+(<code>keep=10</code>), then 10 seeds of 300,000 (<code>keep=5</code>), then 30 seeds, over 200
+configurations in blocks of 100 runs.</p>
+<p><strong>Few seeds are enough to screen, not to choose.</strong> A good configuration has
+only to reach the top of the first stage; the later stages measure it
+better. This is successive halving (Karnin et al., ICML 2013) with seeds as
+the budget. A stage may also train longer than the one before. It then
+starts its runs again, so no block's replay has to stay on disk.</p>
+<p><strong>Workers never wait for a stage to end.</strong> A free worker refines
+configurations that already stand in the top <code>1/keep</code>, and otherwise draws
+a new block with BOHB from every result so far. This is ASHA's rule (Li et
+al., MLSys 2020). Some configurations are refined that later results push
+out of the top.</p>
+<p><strong>To use several GPUs</strong>, run the same script once per GPU, on one machine
+and with the same folder. <code>search_funnel</code> returns the pick to the last
+worker to finish and <code>None</code> to the others. A block saves itself as it
+trains. If a worker stops, the next free one takes its block over from the
+last save. Which block learns from which results depends on timing, so a
+search with several workers doesn't replay exactly. Each block's file lists
+the blocks it was drawn from (<code>known</code>).</p>
+<p><strong>To search further</strong>, call it again with more <code>candidates</code>: it goes on
+from what the folder holds. <code>patience=k</code> stops drawing once <code>k</code> blocks in a
+row leave the best first-stage score where it was.</p>
+<p>The pick is exploratory here too: test it with <code>confirm</code>.</p>
 <h2 id="what-best-means">What "best" means<a class="headerlink" href="#what-best-means" title="Permanent link">&para;</a></h2>
 <p>A candidate's score at a rung is the IQM over its tuning seeds of each
 seed's score. By default a seed's score is the mean of the last third of its
@@ -3193,8 +3256,10 @@ tuning seeds chose it, so its score on them is optimistic (Cawley and
 Talbot, JMLR 2010). Treat the pick as exploratory. <code>confirm</code> turns it into
 a claim, or not:</p>
 <ul>
-<li>the pick and a baseline (the agent's defaults, or a preset's values) train
-  on fresh seeds from 10,000 upwards, the same seeds in both arms;</li>
+<li>the pick and its baselines (<code>baselines={"default": None, "grid": {...}}</code>:
+  the agent's defaults, a preset's values, another search's pick) train on
+  fresh seeds from 10,000 upwards, the same seeds in every arm, the arms of
+  one program in one sweep;</li>
 <li>paired AdaStop decides in up to <code>K</code> interims of <code>n</code> seeds
   (<a href="../comparing-agents/">Comparing agents</a>);</li>
 <li>the result carries each arm's IQM with a 95% bootstrap interval, and their
@@ -3210,9 +3275,9 @@ full budget in one program, then gives the rank correlation (Spearman, with
 a bootstrap interval) between each rung's scores and the final ones. Its
 <code>min_timesteps</code> is the first rung whose interval stays above the threshold
 (0.5). Use it as the plan's <code>min_timesteps</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">found</span> <span class="o">=</span> <span class="n">hpo</span><span class="o">.</span><span class="n">pilot</span><span class="p">(</span><span class="n">make_ppo</span><span class="p">,</span> <span class="n">space</span><span class="p">,</span> <span class="n">plan</span><span class="p">,</span> <span class="n">eval_every</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">candidates</span><span class="o">=</span><span class="mi">6</span><span class="p">)</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">found</span><span class="o">.</span><span class="n">rungs</span>  <span class="c1"># [(timesteps, rho, (low, high)), ...]</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">found</span><span class="o">.</span><span class="n">min_timesteps</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">found</span> <span class="o">=</span> <span class="n">hpo</span><span class="o">.</span><span class="n">pilot</span><span class="p">(</span><span class="n">make_ppo</span><span class="p">,</span> <span class="n">space</span><span class="p">,</span> <span class="n">plan</span><span class="p">,</span> <span class="n">eval_every</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">candidates</span><span class="o">=</span><span class="mi">6</span><span class="p">)</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">found</span><span class="o">.</span><span class="n">rungs</span>  <span class="c1"># [(timesteps, rho, (low, high)), ...]</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">found</span><span class="o">.</span><span class="n">min_timesteps</span>
 </code></pre></div>
 <h2 id="running-it-on-the-lab-server">Running it on the lab server<a class="headerlink" href="#running-it-on-the-lab-server" title="Permanent link">&para;</a></h2>
 <p>A search is one job. Its record (<code>search.json</code>) and the survivors' states are
@@ -3228,9 +3293,9 @@ needed: the width falls by <code>eta</code> at each rung).</p>
 <li>Population-based training (PBT, PB2). It yields a schedule rather than a
   configuration, and copying the leaders' weights is fragile under RL's
   noise.</li>
-<li>Asynchronous promotion (ASHA). Members of one program share one step
-  counter, so a bracket's rungs are synchronous; separate searches run as
-  separate jobs.</li>
+<li>Asynchronous promotion inside one program: its members share one step
+  counter, so a bracket's rungs are synchronous. The funnel promotes whole
+  blocks asynchronously instead.</li>
 <li>Gaussian-process models, multi-objective search, learning-curve
   extrapolation.</li>
 <li>Equivalence claims: "equal" stays "not detected".</li>

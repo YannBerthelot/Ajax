@@ -4,6 +4,7 @@ usage, from the repository root:
     uv run python benchmarks/reference/refcmp_publish.py dataset OUT_DIR
     uv run python benchmarks/reference/refcmp_publish.py docs
     uv run python benchmarks/reference/refcmp_publish.py specs
+    uv run python benchmarks/reference/refcmp_publish.py mujoco
     uv run --extra reproduction python benchmarks/reference/refcmp_publish.py \
         upload OUT_DIR REPOSITORY
 
@@ -12,7 +13,8 @@ every record, current or not: ``fingerprint`` tells them apart),
 ``batches.jsonl`` (each batch's speed and manifest), ``summary.jsonl`` (each
 arm's verdict, difference, resolution and speed), ``specs.json`` and the
 dataset card. ``docs`` writes ``docs/reproduction/results.md`` and a plot per
-comparison, ``specs`` ``docs/reproduction/specs.md``. ``upload`` sends a dataset directory to a Hugging Face dataset
+comparison, ``specs`` ``docs/reproduction/specs.md``, ``mujoco``
+``docs/reproduction/mujoco.md`` and its figure (:func:`mujoco`). ``upload`` sends a dataset directory to a Hugging Face dataset
 repository, as the account logged in with ``huggingface-cli login``.
 """
 
@@ -256,6 +258,102 @@ def docs(reps: int = 200) -> None:
     (DOCS / "results.md").write_text("\n".join(lines + speeds + figures))
 
 
+#: The comparisons of SB3 on Gymnasium's MuJoCo tasks against Ajax on gymnasium-mjx's.
+MUJOCO = ("PPO-Hopper", "PPO-HalfCheetah", "SAC-Hopper", "SAC-HalfCheetah")
+
+
+def mujoco() -> None:
+    """docs/reproduction/mujoco.md and mujoco.svg: for each MUJOCO comparison, every recorded
+    seed of the current code, the two one-sided tests on the final returns
+    (protocol.equivalence), each side's mean curve, and each side's wall and CPU time."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    names = [n for n in MUJOCO if (protocol.CACHE / f"{n}.jsonl").exists()]
+    fig, axes = plt.subplots(2, 2, figsize=(9, 6), squeeze=False)
+    results = [
+        "| Comparison | Seeds | SB3 | Ajax | Difference [90% interval] | Margin | Verdict |"
+    ]
+    results.append("|---|---|---|---|---|---|---|")
+    speeds = [
+        "| Comparison | Side | Seeds | Wall (min) | CPU (h) | At once | Machine |"
+    ]
+    speeds.append("|---|---|---|---|---|---|---|")
+    for ax, name in zip(axes.flat, names, strict=False):
+        spec = COMPARISONS[name]
+        finals = {}
+        for side, label in (("reference", "SB3"), ("matched", "Ajax")):
+            key = protocol.fingerprint(name, side)
+            values = np.array(list(protocol.curves(name, side, key).values()))
+            finals[side] = values[:, -1]
+            steps = protocol.current(name, side, key)[0]["steps"]
+            color = COLORS["reference" if side == "reference" else "ajax"]
+            mean = values.mean(0)
+            half = 2 * values.std(0, ddof=1) / np.sqrt(len(values))
+            ax.fill_between(
+                steps, mean - half, mean + half, color=color, alpha=0.2, lw=0
+            )
+            ax.plot(
+                steps, mean, color=color, lw=2, label=f"{label} ({len(values)} seeds)"
+            )
+            for batch in protocol.current(name, side, key):
+                h, sp = batch["manifest"]["hardware"], batch["speed"]
+                machine = h["cpu"] + (f", {h['gpu']}" if "gpu" in h else "")
+                speeds.append(
+                    f"| {name} | {label} | {len(batch['seeds'])} | {sp['wall_s'] / 60:.0f}"
+                    f" | {sp['cpu_s'] / 3600:.1f} | {sp.get('at_once', sp['processes'])}"
+                    f" | {machine} |"
+                )
+        margin, _ = protocol.verdict(spec, (0, 0), float(finals["reference"].mean()))
+        test = protocol.equivalence(finals["matched"], finals["reference"], margin)
+        low, high = test["interval"]
+        results.append(
+            f"| {name} | {len(finals['matched'])}, {len(finals['reference'])}"
+            f" | {finals['reference'].mean():.0f} | {finals['matched'].mean():.0f}"
+            f" | {test['difference']:+.0f} [{low:+.0f}, {high:+.0f}] | ±{margin:.0f}"
+            f" | {test['verdict']} (p = {test['p']:.2g}) |"
+        )
+        ax.set(title=f"{spec.agent} on {spec.env_id.removeprefix('mujoco:')}")
+        ax.set(xlabel="steps", ylabel="return")
+        ax.ticklabel_format(axis="x", style="sci", scilimits=(0, 0))
+        ax.grid(alpha=0.25)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(DOCS / "mujoco.svg", transparent=True)
+    fig.savefig(DOCS / "mujoco.png", dpi=150)
+    plt.close(fig)
+    page = [
+        "# SB3 on Gymnasium MuJoCo against Ajax on gymnasium-mjx",
+        "",
+        "Written by `benchmarks/reference/refcmp_publish.py mujoco` from the records of",
+        "`refcmp_protocol.py fixed NAME 50`. Stable-Baselines3 trains with RL Zoo's",
+        "hyperparameters on Gymnasium's own environments (C MuJoCo, one CPU thread per seed);",
+        "Ajax's matched arm trains on gymnasium-mjx's ports (MuJoCo Warp), every seed in one",
+        "program on one GPU. The [specifications](specs.md) list both sides' settings.",
+        "",
+        "A seed's score is the mean return of 10 deterministic episodes at the end. The",
+        "difference is Ajax's mean minus SB3's, with its 90% Welch interval: the two",
+        "one-sided tests at 5% call the two similar when that interval lies inside the",
+        "margin, 5% of SB3's mean, registered before the runs.",
+        "",
+        *results,
+        "",
+        "## Time",
+        "",
+        "Each side's batch, evaluations included. CPU hours are the processes' user and",
+        "system time; the GPU side's include its host thread.",
+        "",
+        *speeds,
+        "",
+        "![SB3 against Ajax on MuJoCo](mujoco.svg)",
+        "",
+    ]
+    (DOCS / "mujoco.md").write_text("\n".join(page))
+
+
 def upload(out: pathlib.Path, repository: str) -> None:
     from huggingface_hub import HfApi
 
@@ -276,5 +374,7 @@ if __name__ == "__main__":
         docs()
     elif command == "specs":
         (DOCS / "specs.md").write_text(specs_page())
+    elif command == "mujoco":
+        mujoco()
     elif command == "upload":
         upload(pathlib.Path(args[0]), args[1])

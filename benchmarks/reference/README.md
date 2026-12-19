@@ -20,6 +20,8 @@ libraries in a uv project with its lockfile. It runs on demand, not in CI.
 | APG | Brax's APG trainer, on gymnax Pendulum | Pendulum-v1 | 2,048,000 steps |
 | REINFORCE | Spinning Up's VPG (`vendor/`) | CartPole-v1 | 200,000 steps |
 | REINFORCE | Spinning Up's VPG | Pendulum-v1 | 200,000 steps |
+| PPO | Stable-Baselines3 with RL Zoo's settings, on Gymnasium | Hopper-v5, HalfCheetah-v5 | 1,024,000 steps |
+| SAC | Stable-Baselines3 with RL Zoo's settings, on Gymnasium | Hopper-v5, HalfCheetah-v5 | 1,000,000 steps |
 
 ## Two arms
 
@@ -62,6 +64,65 @@ hash, the libraries' versions, the platform, the resolved settings). A run
 reuses every recorded seed whose fingerprint (the hash of its settings and
 of the code it ran) still matches, so a reference is trained once and an
 Ajax arm again only after a change to Ajax.
+
+## MuJoCo: SB3 on Gymnasium, Ajax on gymnasium-mjx
+
+The four MuJoCo comparisons (`PPO-Hopper`, `PPO-HalfCheetah`, `SAC-Hopper`,
+`SAC-HalfCheetah`) do not share one environment: SB3 trains as RL Baselines3
+Zoo trains it, on Gymnasium's own env (C MuJoCo, CPU), with the Zoo's
+hyperparameters (commit and lines in each spec's `source`), and Ajax trains on
+gymnasium-mjx's port of that env (`mujoco:<id>`, MuJoCo Warp on a GPU).
+`refcmp_sb3_gymnasium.py` is the SB3 runner, `envs/sb3-gymnasium/` its pinned
+libraries. They run a fixed 50 seeds a side, each side in one batch, and the
+two one-sided tests at 5% judge the final returns against a margin of 5% of
+SB3's mean:
+
+```bash
+uv run python benchmarks/reference/refcmp_protocol.py fixed PPO-Hopper 50 reference --processes 50
+CUDA_VISIBLE_DEVICES=0 uv run --extra cuda python benchmarks/reference/refcmp_protocol.py fixed PPO-Hopper 50 matched --gpu
+uv run python benchmarks/reference/refcmp_publish.py mujoco
+```
+
+The last command writes [`docs/reproduction/mujoco.md`](../../docs/reproduction/mujoco.md):
+the tests, both sides' wall and CPU time, and the curves.
+
+### Results, 2026-11-30
+
+Final returns, 50 seeds a side (margin set before the runs):
+
+| Comparison | SB3 | Ajax | Difference [90% interval] | Margin | Verdict |
+|---|---|---|---|---|---|
+| PPO-Hopper | 917 | 900 | -17 [-106, +72] | ±46 | inconclusive |
+| PPO-HalfCheetah | 5582 | 5478 | -104 [-368, +160] | ±279 | inconclusive |
+| SAC-Hopper | 2788 | 3111 | +324 [+79, +568] | ±139 | inconclusive, Ajax higher |
+| SAC-HalfCheetah | 10676 | 10885 | +208 [-79, +496] | ±534 | similar |
+
+The mean curves overlap for both PPO tasks and SAC-HalfCheetah; on SAC-Hopper
+Ajax learns faster and ends about 12% higher. The two PPO tests are
+inconclusive because the seed spread is wide, not because the means differ.
+
+PPO-Hopper stays near 900-1000 on both sides, below the Zoo's published 2410
+(one seed, Hopper-v3). Running the Zoo's own `train.py` at the pinned commit
+(`--algo ppo --env Hopper-v4`, seeds 0-2, SB3 2.9.2) gave 1014, 1002 and 993,
+so the harness reproduces what the Zoo's settings do today.
+
+Time. The batch times in `docs/reproduction/mujoco.md` ran on shared hosts:
+SB3 25 seeds at a time on bob (AMD EPYC 9454, load 140-200 on 168-192
+threads) and, for SAC-HalfCheetah, on flanders (Xeon Gold 6134, 25 processes
+on 16 physical cores); Ajax ran all 50 seeds in one program on one L40S. Clean
+SB3 seed times were measured separately on an otherwise idle flanders, 3 seeds
+per comparison, one process per physical core (12 of 16, load about 12 then 6):
+
+| Comparison | SB3, one seed on one core | SB3, 50 seeds on 16 cores (4 rounds) | Ajax, 50 seeds on one L40S | Ratio |
+|---|---|---|---|---|
+| PPO-Hopper | 32 min | 128 min | 73 min | 1.8x |
+| PPO-HalfCheetah | 36 min | 146 min | 37 min | 3.9x |
+| SAC-Hopper | 232 min | 928 min | 91 min | 10x |
+| SAC-HalfCheetah | 219 min | 876 min | 55 min | 16x |
+
+The 16-core column is the clean one-seed time times four rounds; the ratio is
+that column over Ajax's. Ajax's time was measured only at 50 seeds, so the
+seed count where it starts to beat SB3 is not measured here.
 
 The records in `results/*.jsonl` and `refcmp_report.py` are an earlier
 recording, made before the protocol, while SB3 still trained on

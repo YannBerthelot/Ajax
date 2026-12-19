@@ -16,6 +16,7 @@ import refcmp_brax
 import refcmp_jax
 import refcmp_report
 import refcmp_sb3
+import refcmp_sb3_gymnasium
 from refcmp_specs import COMPARISONS
 
 ARMS = [(name, arm) for name in COMPARISONS for arm in ("matched", "defaults")]
@@ -68,6 +69,17 @@ def test_sb3_keywords_leave_the_harness_keys_to_the_runner(name):
     assert not {"n_envs", "net_arch", "activation", "action_noise_std"}.intersection(
         kwargs.keys()
     )
+
+
+@pytest.mark.parametrize(
+    "name", [n for n, s in COMPARISONS.items() if s.reference == "sb3-gymnasium"]
+)
+def test_gymnasium_runner_keeps_env_and_policy_keys_out_of_sb3s_constructor(name):
+    config = COMPARISONS[name].reference_config
+    kwargs, harness = refcmp_sb3_gymnasium.split_config(config)
+    assert harness["env"].startswith("gymnasium:") and "net_arch" in harness
+    assert not set(refcmp_sb3_gymnasium.HARNESS).intersection(kwargs)
+    assert {**kwargs, **harness} == config
 
 
 class _VecEnvBase:

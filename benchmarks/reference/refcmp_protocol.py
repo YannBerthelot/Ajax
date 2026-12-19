@@ -4,6 +4,8 @@ Ajax arm learns like its reference (docs/reproduction/protocol.md).
 usage, from the repository root:
     uv run python benchmarks/reference/refcmp_protocol.py run NAME [ARM ...]
     uv run python benchmarks/reference/refcmp_protocol.py report [NAME ...]
+    uv run python benchmarks/reference/refcmp_protocol.py fixed NAME N [SIDE ...] [--gpu]
+        [--processes K]
     uv run python benchmarks/reference/refcmp_protocol.py in LIBRARY [UV RUN ARGUMENT ...]
 
 ``in`` runs a command in envs/LIBRARY's shared environment, as the tests do:
@@ -12,6 +14,11 @@ how the recorders CI cannot run (envs/torch14) are run by hand.
 ``--cache DIR`` keeps the records in DIR instead of ``results/protocol``:
 ``run NAME --cache DIR`` with an empty DIR reproduces a comparison from
 scratch.
+
+``fixed`` trains seeds 0 to N - 1 of each SIDE (the reference and the matched arm by default)
+that the records lack, all in one batch per side, then prints the two one-sided tests on their
+final returns (:func:`equivalence`). ``--gpu`` runs Ajax on the GPU that CUDA_VISIBLE_DEVICES
+names; ``--processes`` caps how many single-seed reference processes run at once.
 
 ``run`` replays AdaStop over the runs already recorded and trains only the
 seeds it lacks: ``n`` per side and interim (the spec's ``adastop``), the
@@ -36,6 +43,7 @@ import resource
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from refcmp_specs import COMPARISONS, spec_sha256
@@ -73,6 +81,12 @@ IMPLEMENTATIONS = {
         "refcmp_jax.py",
         False,
         ("envs/purejaxql", "vendor/purejaxql", "refcmp_jax.py"),
+    ),
+    "sb3-gymnasium": (
+        HERE / "envs" / "sb3-gymnasium",
+        "refcmp_sb3_gymnasium.py",
+        True,
+        ("envs/sb3-gymnasium", "refcmp_sb3_gymnasium.py"),
     ),
     "spinup": (
         HERE / "envs" / "spinup",
@@ -133,7 +147,7 @@ def eval_steps(spec) -> list:
     return list(range(spec.eval_every, spec.n_timesteps + 1, spec.eval_every))
 
 
-def hardware() -> dict:
+def hardware(gpu: bool = False) -> dict:
     cpu = platform.processor()
     if sys.platform == "darwin":
         cpu = _run("sysctl", "-n", "machdep.cpu.brand_string")
@@ -143,13 +157,17 @@ def hardware() -> dict:
             (ln.split(":", 1)[1].strip() for ln in lines if "model name" in ln), cpu
         )
     memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    return {
+    machine = {
         "system": platform.system(),
         "machine": platform.machine(),
         "cpu": cpu,
         "cores": os.cpu_count(),
         "memory_gb": round(memory, 1),
     }
+    if gpu:  # the first device CUDA_VISIBLE_DEVICES leaves visible
+        names = _run("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
+        machine["gpu"] = names.splitlines()[0] if names else "unknown"
+    return machine
 
 
 def _run(*command) -> str:
@@ -204,29 +222,34 @@ def run_in(library: str, *arguments: str) -> int:
     return subprocess.run(command, env=subproject_env(project)).returncode
 
 
-def train(name: str, side: str, seeds: list) -> dict:
-    """Train ``seeds`` of one side on the CPU; the batch's record."""
+def train(
+    name: str,
+    side: str,
+    seeds: list,
+    platforms: str = "cpu",
+    processes: int | None = None,
+) -> dict:
+    """Train ``seeds`` of one side, JAX on ``platforms``; the batch's record. A runner that
+    trains one seed per process runs at most ``processes`` of them at once (all when None)."""
     spec, lib = COMPARISONS[name], implementation(name, side)
     project, runner, per_seed, _ = IMPLEMENTATIONS[lib]
     groups = [[s] for s in seeds] if per_seed else [seeds]
-    env = subproject_env(project, JAX_PLATFORMS="cpu")
+    env = subproject_env(project, JAX_PLATFORMS=platforms)
     before, start = resource.getrusage(resource.RUSAGE_CHILDREN), time.perf_counter()
     command = ["uv", "run", "--locked", "--project", str(project), "python"]
-    processes = [
-        subprocess.Popen(
-            [*command, str(HERE / runner), name, side, str(group[0]), str(len(group))],
-            stdout=subprocess.PIPE,
-            text=True,
-            env=env,
+
+    def one(group: list) -> dict:
+        arguments = [str(HERE / runner), name, side, str(group[0]), str(len(group))]
+        out = subprocess.run(
+            [*command, *arguments], stdout=subprocess.PIPE, text=True, env=env
         )
-        for group in groups
-    ]
-    outputs = []
-    for process in processes:
-        out, _ = process.communicate()
-        if process.returncode:
-            raise RuntimeError(f"{runner} {name} {side}: exit {process.returncode}")
-        outputs.append(json.loads(out.splitlines()[-1]))
+        if out.returncode:
+            raise RuntimeError(f"{runner} {name} {side}: exit {out.returncode}")
+        return json.loads(out.stdout.splitlines()[-1])
+
+    at_once = min(processes or len(groups), len(groups))
+    with ThreadPoolExecutor(at_once) as pool:
+        outputs = list(pool.map(one, groups))
     wall = time.perf_counter() - start
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
     cpu = after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime
@@ -245,6 +268,7 @@ def train(name: str, side: str, seeds: list) -> dict:
             "compile_s": max(out["compile_s"] for out in outputs),
             "env_steps_per_s": round(len(seeds) * spec.n_timesteps / wall),
             "processes": len(groups),
+            "at_once": at_once,
         },
         "manifest": {
             "protocol_version": PROTOCOL_VERSION,
@@ -259,7 +283,7 @@ def train(name: str, side: str, seeds: list) -> dict:
             "versions": outputs[0]["versions"],
             "platform": platform.platform(),
             "jax_platforms": env["JAX_PLATFORMS"],
-            "hardware": hardware(),
+            "hardware": hardware(gpu=platforms != "cpu"),
             "config": outputs[0]["config"],
         },
     }
@@ -289,17 +313,17 @@ def curves(name: str, side: str, key: str | None = None) -> dict:
 
 
 def final_scores(
-    name: str, side: str, seeds: list, key: str | None = None
+    name: str, side: str, seeds: list, key: str | None = None, **options
 ) -> np.ndarray:
     """Each seed's last evaluation: from the records of ``key`` (refusing
     seeds they lack), or, without ``key``, from the current ones, training
-    the missing seeds."""
+    the missing seeds (:func:`train`'s ``options``)."""
     recorded = curves(name, side, key)
     missing = [s for s in seeds if s not in recorded]
     if missing and key:
         raise LookupError(f"{name} {side}: no runs of seeds {missing}")
     if missing:
-        record = train(name, side, missing)
+        record = train(name, side, missing, **options)
         CACHE.mkdir(parents=True, exist_ok=True)
         with open(CACHE / f"{name}.jsonl", "a") as f:
             f.write(json.dumps(record) + "\n")
@@ -371,7 +395,10 @@ def speed(name: str, side: str, steps: int, key: str) -> dict:
     per_million = [1e6 * b["speed"]["cpu_s"] / len(b["seeds"]) / steps for b in batches]
     median = lambda k: float(np.median([b["speed"][k] for b in batches]))  # noqa: E731
     hardware = [b["manifest"]["hardware"] for b in batches]
-    machines = {f"{h['cpu']}, {h['cores']} cores" for h in hardware}
+    machines = {
+        f"{h['cpu']}, {h['cores']} cores" + (f", {h['gpu']}" if "gpu" in h else "")
+        for h in hardware
+    }
     return {
         "env_steps_per_s": median("env_steps_per_s"),
         "cpu_s_per_1m_steps": float(np.median(per_million)),
@@ -392,6 +419,64 @@ def verdict(spec, interval: tuple, reference_mean: float) -> tuple:
     if -margin <= low and high <= margin:
         return margin, "similar"
     return margin, "different" if high < -margin or low > margin else "inconclusive"
+
+
+def equivalence(
+    a: np.ndarray, b: np.ndarray, margin: float, alpha: float = 0.05
+) -> dict:
+    """Two one-sided Welch t-tests (Schuirmann 1987) that ``mean(a) - mean(b)`` lies within
+    ``+-margin``: "similar" when both reject at ``alpha``, which is the ``1 - 2 alpha``
+    interval lying inside the margin; "different" when that interval lies wholly outside it;
+    else "inconclusive"."""
+    from scipy import stats
+
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    va, vb = a.var(ddof=1) / a.size, b.var(ddof=1) / b.size
+    se = np.sqrt(va + vb)
+    dof = (va + vb) ** 2 / (va**2 / (a.size - 1) + vb**2 / (b.size - 1))
+    gap = a.mean() - b.mean()
+    p = max(stats.t.sf((gap + margin) / se, dof), stats.t.cdf((gap - margin) / se, dof))
+    half = stats.t.ppf(1 - alpha, dof) * se
+    low, high = gap - half, gap + half
+    if p < alpha:
+        word = "similar"
+    elif high < -margin or low > margin:
+        word = "different"
+    else:
+        word = "inconclusive"
+    return {
+        "difference": float(gap),
+        "interval": (float(low), float(high)),
+        "confidence": 1 - 2 * alpha,
+        "margin": float(margin),
+        "p": float(p),
+        "verdict": word,
+    }
+
+
+def fixed(name: str, n: int, sides=("reference", "matched"), **options) -> dict:
+    """Seeds 0 to n - 1 of each side, trained where the records lack them (one batch per
+    side), and :func:`equivalence` of the matched arm's final returns against the
+    reference's, under the spec's margin."""
+    spec, seeds = COMPARISONS[name], list(range(n))
+    scores = {}
+    for side in sides:
+        # A reference runs on the CPU; only the cap on its processes applies to it.
+        if implementation(name, side) == "ajax":
+            side_options = options
+        else:
+            side_options = {k: v for k, v in options.items() if k == "processes"}
+        scores[side] = final_scores(name, side, seeds, **side_options)
+    if not {"reference", "matched"} <= scores.keys():
+        return {"comparison": name, "seeds": n}
+    margin, _ = verdict(spec, (0.0, 0.0), float(np.mean(scores["reference"])))
+    return {
+        "comparison": name,
+        "seeds": n,
+        "reference_mean": float(np.mean(scores["reference"])),
+        "ajax_mean": float(np.mean(scores["matched"])),
+        **equivalence(scores["matched"], scores["reference"], margin),
+    }
 
 
 def summary(name: str, reps: int = 200, version: int | None = None) -> list:
@@ -441,6 +526,21 @@ if __name__ == "__main__":
     if command == "run":
         test, scores = decide(names[0], tuple(names[1:]) or ("matched",))
         print(test.decisions, {side: len(x) for side, x in scores.items()})
+    elif command == "fixed":
+        options: dict = {}
+        if "--gpu" in names:
+            names.remove("--gpu")
+            options["platforms"] = "cuda,cpu"  # Ajax's logging callbacks run on the CPU
+        if "--processes" in names:
+            i = names.index("--processes")
+            options["processes"] = int(names.pop(i + 1))
+            names.pop(i)
+        name, n, *sides = names
+        print(
+            json.dumps(
+                fixed(name, int(n), tuple(sides) or ("reference", "matched"), **options)
+            )
+        )
     elif command == "in":
         sys.exit(run_in(*names))
     elif command == "report":

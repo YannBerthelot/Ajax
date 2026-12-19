@@ -1,23 +1,23 @@
 # Checkpoints and resuming
 
-A run can stop and continue: in the same process by passing its state back
-to `train`, or in another process through a checkpoint file. Either way the
-continued run is the run that never stopped, up to rounding; the tests
-check it for every agent ([below](#what-the-tests-guarantee)).
+A run can stop and continue:
+
+| You want to | Use |
+| --- | --- |
+| train further in the same script | [`train(initial_state=state)`](#in-the-same-process) |
+| keep a trained agent, to act or train with later | [`agent.save` and `ajax.load`](#save-and-load-an-agent) |
+| have a long run survive Ctrl-C, a stopped job or a crash | [`train(checkpoint_path=path)`](#saving-as-it-goes-and-on-a-signal) |
+| choose yourself when to save and what to run in between | [`save_checkpoint` and `restore_into`](#saving-by-hand) |
+
+Each way, the continued run is the run that never stopped, up to rounding
+([What the tests guarantee](#what-the-tests-guarantee)).
 
 ## In the same process
 
 `train` returns the whole agent state. Passing it back as `initial_state`
 continues the run from its timestep:
-
-```python
-from ajax import SAC
-
-agent = SAC("Pendulum-v1", learning_starts=500)
-state, _ = agent.train(seed=[0, 1], n_timesteps=1_000)
-state, _ = agent.train(seed=[0, 1], n_timesteps=1_000, initial_state=state)
-print(state.collector_state.timestep)  # [2000 2000]
-```
+[Continuing a run](training.md#continuing-a-run) has an example, and says
+how the schedules follow the whole run's horizon.
 
 Pass the same seeds in every call. The state carries each run's random
 streams, so a resumed run continues the same whatever seeds the call names:
@@ -60,12 +60,59 @@ state, _ = agent.train(seed=[0, 1], n_timesteps=2_048, initial_state=state)
   replaces the stored one.
 - **Options of the original `train` call.** `train_options` goes to the
   0-step `train` call that rebuilds the state
-  ([below](#across-processes)).
+  ([below](#saving-by-hand)).
 
 !!! warning "Load only files you trust"
     A checkpoint is a pickle, and unpickling can run code.
 
-## Across processes
+## Saving as it goes, and on a signal
+
+With `checkpoint_path`, a `train` call saves itself as it trains and
+survives Ctrl-C (SIGINT) and SIGTERM, which a stopped job or a rebooting
+machine sends:
+
+```python
+import os
+import tempfile
+
+from ajax import SAC
+
+path = os.path.join(tempfile.mkdtemp(), "sac_pendulum.ckpt")
+agent = SAC("Pendulum-v1", learning_starts=500)
+state, out = agent.train(seed=[0, 1], n_timesteps=2_000, checkpoint_path=path)
+print(os.path.exists(path))  # False: the call finished
+```
+
+- **Every `checkpoint_every` seconds** of training (15 minutes by default)
+  the call saves the state and the evaluations so far at `path` and goes
+  on. This is the floor: a kill that leaves no chance to save (SIGKILL, an
+  out-of-memory kill, a GPU hang, a power loss) loses only the time since
+  the last save. Each save replaces the one file atomically, so saves never
+  pile up; while one is written the old file and the new one are both on
+  disk for a moment.
+- **On a signal** the call saves at once, at the next stop point, and
+  raises `ajax.interrupt.TrainingInterrupted`, a `KeyboardInterrupt`, so the
+  script stops there rather than taking a half run for its result. A second
+  signal stops at once and saves nothing.
+- **Run the same script again**: the call finds the file, resumes, returns
+  what the call would have returned uninterrupted and removes the file.
+
+The call can stop about once a second (`ajax.interrupt.PIECE_SECONDS`), even
+in a run without evaluations: it trains in short pieces, whose length it
+chooses from a first timing and stores with the state. The evaluations stay
+on their steps.
+
+The resumed run takes the same ticks, random keys and evaluation points as
+the uninterrupted one, so it is the same run up to float32 rounding
+([below](#what-the-tests-guarantee)).
+
+The call must be made again with the same arguments; a file from another
+call (other seeds, sweep or length) is refused. `checkpoint_path` takes no
+`runs_at_once`, `devices` or Gymnasium environment, whose members train
+apart and would stop apart, and no APG, which trains in one program.
+Logging backends file the resumed part under new run ids.
+
+## Saving by hand
 
 `ajax.checkpoint` has four functions:
 
@@ -122,70 +169,6 @@ Arrays of 16 MiB or more, such as a large replay, are stored after the
 pickle stream, and a restore copies each one once, from the file to where
 the state keeps it: a resume holds no second copy of the replay.
 
-## Saving as it goes, and on a signal
-
-With `checkpoint_path`, a `train` call saves itself as it trains and
-survives Ctrl-C (SIGINT) and SIGTERM, which a stopped job or a rebooting
-machine sends:
-
-```python
-import os
-import tempfile
-
-from ajax import SAC
-
-path = os.path.join(tempfile.mkdtemp(), "sac_pendulum.ckpt")
-agent = SAC("Pendulum-v1", learning_starts=500)
-state, out = agent.train(seed=[0, 1], n_timesteps=2_000, checkpoint_path=path)
-print(os.path.exists(path))  # False: the call finished
-```
-
-- **Every `checkpoint_every` seconds** of training (15 minutes by default)
-  the call saves the state and the evaluations so far at `path` and goes
-  on. This is the floor: a kill that leaves no chance to save (SIGKILL, an
-  out-of-memory kill, a GPU hang, a power loss) loses only the time since
-  the last save. Each save replaces the one file atomically, so saves never
-  pile up; while one is written the old file and the new one are both on
-  disk for a moment.
-- **On a signal** the call saves at once, at the next stop point, and
-  raises `ajax.interrupt.TrainingInterrupted`, a `KeyboardInterrupt`, so the
-  script stops there rather than taking a half run for its result. A second
-  signal stops at once and saves nothing.
-- **Run the same script again**: the call finds the file, resumes, returns
-  what the call would have returned uninterrupted and removes the file.
-
-Stop points are the ends of pieces of ticks. Pieces are cut inside the
-chunks of ticks between evaluations, so the evaluations stay on their
-ticks. They aim at about `ajax.interrupt.PIECE_SECONDS` (1 s) of training,
-so a stop comes within that much time even in a run without evaluations.
-The first two pieces are 16 ticks long, and the second is timed. The
-length chosen from that timing divides the usual chunk, is stored with the
-state, and is kept by every resumed call, so a resume's first piece is a
-full one and compiles no new program.
-
-The resumed run takes the same ticks, random keys and evaluation points as
-the uninterrupted one, but the resumed call is a program of its own, so its
-float32 rounding differs. As between two machines, that difference grows
-over a long run: a PPO run on CartPole split at 512 steps matched exactly
-for 64 more steps, differed by 6e-6 (relative) after 256 and by 5e-5
-after 1,024, and its episodes drifted apart over thousands. The run is
-the same algorithm, not the same trajectory bit for bit.
-
-A job that runs for more than about an hour on a shared machine passes a
-`checkpoint_path` in its own folder and declares that it resumes, so the
-scheduler restarts it after a reboot instead of from zero. For a labd job:
-
-```toml
-command = "uv run python train.py"   # train.py calls train(..., checkpoint_path=...)
-checkpoint = true
-```
-
-The call must be made again with the same arguments; a file from another
-call (other seeds, sweep or length) is refused. `checkpoint_path` takes no
-`runs_at_once`, `devices` or Gymnasium environment, whose members train
-apart and would stop apart, and no agent training in one program (APG).
-Logging backends file the resumed part under new run ids.
-
 ## What a resume keeps
 
 Everything in the state: the network parameters, the optimisers' moments
@@ -198,32 +181,8 @@ run split in two logs and evaluates at the same steps, on the same
 episodes, as the run left whole.
 
 Schedules continue rather than restart, and run to the horizon
-`total_timesteps`. Pass the whole run's horizon to every call, as the loop
-above does, and a split run follows the schedules of one call; without it,
-each call's horizon is its own end
-([Continuing a run](training.md#continuing-a-run)).
-
-## What the tests guarantee
-
-The resume tests train a run in one call and again in two. Between the two
-calls they save the state, restore it into a new agent's skeleton, and
-continue from it on that new agent; then they compare the two end states:
-
-| Agents | Check |
-| --- | --- |
-| DAgger, SAC, ASAC, RVI-SAC, REDQ, TD3, TQC, CrossQ, IQL, AVG, APO, PPO, REINFORCE, DQN, PQN, UDRL | every array of the final state equal, to a relative 1e-5 (CrossQ to an absolute 1e-4), with every normalisation the agent takes switched on and every call told the run's horizon; once more with a GRU memory for the agents that take one |
-| APG | the same, with and without memory; with memory, the optimiser kept and a warm-up cosine learning rate |
-| DreamerV3, TDMPC2, TDMPC2MultiTask | the same, in their own test files |
-
-For SAC, DQN, PPO and PQN they also check that the two halves log and
-evaluate at exactly the steps the whole run does.
-
-The tolerance is there because two programs compiled apart may round
-differently, and on physics tasks that rounding can grow. PPO on
-HumanoidWalk, paused once on a CPU, ended with different weights from the
-unbroken run, and so did PPO on CheetahRun on a GPU: each a valid run, but
-not the same run. On a GPU, `XLA_FLAGS=--xla_gpu_deterministic_ops=true`
-removed the gap on both tasks.
+`total_timesteps`: pass the whole run's to every call, as the loop above
+does.
 
 ## Things to know
 
@@ -248,6 +207,31 @@ removed the gap on both tasks.
   layout of the Ajax version that loads it. When a layout changes, Ajax
   converts older checkpoints for a while, then drops the conversion; a file
   it cannot convert raises, naming what differs.
+
+## What the tests guarantee
+
+The resume tests train a run in one call and again in two. Between the two
+calls they save the state, restore it into a new agent's skeleton, and
+continue from it on that new agent; then they compare the two end states:
+
+| Agents | Check |
+| --- | --- |
+| DAgger, SAC, ASAC, RVI-SAC, REDQ, TD3, TQC, CrossQ, IQL, AVG, APO, PPO, REINFORCE, DQN, PQN, UDRL | every array of the final state equal, to a relative 1e-5 (CrossQ to an absolute 1e-4), with every normalisation the agent takes switched on and every call told the run's horizon; once more with a GRU memory for the agents that take one |
+| APG | the same, with and without memory; with memory, the optimiser kept and a warm-up cosine learning rate |
+| DreamerV3, TDMPC2, TDMPC2MultiTask | the same, in their own test files |
+| TD-JEPA, FB | the same arrays, the state passed back in the same process |
+
+For SAC, DQN, PPO and PQN they also check that the two halves log and
+evaluate at exactly the steps the whole run does.
+
+The tolerance is there because two programs compiled apart may round
+differently, and on physics tasks that rounding can grow. Until 0.9.0 a
+resumed call was such a program: PPO on HumanoidWalk, paused once on a CPU,
+ended with different weights from the unbroken run, and so did PPO on
+CheetahRun on a GPU, each a valid run, but not the same run. Since 0.9.0 a
+resumed call runs the fresh run's program, and SAC's split runs on Hopper
+match bit for bit; those two PPO runs have not been repeated. On a GPU,
+`XLA_FLAGS=--xla_gpu_deterministic_ops=true` removed the gap on both.
 
 ??? note "The older checkpoints that restore today"
     - A replay saved by 0.8.0, whose rows each stored `next_obs`, or whose

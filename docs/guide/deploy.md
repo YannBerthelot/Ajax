@@ -204,30 +204,24 @@ set, and `agent.evaluate` runs it on every task.
 
 ## Save and load
 
-`agent.save(state, path)` writes the state with the agent's class and
-arguments, and `agent, state = ajax.load(path)` builds both again
-([Checkpoints](checkpoints.md#save-and-load-an-agent)). To store the state
-alone, `save_checkpoint` writes it, and `load_checkpoint` reads it back
-into an agent you build with the same arguments, in this process or
-another:
+`agent.save` writes the state with the agent's class and arguments, and
+`ajax.load` builds both again, in this process or another:
 
 ```python
 import os
 import tempfile
 
-from ajax.checkpoint import load_checkpoint, save_checkpoint
+import ajax
 
 path = os.path.join(tempfile.mkdtemp(), "sac_pendulum.pkl")
-save_checkpoint(state, path)
+agent.save(state, path)
 
-# Later, in another process: the same agent, then its policy.
-agent = SAC("Pendulum-v1", learning_starts=1_000)
-state = load_checkpoint(agent, path)
+# Later, in another process: the agent, then its policy.
+agent, state = ajax.load(path)
 policy = agent.policy(state)
 ```
 
-The loaded state also resumes training with `train(initial_state=state)`.
-A run whose `train` call took options that shape its update (APG's
-learning-rate schedule, a `total_timesteps`) gives the same options to
-`load_checkpoint`: [Checkpoints and resuming](checkpoints.md#across-processes)
-explains why.
+The loaded state also resumes training, with `train(initial_state=state)`.
+[Checkpoints and resuming](checkpoints.md) says what the file leaves out (a
+prebuilt environment, extensions), and how a long run saves itself as it
+goes.

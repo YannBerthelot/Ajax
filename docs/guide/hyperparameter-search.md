@@ -1,5 +1,9 @@
 # Hyperparameter search
 
+!!! warning "Experimental"
+    `ajax.hpo` has been validated on PPO CartPole only, and its API may
+    change in any release. Check what it finds with `hpo.confirm`.
+
 `ajax.hpo` searches an agent's hyperparameters on few, wide processes. It
 cuts weak settings early, and it treats what it finds as a lead to confirm
 on fresh seeds, not as a result.

@@ -1,4 +1,5 @@
-"""Hyperparameter search on packed processes: Hyperband's brackets
+"""Experimental (validated on PPO CartPole only; the API may change in any
+release). Hyperparameter search on packed processes: Hyperband's brackets
 (:mod:`ajax.hpo.schedule`) of candidates proposed by BOHB
 (:mod:`ajax.hpo.bohb`), or a funnel of blocks several GPUs share
 (:mod:`ajax.hpo.funnel`), trained as one-program sweeps, then confirmed on

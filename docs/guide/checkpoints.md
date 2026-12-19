@@ -250,6 +250,9 @@ removed the gap on both tasks.
   it cannot convert raises, naming what differs.
 
 ??? note "The older checkpoints that restore today"
+    - A replay saved by 0.8.0, whose rows each stored `next_obs`, or whose
+      0/1 images took a byte a cell: it moves to the layout the agent keeps
+      now, its rows reading back the same.
     - A replay buffer saved before it stored each row's next observation
       (`next_obs`, or the environment's own `raw_next_obs`): the field is
       rebuilt from the following row, which is what that replay read then.

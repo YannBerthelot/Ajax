@@ -1,5 +1,6 @@
 # Hyperparameter search
 
+Experimental: the API may change in any release.
 See [Hyperparameter search](../guide/hyperparameter-search.md).
 
 ::: ajax.hpo.search

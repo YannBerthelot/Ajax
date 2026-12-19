@@ -129,6 +129,53 @@ def test_rows_added_together_keep_their_next_observations():
     _assert_same(whole_rows(once), dict(stored.experience))
 
 
+def test_rows_filling_the_whole_ring_keep_their_next_observations():
+    """One add of as many rows as the ring holds overwrites the row before
+    them: catches its final observation read for the new row in its slot."""
+    buffer = get_buffer(RING * 2, 4, 2)
+    stored, once = _filled(buffer, 2, 5, ends=(4,), on_host=False)
+    run = _stream(2, RING, ends=(3,), key=jax.random.PRNGKey(9))
+    rows = {k: jnp.stack([row[k] for row in run], axis=1) for k in run[0]}
+    stored, once = add_rows(stored, rows), jax.jit(add_rows)(once, rows)
+    _assert_same(whole_rows(once), dict(stored.experience))
+
+
+@pytest.mark.parametrize("on_host", [False, True], ids=["device", "host"])
+@pytest.mark.parametrize("n_envs", [1, 2])
+def test_a_training_step_needs_no_more_memory_for_a_longer_ring(n_envs, on_host):
+    """Adding a row then sampling, in a loop: catches a step copying a whole
+    ring column, whose time then grows with the ring (about 19 ms a step for
+    50 runs of 300k rows, 2026-12-19). The copy needs the column's bytes as
+    scratch memory: 40 kB per env at 10,000 rows, 400 kB at 100,000."""
+    row = _stream(n_envs, 1, (), jax.random.PRNGKey(0))[0]
+
+    def scratch_bytes(length: int) -> int:
+        buffer = get_buffer(length * n_envs, 4, n_envs)
+        ring = init_buffer(
+            buffer,
+            _env_args(n_envs),
+            rows_per_env=length,
+            on_host=on_host,
+            final_share=0.01,
+        )
+
+        def step(ring, key):
+            ring = buffer.add(ring, row)
+            return ring, buffer.sample(ring, key)
+
+        def loop(ring, keys):
+            return jax.lax.scan(step, ring, keys)
+
+        keys = jax.random.split(jax.random.PRNGKey(1), 5)
+        program = jax.jit(loop, donate_argnums=0).lower(ring, keys).compile()
+        memory = program.memory_analysis()
+        assert memory is not None
+        return memory.temp_size_in_bytes
+
+    # A column of 1-byte cells would already add 90,000 bytes.
+    assert scratch_bytes(100_000) - scratch_bytes(10_000) < 90_000
+
+
 def test_a_ring_grown_for_a_resumed_run_keeps_its_next_observations():
     """Host-side, as a resume does before it trains: catches a growth that
     pads the rows' final-observation slots with a value naming one, or

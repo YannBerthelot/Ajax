@@ -236,9 +236,8 @@ def add_rows(buffer_state: Any, rows: Any) -> Any:
     rows = pack_rows(buffer_state, rows)
     if stores_obs_once(buffer_state):
         stored = {k: v for k, v in rows.items() if k != "next_obs"}
-        final_slot = buffer_state.experience[FINAL_SLOT]
-        stored[FINAL_SLOT] = jnp.zeros((*rows["obs"].shape[:2], 1), final_slot.dtype)
-        after = _add_stored_rows(buffer_state, stored)
+        fields = {k: v for k, v in buffer_state.experience.items() if k != FINAL_SLOT}
+        after = _add_stored_rows(buffer_state.replace(experience=fields), stored)
         return record_successors(buffer_state, after, rows)
     return _add_stored_rows(buffer_state, rows)
 
@@ -296,6 +295,13 @@ def ring_slots(buffer_state: Any) -> jax.Array:
     """Each slot's REPLAY_SLOT, [n_envs, C], laid out as the ring's rows."""
     n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
     return jnp.arange(held)[None, :] * n_envs + jnp.arange(n_envs)[:, None]
+
+
+def slots_of(buffer_state: Any, rows: jax.Array) -> jax.Array:
+    """ring_slots of the rows at flat indices env * C + slot, computed from
+    them: building the whole ring's at every sample costs time with its length."""
+    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+    return (rows % held) * n_envs + rows // held
 
 
 def get_buffer(
@@ -367,7 +373,7 @@ def get_buffer(
             rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
             experience = read_rows(state, rows)
             if numbered:
-                experience[REPLAY_SLOT] = ring_slots(state).reshape(-1)[rows]
+                experience[REPLAY_SLOT] = slots_of(state, rows)
             return TrajectoryBufferSample(experience=experience)
         if not rows_on_host(state):
             if numbered:  # a field of the slots, gathered with the rows
@@ -380,7 +386,7 @@ def get_buffer(
             lambda ring: host_gather(ring, rows), state.experience
         )
         if numbered:
-            experience[REPLAY_SLOT] = ring_slots(state).reshape(-1)[rows]
+            experience[REPLAY_SLOT] = slots_of(state, rows)
         return TrajectoryBufferSample(experience=experience)
 
     if sequence_length is not None:

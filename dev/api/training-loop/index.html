@@ -3061,6 +3061,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.loop.check_replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_replay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.loop.whole_call" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4424,6 +4435,17 @@
     <span class="md-ellipsis">
       
         count_in_normalisers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.loop.check_replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_replay
       
     </span>
   </a>
@@ -6235,6 +6257,27 @@ costs nothing.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.agents.loop.check_replay" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_replay</span>
+
+
+<a href="#ajax.agents.loop.check_replay" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_replay</span><span class="p">(</span><span class="n">agent_state</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Stop a run whose replay overwrote final observations its rows still
+needed (ajax.buffers.successors.check_final_observations).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.agents.loop.whole_call" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">whole_call</span>
 
@@ -7333,7 +7376,8 @@ place of the scan of <code>make_scan_fn</code>'s body: planned ticks
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">loops</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">planned</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">stop</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">check</span><span class="o">=</span><span class="k">lambda</span> <span class="n">_</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -7385,6 +7429,9 @@ its pieces, each one waited for, and the train returns after the first
 piece the stop asks to stop after (a signal, a save due), its last tick
 <code>stop.stopped_at</code>, the evaluation due on that tick done: a call
 resuming the state goes on as the run would have.</p>
+<p><code>check(agent_state)</code> reads the state after each chunk (each piece with
+<code>stop</code>), before its evaluation and before a save could take it: it
+raises to end a run that is no longer sound.</p>
 <p>The train function has build_resumable_train's signature but <code>shared</code>,
 and returns <code>(agent_state, out)</code>. It is a Python loop over jitted
 programs: vmap it over the seeds or call it per seed, as

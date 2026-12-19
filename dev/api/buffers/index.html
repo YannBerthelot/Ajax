@@ -2985,6 +2985,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.with_whole_next_obs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_whole_next_obs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.buffers.utils.placed_replay" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3942,6 +3953,17 @@
     <span class="md-ellipsis">
       
         with_final_room
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.buffers.utils.with_whole_next_obs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_whole_next_obs
       
     </span>
   </a>
@@ -5070,9 +5092,32 @@ before a resumed run.</p>
 
         <p>buffer_state, a replay storing each observation once whose store of
 final observations is shorter than its ring keeps at final_share (a
-checkpoint converted into the layout, a grown ring) lengthened to it,
-each one where it was: the store's places after its last are free.
-Host-side.</p>
+checkpoint converted into the layout, a grown ring, a larger share)
+lengthened to it. The free places open where the next one is written:
+after the last one, before the oldest ones of a store that has wrapped,
+whose rows then name them by their new places. Host-side.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.buffers.utils.with_whole_next_obs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">with_whole_next_obs</span>
+
+
+<a href="#ajax.buffers.utils.with_whole_next_obs" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">with_whole_next_obs</span><span class="p">(</span><span class="n">buffer_state</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>buffer_state, a replay storing each observation once, with each row's
+next_obs in its ring instead. Host-side, before a resumed run whose
+agent keeps no final observations.</p>
 
 
     </div>

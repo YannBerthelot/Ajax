@@ -135,6 +135,19 @@ def test_a_resumed_replay_moves_where_it_is_kept_and_grows_there():
     assert int(grown.current_index) == 5 and not bool(grown.is_full)
 
 
+@pytest.mark.parametrize("on_host", [True, False], ids=["host", "device"])
+def test_a_replay_copied_to_numpy_resumes_where_the_agent_keeps_it(on_host):
+    """Catches a resume asking a NumPy ring (a state copied off the device to
+    keep it) for its placement, which only a JAX array has."""
+    device, _ = _filled(get_buffer(RING * 2, 4, 2), 2, 5)
+
+    placed = placed_replay(jax.tree.map(np.asarray, device), on_host=on_host)
+
+    for name, ring in device.experience.items():
+        np.testing.assert_array_equal(placed.experience[name], ring)
+        assert is_on_host(placed.experience[name]) == on_host
+
+
 def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
     """The option changes no number: two seeds of SAC, a call given no
     further horizon and a resumed call that grows the ring to the run's,

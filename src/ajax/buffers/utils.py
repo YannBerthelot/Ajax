@@ -12,7 +12,7 @@ from flashbax.buffers.trajectory_buffer import (
 from flashbax.buffers.trajectory_buffer import init as init_ring
 from jax.tree_util import Partial as partial
 
-from ajax.buffers.host import host_gather, host_scatter, host_zeros, is_on_host
+from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
 from ajax.buffers.successors import (
     FINAL_SLOT,
     FLOAT16_MAX,
@@ -567,14 +567,18 @@ def placed_replay(buffer_state: Any, on_host: bool) -> Any:
     arrays' placement too: a host ring indexed (a seed picked out of a state)
     is on the device under a type that says host (ajax.buffers.host.rows_of).
     """
-    kind = "pinned_host" if on_host else "device"
-    sharding = jax.tree.leaves(buffer_state.experience)[0].sharding
-    if rows_on_host(buffer_state) == on_host and sharding.memory_kind == kind:
+    sharding = getattr(jax.tree.leaves(buffer_state.experience)[0], "sharding", None)
+    there = rows_on_host(buffer_state) == on_host
+    if sharding is None:  # a state copied to NumPy: it has no placement
+        target = HOST if on_host else jax.memory.Space.Device
+    else:
+        kind = "pinned_host" if on_host else "device"
+        there = there and sharding.memory_kind == kind
+        target = sharding.with_memory_kind(kind)
+    if there:
         return buffer_state
     return buffer_state.replace(
-        experience=jax.device_put(
-            buffer_state.experience, sharding.with_memory_kind(kind)
-        )
+        experience=jax.device_put(buffer_state.experience, target)
     )
 
 

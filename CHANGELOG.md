@@ -76,9 +76,15 @@ PyPI as `ajax-rl`.
   newest row's pending one, or, where they differ (a time limit's final
   observation, a dataset's terminal row, a seam), from a small ring of final
   observations per env. The batches are those of a ring storing `next_obs`
-  whole. `ReplayAgent.replay_final_share` (default 0.02 of the ring's rows)
-  sizes those final observations; a run needing more is refused at the end
-  of its train call, never silently wrong; `None` keeps the old layout.
+  whole. `ReplayAgent.replay_final_share` sizes those final observations, as
+  a share of the ring's rows. Its default, `"auto"`, is 1 / the env's time
+  limit in agent steps, all that cut episodes can need; 0.1, with a warning,
+  where the env declares no limit; and `next_obs` stored whole, as `None`
+  does, for limits under 10 steps and where no share is a bound: FB and
+  TD-JEPA (they keep terminal observations), offline training and
+  `PriorData`. An env that also truncates episodes by itself can need more:
+  the run then stops at the end of the chunk, before a save, and names a
+  share that is enough.
   Hopper's 30-seed 1M ring falls from 3.13 to 2.01 GiB. An extension that
   rewrites the last observation after its row is stored (CHEQ) keeps
   `next_obs` whole, and a checkpoint storing `next_obs` resumes into the new

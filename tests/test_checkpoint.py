@@ -300,7 +300,7 @@ def test_a_replay_saved_storing_next_obs_resumes_with_the_same_rows(sac_run, tmp
 
 
 def test_a_run_saved_storing_next_obs_trains_on_as_it_would_have_after_conversion(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
     """Contract (ReplayAgent.replay_final_share: "its batches are those of a
     replay storing next_obs whole"; checkpoint shim): a run saved by a
@@ -320,6 +320,8 @@ def test_a_run_saved_storing_next_obs_trains_on_as_it_would_have_after_conversio
     from ajax.buffers.utils import whole_rows
     from ajax.environments.create import build_env_from_id
 
+    # Without the places kept for seams, which cover this small ring's need.
+    monkeypatch.setattr("ajax.buffers.successors.SEAM_ROOM", 0)
     _, params = build_env_from_id("Pendulum-v1")
 
     def agent(share, episode=10):

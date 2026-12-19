@@ -70,6 +70,7 @@ from ajax.agents.update_steps import (
 )
 from ajax.async_evaluation import AsyncEvaluator
 from ajax.buffers.dataset import TransitionDataset, fill_replay
+from ajax.buffers.successors import check_final_observations
 from ajax.controller import Controller, make_run_controller, reads_progress
 from ajax.environments.create import strip_ajax_wrappers
 from ajax.environments.interaction import (
@@ -364,6 +365,13 @@ def count_in_normalisers(
         env_state = with_reward_statistics(collector.env_state, stats)
         collector = collector.replace(_env_state=env_state)
     return with_obs_norm(agent_state.replace(collector_state=collector))
+
+
+def check_replay(agent_state: Any) -> None:
+    """Stop a run whose replay overwrote final observations its rows still
+    needed (ajax.buffers.successors.check_final_observations)."""
+    collector = getattr(agent_state, "collector_state", None)
+    check_final_observations(getattr(collector, "buffer_state", None))
 
 
 def whole_call(
@@ -958,6 +966,7 @@ class TrainLoop:
                     resume_transform=resume_transform,
                     planned=planned,
                     stop=self.stop,
+                    check=check_replay,
                 )
         if not records:
 
@@ -1010,6 +1019,7 @@ class TrainLoop:
             progress=self.progress,
             planned=planned,
             stop=self.stop,
+            check=check_replay,
         )
 
         def train_with_evaluations(

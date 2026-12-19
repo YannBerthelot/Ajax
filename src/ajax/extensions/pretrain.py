@@ -1207,6 +1207,8 @@ class PriorData(Extension):
     DQN take it, every other agent refuses it when built.
     """
 
+    writes_dataset_rows: ClassVar[bool] = True
+
     dataset: TransitionDataset
     offline_updates: int = 0
     name: str = "prior_data"

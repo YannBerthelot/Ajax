@@ -235,12 +235,18 @@ def unpack_rows(buffer_state: Any, rows: dict) -> dict:
 #: row, so that it never overflows: small rings (short runs, tests, probes)
 #: may end an episode at every row, and cost little.
 EVERY_ROW_UP_TO = 4096
+#: The final observations kept beyond the share: where an expert's prefill
+#: stops and collection starts, up to two more than the time limit accounts
+#: for (the prefill's last row, an episode cut soon after the one before).
+SEAM_ROOM = 16
 
 
 def final_rows(rows_per_env: int, share: float) -> int:
     """The final observations a ring of rows_per_env rows keeps per env:
-    share of its rows, and one per row up to EVERY_ROW_UP_TO rows."""
-    return max(min(rows_per_env, EVERY_ROW_UP_TO), math.ceil(rows_per_env * share))
+    share of its rows and SEAM_ROOM, and one per row up to EVERY_ROW_UP_TO
+    rows."""
+    shared = math.ceil(rows_per_env * share) + SEAM_ROOM
+    return max(min(rows_per_env, EVERY_ROW_UP_TO), shared)
 
 
 def empty_finals(n_envs: int, kept: int, observation: jax.Array) -> FinalObservations:
@@ -366,21 +372,23 @@ def read_rows(buffer_state: Any, rows: jax.Array) -> dict:
     return unpack_rows(buffer_state, {**fields, "next_obs": next_obs})
 
 
-#: Where a replay sizes its own share of final observations
-#: (automatic_share): the least share, the room it leaves over one time limit
-#: after another, and the share past which rows keep next_obs whole.
-LEAST_SHARE, SHARE_MARGIN, MOST_SHARE = 0.02, 2.0, 0.1
+#: The share of its rows a replay keeps final observations for where its env
+#: declares no time limit, and the most automatic_share gives.
+UNKNOWN_LIMIT_SHARE = 0.1
 
 
 def automatic_share(time_limit: Optional[int]) -> Optional[float]:
-    """The share of a ring's rows to keep final observations for on an env
-    whose time limit cuts an episode every time_limit rows at most. None, next_obs
-    stored whole: no limit known, or one so short (under 20 steps) that the
-    final observations, which stay on the device, would cost too much."""
-    if time_limit is None or time_limit < 1:
-        return None
-    share = max(LEAST_SHARE, SHARE_MARGIN / time_limit)
-    return share if share <= MOST_SHARE else None
+    """The share of a ring's rows that can need a final observation on an env
+    whose time limit cuts an episode after time_limit steps: two cut
+    episodes of an env end at least that many rows apart, so a ring of C
+    rows holds at most ceil(C / time_limit) of their ends (final_rows adds
+    room for seams). UNKNOWN_LIMIT_SHARE, a heuristic, for a limit of None,
+    not known. None, next_obs stored whole, for a limit under 10 steps,
+    whose final observations, kept on the device, would cost too much."""
+    if time_limit is None:
+        return UNKNOWN_LIMIT_SHARE
+    share = 1 / max(time_limit, 1)
+    return share if share <= UNKNOWN_LIMIT_SHARE else None
 
 
 def check_final_observations(buffer_state: Any) -> None:
@@ -424,8 +432,9 @@ def check_final_observations(buffer_state: Any) -> None:
         advice = f"{enough} or more, or {advice}"
     raise ValueError(
         f"This run's replay keeps final observations for {kept} of its {held} rows"
-        " per env, and its episodes were cut (a time limit, the env's own"
-        " truncation) more often than that: some next observations were"
+        " per env, and its episodes were cut more often than that: the env"
+        " truncates them more often than its time limit does, or"
+        " replay_final_share is set too low. Some next observations were"
         " overwritten, so the run stops. Pass replay_final_share="
         f"{advice}. A run saved before this (checkpoint_path) resumes with it."
     )

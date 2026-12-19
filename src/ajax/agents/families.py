@@ -32,6 +32,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import inspect
+import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass
 from functools import partial, wraps
@@ -79,6 +80,7 @@ from ajax.agents.sweep import swept, switch
 from ajax.agents.update_steps import REPLAY_BATCH_KEYS, reached
 from ajax.buffers.ring import count_ring_rows, size_ring
 from ajax.buffers.successors import (
+    UNKNOWN_LIMIT_SHARE,
     automatic_share,
     check_final_observations,
     warn_clipped_observations,
@@ -1451,15 +1453,18 @@ class ReplayAgent(
             among final observations kept for this share of the ring's rows
             (and for every row of a ring of at most 4096 rows per env).
             Its batches are those of a replay storing next_obs whole. None:
-            each row stores its next_obs. "auto" takes the share from the
-            env's time limit: twice what it can need, at least 0.02; and
-            None where no limit bounds the need or little memory would be
-            saved (no time limit or one under 20 steps, an agent keeping
-            terminal observations, a dataset in the replay). Only an env
-            that truncates episodes by itself, well before its limit, can
-            need more: the run then stops at the end of the chunk (the ticks
-            between two evaluations or saves; a call with neither, at its
-            end), naming a share that is enough.
+            each row stores its next_obs. "auto", the default, takes 1 / L
+            from the env's time limit of L agent steps, all that cut episodes
+            can need (terminations need none); 0.1, with a warning, where
+            the env declares no limit; and None under 10 steps and where no
+            share is a bound (an agent keeping terminal observations, a
+            dataset in the replay). Set it by hand on an env without a
+            declared limit (1 / its limit) or one that also truncates
+            episodes by itself: a run needing more than its share stops at
+            the end of the chunk (the ticks between two evaluations or
+            saves; a call with neither, at its end), naming one that is
+            enough. The final observations stay on the device, replay_on_host
+            or not.
         replay_obs_decimals: An exploratory option, off by default: the
             replay keeps float observations rounded to this many decimal
             places, as int16, read back as float32, so their rows take half
@@ -1629,6 +1634,14 @@ class ReplayAgent(
                 " 'update' repeats its whole update."
             )
         self._refuse_unrecorded_behaviour()
+        if share == "auto" and self.final_share() and self.time_limit() is None:
+            warnings.warn(
+                "This environment declares no time limit, so its replay keeps"
+                f" final observations for {UNKNOWN_LIMIT_SHARE} of its rows, a"
+                " heuristic. Set replay_final_share to 1 / its time limit in"
+                " agent steps, or None to store each row's next_obs.",
+                stacklevel=2,
+            )
         self.buffer = self.make_replay_buffer()
 
     def _refuse_unrecorded_behaviour(self) -> None:
@@ -1680,8 +1693,11 @@ class ReplayAgent(
             return None
         if self.keeps_terminal_obs:
             return None
-        env_args = self.env_args
-        return automatic_share(shortest_time_limit(env_args.env, env_args.env_params))
+        return automatic_share(self.time_limit())
+
+    def time_limit(self) -> Optional[int]:
+        """The env's shortest time limit, in agent steps; None: not declared."""
+        return shortest_time_limit(self.env_args.env, self.env_args.env_params)
 
     def sweepable_fields(self) -> frozenset[str]:
         # The share sizes the replay's arrays, which every member shares.

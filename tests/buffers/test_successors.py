@@ -238,7 +238,8 @@ def test_a_wrapped_store_given_more_room_goes_on_where_it_writes(monkeypatch):
     final observations has wrapped: catches room added at the store's end,
     not where it writes next, whose next final observations overwrite the
     oldest ones their rows still need, and rows left naming the old places."""
-    monkeypatch.setattr("ajax.buffers.successors.EVERY_ROW_UP_TO", 0)
+    for floor in ("EVERY_ROW_UP_TO", "SEAM_ROOM"):
+        monkeypatch.setattr(f"ajax.buffers.successors.{floor}", 0)
     rows = 40
     buffer = get_buffer(rows, 4, 1)
     stored = init_buffer(buffer, _env_args(1), rows_per_env=rows)

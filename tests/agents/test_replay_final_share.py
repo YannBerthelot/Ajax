@@ -2,9 +2,10 @@
 (ReplayAgent.replay_final_share).
 
 Contract (the option's docstring):
-- "auto", the default, keeps enough for any time limit, and stores next_obs
-  whole (None) where nothing bounds the need or little would be saved; either
-  way a run is the one a replay storing next_obs trains;
+- "auto", the default, keeps what the time limit can need, 0.1 of the rows
+  (with a warning) where none is declared, and stores next_obs whole (None)
+  where no share is a bound or the limit is under 10 steps; a run is the one
+  a replay storing next_obs trains;
 - a run needing more stops at the end of the chunk, naming a share that is
   enough; its checkpoint_path file holds a sound state, which that share
   resumes;
@@ -15,20 +16,21 @@ The reference is the replay storing next_obs whole (None).
 from __future__ import annotations
 
 import re
+import warnings
 from types import SimpleNamespace
 from typing import Any
 
 import jax
 import numpy as np
 import pytest
+from flax import struct
 
 from ajax import FB, SAC
-from ajax.buffers.successors import automatic_share
 from ajax.buffers.utils import whole_rows
 from ajax.checkpoint import restore_into
 from ajax.environments.create import build_env_from_id
 from ajax.environments.utils import shortest_time_limit
-from ajax.extensions.pretrain import PriorData
+from ajax.extensions.pretrain import ExpertPrefill, PriorData
 from ajax.logging import LoggingConfig
 
 
@@ -58,7 +60,7 @@ def _assert_same_run(got: Any, want: Any) -> None:
 
 
 def test_a_short_time_limit_trains_at_the_default() -> None:
-    """Episodes of 20 steps, the shortest limit the default stores once, in a
+    """Episodes of 20 steps, in a
     ring of 90,000 rows: 4,500 final observations, more than the 4,096 (one
     per row of a small ring, or 2% of this one) kept whatever the limit.
     Catches a share that does not follow the limit, which refuses the run."""
@@ -74,12 +76,12 @@ def test_a_short_time_limit_trains_at_the_default() -> None:
 
 
 def test_the_automatic_share_follows_the_time_limit() -> None:
-    """Twice one final observation per limit, at least 0.02, and None where
-    the limit is too short, unknown, or bounds nothing. Catches a limit read
+    """One final observation per limit, and None where it is too short or
+    bounds nothing. An explicit share wins. Catches a limit read
     off the first env alone, or in simulator steps, and a case nothing
     bounds given a share."""
-    shares = {limit: _sac(limit).final_share() for limit in (1000, 50, 20, 19)}
-    assert shares == {1000: 0.02, 50: 0.04, 20: 0.1, 19: None}
+    shares = {limit: _sac(limit).final_share() for limit in (1000, 50, 10, 9)}
+    assert shares == {1000: 0.001, 50: 0.02, 10: 0.1, 9: None}
     assert _sac(1000).final_share(offline=True) is None
     assert _sac(1000, 0.3).final_share(offline=True) == 0.3
     assert FB("Pendulum-v1").final_share() is None  # keeps terminal states
@@ -91,7 +93,37 @@ def test_the_automatic_share_follows_the_time_limit() -> None:
     env, params = build_env_from_id("Pendulum-v1")
     per_env = params.replace(max_steps_in_episode=np.array([200, 60]))
     assert shortest_time_limit(env, per_env) == 60
-    assert automatic_share(None) is None  # an env declaring no limit
+
+
+def test_an_env_declaring_no_limit_gets_a_heuristic_and_a_warning() -> None:
+    """Catches a silent guess, and a warning where the user chose."""
+    params = build_env_from_id("Pendulum-v1")[1]
+    fields = {k: v for k, v in vars(params).items() if k != "max_steps_in_episode"}
+    annotations = {"__annotations__": dict.fromkeys(fields, float)}
+    unlimited: Any = struct.dataclass(type("Unlimited", (), annotations))(**fields)
+    with pytest.warns(UserWarning, match="1 / its time limit in agent steps"):
+        agent = SAC("Pendulum-v1", env_params=unlimited)
+    assert agent.final_share() == 0.1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        SAC("Pendulum-v1", env_params=unlimited, replay_final_share=0.01)
+
+
+def test_the_time_limits_share_holds_every_cut_episode(monkeypatch) -> None:
+    """A ring wrapped twice, of episodes all cut at their 10 steps, after an
+    expert's prefill whose last one is cut short: no more final observations
+    than 1 / 10 of its rows and the seam's are ever needed. Catches a bound
+    too short, and a prefill's seam not counted."""
+    monkeypatch.setattr("ajax.buffers.successors.EVERY_ROW_UP_TO", 0)
+    monkeypatch.setattr("ajax.buffers.successors.SEAM_ROOM", 2)
+    prefill = ExpertPrefill(13, expert=lambda obs: -obs[..., 2:])
+    run: dict = {"seed": [0, 1], "n_timesteps": 300, "logging_config": None}
+
+    def train(share: Any) -> Any:
+        options = {"buffer_size": 100, "learning_starts": 290}
+        return _sac(10, share, extensions=(prefill,), **options).train(**run)[0]
+
+    _assert_same_run(train("auto"), train(None))
 
 
 @pytest.mark.parametrize("share", [0, 1.5, "most", True])
@@ -106,7 +138,8 @@ def cut_short(monkeypatch) -> Any:
     """train(share, **options) of two seeds whose every fourth row is a time
     limit's: 100 final observations in a ring of 400 rows, which at 0.125
     keeps 50, full after 200; and the shares of the call reported done."""
-    monkeypatch.setattr("ajax.buffers.successors.EVERY_ROW_UP_TO", 0)
+    for floor in ("EVERY_ROW_UP_TO", "SEAM_ROOM"):
+        monkeypatch.setattr(f"ajax.buffers.successors.{floor}", 0)
     reports: list = []
 
     def train(share: Any, **options: Any) -> Any:
@@ -147,13 +180,13 @@ def test_the_share_an_overflow_names_resumes_the_runs_save(cut_short, tmp_path) 
 
 
 @pytest.mark.parametrize("saved_at", [0.02, None], ids=["2%", "next-obs"])
-@pytest.mark.parametrize("limit", [10, 30], ids=["stored-whole", "stored-once"])
+@pytest.mark.parametrize("limit", [5, 30], ids=["stored-whole", "stored-once"])
 def test_a_run_saved_at_another_share_trains_on_as_it_was(
     saved_at, limit, tmp_path
 ) -> None:
     """A run saved at the 2% default before "auto", or by 0.8.0 (next_obs
     stored), resumes at "auto", which stores next_obs whole on episodes of
-    10 steps and once on 30. Catches a layout change that drops a final
+    5 steps and once on 30. Catches a layout change that drops a final
     observation, the pending one, or puts one on another row."""
     options = {"buffer_size": 120, "learning_starts": 300, "n_envs": 2}
     run = {"seed": [0, 1], "logging_config": None, "total_timesteps": 400}

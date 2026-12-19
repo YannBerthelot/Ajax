@@ -209,6 +209,26 @@ def check_action_repeat(action_repeat: int) -> None:
         raise ValueError(f"action_repeat must be a positive int, got {action_repeat!r}")
 
 
+def _declared_episode_lengths(
+    env: EnvType, env_params: Optional[EnvParams]
+) -> Optional[np.ndarray]:
+    """The distinct time limits env declares, in simulator steps, shortest
+    first (per-env params may differ); None where it declares none."""
+    if get_env_type(env) == "brax":
+        declared = getattr(env, "episode_length", None)
+    else:
+        params = env_params if env_params is not None else env.default_params
+        declared = getattr(params, "max_steps_in_episode", None)
+    return None if declared is None else np.unique(np.asarray(declared))
+
+
+def shortest_time_limit(env: EnvType, env_params: Optional[EnvParams]) -> Optional[int]:
+    """The fewest agent steps after which env's time limit cuts an episode,
+    over its envs; None where it declares none."""
+    lengths = _declared_episode_lengths(env, env_params)
+    return None if lengths is None else int(lengths[0]) // env_action_repeat(env)
+
+
 def agent_episode_length(
     env: EnvType, env_params: Optional[EnvParams], action_repeat: int = 1
 ) -> int:
@@ -226,32 +246,28 @@ def agent_episode_length(
     raises.
     """
     check_action_repeat(action_repeat)
+    lengths = _declared_episode_lengths(env, env_params)
+    if lengths is None:
+        raise ValueError(
+            "Cannot infer the episode length of this env: it has no"
+            " `episode_length` (brax/playground: no brax EpisodeWrapper in its"
+            " stack; build it with ajax.environments.create) and no"
+            " max_steps_in_episode in its params (gymnax)."
+        )
     if get_env_type(env) == "brax":
-        sim_steps = getattr(env, "episode_length", None)
-        if sim_steps is None:
-            raise ValueError(
-                "Cannot infer the episode length of this brax/playground env:"
-                " it has no `episode_length` (no brax EpisodeWrapper in its"
-                " stack). Build it with ajax.environments.create."
-            )
         env_repeat = env_action_repeat(env)
         if env_repeat != action_repeat:
             raise ValueError(
                 f"The env repeats each action {env_repeat} times (its"
                 f" EpisodeWrapper), not action_repeat={action_repeat}."
             )
-    else:
-        params = env_params if env_params is not None else env.default_params
-        sim_steps = params.max_steps_in_episode
-        if env_params_is_batched(params):
-            lengths = np.unique(np.asarray(sim_steps))
-            if lengths.size != 1:
-                raise ValueError(
-                    "The per-env params disagree on max_steps_in_episode"
-                    f" ({lengths.tolist()}); an episode length in agent steps"
-                    " needs one value."
-                )
-            sim_steps = lengths[0]
+    if lengths.size != 1:
+        raise ValueError(
+            "The per-env params disagree on max_steps_in_episode"
+            f" ({lengths.tolist()}); an episode length in agent steps"
+            " needs one value."
+        )
+    sim_steps = lengths[0]
     sim_steps = int(sim_steps)
     if sim_steps % action_repeat:
         raise ValueError(
@@ -259,19 +275,6 @@ def agent_episode_length(
             f" of action_repeat={action_repeat}."
         )
     return sim_steps // action_repeat
-
-
-def shortest_time_limit(env: EnvType, env_params: Optional[EnvParams]) -> Optional[int]:
-    """The fewest agent steps after which env's time limit cuts an episode
-    (per-env params may hold several limits); None where it declares none."""
-    if get_env_type(env) == "brax":
-        limit = getattr(env, "episode_length", None)
-    else:
-        params = env_params if env_params is not None else env.default_params
-        limit = getattr(params, "max_steps_in_episode", None)
-    if limit is None:
-        return None
-    return int(np.min(np.asarray(limit))) // env_action_repeat(env)
 
 
 def _action_bounds(

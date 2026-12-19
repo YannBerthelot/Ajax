@@ -247,7 +247,7 @@ reached a study before a test:
 | --- | --- |
 | a packed SAC run on Warp, replay on the host, resumed | the resume indexed Warp's shared contact leaves by seed (#629) |
 | a Warp run in groups, resumed | the groups' results stacked the shared contact buffer (#632) |
-| a host-replay run in groups, resumed | xfail: does not compile on a GPU (not fixed) |
+| a host-replay run in groups, resumed | the groups' rows were cut onto the GPU, and their program did not compile |
 | a sweep on Warp, an agent's field and an extension's | the one-program check refused every field (#633) |
 | a resumed train call repeated | xfail on Warp: its custom calls take a new `call_id` at each trace, so each call compiles anew; Pendulum checks the count itself |
 

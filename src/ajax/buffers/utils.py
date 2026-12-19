@@ -12,7 +12,7 @@ from flashbax.buffers.trajectory_buffer import (
 from flashbax.buffers.trajectory_buffer import init as init_ring
 from jax.tree_util import Partial as partial
 
-from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
+from ajax.buffers.host import host_gather, host_scatter, host_zeros, is_on_host
 from ajax.buffers.successors import (
     FINAL_SLOT,
     FLOAT16_MAX,
@@ -563,12 +563,18 @@ def with_whole_next_obs(buffer_state: Any) -> Any:
 def placed_replay(buffer_state: Any, on_host: bool) -> Any:
     """buffer_state with its rows in host memory (on_host) or on the device,
     for a resumed run whose state may come from either; buffer_state itself
-    when they already are there. Host-side."""
-    if rows_on_host(buffer_state) == on_host:
+    when they already are there. Host-side. Where they are is read off the
+    arrays' placement too: a host ring indexed (a seed picked out of a state)
+    is on the device under a type that says host (ajax.buffers.host.rows_of).
+    """
+    kind = "pinned_host" if on_host else "device"
+    sharding = jax.tree.leaves(buffer_state.experience)[0].sharding
+    if rows_on_host(buffer_state) == on_host and sharding.memory_kind == kind:
         return buffer_state
-    space = HOST if on_host else jax.memory.Space.Device
     return buffer_state.replace(
-        experience=jax.device_put(buffer_state.experience, space)
+        experience=jax.device_put(
+            buffer_state.experience, sharding.with_memory_kind(kind)
+        )
     )
 
 

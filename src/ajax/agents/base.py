@@ -20,7 +20,9 @@ from ajax.agents.devices import (
     cpu_device_count_chosen,
     cpu_devices_to_split,
     cpu_split_hint,
+    joined_rows,
     member_batched,
+    member_parts,
     train_in_groups,
     train_on_devices,
     usable_cores,
@@ -258,19 +260,21 @@ def _seed_by_seed(
     The seeds share the compilations of train's jitted programs, and the
     env's copies: each seed's run ends by saving them into its state
     (``with_copies_saved``). ``states`` (a leading seed axis): each seed
-    resumes its own, its copies put back first (``restore_copies``)."""
+    resumes its own, its copies put back first (``restore_copies``). Their
+    arrays are the call's, as under the vmap: they are freed."""
     from ajax.environments.gymnasium import restore_copies, with_copies_saved
 
     runs = []
+    cut = None if states is None else member_parts(states, range(len(index)), True)
     for i in range(len(index)):
         options = {}
-        if states is not None:
-            state = jax.tree.map(lambda x, i=i: x[i], states)
+        if cut is not None:
+            state = cut[i]
             restore_copies(env, state)
             options = {"initial_state": state}
         result = jax.block_until_ready(train(keys[i], index[i], **options))
         runs.append(with_copies_saved(env, result))
-    return jax.tree.map(lambda *leaves: jnp.stack(leaves), *runs)
+    return jax.tree.map(lambda *leaves: joined_rows(leaves, jnp.stack), *runs)
 
 
 def shared_counters(state: Any, per_seed_updates: bool = False) -> dict[str, jax.Array]:

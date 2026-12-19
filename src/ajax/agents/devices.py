@@ -11,6 +11,9 @@ from typing import Any, Callable, Optional
 import jax
 import jax.numpy as jnp
 import numpy as np
+from jax.sharding import SingleDeviceSharding
+
+from ajax.buffers.host import is_on_host, rows_of
 
 
 def checked_devices(
@@ -163,8 +166,17 @@ def train_on_devices(
     n_members = int(jax.tree.leaves(batched)[0].shape[0])
     parts = member_parts(batched, member_slices(n_members, len(devices)))
 
+    def put(tree: Any, device: Any) -> Any:
+        # A ring in host memory stays there, beside its new device.
+        def target(leaf: Any) -> Any:
+            if not is_on_host(leaf):
+                return device
+            return SingleDeviceSharding(device, memory_kind=leaf.sharding.memory_kind)
+
+        return jax.device_put(tree, jax.tree.map(target, tree))
+
     def train_part(part: tuple, device: Any) -> Any:
-        return jax.block_until_ready(train(*jax.device_put(part, device)))
+        return jax.block_until_ready(train(*put(part, device)))
 
     with ThreadPoolExecutor(max_workers=len(parts)) as pool:
         futures = [
@@ -172,7 +184,7 @@ def train_on_devices(
             for part, device in zip(parts, devices, strict=False)
         ]
         results = [future.result() for future in futures]
-    return joined([jax.device_put(result, devices[0]) for result in results])
+    return joined([put(result, devices[0]) for result in results])
 
 
 def checked_runs_at_once(
@@ -213,19 +225,13 @@ def train_in_groups(train: Callable, batched: tuple, size: int) -> Any:
     consecutive rows trains at once, one group after another, and the
     results come back in the members' order. A group can fit a GPU cache
     that all the members overflow (docs/guide/performance.md, "Seeds in
-    groups"). ``batched``'s arrays are the call's: they are freed once the
+    groups"). ``batched``'s arrays are the call's: they are freed as the
     groups are cut from them."""
     n_members = int(jax.tree.leaves(batched)[0].shape[0])
     if size >= n_members:
         return train(*batched)
 
-    groups = member_parts(batched, member_groups(n_members, size))
-    # The training program takes over the arrays it is given (a resumed
-    # state is donated): kept, the whole would hold the state a second time
-    # beside its groups.
-    for leaf in jax.tree.leaves(batched):
-        if isinstance(leaf, jax.Array) and not leaf.is_deleted():
-            leaf.delete()
+    groups = member_parts(batched, member_groups(n_members, size), consume=True)
     # Each group ends before the next starts: dispatched at once, the CPU
     # would run them side by side.
     return joined([jax.block_until_ready(train(*group)) for group in groups])
@@ -250,23 +256,47 @@ def member_batched(tree: Any) -> list[bool]:
     return [np.shape(leaf) != shape for leaf, shape in zip(leaves, seen, strict=True)]
 
 
-def member_parts(batched: Any, slices: Sequence[slice]) -> list:
-    """``batched`` cut into the members of each slice: its rows of each leaf
-    with a row per member (:func:`member_batched`), and a copy of each leaf
-    the members share, whole. Each part's training takes over the arrays it
-    is given (a resumed state is donated)."""
+def member_parts(
+    batched: Any, parts: Sequence[int | slice], consume: bool = False
+) -> list:
+    """``batched`` cut into the members of each part (a slice, or one member
+    by its index): its rows of each leaf with a row per member
+    (:func:`member_batched`), and a copy of each leaf the members share,
+    whole. Each part's training takes over the arrays it is given (a resumed
+    state is donated). With ``consume`` they replace ``batched``'s, which are
+    freed: kept, the whole would hold the state a second time beside its
+    parts. A ring in host memory stays there, and goes as soon as it is cut,
+    before the next one is."""
     leaves, structure = jax.tree.flatten(batched)
-    rows = member_batched(batched)
-    return [
-        jax.tree.unflatten(
-            structure,
-            [
-                leaf[part] if row else jnp.copy(leaf)
-                for leaf, row in zip(leaves, rows, strict=True)
-            ],
-        )
-        for part in slices
-    ]
+    columns = []
+    for leaf, row in zip(leaves, member_batched(batched), strict=True):
+        cuts = [rows_of(leaf, part) if row else jnp.copy(leaf) for part in parts]
+        if consume and is_on_host(leaf):
+            _free([leaf], jax.block_until_ready(cuts))
+        columns.append(cuts)
+    if consume:
+        _free(leaves, columns)
+    return [jax.tree.unflatten(structure, cuts) for cuts in zip(*columns, strict=True)]
+
+
+def _free(arrays: Sequence[Any], successors: Any) -> None:
+    """Frees arrays, whose rows successors hold, but for those successors
+    themselves keep (an index that returned the array it was given)."""
+    kept = {id(leaf) for leaf in jax.tree.leaves(successors)}
+    for array in arrays:
+        if isinstance(array, jax.Array) and id(array) not in kept:
+            if not array.is_deleted():
+                array.delete()
+
+
+def joined_rows(rows: Sequence[Any], join: Callable) -> Any:
+    """``join(rows)`` (a stack, a concatenation), rows in host memory freed
+    once joined: a run's rings, joined leaf by leaf, are then never held
+    twice whole."""
+    whole = join(rows)
+    if is_on_host(whole):
+        _free(rows, jax.block_until_ready(whole))
+    return whole
 
 
 def joined(results: list) -> Any:
@@ -281,7 +311,7 @@ def joined(results: list) -> Any:
     rows = member_batched(results[0])
     columns = zip(*(jax.tree.leaves(result) for result in results), strict=True)
     members = [
-        jnp.concatenate(leaves) if row else leaves[0]
+        joined_rows(leaves, jnp.concatenate) if row else leaves[0]
         for leaves, row in zip(columns, rows, strict=True)
     ]
     return jax.tree.unflatten(jax.tree.structure(results[0]), members)

@@ -5169,7 +5169,9 @@ agent keeps no final observations.</p>
 
         <p>buffer_state with its rows in host memory (on_host) or on the device,
 for a resumed run whose state may come from either; buffer_state itself
-when they already are there. Host-side.</p>
+when they already are there. Host-side. Where they are is read off the
+arrays' placement too: a host ring indexed (a seed picked out of a state)
+is on the device under a type that says host (ajax.buffers.host.rows_of).</p>
 
 
     </div>

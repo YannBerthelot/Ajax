@@ -3506,6 +3506,18 @@ PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
 <li>
+<p><strong>A resumed run keeps its replay in host memory when it trains in parts.</strong>
+  With <code>replay_on_host=True</code>, a resume on a GPU that trained its seeds one
+  after another (every <code>gymnasium:</code> environment) cut each
+  seed's rows onto the GPU, trained there and joined the seeds there: up to
+  2.6 times the replay in GPU memory, which ran large ones out of it. The
+  rows now stay in host memory, where they are freed as they are cut and
+  joined. <code>runs_at_once</code> cut them the same way, and <code>devices</code> refused such a
+  resume. Results are unchanged. As every other resume, one on a
+  <code>gymnasium:</code> environment now takes over the state it is given: save it
+  first to use it again.</p>
+</li>
+<li>
 <p><strong>A replay's step no longer slows with its length.</strong> A replay storing each
   observation once copied one of its columns, whole, at every step, and
   built an index array as long as the ring to number the rows it sampled.

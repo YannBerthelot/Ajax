@@ -68,7 +68,7 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.11.28"
+          version: "0.13.15"
           enable-cache: true
           prune-cache: true
       # A release from before versioned docs has neither the version selector

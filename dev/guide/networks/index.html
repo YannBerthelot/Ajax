@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://yannberthelot.github.io/Ajax/dev/guide/networks/">
       
       
-        <link rel="prev" href="../environments/">
+        <link rel="prev" href="../hyperparameter-search/">
       
       
         <link rel="next" href="../memory/">
@@ -673,6 +673,146 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../checkpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checkpoints and resuming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../comparing-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparing agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hyperparameter-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hyperparameter search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -912,146 +1052,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../logging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Logging
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../checkpoints/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Checkpoints and resuming
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../performance/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Performance
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../comparing-agents/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Comparing agents
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../hyperparameter-search/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Hyperparameter search
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../extensions/" class="md-nav__link">
         
   
@@ -1080,14 +1080,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1136,14 +1136,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3538,14 +3538,14 @@ their reference codes do; the other agents clip theirs, a PID policy's
 included, to <code>(-20.0, 2.0)</code>.</p>
 <h3 id="squashing">Squashing<a class="headerlink" href="#squashing" title="Permanent link">&para;</a></h3>
 <p>SAC, TQC, RVI-SAC, CrossQ, TD3, REDQ, ASAC and AVG, and PPO's with
-<code>squash=True</code>, act through <code>tanh</code>, which keeps actions in <code>[-1, 1]</code>.
-UDRL's continuous policy puts its mean through <code>tanh</code> and clips its
-samples, as its paper's (App. C.1); its log standard deviation lies in
-<code>[-6, 2]</code> through a sigmoid (<code>NetworkConfig.log_std_sigmoid_range</code>). The squashing is one wrapper, not an option of each
-head: <code>Squashed(actor)</code> wraps any actor, and its policy is <code>squash(pi)</code> of
-the actor's: <code>Squash(pi)</code> for a distribution, <code>tanh</code> of the action for
-TD3's deterministic one. <code>Squashed</code> shares the actor's parameters, so they
-are saved and read under the same names as the actor's alone.</p>
+<code>squash=True</code>, act through <code>tanh</code>, which keeps actions in <code>[-1, 1]</code>. UDRL's
+continuous policy puts its mean through <code>tanh</code> and clips its samples, as its
+paper's (App. C.1); its log standard deviation lies in <code>[-6, 2]</code> through a
+sigmoid (<code>NetworkConfig.log_std_sigmoid_range</code>). The squashing is one wrapper,
+not an option of each head: <code>Squashed(actor)</code> wraps any actor, and its policy
+is <code>squash(pi)</code> of the actor's: <code>Squash(pi)</code> for a distribution, <code>tanh</code> of the
+action for TD3's deterministic one. <code>Squashed</code> shares the actor's parameters,
+so they are saved and read under the same names as the actor's alone.</p>
 <p><code>Squash</code> (in <code>ajax.networks.distributions</code>) takes any distrax distribution,
 its latent, <code>pi.distribution</code>. Sampling and log-probabilities are exact.
 <code>log_prob(action)</code> inverts <code>tanh</code>, which float32 cannot do once the action
@@ -3846,17 +3846,17 @@ gains:</p>
   observation.</li>
 </ul>
 <p>Each agent's own output rule applies to <code>u</code>. SAC, TD3, REDQ, TQC, ASAC,
-RVI-SAC and AVG squash it with <code>tanh</code>, and APO and IQL take <code>tanh(u)</code> as
-their mean, so the deployed controller is a saturated PID; APO and IQL
-sample unsquashed around <code>tanh(u)</code>, PPO around <code>u</code> (unless <code>squash=True</code>),
-and their samples are clipped to <code>[-1, 1]</code>. Like every action, <code>u</code> is then
-mapped onto the environment's bounds (<a href="../environments/#actions">Actions</a>):
-the deployed controller is <code>c + h · sat(u)</code>, with <code>c</code> the centre of the
-action box, <code>h</code> its half-width and <code>sat</code> the agent's <code>tanh</code> or clip. So a
-PID written in the environment's units has gains <code>h · K</code> (for small
-signals, where <code>tanh</code> is close to linear) and the offset <code>c</code>. Observation normalisation leaves the error
-terms raw, so the gains act on errors in the environment's units; the gain
-network of <code>gains="observation"</code> reads the rest of the observation
+RVI-SAC and AVG squash it with <code>tanh</code>, and APO and IQL take <code>tanh(u)</code> as their
+mean, so the deployed controller is a saturated PID; APO and IQL sample
+unsquashed around <code>tanh(u)</code>, PPO around <code>u</code> (unless <code>squash=True</code>), and their
+samples are clipped to <code>[-1, 1]</code>. Like every action, <code>u</code> is then mapped onto
+the environment's bounds (<a href="../environments/#actions">Actions</a>): the deployed
+controller is <code>c + h · sat(u)</code>, with <code>c</code> the centre of the action box, <code>h</code> its
+half-width and <code>sat</code> the agent's <code>tanh</code> or clip. So a PID written in the
+environment's units has gains <code>h · K</code> (for small signals, where <code>tanh</code> is
+close to linear) and the offset <code>c</code>. Observation normalisation leaves the
+error terms raw, so the gains act on errors in the environment's units; the
+gain network of <code>gains="observation"</code> reads the rest of the observation
 normalised.</p>
 <p>Two other PID features are separate from this one. APG's in-context
 controller ends with a learnable PID layer on its network's output: see

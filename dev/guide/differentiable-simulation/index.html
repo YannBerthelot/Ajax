@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://yannberthelot.github.io/Ajax/dev/guide/differentiable-simulation/">
       
       
-        <link rel="prev" href="../expert-guidance/">
+        <link rel="prev" href="../representations/">
       
       
         <link rel="next" href="../world-models/">
@@ -676,62 +676,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../logging/" class="md-nav__link">
         
   
@@ -872,6 +816,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../extensions/" class="md-nav__link">
         
   
@@ -900,14 +900,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -956,14 +956,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3287,7 +3287,7 @@ maps its controller's <code>[-1, 1]</code> actions onto the bounds itself (below
 per-step parameters and have their own gradient machinery. For those,
 <code>differentiable_reset=True</code> in <code>build_env_from_id</code> lets gradients flow
 through the automatic reset as well
-(<a href="../environments/#episode-keys">Environments</a>).</p>
+(<a href="../environments/#brax-and-playground">Environments</a>).</p>
 <h2 id="families-of-systems">Families of systems<a class="headerlink" href="#families-of-systems" title="Permanent link">&para;</a></h2>
 <p>A controller tuned for one plant may fail on its neighbours. A <em>system class</em>
 is a distribution over an environment's physical parameters, so training can
@@ -3418,10 +3418,13 @@ configuration:</p>
 <li>Adam with betas (0.9, 0.95) (AdamW once <code>weight_decay</code> is above its
   default of 0), a 5,000-update linear warm-up, then cosine decay to a
   tenth of the learning rate;</li>
-<li>no gradient clipping (<code>max_grad_norm=None</code>, where <code>APG</code> clips by default).</li>
+<li>no gradient clipping (<code>max_grad_norm=None</code>, where <code>APG</code> clips by default);</li>
+<li>the reference code's loss (<code>objective="reference_mse"</code>, where <code>APG</code>
+  descends minus the mean return).</li>
 </ul>
-<p>The transformer's layers (no biases, LayerNorm epsilon 1e-5), the optimiser
-and the unclipped gradients are the reference code's
+<p>The transformer's layers (no biases, LayerNorm epsilon 1e-5, the exact GELU),
+the loss, the optimiser, the unclipped gradients and the PID layer's first
+step, which has no derivative term, are the reference code's
 (buswayne/in-context-controller at 7eb094ce17). Ajax departs from it in two
 places, each backed by runs on the pendulum tracking test bed: actions are
 <code>tanh</code>-bounded, and the PID layer starts as the identity (gains 1, 0, 0)

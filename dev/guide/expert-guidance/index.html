@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://yannberthelot.github.io/Ajax/dev/guide/expert-guidance/">
       
       
-        <link rel="prev" href="../compatibility/">
+        <link rel="prev" href="../extensions/">
       
       
-        <link rel="next" href="../differentiable-simulation/">
+        <link rel="next" href="../compatibility/">
       
       
         
@@ -676,62 +676,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../logging/" class="md-nav__link">
         
   
@@ -872,6 +816,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../extensions/" class="md-nav__link">
         
   
@@ -880,62 +880,6 @@
     
   
     Extensions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Representations during training
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../compatibility/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Compatibility
   
 
     
@@ -1212,6 +1156,62 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compatibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../representations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Representations during training
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -3520,7 +3520,8 @@ The extension then reads the actions the agent
 stored at collection, computed from the expert's tracked state. Any other
 stateful expert is refused when the agent is built.</p>
 <h2 id="which-agents-take-an-expert">Which agents take an expert<a class="headerlink" href="#which-agents-take-an-expert" title="Permanent link">&para;</a></h2>
-<p>Every agent but REINFORCE and the world models takes an <code>expert_policy=</code>:
+<p>Every agent but REINFORCE, the world models, TD-JEPA and FB takes an
+<code>expert_policy=</code>:
 collection tracks it along each trajectory, the extensions read it, and
 evaluations log its return. DAgger requires one, as the expert labels every
 state it visits. <a href="../compatibility/">Compatibility</a> lists which expert
@@ -3585,10 +3586,7 @@ defaults collect about a million) and train for tens of thousands of steps.</p>
 <a href="../compatibility/">Compatibility</a> lists them from the code. "The off-policy
 actor-critics" are</p>
 <!-- agents: off-policy-actor-critics -->
-<p>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL;
-"the replay agents" are</p>
-<!-- agents: replay -->
-<p>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL, DQN, DAgger, TD-JEPA, FB.
+<p>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL.
 "Developed with Ajax" marks a feature with no external reference.</p>
 <table>
 <thead>
@@ -3601,17 +3599,17 @@ actor-critics" are</p>
 <tbody>
 <tr>
 <td>Start the replay with good experience</td>
-<td><code>ExpertPrefill(n_steps)</code>; <code>PriorData</code> with a <a href="../../api/buffers/">transition dataset</a> (the replay agents but DAgger)</td>
+<td><code>ExpertPrefill(n_steps)</code>; <code>PriorData</code> with a <a href="../../api/buffers/">transition dataset</a> (the off-policy actor-critics but AVG, and DQN; <code>PriorData</code> also on TD-JEPA and FB)</td>
 <td>expert prefill; prior data in the replay as RLPD (Ball et al., 2023), without its symmetric sampling, and optional offline updates</td>
 </tr>
 <tr>
 <td>Keep good experience for the whole run</td>
-<td><code>RetainedDemonstrations(n_steps)</code>, with <code>CloningPretrain</code> for a BC start (the replay agents but DAgger)</td>
+<td><code>RetainedDemonstrations(n_steps)</code>, with <code>CloningPretrain</code> for a BC start (the off-policy actor-critics but AVG, and DQN)</td>
 <td>DDPGfD (Vecerik et al., 2017); BC start plus prefill (Bhatt et al., 2026)</td>
 </tr>
 <tr>
 <td>Learn online with half of each batch from recorded data</td>
-<td><code>RLPD</code> on LayerNorm critics (the replay agents but DAgger)</td>
+<td><code>RLPD</code> on LayerNorm critics (the off-policy actor-critics but AVG, and DQN)</td>
 <td>RLPD (Ball et al., 2023)</td>
 </tr>
 <tr>
@@ -3646,7 +3644,7 @@ actor-critics" are</p>
 </tr>
 <tr>
 <td>Start the actor as a copy of the expert</td>
-<td><code>CloningPretrain</code> (the off-policy actor-critics, APO, DAgger)</td>
+<td><code>CloningPretrain</code> (the off-policy actor-critics, APO, DAgger, TD-JEPA, FB)</td>
 <td>behaviour cloning</td>
 </tr>
 <tr>
@@ -3706,7 +3704,7 @@ actor-critics" are</p>
 </tr>
 <tr>
 <td>Measure how the critic rates the expert</td>
-<td><code>ExpertValueMetrics</code> (the replay agents but DAgger)</td>
+<td><code>ExpertValueMetrics</code> (the off-policy actor-critics but AVG, and DQN)</td>
 <td></td>
 </tr>
 </tbody>
@@ -4111,7 +4109,7 @@ registers. For the others, <code>ExpertLaw</code> builds them from the law:</p>
   these extensions against SAC alone, with a swing-up controller as the
   expert.</li>
 </ul>
-<!-- /agents --><!-- /agents -->
+<!-- /agents -->
 
 
 

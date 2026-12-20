@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://yannberthelot.github.io/Ajax/dev/guide/extensions/">
       
       
-        <link rel="prev" href="../hyperparameter-search/">
+        <link rel="prev" href="../memory/">
       
       
-        <link rel="next" href="../representations/">
+        <link rel="next" href="../expert-guidance/">
       
       
         
@@ -676,62 +676,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../logging/" class="md-nav__link">
         
   
@@ -852,6 +796,62 @@
     
   
     Hyperparameter search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
   
 
     
@@ -1046,14 +1046,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1102,14 +1102,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3268,7 +3268,9 @@ settings:</p>
 </code></pre></div>
 <ul>
 <li><strong>Extensions are fixed for a run.</strong> They are compiled into the training
-  program, so changing a setting means a new agent and a new compilation.
+  program, so changing a setting means a new agent and a new compilation,
+  but for the numbers one program can
+  <a href="../training/#hyperparameter-sweeps">sweep</a> (<code>{"MEW.speed": [1e-6, 1e-4]}</code>).
   Two extensions with equal settings compare and hash equal, so a second
   agent built the same way traces the same program, which the
   <a href="../performance/#the-compile-cache">compile cache</a> can load instead of
@@ -3295,22 +3297,22 @@ that runs the part of training it touches, and each agent's code stays
 readable next to its paper. The exceptions are the expert an agent tracks
 along each trajectory, <code>expert_policy</code>, and <code>eval_expert_policy</code>, an expert
 whose return the evaluations log and nothing else reads; every agent but
-REINFORCE and the world models takes both (<a href="../expert-guidance/">Expert guidance</a>).</p>
+REINFORCE, the world models, TD-JEPA and FB takes both (<a href="../expert-guidance/">Expert guidance</a>).</p>
 <h2 id="which-agent-runs-which-phase">Which agent runs which phase<a class="headerlink" href="#which-agent-runs-which-phase" title="Permanent link">&para;</a></h2>
 <p>An extension acts at one or more <em>phases</em> of training: a critic target, a
 loss term, the action taken, a metric at evaluation. The
 <a href="#catalogue">catalogue</a> names each extension's phases, and
 <a href="../../developer/extension-phases/">Extension phases</a> describes what each one
-receives. There are sixteen: <code>pretrain</code>, <code>reward</code>, <code>observe</code>, <code>on_target</code>,
-<code>critic_loss</code>, <code>critic_objective</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>transform_action</code>,
-<code>actuate</code>, <code>choose_warmup_action</code>, <code>choose_replay_action</code>, <code>track_memory</code>,
-<code>post_update</code> and <code>eval_metrics</code>.</p>
+receives.</p>
 <p>The phases an agent runs are those its code declares, in
 <code>supported_extension_phases</code>, which this table and each agent's page list.
 All run the shared loop's <code>pretrain</code>, <code>post_update</code> and <code>eval_metrics</code>, and
-all but the world models <code>optimizer_settings</code>, which sets a
-network's optimiser (a critic-only Adam <code>eps</code>); the others depend on what
-the agent's update and collection have:</p>
+all but the world models <code>optimizer_settings</code>, which sets a network's
+optimiser (a critic-only Adam <code>eps</code>). PPO, APO and REINFORCE run <code>GSDE</code>'s
+<code>network_settings</code> and <code>action_noise_key</code>. The table gives the others:
+<code>reward</code>, <code>observe</code>, <code>on_target</code>, <code>critic_loss</code>, <code>critic_objective</code>,
+<code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>transform_action</code>, <code>actuate</code>,
+<code>choose_warmup_action</code>, <code>choose_replay_action</code> and <code>track_memory</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3320,11 +3322,11 @@ the agent's update and collection have:</p>
 </thead>
 <tbody>
 <tr>
-<td>SAC, TD3, CrossQ</td>
+<td>SAC, TD3, CrossQ, RVISAC</td>
 <td>all but <code>reward</code></td>
 </tr>
 <tr>
-<td>REDQ, ASAC, RVISAC, IQL</td>
+<td>REDQ, ASAC, IQL</td>
 <td>all but <code>reward</code> and <code>critic_objective</code></td>
 </tr>
 <tr>
@@ -3358,6 +3360,10 @@ the agent's update and collection have:</p>
 <tr>
 <td>TD-JEPA</td>
 <td><code>observe</code>, <code>on_target</code> and <code>critic_objective</code> (at its predictors, <a href="../../developer/extension-phases/#td-jepas-predictors">Extension phases</a>), <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code></td>
+</tr>
+<tr>
+<td>FB</td>
+<td><code>observe</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code></td>
 </tr>
 <tr>
 <td>UDRL</td>
@@ -3432,12 +3438,12 @@ refusal names the phase.</p>
 <tr>
 <td><code>policy_density</code></td>
 <td>a stochastic policy, with a density over its actions</td>
-<td>all with an actor but TD3, DAgger, APG</td>
+<td>all with an actor but TD3, DAgger, APG, TD-JEPA, FB</td>
 </tr>
 <tr>
 <td><code>replay</code></td>
 <td>its updates sample stored past transitions</td>
-<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, DQN, DAgger, UDRL, DreamerV3, TDMPC2, TDMPC2MultiTask</td>
+<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, DQN, DAgger, UDRL, TD-JEPA, FB, DreamerV3, TDMPC2, TDMPC2MultiTask</td>
 </tr>
 <tr>
 <td><code>off_policy</code></td>
@@ -3481,13 +3487,13 @@ refusal names the phase.</p>
 </tr>
 <tr>
 <td><code>obs_networks</code></td>
-<td>its networks read the observation, not a world model's latent state</td>
-<td>all but DreamerV3, TDMPC2, TDMPC2MultiTask</td>
+<td>its networks read the observation, not a world model's latent state or a learned representation</td>
+<td>all but DreamerV3, TDMPC2, TDMPC2MultiTask, TD-JEPA, FB</td>
 </tr>
 <tr>
 <td><code>reward_learning</code></td>
-<td>it learns from the reward, not from an expert's labels alone</td>
-<td>all but DAgger</td>
+<td>it learns from the reward, not from an expert's labels alone or without any reward</td>
+<td>all but DAgger, TD-JEPA, FB</td>
 </tr>
 </tbody>
 </table>
@@ -4110,8 +4116,8 @@ residual RL is Johannink et al., 2019; JSRL is Uchendu et al., 2023; the
 kernel's bandwidth follows the median heuristic of SVGD (Liu and Wang, 2016);
 effective rank is Kumar et al., 2021, and dormant units Sokar et al., 2023;
 IBRL is Hu et al., <em>Imitation Bootstrapped Reinforcement Learning</em>, 2023 (all
-cited in the code). EDGE, the LCB gates and the bias-variance (EVarEst)
-measurements were developed with Ajax and have no external reference.</p>
+cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
+gates were developed with Ajax and have no external reference.</p>
 <h2 id="measuring-a-replay-agents-critic">Measuring a replay agent's critic<a class="headerlink" href="#measuring-a-replay-agents-critic" title="Permanent link">&para;</a></h2>
 <p><code>CriticDiagnostics</code> and <code>BiasVoreDecomposition</code> need states the agent has
 visited. An on-policy or incremental agent keeps its latest rollout for them,

@@ -16,7 +16,7 @@
         <link rel="prev" href="../networks/">
       
       
-        <link rel="next" href="../logging/">
+        <link rel="next" href="../extensions/">
       
       
         
@@ -676,6 +676,146 @@
   
   
     <li class="md-nav__item">
+      <a href="../logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../checkpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checkpoints and resuming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../comparing-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparing agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hyperparameter-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hyperparameter search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../networks/" class="md-nav__link">
         
   
@@ -890,146 +1030,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../logging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Logging
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../checkpoints/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Checkpoints and resuming
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../performance/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Performance
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../comparing-agents/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Comparing agents
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../hyperparameter-search/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Hyperparameter search
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../extensions/" class="md-nav__link">
         
   
@@ -1058,14 +1058,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1114,14 +1114,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3432,6 +3432,11 @@ an expert and extensions, its rollout carrying the memory through both.</p>
 <td><code>mlp_ratio</code></td>
 <td><code>2</code></td>
 <td>transformer: the MLP's width in multiples of <code>hidden_size</code>; GPT-2 and nanoGPT use 4</td>
+</tr>
+<tr>
+<td><code>gelu_approximate</code></td>
+<td><code>True</code></td>
+<td>transformer: the MLP's GELU by flax's tanh approximation; <code>False</code> is the exact form, nanoGPT's and <code>APG.contextual_controller</code>'s</td>
 </tr>
 <tr>
 <td><code>init</code></td>

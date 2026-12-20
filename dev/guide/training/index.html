@@ -889,62 +889,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../logging/" class="md-nav__link">
         
   
@@ -1085,6 +1029,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../extensions/" class="md-nav__link">
         
   
@@ -1113,14 +1113,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1169,14 +1169,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3662,6 +3662,21 @@ the values and where they come from:</p>
 <td>what the networks compute in: <code>"float32"</code>, <code>"bfloat16"</code> or <code>"auto"</code> (<a href="../performance/#bfloat16">Performance</a>)</td>
 </tr>
 <tr>
+<td><code>runs_at_once</code></td>
+<td><code>None</code></td>
+<td>train the runs in consecutive groups of this many (<a href="../performance/#seeds-in-groups">Performance</a>)</td>
+</tr>
+<tr>
+<td><code>unroll_ticks</code></td>
+<td><code>False</code></td>
+<td>for an agent that updates every few steps, compile the steps between two updates one after another: faster on a GPU, longer to compile (<a href="../performance/#updates-every-few-steps-on-a-gpu">Performance</a>)</td>
+</tr>
+<tr>
+<td><code>checkpoint_path</code>, <code>checkpoint_every</code></td>
+<td><code>None</code>, <code>900</code></td>
+<td>a file the run saves itself to, every so many seconds and on Ctrl-C (<a href="../checkpoints/#saving-as-it-goes-and-on-a-signal">Checkpoints</a>)</td>
+</tr>
+<tr>
 <td><code>on_ids_ready</code></td>
 <td><code>None</code></td>
 <td>a function given the runs' ids before training starts (<a href="../logging/#backends">Logging</a>)</td>
@@ -3730,7 +3745,7 @@ the agent never trains; a call that ends before it warns.</p>
 </tr>
 <tr>
 <td>0</td>
-<td>AVG, IQL</td>
+<td>AVG, IQL, and TD-JEPA and FB, which train offline</td>
 </tr>
 </tbody>
 </table>
@@ -3775,17 +3790,17 @@ each with every seed:</p>
 <li><strong>What can vary.</strong> Every number an agent takes, such as SAC's learning
   rates, <code>gamma</code> and <code>tau</code>, or PPO's <code>ent_coef</code> and <code>clip_range</code>, unless
   the agent says why not: <code>print(agent.sweepable_fields())</code> lists them, and
-  a refused field's message gives the reason. On/off settings vary too, as
-  0 and 1, when both levels compute arrays of the same shapes. Every agent on the
-  shared training loop sweeps these implementation details: <code>adam_eps</code>,
-  <code>max_grad_norm</code>, <code>normalize_observations</code>, <code>normalize_rewards</code>,
-  <code>bootstrap_truncations</code> and <code>torch_linear_init</code>, with <code>observation_clip</code>
-  for the on-policy agents, and PPO also <code>clip_value_loss</code> and
-  <code>normalize_advantage</code>. A bound's "none" is <code>float("inf")</code>. A normaliser
-  can be switched off per configuration only on an agent built with it on,
-  which keeps its statistics for every configuration. A setting that
-  changes array shapes or the program (the network sizes, <code>n_envs</code>,
-  <code>batch_size</code>, <code>buffer_size</code>) takes one <code>train</code> call per value.</li>
+  a refused field's message gives the reason. APG, the world models, TD-JEPA
+  and FB take no sweep. A setting that changes array shapes or the program
+  (the network sizes, <code>n_envs</code>, <code>batch_size</code>, <code>buffer_size</code>) takes one
+  <code>train</code> call per value.</li>
+<li><strong>Implementation details vary too</strong>: <code>adam_eps</code>, <code>max_grad_norm</code>,
+  <code>normalize_observations</code>, <code>normalize_rewards</code>, <code>bootstrap_truncations</code> and
+  <code>torch_linear_init</code> on the agents that have them, and PPO's
+  <code>clip_value_loss</code>, <code>normalize_advantage</code> and <code>observation_clip</code>. An on/off
+  setting takes 0 and 1, and a bound's "none" is <code>float("inf")</code>. A
+  normaliser can be switched off per configuration only on an agent built
+  with it on, which keeps its statistics for every configuration.</li>
 <li><strong>Checked before compiling.</strong> <code>train</code> traces a member with the swept
   values as inputs, which takes well under a second, and refuses a field
   that sets a shape or a branch, that the members' training never reads, or
@@ -3807,28 +3822,21 @@ each with every seed:</p>
 <p>The sweep compiles once. Each member trains as its separate run would, up
 to floating-point rounding, which grows over a run as it does between two
 machines: on CrossQ, which has no target network to damp it, the two can
-part visibly within a hundred updates. The rounding also depends on how
-many members the program holds, because XLA picks some of its kernels by
-array size: on a CPU, it hands a sum of 4,096 numbers or more to the
-YNNPACK library, which adds them in another order
-(<a href="../performance/#many-mjx-simulations-at-once-on-a-cpu">Performance</a>).
-PPO with gSDE on Pendulum, with 4 environments, sums its exploration noise
-over members x environments x 64 features. From 16 members, seeds 0 and 1
-end one update 2e-3 away from the same seeds in a program of two, in a
-sweep and in a run of 16 seeds alike, and the rollouts that follow widen
-the gap. To compare a member with its separate run, run both with that
-page's flag, which keeps every sum in XLA's own loops: in that run they
-then agreed to 7e-12. To tell whether one configuration beats another, give
-each one's per-seed scores (<code>returns[:, -1]</code> above) to the tests of
-<a href="../comparing-agents/">Comparing agents</a>.</p>
-<p>An agent of your own lists the fields a sweep may vary in a <code>sweepable</code>
-class attribute, inheriting its base classes', and refuses an inherited one
-in <code>unsweepable</code>, with its reason. A field qualifies when a member changing
-it trains as a separate run built with the value does
-(<code>tests/agents/test_sweep_every_agent.py</code>). An extension of your own does
-the same with its own <code>sweepable</code> (<code>MEW</code>'s is <code>{"speed"}</code>): numbers its
-phases read while training, which construction stores nothing from
-(<code>tests/agents/test_sweep.py</code>).</p>
+part visibly within a hundred updates. The rounding also depends on how many
+members the program holds, because XLA picks some of its kernels by array
+size. On a CPU it hands large sums to the YNNPACK library, which adds them in
+another order; to compare a member with its separate run there, run both with
+<a href="../performance/#many-mjx-simulations-at-once-on-a-cpu">the flag that keeps every sum in XLA's own loops</a>.
+To tell whether one configuration beats another, give each one's per-seed
+scores (<code>returns[:, -1]</code> above) to the tests of
+<a href="../comparing-agents/">Comparing agents</a>. To search a space rather than train
+a grid, see <a href="../hyperparameter-search/">Hyperparameter search</a>.</p>
+<p>In an agent or an extension of your own, every field annotated as a number
+(<code>float</code>, or a schedule) joins the sweepable ones. The class attribute
+<code>sweepable</code> adds others, such as an on/off setting, and <code>unsweepable</code> refuses
+one, with its reason. A field qualifies when a member changing it trains as a
+separate run built with the value does, which the tests check
+(<code>tests/agents/test_sweep_every_agent.py</code>, <code>tests/agents/test_sweep.py</code>).</p>
 <h3 id="parallel-environments">Parallel environments<a class="headerlink" href="#parallel-environments" title="Permanent link">&para;</a></h3>
 <p><code>n_envs</code> copies of the environment step together inside each seed. They
 collect more data per iteration, and each copy runs its own episodes. An

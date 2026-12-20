@@ -674,62 +674,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../guide/logging/" class="md-nav__link">
         
   
@@ -870,6 +814,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/extensions/" class="md-nav__link">
         
   
@@ -898,14 +898,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/representations/" class="md-nav__link">
+      <a href="../../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -954,14 +954,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/expert-guidance/" class="md-nav__link">
+      <a href="../../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3357,7 +3357,7 @@ on: a baseline to compare against, or a starting point for teaching.
 </tr>
 <tr>
 <td>Environments</td>
-<td>gymnax, Brax, MuJoCo Playground</td>
+<td>gymnax, Brax, MuJoCo Playground, Gymnasium (<code>"gymnasium:"</code>)</td>
 </tr>
 <tr>
 <td>Image observations</td>
@@ -3369,7 +3369,7 @@ on: a baseline to compare against, or a starting point for teaching.
 </tr>
 <tr>
 <td>Extension phases</td>
-<td><code>pretrain</code>, <code>post_update</code>, <code>eval_metrics</code>, <code>observe</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code> (<a href="../../guide/compatibility/">which extensions run</a>)</td>
+<td><code>pretrain</code>, <code>optimizer_settings</code>, <code>network_settings</code>, <code>action_noise_key</code>, <code>post_update</code>, <code>eval_metrics</code>, <code>observe</code>, <code>action</code>, <code>eval_action</code>, <code>track_memory</code> (<a href="../../guide/compatibility/">which extensions run</a>)</td>
 </tr>
 <tr>
 <td>Resume and checkpoints</td>
@@ -3458,6 +3458,11 @@ on: a baseline to compare against, or a starting point for teaching.
 <td>clips each network's gradient to this global norm</td>
 </tr>
 <tr>
+<td><code>action_units</code></td>
+<td><code>"unit"</code></td>
+<td><code>"env"</code> clips a continuous sample to the box in the environment's units, <code>"unit"</code> to <code>[-1, 1]</code> mapped onto it (<a href="../../guide/environments/#actions">Actions</a>)</td>
+</tr>
+<tr>
 <td><code>normalize_observations</code>, <code>normalize_rewards</code></td>
 <td><code>False</code></td>
 <td>running normalisation</td>
@@ -3499,8 +3504,7 @@ of 32 <code>tanh</code> units, and Adam at <code>1e-2</code>.</p>
 </ol>
 <p>Both steps read the advantages and returns computed before either moves.</p>
 <h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
-<p>The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Paths are in openai/spinningup at
+<p>Where each default comes from. Paths are in openai/spinningup at
 <code>038665d</code>, under <code>spinup/</code>; <code>vpg.py</code> and <code>core.py</code> are in
 <code>algos/pytorch/vpg/</code>.</p>
 <table>
@@ -3589,7 +3593,10 @@ default comes from is listed here. Paths are in openai/spinningup at
 <p>The <a href="../../reproduction/results/">reproduction results</a> set REINFORCE beside
 Spinning Up's VPG. On CartPole, over 200,000 steps and 96 seeds, Ajax's
 final returns are similar to the reference's (within ±25). On Pendulum
-neither learns at that budget, and the comparison is inconclusive.</p>
+neither learns at that budget, and the comparison is inconclusive. A
+conformance check (<code>tests/conformance/test_reinforce_spinup.py</code>) compares
+<code>vpg()</code>'s first two updates with Ajax's from the same state and rollout, to
+within float32 rounding.</p>
 <h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h2>
 
 

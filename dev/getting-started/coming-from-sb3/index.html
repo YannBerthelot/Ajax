@@ -800,62 +800,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../guide/logging/" class="md-nav__link">
         
   
@@ -996,6 +940,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/extensions/" class="md-nav__link">
         
   
@@ -1024,14 +1024,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/representations/" class="md-nav__link">
+      <a href="../../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1080,14 +1080,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/expert-guidance/" class="md-nav__link">
+      <a href="../../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3377,6 +3377,16 @@ run split over several calls.</p>
 <td><code>model.learn(..., reset_num_timesteps=False)</code></td>
 <td><code>agent.train(initial_state=state, ...)</code></td>
 <td><a href="../../guide/training/#continuing-a-run">Training an agent</a></td>
+</tr>
+<tr>
+<td><code>CheckpointCallback(...)</code></td>
+<td><code>train(..., checkpoint_path=path)</code>: the run saves itself, and the same call resumes it</td>
+<td><a href="../../guide/checkpoints/#saving-as-it-goes-and-on-a-signal">Checkpoints</a></td>
+</tr>
+<tr>
+<td><code>use_sde=True</code> (PPO)</td>
+<td><code>extensions=(GSDE(),)</code></td>
+<td><a href="../../guide/extensions/#catalogue">Extensions</a></td>
 </tr>
 <tr>
 <td>a Gymnasium environment</td>

@@ -674,62 +674,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../guide/logging/" class="md-nav__link">
         
   
@@ -870,6 +814,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/extensions/" class="md-nav__link">
         
   
@@ -898,14 +898,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/representations/" class="md-nav__link">
+      <a href="../../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -954,14 +954,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/expert-guidance/" class="md-nav__link">
+      <a href="../../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3185,174 +3185,218 @@ how to add one.</p>
 <h2 id="the-phases">The phases<a class="headerlink" href="#the-phases" title="Permanent link">&para;</a></h2>
 <p>An extension overrides one or more <em>phases</em>, the points of the training loop
 where it may act. Every other phase keeps a default that changes nothing.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">init_state</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">pretrain</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="k">def</span><span class="w"> </span><span class="nf">reward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">rewards</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">on_target</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">critic_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">critic_objective</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">predictions</span><span class="p">,</span> <span class="n">targets</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">actor_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">obs</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">eval_action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">obs</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">transform_action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actions</span><span class="p">,</span> <span class="n">inputs</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">actuate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actions</span><span class="p">,</span> <span class="n">inputs</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">choose_warmup_action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">uniform_actions</span><span class="p">,</span> <span class="n">inputs</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="k">def</span><span class="w"> </span><span class="nf">choose_replay_action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">executed_actions</span><span class="p">,</span> <span class="n">policy_actions</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="k">def</span><span class="w"> </span><span class="nf">track_memory</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expert</span><span class="p">,</span> <span class="n">memory</span><span class="p">,</span> <span class="n">obs</span><span class="p">,</span> <span class="n">command</span><span class="p">,</span> <span class="n">applied</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">post_update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">eval_metrics</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="k">def</span><span class="w"> </span><span class="nf">observe</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inputs</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">network_settings</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="k">def</span><span class="w"> </span><span class="nf">action_noise_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="k">def</span><span class="w"> </span><span class="nf">optimizer_settings</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
+</code></pre></div>
 <table>
 <thead>
 <tr>
 <th>Phase</th>
-<th>When it runs</th>
-<th>What it may do</th>
+<th>When it runs, and on which agents</th>
+<th>What it returns or may do</th>
 <th>Across a stack</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>init_state</code></td>
-<td>once, on a fresh run</td>
-<td>build the extension's state</td>
+<td>once, on a fresh run; every agent</td>
+<td>the extension's state (<code>()</code>: none)</td>
 <td>one state per extension</td>
 </tr>
 <tr>
 <td><code>pretrain</code></td>
-<td>once, before training, on a fresh run</td>
-<td>change the agent's state (clone the actor, pre-train a critic)</td>
+<td>once, before training, on a fresh run; every agent</td>
+<td><code>(agent_state, ext_state)</code>: clone the actor, pre-train a critic</td>
 <td>in list order, the replay's seeders (<code>ExpertPrefill</code>, <code>PriorData</code>, <code>RetainedDemonstrations</code>, <code>RLPD</code>) first</td>
 </tr>
 <tr>
 <td><code>reward</code></td>
-<td>after each rollout, before the agent's targets</td>
-<td>replace the rollout's rewards, and update the extension's own state</td>
+<td>after each rollout, before the agent's targets; PPO</td>
+<td><code>(rewards, ext_state, metrics)</code>: the rollout's new rewards</td>
 <td>in list order, each sees the previous result</td>
 </tr>
 <tr>
 <td><code>on_target</code></td>
-<td>at each critic update; on TD-JEPA at each predictor's (T_phi's, then T_psi's)</td>
-<td>change the TD or value target, and log metrics</td>
+<td>at each critic update; SAC, TD3, TQC, REDQ, ASAC, RVISAC, CrossQ, IQL, AVG, DQN, PQN, PPO, APO; on TD-JEPA at each predictor's (T_phi's, then T_psi's)</td>
+<td>the new TD or value target, or <code>(target, metrics)</code>, or <code>(target, metrics, ext_state)</code> to update its own state</td>
 <td>in list order, each sees the previous result</td>
 </tr>
 <tr>
 <td><code>critic_loss</code></td>
-<td>at each critic update</td>
-<td>add a term to the critic loss, and log metrics</td>
+<td>at each critic update; the agents of <code>on_target</code> but TD-JEPA</td>
+<td>a term added to the critic loss, or <code>(term, metrics)</code></td>
 <td>summed</td>
 </tr>
 <tr>
 <td><code>critic_objective</code></td>
-<td>at each critic update, on SAC, TD3, CrossQ, PPO and TD-JEPA (both predictors)</td>
-<td>replace the critics' mean squared error by another regression loss of their predictions on the targets (<code>EVarEst</code>), reading the extension's state as the previous update left it and the collector's step (a schedule, a temperature or a dual, which its <code>on_target</code> steps); the agent keeps its own factors around it</td>
+<td>once per update, before the critic's step; SAC, TD3, CrossQ, RVISAC, DQN, PPO and TD-JEPA (both predictors)</td>
+<td>the critics' regression loss in place of their mean squared error (<code>EVarEst</code>): <code>predictions</code> with the ensemble axis first (one member for a single critic), <code>targets</code> broadcast against one member's, no gradient through them. <code>ext_state</code> is as the previous update left it (this update's <code>on_target</code> comes after), <code>context.step</code> the collector's. The agent keeps its own factors around it. PPO takes one only with <code>clip_value_loss=False</code></td>
 <td>one per stack</td>
 </tr>
 <tr>
 <td><code>actor_loss</code></td>
-<td>at each actor update</td>
-<td>add a term to the actor loss, and log metrics</td>
+<td>at each actor update; SAC, TD3, TQC, REDQ, ASAC, RVISAC, CrossQ, IQL, AVG, PPO, APO, APG, UDRL, DAgger, TD-JEPA, FB</td>
+<td>a term added to the actor loss, or <code>(term, metrics)</code></td>
 <td>summed</td>
 </tr>
 <tr>
 <td><code>action</code></td>
-<td>at each collection step</td>
-<td>replace the action the agent would take; after the warm-up's choice it may also write <code>replay_action</code>, the action the replay stores (<code>CHEQ</code>'s RL action)</td>
-<td>the last proposal wins</td>
+<td>at each collection step, in the action stage (<code>action_slot</code>, below), with an <code>expert_policy</code>; every agent but APG and the world models. An extension acting here needs an off-policy update, which PPO, APO and REINFORCE lack</td>
+<td>an action, or <code>None</code> to defer. After the warm-up's choice it may also write <code>replay_action</code>, the action the replay stores (<code>CHEQ</code>'s RL action)</td>
+<td>the last non-<code>None</code> wins</td>
 </tr>
 <tr>
 <td><code>eval_action</code></td>
-<td>at each evaluation step, on the agents evaluating through the shared loop</td>
-<td>replace the executed action</td>
-<td>the last proposal wins</td>
+<td>at each evaluation step; the agents on the shared evaluation (all but APG, UDRL, DreamerV3, TD-MPC2)</td>
+<td>an action, or <code>None</code>. <code>obs</code> is the evaluation's dict (<code>executed_action</code>, <code>expert_action</code>, <code>observations</code>, <code>raw_obs</code>); <code>expert_mask</code> written into it counts towards <code>Eval/expert share</code></td>
+<td>the last non-<code>None</code> wins</td>
 </tr>
 <tr>
 <td><code>transform_action</code></td>
-<td>at each collection step, before the action is chosen, in the losses and at evaluation</td>
-<td>make the executed action a function of the policy's and the expert's; the replay stores the executed one, which the critics score</td>
+<td>at each collection step, before the action is chosen, in the losses and at evaluation; SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVISAC, AVG, PPO, APO, IQL, APG and UDRL, with an expert policy</td>
+<td>the executed action from the policy's and the expert's (<code>ajax.controller.TransformInputs</code>); the replay stores the executed one, which the critics score</td>
 <td>one per agent</td>
 </tr>
 <tr>
 <td><code>actuate</code></td>
-<td>at each collection step, after the action is chosen, and at evaluation</td>
-<td>execute the chosen action through the expert (gain mode); the replay stores the chosen one</td>
+<td>at each collection step, after the action is chosen, and at evaluation; the agents of <code>transform_action</code>, in gain mode</td>
+<td><code>(env_actions, expert_state)</code>: the chosen action executed through the expert; the replay stores the chosen one. <code>policy_action_dim(env_args, expert)</code> gives its width where it is not the env's</td>
 <td>one per agent</td>
 </tr>
 <tr>
 <td><code>choose_warmup_action</code></td>
-<td>at each warm-up step (before <code>learning_starts</code>)</td>
-<td>choose the warm-up's actions instead of the uniform ones, and say whether the expert took them (the replay flags those rows)</td>
-<td>one per agent; the agents whose uniform warm-up takes one (<!-- agents: warmup-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TD3, IQL, DQN, AVG<!-- /agents -->)</td>
+<td>at each warm-up step (before <code>learning_starts</code>); the agents whose uniform warm-up takes one (<!-- agents: warmup-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TD3, IQL, DQN, AVG<!-- /agents -->)</td>
+<td><code>(actions, expert_took)</code>: the warm-up's actions instead of the uniform ones, and whether the expert took them (<code>ajax.controller.WarmupInputs</code>; the replay flags those rows)</td>
+<td>one per agent</td>
 </tr>
 <tr>
 <td><code>choose_replay_action</code></td>
-<td>at each collection step, as the replay stores the step</td>
-<td>choose the action the replay row stores instead of the executed one</td>
-<td>one per agent; the <a href="../../algorithms/#agent-families">replay agents</a> but DAgger, and UDRL (<!-- agents: replay-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, UDRL<!-- /agents -->)</td>
+<td>at each collection step, as the replay stores the step; the <a href="../../algorithms/#agent-families">replay agents</a> but DAgger, TD-JEPA and FB, and UDRL (<!-- agents: replay-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, UDRL<!-- /agents -->)</td>
+<td>the action the replay row stores instead of the executed one</td>
+<td>one per agent</td>
 </tr>
 <tr>
 <td><code>track_memory</code></td>
-<td>at each collection step, after the environment steps, on the agents on the shared collector</td>
-<td>set the expert's memory after the step from the action applied (<code>BumplessTracking</code>); by default it is the expert's own step</td>
+<td>at each collection step, after the environment steps; the agents on the shared collector (all but APG, UDRL and the world models)</td>
+<td>the expert's memory after the step, from <code>command</code>, the action sent, and <code>applied</code>, what the actuator made of it (both in agent units; <code>BumplessTracking</code>). By default the expert's own step</td>
 <td>the first one's</td>
 </tr>
 <tr>
 <td><code>post_update</code></td>
-<td>after each update; on a replay agent, after each iteration's last (<code>gradient_steps</code>)</td>
-<td>change the agent's state (schedules, refreshes)</td>
+<td>after each update; on a replay agent, after each iteration's last (<code>gradient_steps</code>); every agent</td>
+<td><code>(agent_state, ext_state)</code>: schedules, refreshes</td>
 <td>in list order</td>
 </tr>
 <tr>
 <td><code>eval_metrics</code></td>
-<td>at each evaluation</td>
-<td>add metrics to the log</td>
+<td>at each evaluation; every agent</td>
+<td>a dict of metrics for the log</td>
 <td>merged</td>
 </tr>
 <tr>
 <td><code>observe</code></td>
 <td>whenever an observation arrives, in collection and evaluation</td>
-<td>append columns to it, stored with it (an observation feature)</td>
-<td>in column order: the normalised ones, then the raw ones</td>
+<td><code>(columns, state)</code>: the <code>(n_envs, observation_width(env_args))</code> columns appended to the observation (<code>ajax.controller.ObserveInputs</code>), stored with it</td>
+<td>in column order: the normalised ones (<code>observes_normalised</code>), then the raw ones</td>
+</tr>
+<tr>
+<td><code>network_settings</code></td>
+<td>when the agent is built and when a train call binds its stack; PPO, APO and REINFORCE</td>
+<td><code>NetworkConfig</code> fields it sets (<code>GSDE</code>'s <code>state_dependent_noise</code>)</td>
+<td>merged; two setting one field differently raise</td>
+</tr>
+<tr>
+<td><code>action_noise_key</code></td>
+<td>at each collection step; PPO, APO and REINFORCE</td>
+<td>the key the policy sample draws its noise with, from the collector's <code>key</code> (<code>GSDE</code>: one per exploration period)</td>
+<td>the keys pass through each extension in stack order</td>
 </tr>
 <tr>
 <td><code>optimizer_settings</code></td>
-<td>when the agent is built and when a train call binds its extensions, on every agent but the world models (their optimisers are their own)</td>
-<td>set <code>OptimizerConfig</code> fields of one network's optimiser, over the agent's reference: <code>{"critic": {"eps": 1e-3}}</code>, or the critic's <code>rate_scales</code> (<code>CRITIC_OUTPUT_BIAS</code> at 0 freezes its output bias; on TD-JEPA, whose "critic" is its predictors, <code>PREDICTOR_OUTPUT_BIAS</code>); a network the agent lacks is refused</td>
+<td>when the agent is built and when a train call binds its extensions; every agent but DreamerV3 and TD-MPC2 (their optimisers are their own)</td>
+<td><code>{"actor": {...}, "critic": {...}}</code>: <code>OptimizerConfig</code> fields of one network's optimiser, over the agent's reference: <code>{"critic": {"eps": 1e-3}}</code>, or the critic's <code>rate_scales</code> (<code>CRITIC_OUTPUT_BIAS</code> at 0 freezes its output bias; on TD-JEPA, whose "critic" is its predictors, <code>PREDICTOR_OUTPUT_BIAS</code>). A network the agent lacks is refused</td>
 <td>merged; two setting one field differently raise</td>
 </tr>
 </tbody>
 </table>
 <p>The agent hands its stack (an <code>ExtensionStack</code>) to its training step, which
 makes one call per phase: <code>apply_init</code> (every initial state, then every
-<code>pretrain</code>), <code>adjust_value_targets</code>, <code>compute_extensions_critic_loss</code>,
-<code>compute_extensions_actor_loss</code>, <code>apply_post_update</code> and <code>apply_eval_metrics</code>,
-and <code>bind_critic_objective</code> once per update, before the critic's step.
-Each call gets a random key of its own, on which the agent draws nothing else
+<code>pretrain</code>), <code>apply_reward</code>, <code>adjust_value_targets</code>,
+<code>compute_extensions_critic_loss</code>, <code>compute_extensions_actor_loss</code>,
+<code>apply_post_update</code>, <code>apply_eval_metrics</code> and <code>apply_action_noise_key</code>, and
+<code>bind_critic_objective</code> once per update, before the critic's step. Each call
+gets a random key of its own, on which the agent draws nothing else
 (<code>init_state</code> and <code>eval_metrics</code> split it, one sub-key per extension). On an
-empty stack a fold returns its input untouched and draws nothing. The <code>action</code>,
-<code>transform_action</code> and <code>actuate</code> phases are the exceptions: the agent's
-controller (its action pipeline, the shared collector and evaluation) calls
-them directly (<a href="../../guide/extensions/#which-agent-runs-which-phase">which agent runs which phase</a>).</p>
+empty stack a call returns its input untouched and draws nothing. The
+<code>action</code>, <code>transform_action</code>, <code>actuate</code>, <code>choose_warmup_action</code> and
+<code>choose_replay_action</code> phases are the exceptions: the agent's controller (its
+action pipeline, the shared collector and evaluation) calls them directly
+(<a href="../../guide/extensions/#which-agent-runs-which-phase">which agent runs which
+phase</a>). An agent lists
+the phases it folds in <code>supported_extension_phases</code>; an extension implementing
+another one is rejected when the agent is built. The world models (DreamerV3,
+TD-MPC2) fold only <code>pretrain</code>, <code>post_update</code>, <code>eval_metrics</code> and <code>observe</code>.</p>
 <h2 id="what-a-phase-hands-an-extension">What a phase hands an extension<a class="headerlink" href="#what-a-phase-hands-an-extension" title="Permanent link">&para;</a></h2>
 <p><code>on_target</code>, <code>critic_loss</code> and <code>actor_loss</code> hand the extension a <code>batch</code>
 dictionary of the quantities at that point of the update. Every agent folding
-a phase passes the keys of the first column; each agent lists the rest in its
-<code>phase_batch_keys</code> (<code>ajax.SAC.phase_batch_keys</code>, for instance). The replay
-actor-critics (SAC, TD3, REDQ, CrossQ, TQC, ASAC, AVG, IQL) share most of
-theirs:</p>
+a phase passes the keys of the first column (<code>COMMON_BATCH_KEYS</code>, in
+<code>extensions/base.py</code>); each agent lists the rest in its <code>phase_batch_keys</code>
+(<code>ajax.SAC.phase_batch_keys</code>, for instance), and
+<code>tests/extensions/test_phase_contract.py</code> checks every agent's batches against
+its declaration. The agents on the shared replay steps (<code>critic_step</code>,
+<code>actor_step</code>) pass the sets <code>ajax.agents.update_steps</code> lists (<code>TARGET_KEYS</code>,
+<code>CRITIC_LOSS_KEYS</code>, <code>REPLAY_ACTOR_KEYS</code>):</p>
 <table>
 <thead>
 <tr>
 <th>Phase</th>
 <th>Every agent folding it</th>
-<th>The replay actor-critics add</th>
+<th>The shared replay steps add</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>on_target</code></td>
 <td><code>observations</code>, <code>next_observations</code>, <code>rewards</code>, <code>gamma</code></td>
-<td><code>actions</code>, <code>dones</code>, <code>reward_scale</code>, <code>raw_next_observations</code>, <code>next_a_expert</code>, <code>next_action</code>, <code>behaviour_loc</code>, <code>behaviour_log_scale</code>, <code>behaviour_log_prob</code> (None where nothing stores them), <code>next_actions</code>, <code>critic_subset</code></td>
+<td><code>actions</code>, <code>dones</code>, <code>terminated</code>, <code>reward_scale</code>, <code>raw_next_observations</code>, <code>next_a_expert</code>, <code>next_action</code>, <code>next_actions</code>, <code>next_values</code>, <code>critic_subset</code>, <code>predictions</code>, <code>target_value_at</code>, the <code>behaviour_*</code> fields</td>
 </tr>
 <tr>
 <td><code>critic_loss</code></td>
 <td><code>observations</code>, <code>targets</code></td>
-<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code>, <code>behaviour_loc</code>, <code>behaviour_log_scale</code>, <code>behaviour_log_prob</code></td>
+<td><code>actions</code>, <code>next_observations</code>, <code>critic_params</code>, <code>critic_state</code>, <code>actor_state</code>, <code>return_to_go</code>, <code>replay_slots</code>, the <code>behaviour_*</code> fields</td>
 </tr>
 <tr>
 <td><code>actor_loss</code></td>
 <td><code>actor_params</code></td>
-<td><code>actor_state</code>, <code>observations</code>, <code>raw_observations</code>, <code>pi_mean</code>, <code>agent_loss</code>, <code>critic_state</code>; <code>actions</code> and <code>a_expert</code> on most (None without an <code>expert_policy</code>)</td>
+<td><code>actor_state</code>, <code>pi_mean</code>, <code>agent_loss</code>, and the rows the agent passes: <code>observations</code>, <code>raw_observations</code>, <code>actions</code>, <code>a_expert</code>, <code>critic_state</code></td>
 </tr>
 </tbody>
 </table>
-<p>PPO and APO add <code>terminated</code>, <code>truncated</code>, <code>gae</code> and <code>values</code> to <code>on_target</code>;
-DQN and PQN add <code>actions</code>, <code>dones</code>, <code>reward_scale</code> and their <code>q_state</code>; APG's
-<code>actor_loss</code> holds its <code>rollout</code> and <code>returns</code>. <code>pi_mean</code> is None for a
-discrete policy. TD-JEPA's <code>on_target</code> is its predictors' (next section).</p>
+<p>The other agents build their own batches: PPO's and APO's <code>on_target</code> carry
+<code>terminated</code>, <code>truncated</code>, <code>gae</code> and <code>values</code>; DQN's and PQN's <code>on_target</code>
+<code>actions</code>, <code>dones</code>, <code>reward_scale</code> and <code>terminated</code>, and their <code>critic_loss</code>
+<code>actions</code> and <code>q_state</code>; APG's <code>actor_loss</code> its <code>rollout</code> and <code>returns</code>;
+PPO's <code>reward</code> the rollout's <code>observations</code>, <code>raw_observations</code> and <code>actions</code>.
+TD-JEPA's <code>on_target</code> is its predictors' (next section).</p>
 <h3 id="td-jepas-predictors">TD-JEPA's predictors<a class="headerlink" href="#td-jepas-predictors" title="Permanent link">&para;</a></h3>
 <p>TD-JEPA's predictors are critics of vector targets (the <code>vector_critic</code>
 capability): T_phi(phi(s), a, z) regresses on psi-(s') + gamma (1 - d)
@@ -3427,61 +3471,43 @@ is bound once per update, before T_phi's <code>on_target</code>. <code>optimizer
 <code>"actor"</code> the policy's. With <code>rate_scales</code> at 0 on <code>PREDICTOR_OUTPUT_BIAS</code>, an
 extension can step the output bias itself in <code>post_update</code>, from what its
 <code>on_target</code> measured (each member's mean residual per dimension, in its state).</p>
-<p><code>gamma</code> is <code>None</code> for an average-reward agent. <code>dones</code> marks where the
-target cut the bootstrap. <code>targets</code> is the target, held constant. The critic
-(<code>critic_params</code>, or DQN's and PQN's <code>q_state</code>) and the actor
-(<code>actor_params</code>) are the parameters being differentiated. <code>pi_mean</code> is the
-actor's mean action. <code>raw_observations</code> are the environment's own
-observations, before any normalisation; a replay agent keeps them only in a
-run with an expert, and passes <code>None</code> otherwise, except UDRL, whose replay
-holds them anyway. <code>next_actions</code> are the next actions the target scored
-(None for a target on a state value, IQL's V(s')). <code>critic_subset</code> holds
-the indices of the target critics whose minimum the target took, where it
-took a random subset of them (REDQ's), and None where it took all of them.
-<code>replay_slots</code> is each row's place in the replay
-(<code>ajax.buffers.utils.REPLAY_SLOT</code>), the same each time the row is drawn,
-whatever its values round to (None without a replay). The <code>behaviour_*</code>
-keys hold, per row, the distribution its stored action was drawn from (the
-<code>buffer_fields</code> below).
-An agent's own keys are in its <code>phase_batch_keys</code>.</p>
+<p><code>gamma</code> is <code>None</code> for an average-reward agent (ASAC, APO). <code>dones</code> marks
+where the target cut the bootstrap; <code>terminated</code> is the episode's own end,
+where <code>dones</code> may not cut (a continuing run). <code>targets</code> is the target,
+held constant. The critic (<code>critic_params</code>, or <code>q_state</code> on DQN and PQN) and
+the actor (<code>actor_params</code>) are the parameters being differentiated.
+<code>pi_mean</code> is the actor's mean action, <code>None</code> for a discrete policy.
+<code>raw_observations</code> are the environment's own observations, before any
+normalisation; a replay agent keeps them only in a run with an expert, and
+passes <code>None</code> otherwise, except UDRL, whose replay holds them anyway, and so
+for every stored field (<code>next_action</code>, <code>return_to_go</code>, the <code>behaviour_*</code>
+fields, ...) a run does not store. <code>next_actions</code> are the next actions the
+target scored (<code>None</code> for a target on a state value, IQL's V(s')).
+<code>next_values</code> is the value the target bootstrapped at s', before the
+discount, the cut and the reward scale. <code>critic_subset</code> holds the indices of
+the target critics whose minimum the target took, where it took a random
+subset of them (REDQ's), and <code>None</code> where it took all of them.
+<code>predictions()</code> is the critics' mean prediction at the batch's rows, and
+<code>target_value_at(observations, actions)</code> their mean value at the target's
+parameters; each runs only when an extension calls it. <code>replay_slots</code> is each
+row's place in the replay (<code>ajax.buffers.utils.REPLAY_SLOT</code>), the same each
+time the row is drawn, whatever its values round to (<code>None</code> without a replay).
+The <code>behaviour_*</code> keys hold, per row, the distribution its stored action was
+drawn from (the <code>buffer_fields</code>, below).</p>
 <p>An extension never falls back to adding nothing, so a misplaced extension
 cannot look like a result. One declaring the keys it reads (<code>batch_keys</code>) is
 refused when the agent is built if the batch lacks them: <code>ImitationLoss</code> on
 PPO, whose actor batch has no <code>pi_mean</code>. One reading a key it does not
 declare raises when the program is built.</p>
 <h2 id="what-an-extension-declares">What an extension declares<a class="headerlink" href="#what-an-extension-declares" title="Permanent link">&para;</a></h2>
-<p>Besides its phases, an extension states what it needs as class attributes,
-which the agent reads when it is built:</p>
-<table>
-<thead>
-<tr>
-<th>Attribute</th>
-<th>What it says</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>buffer_fields</code></td>
-<td>replay fields beyond the agent's own that the extension reads: <code>raw_next_obs</code> (the environment's own next observation), <code>next_action</code> or <code>return_to_go</code>. An agent stores one only when an extension declares it, and refuses an extension needing one it cannot store; SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store <code>raw_next_obs</code>. SAC, ASAC, RVISAC, REDQ, CrossQ and TQC, whose actor is a tanh-squashed Gaussian, also store <code>behaviour_loc</code>, <code>behaviour_log_scale</code> and <code>behaviour_log_prob</code> (below).</td>
-</tr>
-<tr>
-<td><code>expert_fields</code></td>
-<td>the fields holding an expert. The agent converts each one to <a href="../../guide/expert-guidance/#the-expert">agent units</a>, and a run whose extensions hold an expert keeps the replay fields only experts read.</td>
-</tr>
-<tr>
-<td><code>experts()</code></td>
-<td>the experts the extension calls itself, without a state, on the observations it is given.</td>
-</tr>
-<tr>
-<td><code>reads_agent_expert_actions</code></td>
-<td>the extension reads the expert's actions the agent stored at collection when its expert is the agent's own <code>expert_policy</code> (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG, DQN, APO and DAgger store them).</td>
-</tr>
-<tr>
-<td><code>uses_expert_actions_as_policy_actions()</code></td>
-<td>the extension puts an expert's actions where the policy's go: as the actor's target, or as an action its critics score. Gain mode refuses it, since there the policy chooses gains.</td>
-</tr>
-</tbody>
-</table>
+<p>Besides its phases, an extension states what it needs as class attributes
+(<code>buffer_fields</code>, <code>requires</code>, <code>provides</code>, <code>context</code>, <code>batch_keys</code>,
+<code>expert_fields</code>, <code>sweepable</code> and others) which the agent reads when it is
+built. <a href="../writing-an-extension/#what-an-extension-declares">Writing an extension</a>
+lists them. <code>buffer_fields</code> names replay fields beyond the agent's own:
+<code>raw_next_obs</code> (the environment's own next observation; SAC, TD3, REDQ,
+CrossQ, TQC, ASAC, RVISAC, AVG and IQL store it), <code>next_action</code>,
+<code>return_to_go</code> and the <code>behaviour_*</code> fields (below).</p>
 <h3 id="the-behaviour-distribution-of-a-row">The behaviour distribution of a row<a class="headerlink" href="#the-behaviour-distribution-of-a-row" title="Permanent link">&para;</a></h3>
 <p>An off-policy correction (Retrace, ReF-ER, V-trace) reweights a row by how
 likely its action was under the policy that acted. The agents with a
@@ -3543,21 +3569,7 @@ rows hold that draw's values.
 The fields cost <code>2 * action_dim + 1</code> floats per row. An agent refuses them
 where a row holds no single draw: with memory (replayed windows) or with
 SAC's <code>n_step</code> above 1. Each is a <code>None</code> key in the <code>on_target</code> and
-<code>critic_loss</code> batches of a run that does not store it.
-| <code>requires</code> | the capabilities it needs beyond those its phases imply (<code>needs()</code> returns them all; an extension whose needs depend on its options overrides it). |
-| <code>provides</code> | the capabilities it gives the rest of its stack: <code>MCPretrain</code> provides <code>phi_star</code>. |
-| <code>context</code> | the agent-context keys it cannot work without (<code>bind_to_agent</code>); an agent's <code>extension_context</code> lists those it binds. |
-| <code>pretrain_context</code> | the <code>ExtensionContext</code> fields its <code>pretrain</code> reads (<code>update</code>, <code>buffer</code>: <code>PriorData</code>); an agent's <code>pretrain_context</code> lists those its loop fills. |
-| <code>batch_keys</code> | per phase, the batch keys it reads beyond those every agent folding the phase passes (<code>reads()</code> returns them). |
-| <code>reads_step_in_episode</code> | the extension reads each copy's step within its episode, which the agent then counts. |
-| <code>reads_last_rollout</code> | the extension reads the agent's latest rollout (<code>state.last_rollout</code>), which an on-policy or incremental agent then keeps. |
-| <code>action_slot</code> | where in the shared collector's action stage its <code>action</code> runs, before or after the warm-up's choice. |</p>
-<p><code>φ*</code> is a separate critic fitted to an expert's returns before training.
-<code>MCPretrain</code> fits it (it provides <code>phi_star</code>); <code>OnlineBC</code>, <code>CriticBlend</code>,
-<code>MCVarianceCorrection</code>, <code>ValueBox</code> and <code>PhiRefresh</code> read it (they require
-<code>phi_star</code>). Without <code>MCPretrain</code> in the stack they would add nothing for the
-whole run, or fail when the program is built, so the agent refuses them. <code>EDGEExploration</code> scores with <code>φ*</code> when it exists and with the
-agent's own critic otherwise, so it needs no <code>MCPretrain</code>.</p>
+<code>critic_loss</code> batches of a run that does not store it.</p>
 
 
 

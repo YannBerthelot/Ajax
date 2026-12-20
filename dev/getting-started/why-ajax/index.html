@@ -828,62 +828,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../guide/logging/" class="md-nav__link">
         
   
@@ -1024,6 +968,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/extensions/" class="md-nav__link">
         
   
@@ -1052,14 +1052,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/representations/" class="md-nav__link">
+      <a href="../../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1108,14 +1108,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/expert-guidance/" class="md-nav__link">
+      <a href="../../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3519,7 +3519,7 @@ and steps its environments from Python.</p>
   across devices (<a href="https://github.com/google/brax/tree/main/brax/training/agents">Brax</a>, <a href="https://github.com/EdanToledo/Stoix">Stoix</a>).</li>
 <li><strong>You want to sweep any hyperparameter of any agent in one program.</strong>
   <code>train(sweep=...)</code> varies an agent's numbers, not the settings that set
-  shapes or code, and APG, DreamerV3, TD-MPC2 and TD-JEPA take no sweep
+  shapes or code, and APG, the world models, TD-JEPA and FB take no sweep
   (<a href="../../guide/training/#hyperparameter-sweeps">Hyperparameter sweeps</a>). Any
   other value compiles a program of its own. Rejax vmaps over
   hyperparameters as well as seeds (<a href="https://github.com/keraJLi/rejax">README</a>).</li>
@@ -3537,9 +3537,8 @@ and steps its environments from Python.</p>
 <li><strong>You want an algorithm in one file, with nothing imported.</strong> PureJaxRL's
   implementations are single files, not a library to import (<a href="https://github.com/luchris429/purejaxrl">README</a>);
   an Ajax agent's file holds its algorithm, on a shared loop, networks and
-  logging. PureJaxRL's README compares its speed with PyTorch
-  implementations; <a href="../../guide/performance/#cpu-or-gpu">Ajax's speeds</a>
-  include no comparison with PureJaxRL.</li>
+  logging. <a href="../../guide/performance/#against-other-libraries">Performance</a>
+  times the two side by side.</li>
 <li><strong>You need an algorithm Ajax does not have,</strong> such as A2C, TRPO or
   invalid-action masking: SB3, sb3-contrib or SBX have them
   (<a href="https://stable-baselines3.readthedocs.io/en/master/guide/algos.html">algorithms</a>, <a href="https://github.com/Stable-Baselines-Team/stable-baselines3-contrib">contrib</a>, <a href="https://github.com/araffin/sbx">README</a>).</li>

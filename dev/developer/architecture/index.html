@@ -674,62 +674,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../guide/logging/" class="md-nav__link">
         
   
@@ -870,6 +814,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/extensions/" class="md-nav__link">
         
   
@@ -898,14 +898,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/representations/" class="md-nav__link">
+      <a href="../../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -954,14 +954,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/expert-guidance/" class="md-nav__link">
+      <a href="../../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3373,7 +3373,7 @@ follow <a href="../contributing/">Contributing</a> and
   hyperparameters plus <code>extensions=()</code>. A feature such as behaviour cloning
   before training or an extra loss term is an <code>Extension</code> folded into the
   loop, not a keyword on the agent. The exceptions are <code>expert_policy</code> and
-  <code>eval_expert_policy</code>, which every agent but REINFORCE and the world models
+  <code>eval_expert_policy</code>, which every agent but REINFORCE, TD-JEPA, FB and the world models
   takes, and TD3's <code>action_pipeline</code>, for a downstream project.</li>
 </ul>
 <h2 id="the-package">The package<a class="headerlink" href="#the-package" title="Permanent link">&para;</a></h2>
@@ -3385,7 +3385,7 @@ follow <a href="../contributing/">Contributing</a> and
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── loop.py          TrainLoop, the shared loop (brax&#39;s forced resets included)
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── minibatch.py     the on-policy rollout split (MinibatchScheme), minibatches and epochs
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── minibatch.py     the on-policy minibatch schemes (MinibatchScheme), minibatches and epochs
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── returns.py       discounted returns and advantages over an on-policy rollout
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   ├── critics.py       the Q-critics&#39; regression (continuous and discrete actions)
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── centering.py, reset_cost.py   reward centering and the reset cost, for continuing tasks
@@ -3404,34 +3404,43 @@ follow <a href="../contributing/">Contributing</a> and
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── row_collector.py the world models&#39; collector: one row per env per tick
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   ├── expert_collection.py   rows an expert collects alone (cloning, prefill)
 <a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── gymnasium.py     Gymnasium environments, stepped in Python
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── differentiable.py  closed-loop rollouts you can backpropagate through (APG)
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   └── model_reference.py, system_class.py, pid_terms.py   tracking tasks, parameter distributions, PID error terms
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>├── networks/            actor and critic networks (deterministic actors, Q-networks), memory blocks, Squash, the world models&#39; layers
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── modules/             the PID actor and PID output head
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>├── buffers/             replay buffers (flashbax), rings sized to the run, transition datasets
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>├── logging/             LoggingConfig; the W&amp;B and TensorBoard worker; the printed progress and Evaluations
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>├── async_evaluation.py  evaluation in a thread of its own, on a device of its own
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>├── controller.py        what a step acts on (ActingState) and how the agent acts beyond its actor (Controller)
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>├── policy.py            how a trained agent acts: agent.policy and the evaluation&#39;s action
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>├── perf_utils.py        build_resumable_train: init or resume, then one jitted scan;
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│                        build_chunked_train: the same in chunks, evaluating between them
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>├── state.py             BaseAgentState, CollectorState and the configuration dataclasses
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>├── checkpoint.py        save_checkpoint, restore_into
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>├── random_keys.py       random keys by name
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>├── precision.py         float32 or bfloat16 compute (train(precision=))
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>├── wrappers.py          env wrappers: normalisation, action clip, auto-reset, observation noise
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>├── schedule.py          schedules: a constant or a function of the timestep; warm-up and cosine
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>├── distributional.py, normalizers.py   symlog, two-hot and return scales (DreamerV3, TD-MPC2)
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>├── compare.py, ledger.py, reproduction.py   AdaStop comparisons; one step budget per run; the reference comparisons&#39; data
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>├── render.py            saving an episode as an animation (agent.render)
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>├── representation/      what RepresentationProbe&#39;s recordings need
-<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>└── _compile_cache.py    the persistent JAX compile cache
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── octax.py, dmc/   octax&#39;s arcade games; DeepMind Control tasks
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   ├── differentiable.py  closed-loop rollouts you can backpropagate through (APG)
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   └── model_reference.py, system_class.py, pid_terms.py   tracking tasks, parameter distributions, PID error terms
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── networks/            actor and critic networks (deterministic actors, Q-networks), memory blocks, Squash, convolutions that stay dense over seeds, the world models&#39; layers
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>├── modules/             the PID actor and PID output head
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>├── buffers/             replay buffers (flashbax), rings sized to the run, each observation stored once (successors.py), rings in host memory (host.py), transition datasets
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>├── logging/             LoggingConfig; the W&amp;B and TensorBoard worker; the printed progress and Evaluations
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>├── async_evaluation.py  evaluation in a thread of its own, on a device of its own
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>├── controller.py        what a step acts on (ActingState) and how the agent acts beyond its actor (Controller)
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>├── policy.py            how a trained agent acts: agent.policy and the evaluation&#39;s action
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>├── perf_utils.py        build_resumable_train: init or resume, then one jitted scan;
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│                        build_chunked_train: the same in chunks, evaluating between them
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>├── state.py             BaseAgentState, CollectorState and the configuration dataclasses
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>├── checkpoint.py        save_checkpoint, restore_into
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>├── interrupt.py         TrainingInterrupted: save on SIGINT or SIGTERM (train(checkpoint_path=))
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>├── random_keys.py       random keys by name
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>├── precision.py         float32 or bfloat16 compute (train(precision=))
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>├── wrappers.py          env wrappers: normalisation, action clip, auto-reset, observation noise
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>├── schedule.py          schedules: a constant or a function of the timestep; warm-up and cosine
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>├── distributional.py, normalizers.py   symlog, two-hot and return scales (DreamerV3, TD-MPC2)
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>├── compare.py, stats.py, ledger.py, reproduction.py   AdaStop comparisons; the IQM and bootstrap intervals; one step budget per run; the reference comparisons&#39; data
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>├── hpo/                 experimental hyperparameter search (Hyperband over BOHB&#39;s candidates)
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>├── zero_shot/, latent/  task vectors and the task-conditioned actor (TD-JEPA, FB); latent encoders, predictors and losses
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>├── datasets/            published datasets as transition datasets (ExORL)
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>├── render.py            saving an episode as an animation (agent.render)
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>├── representation/      what RepresentationProbe&#39;s recordings need
+<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>└── _compile_cache.py    the persistent JAX compile cache
 </code></pre></div>
-<p>A declared agent (every agent but the offline <code>TDMPC2MultiTask</code>) is one file,
-<code>&lt;AGENT&gt;/&lt;AGENT&gt;.py</code>: its hyperparameters as dataclass fields, its <code>init</code>,
-<code>update</code> and equations, its state and metrics. It is built on a family of
-<code>agents/families.py</code>, which builds its constructor, run config, collection
+<p>A declared agent (every agent but the offline <code>TDMPC2MultiTask</code>) is a folder
+whose main file, <code>&lt;AGENT&gt;/&lt;AGENT&gt;.py</code>, reads as the algorithm: its
+hyperparameters as dataclass fields, its <code>init</code>, <code>update</code> and equations. What
+it shares with other agents sits beside it: <code>wiring.py</code> (the mixins and
+family it is built on, what it declares to the loop and the extensions, how
+its settings reach the networks and optimisers, its state and metrics) and
+<code>presets.py</code> (the settings of its references, for <code>Agent.preset</code>). The class
+is built on a family of <code>agents/families.py</code>, which builds its constructor, run config, collection
 and train function (<a href="../contributing/#adding-an-agent">Contributing</a>;
 <a href="../../algorithms/#agent-families">Agent families</a> lists the agents of
 each):</p>
@@ -3554,9 +3563,10 @@ converted once, at construction. Replay, losses and extensions see one unit.</p>
 <p><code>TrainLoop</code> in <a href="https://github.com/YannBerthelot/Ajax/blob/main/src/ajax/agents/loop.py"><code>agents/loop.py</code></a> owns
 everything that is the same for every agent. An agent supplies two functions:</p>
 <ul>
-<li><code>init(key) -&gt; agent_state</code>: a fresh state. One-shot pre-training, such as
-  behaviour cloning, is an extension's (<code>CloningPretrain</code>), on a key the loop
-  splits off.</li>
+<li><code>init(key) -&gt; agent_state</code>: a fresh state (a declared agent's <code>init</code> also
+  takes a <code>TrainContext</code>, which its family binds first). One-shot
+  pre-training, such as behaviour cloning, is an extension's
+  (<code>CloningPretrain</code>), on a key the loop splits off.</li>
 <li><code>update(...) -&gt; (agent_state, aux)</code>: one update. <code>aux</code> holds the update's
   metrics as flax dataclasses nested exactly one level (TD3's
   <code>AuxiliaryLogs(policy=..., value=...)</code> is logged as <code>value/critic_loss</code> and
@@ -3637,8 +3647,8 @@ return the gradients' global norm, before the optimiser clips it. SAC, TD3,
 TQC, REDQ, ASAC, RVISAC, AVG and IQL use <code>critic_step</code>. Its two halves are
 public too: <code>adjust_value_targets</code> and <code>compute_extensions_critic_loss</code>. An agent
 whose target comes out of its own critic pass calls them inside its loss.
-SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger and IQL use
-<code>actor_step</code>, SAC's descendants on SAC's soft policy objective.</p>
+SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger, IQL, TD-JEPA and FB
+use <code>actor_step</code>, SAC's descendants on SAC's soft policy objective.</p>
 <p>Two more keep control flow out of the updates. <code>run_if(condition, update,
 state)</code> runs <code>update</code> where <code>condition</code> holds and leaves the state as it is
 elsewhere, its metrics then NaN: DQN's target refresh, SAC's warm-ups and the
@@ -3718,10 +3728,10 @@ environments (one collection step on four environments adds four). The
 <code>learning_starts</code> gate, the logging cadence and the training fraction all
 read it.</p>
 <p>Static settings stay out of the state. <code>EnvironmentConfig</code>, <code>NetworkConfig</code>,
-<code>OptimizerConfig</code> and the agent's <code>&lt;AGENT&gt;Config</code> are frozen and passed as
-static arguments, so they fix shapes and Python-level decisions at trace
-time. Extensions are static for the same reason: they must be hashable and
-must never change after construction.</p>
+and <code>OptimizerConfig</code> are frozen and passed as static arguments, as is the
+agent itself, so they fix shapes and Python-level decisions at trace time.
+Extensions are static for the same reason: they must be hashable and must
+never change after construction.</p>
 <h2 id="extensions-in-the-loop">Extensions in the loop<a class="headerlink" href="#extensions-in-the-loop" title="Permanent link">&para;</a></h2>
 <p>Each phase the stack folds is one method of <code>ExtensionStack</code> (<code>apply_&lt;phase&gt;</code>,
 or <code>compute_extensions_&lt;network&gt;_loss</code> for a loss term), and an agent makes
@@ -3796,7 +3806,7 @@ logs them, in its <code>AuxiliaryLogs</code>' <code>extensions</code> field, und
 and <code>observe</code>, <code>action</code>, <code>eval_action</code> and <code>track_memory</code>,
 which only the shared collector and evaluation meet, so an agent collecting
 on its own (APG, UDRL, the world models) removes those it does not run. An
-agent whose optimisers are its own (TD-JEPA, the world models) removes
+agent whose optimisers are its own (the world models) removes
 <code>optimizer_settings</code>. An agent lists those plus the phases its update folds in
 <code>supported_extension_phases</code>, and construction rejects any other. Each fold
 gets a key of its own, split from one the agent draws nothing else on, so an
@@ -3927,29 +3937,28 @@ makes the other way slow:</p>
   pieces take a tenth of a second or more (SAC, TD3, IQL, ASAC, APO) showed
   no cost with a hundred.</li>
 <li><strong>On accelerators the chunk stays one scan of its ticks</strong>, and a tick that
-  ends a piece calls the host under a cond, in its loop turn: in order, and
-  up to a tick early, as the cond reads the tick's count alone. Pieces as
+  ends a piece calls the host under a cond, in its loop turn: in order, and up
+  to a tick early, as the cond reads the tick's count alone. Pieces as
   programs of their own cost MuJoCo Warp its CUDA graphs, which it captures
   again each time a program runs (two of about 65 ms on SAC Hopper): with a
-  hundred programs a call, SAC on Hopper trained about 20% slower. The
-  chunk's end is reported by the small program after it: inside the chunk
-  that report would read no tick and came first, at the chunk's start, even
-  behind an optimisation barrier over the state (SAC on bob's CPU, and on
-  CI's aarch64 runner for chunks of two ticks). A GPU decides each cond on
-  the host, so the reports' cond makes every tick wait for the host once
-  more, and the call that runs a chunk returns only once it has trained:
-  Python dispatches the report program and the evaluation after the chunk
-  instead of while it trains. On bob a 500-tick chunk of SAC on gymnax's
-  Pendulum and its evaluation took 204 ms with the bar against 183 ms
-  without (10 seeds) and 793 ms against 771 ms (50 seeds), a chunk of SAC on
-  MuJoCo Warp's Hopper 6.56 s against 6.45 s. At 10 seeds the cond takes
-  7-13 ms of the 21 (two measures), the report program and the evaluation's
-  dispatch about 4 ms each. The evaluation run in the chunk's program
-  removes its dispatch, but on Warp the call then compiled 6 s longer and
-  executed 3% longer (more graph captures); pieces in a scan of their own
-  need no cond, but each piece's last tick then computes the training
-  metrics, and at 50 seeds the pieces trained 4% slower
-  (PERFORMANCE_REPORT.md, 2026-11-29).</li>
+  hundred programs a call, SAC on Hopper trained about 20% slower. The chunk's
+  end is reported by the small program after it: inside the chunk that report
+  would read no tick and came first, at the chunk's start, even behind an
+  optimisation barrier over the state (SAC on an x86 server's CPU, and on CI's
+  aarch64 runner for chunks of two ticks). A GPU decides each cond on the
+  host, so the reports' cond makes every tick wait for the host once more, and
+  the call that runs a chunk returns only once it has trained: Python
+  dispatches the report program and the evaluation after the chunk instead of
+  while it trains. On an L40S a 500-tick chunk of SAC on gymnax's Pendulum and
+  its evaluation took 204 ms with the bar against 183 ms without (10 seeds)
+  and 793 ms against 771 ms (50 seeds), a chunk of SAC on MuJoCo Warp's Hopper
+  6.56 s against 6.45 s. At 10 seeds the cond takes 7-13 ms of the 21 (two
+  measures), the report program and the evaluation's dispatch about 4 ms each.
+  The evaluation run in the chunk's program removes its dispatch, but on Warp
+  the call then compiled 6 s longer and executed 3% longer (more graph
+  captures); pieces in a scan of their own need no cond, but each piece's last
+  tick then computes the training metrics, and at 50 seeds the pieces trained
+  4% slower (PERFORMANCE_REPORT.md, 2026-11-29).</li>
 </ul>
 <p><code>build_chunked_train(reports_inside=...)</code> picks one; by default the backend
 does. Under the seed vmap the members, at the same tick, share each call to
@@ -3998,21 +4007,22 @@ evaluation took 772 ms, against 732 ms with one call (PERFORMANCE_REPORT.md,
 every agent's jitted <code>train(key, index, initial_state, resume_from_state)</code>.
 On a fresh run it calls <code>init</code>; on a resumed one it takes the state passed
 in, whose buffers XLA reuses (the argument is donated).</p>
-<p><code>ActorCritic.train(initial_state=state)</code> continues a run. It checks that
-every seed stands at the same timestep, evaluation count and update count
-(<code>shared_counters</code>; only an agent declaring <code>per_seed_update_counts</code>,
-TD-MPC2 in its episodic mode, may differ in updates, and keeps them
-batched), keeps those counters unbatched, and trains from that timestep to
-<code>timestep + n_timesteps</code> (the loop's <code>end_timestep</code>). Every schedule (the
-training fraction, the extensions' <code>total_steps</code>, the exploration, the
-logging's end) runs to the run's horizon, <code>train</code>'s <code>total_timesteps</code> (by
-default the call's end), so a resumed run continues where it stopped instead
-of restarting its schedules, and a run whose calls are all told its horizon
-follows the schedules of one call. Agents whose schedules depend on the
-absolute tick (the world models, <code>OwnReplayAgent.resume_iteration_offset</code>)
-also pass an iteration offset. A run split in two, on a new agent instance,
-ends in the state one uninterrupted call reaches
-(<code>tests/agents/test_resume_contract.py</code>).</p>
+<p><code>ActorCritic.train(initial_state=state)</code> continues a run. It checks that every
+seed stands at the same timestep, evaluation count and update count
+(<code>shared_counters</code>; only an agent declaring <code>per_seed_update_counts</code>, TD-MPC2
+in its episodic mode, may differ in updates, and keeps them batched), keeps
+those counters unbatched, and trains from that timestep to <code>timestep +
+n_timesteps</code> (the loop's <code>end_timestep</code>). <code>train(checkpoint_path=...)</code> is that
+resume made by itself: pieces of one run, saved on a timer and on SIGINT or
+SIGTERM (<code>ajax.interrupt</code>). Every schedule (the training fraction, the
+extensions' <code>total_steps</code>, the exploration, the logging's end) runs to the
+run's horizon, <code>train</code>'s <code>total_timesteps</code> (by default the call's end), so a
+resumed run continues where it stopped instead of restarting its schedules,
+and a run whose calls are all told its horizon follows the schedules of one
+call. Agents whose schedules depend on the absolute tick (the world models,
+<code>OwnReplayAgent.resume_iteration_offset</code>) also pass an iteration offset. A run
+split in two, on a new agent instance, ends in the state one uninterrupted
+call reaches (<code>tests/agents/test_resume_contract.py</code>).</p>
 <p><a href="https://github.com/YannBerthelot/Ajax/blob/main/src/ajax/checkpoint.py"><code>checkpoint.py</code></a> saves a state's arrays to
 disk and grafts them back onto a fresh skeleton; see
 <a href="../../guide/checkpoints/">Checkpoints and resuming</a>. A state class that

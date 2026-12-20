@@ -16,7 +16,7 @@
         <link rel="prev" href="../comparing-agents/">
       
       
-        <link rel="next" href="../extensions/">
+        <link rel="next" href="../networks/">
       
       
         
@@ -676,62 +676,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../logging/" class="md-nav__link">
         
   
@@ -948,10 +892,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#running-it-on-the-lab-server" class="md-nav__link">
+  <a href="#running-it-as-one-job" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Running it on the lab server
+        Running it as one job
       
     </span>
   </a>
@@ -973,6 +917,62 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1013,14 +1013,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1069,14 +1069,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3129,10 +3129,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#running-it-on-the-lab-server" class="md-nav__link">
+  <a href="#running-it-as-one-job" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Running it on the lab server
+        Running it as one job
       
     </span>
   </a>
@@ -3176,6 +3176,11 @@
 
 
 <h1 id="hyperparameter-search">Hyperparameter search<a class="headerlink" href="#hyperparameter-search" title="Permanent link">&para;</a></h1>
+<div class="admonition warning">
+<p class="admonition-title">Experimental</p>
+<p><code>ajax.hpo</code> has been validated on PPO CartPole only, and its API may
+change in any release. Check what it finds with <code>hpo.confirm</code>.</p>
+</div>
 <p><code>ajax.hpo</code> searches an agent's hyperparameters on few, wide processes. It
 cuts weak settings early, and it treats what it finds as a lead to confirm
 on fresh seeds, not as a result.</p>
@@ -3309,15 +3314,14 @@ a bootstrap interval) between each rung's scores and the final ones. Its
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">found</span><span class="o">.</span><span class="n">rungs</span>  <span class="c1"># [(timesteps, rho, (low, high)), ...]</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">found</span><span class="o">.</span><span class="n">min_timesteps</span>
 </code></pre></div>
-<h2 id="running-it-on-the-lab-server">Running it on the lab server<a class="headerlink" href="#running-it-on-the-lab-server" title="Permanent link">&para;</a></h2>
+<h2 id="running-it-as-one-job">Running it as one job<a class="headerlink" href="#running-it-as-one-job" title="Permanent link">&para;</a></h2>
 <p>A search is one job. Its record (<code>search.json</code>) and the survivors' states are
 written after each rung. Started again with the same <code>out_dir</code>, the search
-continues from the last rung written.</p>
-<p>While it runs, labd's progress file (<code>$LAB_PROGRESS</code>) holds the search's
-share of its steps. The steps are known before launch: <code>plan.timesteps(s,
-eval_every)</code> for each bracket. The first rung is the widest: book GPU memory
-and RAM for <code>candidates × seeds</code> members of the agent (<code>runs_at_once</code> is not
-needed: the width falls by <code>eta</code> at each rung).</p>
+continues from the last rung written. The first rung is the widest: book GPU
+memory and RAM for <code>candidates × seeds</code> members of the agent
+(<code>runs_at_once</code> is not needed: the width falls by <code>eta</code> at each rung).
+<code>plan.timesteps(s, eval_every)</code> gives each bracket's steps before launch, and
+a <a href="../logging/#a-progress-file">progress file</a> the share done.</p>
 <h2 id="what-it-leaves-out">What it leaves out<a class="headerlink" href="#what-it-leaves-out" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Population-based training (PBT, PB2). It yields a schedule rather than a

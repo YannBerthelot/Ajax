@@ -16,7 +16,7 @@
         <link rel="prev" href="../deploy/">
       
       
-        <link rel="next" href="../networks/">
+        <link rel="next" href="../logging/">
       
       
         
@@ -1001,62 +1001,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../logging/" class="md-nav__link">
         
   
@@ -1197,6 +1141,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../extensions/" class="md-nav__link">
         
   
@@ -1225,14 +1225,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1281,14 +1281,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -4227,9 +4227,9 @@ gymnax's. What changes with a Gymnasium environment:</p>
   from a checkpoint: each train call ends by saving what every copy's next
   step reads (its wrappers' counters, its generator and MuJoCo's
   integration state with the step that led there) into the agent's state.</li>
-<li><strong>Refused</strong>: gradients through the environment (APG), <code>action_repeat</code> above 1, observation spaces other than a Box,
-  action spaces other than a Discrete starting at 0 or a one-dimensional Box,
-  and environments without a time limit (pass <code>max_episode_steps</code>).</li>
+<li><strong>Refused</strong>: gradients through the environment (APG), <code>action_repeat</code> above
+  1, observation spaces other than a Box, action spaces other than a Discrete
+  starting at 0 or a one-dimensional Box, and environments without a time limit (pass <code>max_episode_steps</code>).</li>
 <li><strong>No state fields.</strong> The environment state Ajax sees holds only the last
   observation, so wrappers and experts that read gymnax state fields do not
   apply.</li>

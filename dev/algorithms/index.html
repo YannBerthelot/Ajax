@@ -674,62 +674,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../guide/logging/" class="md-nav__link">
         
   
@@ -870,6 +814,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/extensions/" class="md-nav__link">
         
   
@@ -898,14 +898,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/representations/" class="md-nav__link">
+      <a href="../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -954,14 +954,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/expert-guidance/" class="md-nav__link">
+      <a href="../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3229,7 +3229,8 @@ several seeds in a single compiled program.</p>
   its page, and <a href="../guide/compatibility/">Compatibility</a> says which
   extension runs on which agent.</li>
 <li><strong>Continuous actions:</strong> every continuous agent acts in <code>[-1, 1]</code>, squashed
-  by <code>tanh</code> or clipped there, and Ajax maps that range onto the
+  by <code>tanh</code> or clipped there (PPO and REINFORCE can act in the environment's
+  units with <code>action_units="env"</code>), and Ajax maps that range onto the
   environment's bounds before each step: <code>centre + half_range * action</code>. On
   gymnax Pendulum, whose torque lies in <code>[-2, 2]</code>, the agents reach the whole
   range. Experts are written in the environment's units; Ajax reads them in
@@ -3285,7 +3286,7 @@ from. The other pages use these names, and a family's class in
 </tbody>
 </table>
 <p><code>TDMPC2MultiTask</code> is outside the families: it learns from a dataset only.</p>
-<p>Two properties follow the replay agents:</p>
+<p>Three properties follow the replay agents:</p>
 <ul>
 <li><strong>Training offline.</strong> The replay agents
   (<!-- agents: offline -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, DAgger, TD-JEPA, FB<!-- /agents -->)
@@ -3295,6 +3296,8 @@ from. The other pages use these names, and a family's class in
   (<!-- agents: sequence-replay -->SAC, ASAC, RVI-SAC, REDQ, TQC, TD3<!-- /agents -->)
   take <code>memory=</code> and then replay sequences
   (<a href="../guide/memory/#off-policy-sequence-replay">Memory</a>).</li>
+<li><strong>Replay in host memory.</strong> <code>replay_on_host=True</code> keeps the rows in pinned
+  host memory (<a href="../guide/performance/#the-replay-in-host-memory">Performance</a>).</li>
 </ul>
 <p>A test compares each of these lists with the classes
 (<code>tests/test_docs_agent_sets.py</code>).</p>

@@ -674,62 +674,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../guide/logging/" class="md-nav__link">
         
   
@@ -870,6 +814,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/extensions/" class="md-nav__link">
         
   
@@ -898,14 +898,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/representations/" class="md-nav__link">
+      <a href="../../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -954,14 +954,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../guide/expert-guidance/" class="md-nav__link">
+      <a href="../../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3896,16 +3896,17 @@ pre-implementation spec, which §3 and <code>deviations.md</code> supersede wher
 </ul>
 <h2 id="4-td-mpc2-single-task-m2-world-model-update-m3-planner-m4-agent">4. TD-MPC2 single-task (M2 world model + update, M3 planner, M4 agent)<a class="headerlink" href="#4-td-mpc2-single-task-m2-world-model-update-m3-planner-m4-agent" title="Permanent link">&para;</a></h2>
 <h3 id="41-surface">4.1 Surface<a class="headerlink" href="#41-surface" title="Permanent link">&para;</a></h3>
-<p><div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>TDMPC2(env_id, n_envs=1, model_size=5, enc_dim=None, mlp_dim=None, latent_dim=None,
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>       num_enc_layers=None, num_q=None, simnorm_dim=8, num_bins=101, vmax=10.0,
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>       dropout=0.01, horizon=3, rho=0.5, consistency_coef=20.0,
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>       reward_coef=0.1, value_coef=0.1, learning_rate=3e-4, enc_lr_scale=0.3,
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>       grad_clip_norm=20.0, pi_eps=1e-5, tau=0.01, entropy_coef=1e-4,
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>       log_std_min=-10.0, log_std_max=2.0, batch_size=256, buffer_size=1_000_000,
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>       seed_steps=None, gamma=None, discount_denom=5, discount_min=0.95,
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>       discount_max=0.995, iterations=6, num_samples=512, num_elites=64,
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>       num_pi_trajs=24, min_std=0.05, max_std=2.0, temperature=0.5,
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>       episode_length=1000, action_repeat=1, env_params=None, extensions=())
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>TDMPC2(env_id, n_envs=1, env_params=None, weight_decay=0.0, episode_length=1000,
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>       action_repeat=1, extensions=(), model_size=5, enc_dim=None, mlp_dim=None,
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>       latent_dim=None, num_enc_layers=None, num_q=None, simnorm_dim=8, num_bins=101,
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>       vmax=10.0, dropout=0.01, horizon=3, rho=0.5, consistency_coef=20.0,
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>       reward_coef=0.1, value_coef=0.1, learning_rate=3e-4, enc_lr_scale=0.3,
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>       grad_clip_norm=20.0, pi_eps=1e-5, tau=0.01, entropy_coef=1e-4, log_std_min=-10.0,
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>       log_std_max=2.0, batch_size=256, buffer_size=1_000_000, seed_steps=None,
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>       updates_per_step=1.0, gamma=None, discount_denom=5, discount_min=0.95,
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>       discount_max=0.995, iterations=6, num_samples=512, num_elites=64,
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>       num_pi_trajs=24, min_std=0.05, max_std=2.0, temperature=0.5, episodic=False,
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>       termination_coef=1.0)
 </code></pre></div>
 - <code>model_size ∈ {1, 5, 19, 48, 317}</code> fills the <code>None</code> widths from the reference table;
   an explicit width overrides it. <code>iterations += 2</code> when the action dim ≥ 20.
@@ -4122,32 +4123,33 @@ agent met a buffer of another size.) Capacity and bytes per seed are recorded on
 agent and in its run config; the docstrings list the memory per seed, buffer and
 training working set (the seed vmap multiplies it).</p>
 <h3 id="57-extension-support">5.7 Extension support<a class="headerlink" href="#57-extension-support" title="Permanent link">&para;</a></h3>
-<p><code>ActorCritic.supported_extension_phases</code> (empty by default; every agent declares its
-own) checked in <code>ActorCritic.__init__</code> against <code>extension_stack.implemented_phases()</code>. Both new agents declare <code>{pretrain, post_update, eval_metrics}</code> (+
-<code>init_state</code>). <code>on_target</code>, <code>critic_loss</code>, <code>actor_loss</code>,
-<code>action</code>, <code>eval_action</code> are rejected with a clear message until a concrete use defines
-their semantics on latent agents.</p>
+<p><code>ActorCritic.supported_extension_phases</code> (empty by default; every agent
+declares its own) checked in <code>ActorCritic.__init__</code> against
+<code>extension_stack.implemented_phases()</code>. Both new agents declare <code>{pretrain,
+post_update, eval_metrics, observe}</code> (+ <code>init_state</code>). <code>on_target</code>,
+<code>critic_loss</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code> are rejected with a clear
+message until a concrete use defines their semantics on latent agents.</p>
 <h2 id="6-dreamerv3-m5-world-model-m6-actor-critic-optimizer-m7-agent">6. DreamerV3 (M5 world model, M6 actor-critic + optimizer, M7 agent)<a class="headerlink" href="#6-dreamerv3-m5-world-model-m6-actor-critic-optimizer-m7-agent" title="Permanent link">&para;</a></h2>
 <h3 id="61-surface">6.1 Surface<a class="headerlink" href="#61-surface" title="Permanent link">&para;</a></h3>
-<p><div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>DreamerV3(env_id, n_envs=16, model_size=&#39;12m&#39;, units=None, deter=None, hidden=None,
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>          classes=None, stoch=32, blocks=8, enc_layers=3, dec_layers=3,
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>          rew_layers=1, con_layers=1, actor_layers=3, critic_layers=3, bins=255,
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>          free_nats=1.0, unimix=0.01, actor_unimix=0.01, dyn_scale=1.0, rep_scale=0.1,
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>          rec_scale=1.0, rew_scale=1.0, con_scale=1.0, actor_scale=1.0,
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>          critic_scale=1.0, repval_scale=0.3, train_ratio=512, batch_size=16,
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>          batch_length=64, imag_horizon=15, return_horizon=333, lam=0.95,
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>          repval_lam=0.95, actent=3e-4, slowreg=1.0, slow_rate=0.02,
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>          retnorm_rate=0.01, retnorm_limit=1.0, minstd=0.1, maxstd=1.0,
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>          learning_rate=4e-5, agc=0.3, agc_pmin=1e-3, beta1=0.9, beta2=0.999,
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>          eps=1e-20, warmup=1000, replay_capacity=5_000_000, episode_length=1000,
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>          action_repeat=1, env_params=None, extensions=())
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>DreamerV3(env_id, n_envs=16, env_params=None, weight_decay=0.0, episode_length=1000,
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>          action_repeat=1, extensions=(), replay_on_host=False, model_size=&#39;12m&#39;,
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>          units=None, deter=None, hidden=None, classes=None, stoch=32, blocks=8,
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>          enc_layers=3, dec_layers=3, rew_layers=1, con_layers=1, bins=255,
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>          free_nats=1.0, unimix=0.01, dyn_scale=1.0, rep_scale=0.1, rec_scale=1.0,
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>          rew_scale=1.0, con_scale=1.0, actor_layers=3, critic_layers=3,
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>          actor_unimix=0.01, actor_scale=1.0, critic_scale=1.0, repval_scale=0.3,
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>          imag_horizon=15, return_horizon=333, lam=0.95, repval_lam=0.95, actent=3e-4,
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>          slowreg=1.0, slow_rate=0.02, retnorm_rate=0.01, retnorm_limit=1.0, minstd=0.1,
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>          maxstd=1.0, learning_rate=4e-5, agc=0.3, agc_pmin=1e-3, beta1=0.9,
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>          beta2=0.999, eps=1e-20, warmup=1000, train_ratio=512, batch_size=16,
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>          batch_length=64, replay_capacity=5_000_000)
 </code></pre></div>
 - Presets (d = units = hidden, deter = 8d, classes = d/16): <code>1m</code> (code only), <code>12m</code>,
   <code>25m</code>, <code>50m</code>, <code>100m</code>, <code>200m</code>, <code>400m</code>. Explicit widths override.
 - <code>gamma = 1 − 1/return_horizon</code> (renamed from the reference's <code>horizon</code> to avoid the
   clash with APG/TD-MPC2; the continue target folds γ in, <code>contdisc</code>).
 - No boolean variant flags: replay context, online queue and contdisc are always on
-  (paper-era behaviour). f32 only (bf16 deferred to the GPU milestone, registered).
+  (paper-era behaviour). f32 by default; <code>train(precision="bfloat16")</code> computes in bf16 (D4).
 - Discrete and continuous actions; <code>n_timesteps</code> counts rows.
 - Paper DMC-proprio protocol (documented): <code>model_size='12m', n_envs=16,
   train_ratio=512, action_repeat=2, episode_length=1000, n_timesteps=250_000</code>.</p>
@@ -4180,7 +4182,8 @@ repval (not stop-gradiented, trains the world model, fixed γ, ~is_last mask);
   (a run too short to train keeps that minimal ring; capacity in rows: D27). A resumed
   run needs the ring of its total rows; a shorter state ring (sized by an earlier,
   shorter call) has overwritten nothing, so row <code>a</code> sits at slot <code>a</code>, and it grows by
-  zero-padding to exactly the uninterrupted run's ring (<code>grow_rings</code>).</li>
+  zero-padding to exactly the uninterrupted run's ring (<code>grow_rings</code>).
+  With <code>replay_on_host=True</code> the ring sits in pinned host memory (<code>ajax.buffers.host</code>).</li>
 <li>Items = all fully written windows of <code>L = batch_length + 1 = 65</code> rows (stride 1,
   crossing episodes). Physical indices are <code>(start + k) mod C</code>, read with <code>take</code> and
   written with modular scatters (never <code>dynamic_slice</code> on the ring).</li>

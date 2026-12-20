@@ -672,62 +672,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../guide/logging/" class="md-nav__link">
         
   
@@ -868,6 +812,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/extensions/" class="md-nav__link">
         
   
@@ -896,14 +896,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/representations/" class="md-nav__link">
+      <a href="../guide/expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -952,14 +952,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/expert-guidance/" class="md-nav__link">
+      <a href="../guide/representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3142,8 +3142,8 @@ page. <code>latest</code> is the newest release and <code>dev</code> is built fr
 changes not released yet.</p>
 <h2 id="what-a-version-number-tells-you">What a version number tells you<a class="headerlink" href="#what-a-version-number-tells-you" title="Permanent link">&para;</a></h2>
 <p>Versions follow semantic versioning. Before 1.0, a breaking change bumps
-the minor version (0.7.0 to 0.8.0) and a fix bumps the patch (0.7.0 to
-0.7.1). Breaking means one of:</p>
+the minor version (0.8.0 to 0.9.0) and a fix bumps the patch (0.8.0 to
+0.8.1). Breaking means one of:</p>
 <ul>
 <li>a public name removed or renamed;</li>
 <li>a default changed, or a result that a fixed seed gave before;</li>
@@ -3151,7 +3151,7 @@ the minor version (0.7.0 to 0.8.0) and a fix bumps the patch (0.7.0 to
 <li>a task or environment definition changed.</li>
 </ul>
 <p>A project that needs stable results pins the minor version, for example
-<code>ajax-rl&gt;=0.8,&lt;0.9</code>.</p>
+<code>ajax-rl&gt;=0.9,&lt;0.10</code>.</p>
 <h2 id="the-notes-of-each-release">The notes of each release<a class="headerlink" href="#the-notes-of-each-release" title="Permanent link">&para;</a></h2>
 <p>Each release's changelog entry has a section listing what can break code or
 results that worked on the release before, with what to do about each:</p>
@@ -3164,6 +3164,11 @@ results that worked on the release before, with what to do about each:</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>0.8.0</td>
+<td>0.9.0</td>
+<td><a href="../changelog/#upgrading-from-080">Upgrading from 0.8.0</a></td>
+</tr>
 <tr>
 <td>0.7.0</td>
 <td>0.8.0</td>

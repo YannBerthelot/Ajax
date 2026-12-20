@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://yannberthelot.github.io/Ajax/dev/guide/logging/">
       
       
-        <link rel="prev" href="../memory/">
+        <link rel="prev" href="../environments/">
       
       
         <link rel="next" href="../checkpoints/">
@@ -673,62 +673,6 @@
                 
   
   
-  
-  
-    <li class="md-nav__item">
-      <a href="../networks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Networks and the PID policy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Memory
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
     
   
   
@@ -802,6 +746,17 @@
   
     <nav class="md-nav" aria-label="LoggingConfig">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-progress-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A progress file
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#the-run-configuration" class="md-nav__link">
@@ -1058,6 +1013,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../networks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networks and the PID policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../extensions/" class="md-nav__link">
         
   
@@ -1086,14 +1097,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../representations/" class="md-nav__link">
+      <a href="../expert-guidance/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Representations during training
+    Expert guidance
   
 
     
@@ -1142,14 +1153,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../expert-guidance/" class="md-nav__link">
+      <a href="../representations/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Expert guidance
+    Representations during training
   
 
     
@@ -3170,6 +3181,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-progress-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A progress file
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-run-configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3415,6 +3437,10 @@ without <code>backends</code> writes each run's TensorBoard event files under
 <code>run_name</code>. A run with a <code>LoggingConfig</code> prints one line when it starts,
 saying how often it evaluates and where it logs, and nothing more until
 <code>train</code> returns.</p>
+<h3 id="a-progress-file">A progress file<a class="headerlink" href="#a-progress-file" title="Permanent link">&para;</a></h3>
+<p>With the environment variable <code>LAB_PROGRESS</code> set to a path, as the labd
+scheduler sets it, a run with evaluations replaces that file as it trains
+with <code>{"done": share, "total": 1}</code>, its share done, at most every 10 seconds.</p>
 <h3 id="the-run-configuration">The run configuration<a class="headerlink" href="#the-run-configuration" title="Permanent link">&para;</a></h3>
 <p>Each run stores <code>config</code> merged with the agent's <code>agent.config</code>: every
 argument of the agent's constructor, by name, with the value it was given or

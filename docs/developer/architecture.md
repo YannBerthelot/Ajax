@@ -20,7 +20,7 @@ Three ideas shape the code:
   hyperparameters plus `extensions=()`. A feature such as behaviour cloning
   before training or an extra loss term is an `Extension` folded into the
   loop, not a keyword on the agent. The exceptions are `expert_policy` and
-  `eval_expert_policy`, which every agent but REINFORCE and the world models
+  `eval_expert_policy`, which every agent but REINFORCE, TD-JEPA, FB and the world models
   takes, and TD3's `action_pipeline`, for a downstream project.
 
 ## The package
@@ -34,7 +34,7 @@ src/ajax/
 │   ├── loop.py          TrainLoop, the shared loop (brax's forced resets included)
 │   ├── update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 │   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
-│   ├── minibatch.py     the on-policy rollout split (MinibatchScheme), minibatches and epochs
+│   ├── minibatch.py     the on-policy minibatch schemes (MinibatchScheme), minibatches and epochs
 │   ├── returns.py       discounted returns and advantages over an on-policy rollout
 │   ├── critics.py       the Q-critics' regression (continuous and discrete actions)
 │   ├── centering.py, reset_cost.py   reward centering and the reset cost, for continuing tasks
@@ -53,11 +53,12 @@ src/ajax/
 │   ├── row_collector.py the world models' collector: one row per env per tick
 │   ├── expert_collection.py   rows an expert collects alone (cloning, prefill)
 │   ├── gymnasium.py     Gymnasium environments, stepped in Python
+│   ├── octax.py, dmc/   octax's arcade games; DeepMind Control tasks
 │   ├── differentiable.py  closed-loop rollouts you can backpropagate through (APG)
 │   └── model_reference.py, system_class.py, pid_terms.py   tracking tasks, parameter distributions, PID error terms
-├── networks/            actor and critic networks (deterministic actors, Q-networks), memory blocks, Squash, the world models' layers
+├── networks/            actor and critic networks (deterministic actors, Q-networks), memory blocks, Squash, convolutions that stay dense over seeds, the world models' layers
 ├── modules/             the PID actor and PID output head
-├── buffers/             replay buffers (flashbax), rings sized to the run, transition datasets
+├── buffers/             replay buffers (flashbax), rings sized to the run, each observation stored once (successors.py), rings in host memory (host.py), transition datasets
 ├── logging/             LoggingConfig; the W&B and TensorBoard worker; the printed progress and Evaluations
 ├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes
 ├── async_evaluation.py  evaluation in a thread of its own, on a device of its own
@@ -67,21 +68,29 @@ src/ajax/
 │                        build_chunked_train: the same in chunks, evaluating between them
 ├── state.py             BaseAgentState, CollectorState and the configuration dataclasses
 ├── checkpoint.py        save_checkpoint, restore_into
+├── interrupt.py         TrainingInterrupted: save on SIGINT or SIGTERM (train(checkpoint_path=))
 ├── random_keys.py       random keys by name
 ├── precision.py         float32 or bfloat16 compute (train(precision=))
 ├── wrappers.py          env wrappers: normalisation, action clip, auto-reset, observation noise
 ├── schedule.py          schedules: a constant or a function of the timestep; warm-up and cosine
 ├── distributional.py, normalizers.py   symlog, two-hot and return scales (DreamerV3, TD-MPC2)
-├── compare.py, ledger.py, reproduction.py   AdaStop comparisons; one step budget per run; the reference comparisons' data
+├── compare.py, stats.py, ledger.py, reproduction.py   AdaStop comparisons; the IQM and bootstrap intervals; one step budget per run; the reference comparisons' data
+├── hpo/                 experimental hyperparameter search (Hyperband over BOHB's candidates)
+├── zero_shot/, latent/  task vectors and the task-conditioned actor (TD-JEPA, FB); latent encoders, predictors and losses
+├── datasets/            published datasets as transition datasets (ExORL)
 ├── render.py            saving an episode as an animation (agent.render)
 ├── representation/      what RepresentationProbe's recordings need
 └── _compile_cache.py    the persistent JAX compile cache
 ```
 
-A declared agent (every agent but the offline `TDMPC2MultiTask`) is one file,
-`<AGENT>/<AGENT>.py`: its hyperparameters as dataclass fields, its `init`,
-`update` and equations, its state and metrics. It is built on a family of
-`agents/families.py`, which builds its constructor, run config, collection
+A declared agent (every agent but the offline `TDMPC2MultiTask`) is a folder
+whose main file, `<AGENT>/<AGENT>.py`, reads as the algorithm: its
+hyperparameters as dataclass fields, its `init`, `update` and equations. What
+it shares with other agents sits beside it: `wiring.py` (the mixins and
+family it is built on, what it declares to the loop and the extensions, how
+its settings reach the networks and optimisers, its state and metrics) and
+`presets.py` (the settings of its references, for `Agent.preset`). The class
+is built on a family of `agents/families.py`, which builds its constructor, run config, collection
 and train function ([Contributing](contributing.md#adding-an-agent);
 [Agent families](../algorithms/index.md#agent-families) lists the agents of
 each):
@@ -198,9 +207,10 @@ converted once, at construction. Replay, losses and extensions see one unit.
 `TrainLoop` in [`agents/loop.py`](../../src/ajax/agents/loop.py) owns
 everything that is the same for every agent. An agent supplies two functions:
 
-- `init(key) -> agent_state`: a fresh state. One-shot pre-training, such as
-  behaviour cloning, is an extension's (`CloningPretrain`), on a key the loop
-  splits off.
+- `init(key) -> agent_state`: a fresh state (a declared agent's `init` also
+  takes a `TrainContext`, which its family binds first). One-shot
+  pre-training, such as behaviour cloning, is an extension's
+  (`CloningPretrain`), on a key the loop splits off.
 - `update(...) -> (agent_state, aux)`: one update. `aux` holds the update's
   metrics as flax dataclasses nested exactly one level (TD3's
   `AuxiliaryLogs(policy=..., value=...)` is logged as `value/critic_loss` and
@@ -266,8 +276,8 @@ return the gradients' global norm, before the optimiser clips it. SAC, TD3,
 TQC, REDQ, ASAC, RVISAC, AVG and IQL use `critic_step`. Its two halves are
 public too: `adjust_value_targets` and `compute_extensions_critic_loss`. An agent
 whose target comes out of its own critic pass calls them inside its loss.
-SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger and IQL use
-`actor_step`, SAC's descendants on SAC's soft policy objective.
+SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger, IQL, TD-JEPA and FB
+use `actor_step`, SAC's descendants on SAC's soft policy objective.
 
 Two more keep control flow out of the updates. `run_if(condition, update,
 state)` runs `update` where `condition` holds and leaves the state as it is
@@ -320,10 +330,10 @@ environments (one collection step on four environments adds four). The
 read it.
 
 Static settings stay out of the state. `EnvironmentConfig`, `NetworkConfig`,
-`OptimizerConfig` and the agent's `<AGENT>Config` are frozen and passed as
-static arguments, so they fix shapes and Python-level decisions at trace
-time. Extensions are static for the same reason: they must be hashable and
-must never change after construction.
+and `OptimizerConfig` are frozen and passed as static arguments, as is the
+agent itself, so they fix shapes and Python-level decisions at trace time.
+Extensions are static for the same reason: they must be hashable and must
+never change after construction.
 
 ## Extensions in the loop
 
@@ -362,7 +372,7 @@ The loop's own phases are `LOOP_PHASES`: `pretrain`, `post_update`,
 and `observe`, `action`, `eval_action` and `track_memory`,
 which only the shared collector and evaluation meet, so an agent collecting
 on its own (APG, UDRL, the world models) removes those it does not run. An
-agent whose optimisers are its own (TD-JEPA, the world models) removes
+agent whose optimisers are its own (the world models) removes
 `optimizer_settings`. An agent lists those plus the phases its update folds in
 `supported_extension_phases`, and construction rejects any other. Each fold
 gets a key of its own, split from one the agent draws nothing else on, so an
@@ -500,29 +510,28 @@ makes the other way slow:
   pieces take a tenth of a second or more (SAC, TD3, IQL, ASAC, APO) showed
   no cost with a hundred.
 - **On accelerators the chunk stays one scan of its ticks**, and a tick that
-  ends a piece calls the host under a cond, in its loop turn: in order, and
-  up to a tick early, as the cond reads the tick's count alone. Pieces as
+  ends a piece calls the host under a cond, in its loop turn: in order, and up
+  to a tick early, as the cond reads the tick's count alone. Pieces as
   programs of their own cost MuJoCo Warp its CUDA graphs, which it captures
   again each time a program runs (two of about 65 ms on SAC Hopper): with a
-  hundred programs a call, SAC on Hopper trained about 20% slower. The
-  chunk's end is reported by the small program after it: inside the chunk
-  that report would read no tick and came first, at the chunk's start, even
-  behind an optimisation barrier over the state (SAC on bob's CPU, and on
-  CI's aarch64 runner for chunks of two ticks). A GPU decides each cond on
-  the host, so the reports' cond makes every tick wait for the host once
-  more, and the call that runs a chunk returns only once it has trained:
-  Python dispatches the report program and the evaluation after the chunk
-  instead of while it trains. On bob a 500-tick chunk of SAC on gymnax's
-  Pendulum and its evaluation took 204 ms with the bar against 183 ms
-  without (10 seeds) and 793 ms against 771 ms (50 seeds), a chunk of SAC on
-  MuJoCo Warp's Hopper 6.56 s against 6.45 s. At 10 seeds the cond takes
-  7-13 ms of the 21 (two measures), the report program and the evaluation's
-  dispatch about 4 ms each. The evaluation run in the chunk's program
-  removes its dispatch, but on Warp the call then compiled 6 s longer and
-  executed 3% longer (more graph captures); pieces in a scan of their own
-  need no cond, but each piece's last tick then computes the training
-  metrics, and at 50 seeds the pieces trained 4% slower
-  (PERFORMANCE_REPORT.md, 2026-11-29).
+  hundred programs a call, SAC on Hopper trained about 20% slower. The chunk's
+  end is reported by the small program after it: inside the chunk that report
+  would read no tick and came first, at the chunk's start, even behind an
+  optimisation barrier over the state (SAC on an x86 server's CPU, and on CI's
+  aarch64 runner for chunks of two ticks). A GPU decides each cond on the
+  host, so the reports' cond makes every tick wait for the host once more, and
+  the call that runs a chunk returns only once it has trained: Python
+  dispatches the report program and the evaluation after the chunk instead of
+  while it trains. On an L40S a 500-tick chunk of SAC on gymnax's Pendulum and
+  its evaluation took 204 ms with the bar against 183 ms without (10 seeds)
+  and 793 ms against 771 ms (50 seeds), a chunk of SAC on MuJoCo Warp's Hopper
+  6.56 s against 6.45 s. At 10 seeds the cond takes 7-13 ms of the 21 (two
+  measures), the report program and the evaluation's dispatch about 4 ms each.
+  The evaluation run in the chunk's program removes its dispatch, but on Warp
+  the call then compiled 6 s longer and executed 3% longer (more graph
+  captures); pieces in a scan of their own need no cond, but each piece's last
+  tick then computes the training metrics, and at 50 seeds the pieces trained
+  4% slower (PERFORMANCE_REPORT.md, 2026-11-29).
 
 `build_chunked_train(reports_inside=...)` picks one; by default the backend
 does. Under the seed vmap the members, at the same tick, share each call to
@@ -577,21 +586,22 @@ every agent's jitted `train(key, index, initial_state, resume_from_state)`.
 On a fresh run it calls `init`; on a resumed one it takes the state passed
 in, whose buffers XLA reuses (the argument is donated).
 
-`ActorCritic.train(initial_state=state)` continues a run. It checks that
-every seed stands at the same timestep, evaluation count and update count
-(`shared_counters`; only an agent declaring `per_seed_update_counts`,
-TD-MPC2 in its episodic mode, may differ in updates, and keeps them
-batched), keeps those counters unbatched, and trains from that timestep to
-`timestep + n_timesteps` (the loop's `end_timestep`). Every schedule (the
-training fraction, the extensions' `total_steps`, the exploration, the
-logging's end) runs to the run's horizon, `train`'s `total_timesteps` (by
-default the call's end), so a resumed run continues where it stopped instead
-of restarting its schedules, and a run whose calls are all told its horizon
-follows the schedules of one call. Agents whose schedules depend on the
-absolute tick (the world models, `OwnReplayAgent.resume_iteration_offset`)
-also pass an iteration offset. A run split in two, on a new agent instance,
-ends in the state one uninterrupted call reaches
-(`tests/agents/test_resume_contract.py`).
+`ActorCritic.train(initial_state=state)` continues a run. It checks that every
+seed stands at the same timestep, evaluation count and update count
+(`shared_counters`; only an agent declaring `per_seed_update_counts`, TD-MPC2
+in its episodic mode, may differ in updates, and keeps them batched), keeps
+those counters unbatched, and trains from that timestep to `timestep +
+n_timesteps` (the loop's `end_timestep`). `train(checkpoint_path=...)` is that
+resume made by itself: pieces of one run, saved on a timer and on SIGINT or
+SIGTERM (`ajax.interrupt`). Every schedule (the training fraction, the
+extensions' `total_steps`, the exploration, the logging's end) runs to the
+run's horizon, `train`'s `total_timesteps` (by default the call's end), so a
+resumed run continues where it stopped instead of restarting its schedules,
+and a run whose calls are all told its horizon follows the schedules of one
+call. Agents whose schedules depend on the absolute tick (the world models,
+`OwnReplayAgent.resume_iteration_offset`) also pass an iteration offset. A run
+split in two, on a new agent instance, ends in the state one uninterrupted
+call reaches (`tests/agents/test_resume_contract.py`).
 
 [`checkpoint.py`](../../src/ajax/checkpoint.py) saves a state's arrays to
 disk and grafts them back onto a fresh skeleton; see

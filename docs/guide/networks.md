@@ -196,14 +196,14 @@ included, to `(-20.0, 2.0)`.
 ### Squashing
 
 SAC, TQC, RVI-SAC, CrossQ, TD3, REDQ, ASAC and AVG, and PPO's with
-`squash=True`, act through `tanh`, which keeps actions in `[-1, 1]`.
-UDRL's continuous policy puts its mean through `tanh` and clips its
-samples, as its paper's (App. C.1); its log standard deviation lies in
-`[-6, 2]` through a sigmoid (`NetworkConfig.log_std_sigmoid_range`). The squashing is one wrapper, not an option of each
-head: `Squashed(actor)` wraps any actor, and its policy is `squash(pi)` of
-the actor's: `Squash(pi)` for a distribution, `tanh` of the action for
-TD3's deterministic one. `Squashed` shares the actor's parameters, so they
-are saved and read under the same names as the actor's alone.
+`squash=True`, act through `tanh`, which keeps actions in `[-1, 1]`. UDRL's
+continuous policy puts its mean through `tanh` and clips its samples, as its
+paper's (App. C.1); its log standard deviation lies in `[-6, 2]` through a
+sigmoid (`NetworkConfig.log_std_sigmoid_range`). The squashing is one wrapper,
+not an option of each head: `Squashed(actor)` wraps any actor, and its policy
+is `squash(pi)` of the actor's: `Squash(pi)` for a distribution, `tanh` of the
+action for TD3's deterministic one. `Squashed` shares the actor's parameters,
+so they are saved and read under the same names as the actor's alone.
 
 `Squash` (in `ajax.networks.distributions`) takes any distrax distribution,
 its latent, `pi.distribution`. Sampling and log-probabilities are exact.
@@ -243,7 +243,6 @@ state, _ = agent.train(seed=0, n_timesteps=2_048)
 DQN and PQN default to their reference codes' networks (see their pages),
 PPO and UDRL to `CNNSpec()`, unless the environment declares one
 ([below](#networks-an-environment-declares)).
-
 
 | `CNNSpec` field | Default | Meaning |
 | --- | --- | --- |
@@ -454,17 +453,17 @@ gains:
   observation.
 
 Each agent's own output rule applies to `u`. SAC, TD3, REDQ, TQC, ASAC,
-RVI-SAC and AVG squash it with `tanh`, and APO and IQL take `tanh(u)` as
-their mean, so the deployed controller is a saturated PID; APO and IQL
-sample unsquashed around `tanh(u)`, PPO around `u` (unless `squash=True`),
-and their samples are clipped to `[-1, 1]`. Like every action, `u` is then
-mapped onto the environment's bounds ([Actions](environments.md#actions)):
-the deployed controller is `c + h · sat(u)`, with `c` the centre of the
-action box, `h` its half-width and `sat` the agent's `tanh` or clip. So a
-PID written in the environment's units has gains `h · K` (for small
-signals, where `tanh` is close to linear) and the offset `c`. Observation normalisation leaves the error
-terms raw, so the gains act on errors in the environment's units; the gain
-network of `gains="observation"` reads the rest of the observation
+RVI-SAC and AVG squash it with `tanh`, and APO and IQL take `tanh(u)` as their
+mean, so the deployed controller is a saturated PID; APO and IQL sample
+unsquashed around `tanh(u)`, PPO around `u` (unless `squash=True`), and their
+samples are clipped to `[-1, 1]`. Like every action, `u` is then mapped onto
+the environment's bounds ([Actions](environments.md#actions)): the deployed
+controller is `c + h · sat(u)`, with `c` the centre of the action box, `h` its
+half-width and `sat` the agent's `tanh` or clip. So a PID written in the
+environment's units has gains `h · K` (for small signals, where `tanh` is
+close to linear) and the offset `c`. Observation normalisation leaves the
+error terms raw, so the gains act on errors in the environment's units; the
+gain network of `gains="observation"` reads the rest of the observation
 normalised.
 
 Two other PID features are separate from this one. APG's in-context

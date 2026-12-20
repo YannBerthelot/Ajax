@@ -26,10 +26,10 @@ with a reward, see [below](#dagger-and-imitationloss).
 | Continuous actions | yes; the policy's actions are clipped to `[-1, 1]` and mapped onto the environment's bounds |
 | Stateful experts | yes; their state is tracked along each trajectory |
 | Memory (`memory=`) | no |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Offline training | yes, `train_offline` ([Training](../guide/training.md#training-offline)) |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -117,8 +117,7 @@ the `beta_i` goes to 0.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Unless noted, paths are in
+Where each default comes from. Unless noted, paths are in
 `HumanCompatibleAI/imitation` at `e5ef188`, under `src/imitation/algorithms/`.
 
 | Choice | Source |
@@ -176,7 +175,10 @@ only the latest rollout or step, so there is no aggregated dataset.
 
 ## Results
 
-No learning curves are published for DAgger yet. The probes
+No learning curves are published for DAgger yet. A conformance check
+(`tests/conformance/test_dagger_imitation.py`) compares `imitation`'s
+behaviour cloner with `IterationFit` on two rounds of rows, from the same
+policy, to within float32 rounding. The probes
 (`tests/probing/test_imitation.py`) train it on a four-state chain where
 one state is reached only by the learner's mistakes. The policy must take
 the expert's action there, which cloning the expert's own states never

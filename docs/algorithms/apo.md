@@ -23,11 +23,11 @@ off-policy counterpart is [ASAC](asac.md).
 | Discrete actions | yes |
 | Continuous actions | yes, a Gaussian around a `tanh`-bounded mean, clipped and mapped onto the environment's bounds |
 | Memory (`memory=`) | no |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Image observations | no |
 | PID policy | yes, `actor_architecture=PIDPolicy(...)` ([Networks](../guide/networks.md)) |
 | Several seeds in one call | yes, `train(seed=[...])` |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `network_settings`, `action_noise_key`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -96,8 +96,7 @@ PPO's clipped surrogate, the value loss and the entropy bonus.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Unless noted, paths are in xtma/apo at
+Where each default comes from. Unless noted, paths are in xtma/apo at
 `bfcd997`, under `apo/`; rlpyt paths are in the authors' fork, xtma/rlpyt
 at `e28bb20`.
 

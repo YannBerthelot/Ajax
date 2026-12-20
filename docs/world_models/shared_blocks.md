@@ -29,7 +29,7 @@ It also flags **false friends**: blocks that look shared but differ in a way tha
   - Hyperparameters live in frozen dataclasses.
   - No per-feature kwargs on agents: optional behaviour is an Extension.
   - Tests ship with every block.
-  - Existing pieces this spec reuses or warns against: `LoadedTrainState.soft_update` (optax.incremental_update), `networks.MultiCritic` (nn.vmap ensemble), `networks.memory._mask_reset`, PQN `compute_q_lambda_targets`, SAC `SquashedNormal`, `networks.utils.get_adam_tx`, `buffers.utils.get_buffer` (flashbax).
+  - Existing pieces this spec reuses or warns against: `LoadedTrainState.soft_update` (optax.incremental_update), `networks.MultiCritic` (nn.vmap ensemble), `networks.memory.tree_where_reset`, PQN `compute_q_lambda_targets`, `networks.distributions.Squash`, `networks.utils.get_adam_tx`, `buffers.utils.get_buffer` (flashbax).
 
 ## 1. Block index
 
@@ -608,8 +608,8 @@ def tanh_squash_logdet(u, eps=1e-6) = sum(log(relu(1 - tanh(u)^2) + eps))   # T2
 
 ### False friends
 
-1. **D3 is not a SAC-style tanh-Gaussian.** Do not reuse Ajax's `SquashedNormal` for D3.
-2. **T2's Jacobian uses +1e-6 inside the log.** Ajax's `SquashedNormal` uses the exact stable log-det. At saturation (abs(u) > 7) T2's version is flat (log 1e-6), while the exact one has slope ±2. This changes PE gradients.
+1. **D3 is not a SAC-style tanh-Gaussian.** Do not reuse Ajax's `Squash` for D3.
+2. **T2's Jacobian uses +1e-6 inside the log.** Ajax's `Squash` uses the exact stable log-det. At saturation (abs(u) > 7) T2's version is flat (log 1e-6), while the exact one has slope ±2. This changes PE gradients.
 3. **The bounds are on different quantities.** D3 bounds σ with a sigmoid and a +2 offset. T2 bounds **log** σ with a tanh.
 
 ### Tests (pinned)
@@ -706,7 +706,7 @@ Observe and imagine steps follow Algorithms B and C, including the double maskin
 
 ### Shared sub-blocks
 
-NormedMLP (B4), BlockLinear (B6), unimix straight-through (B8), rollout (B14), and Ajax `memory._mask_reset` for is_first zeroing (zero fresh carry).
+NormedMLP (B4), BlockLinear (B6), unimix straight-through (B8), rollout (B14), and Ajax `memory.tree_where_reset` for is_first zeroing (zero fresh carry).
 
 ### False friend: Ajax `MemoryCell("gru")`
 

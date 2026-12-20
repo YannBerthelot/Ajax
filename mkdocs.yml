@@ -132,17 +132,17 @@ nav:
       - Training an agent: guide/training.md
       - Train, evaluate, deploy: guide/deploy.md
       - Environments: guide/environments.md
-      - Networks and the PID policy: guide/networks.md
-      - Memory: guide/memory.md
       - Logging: guide/logging.md
       - Checkpoints and resuming: guide/checkpoints.md
       - Performance: guide/performance.md
       - Comparing agents: guide/comparing-agents.md
       - Hyperparameter search: guide/hyperparameter-search.md
+      - Networks and the PID policy: guide/networks.md
+      - Memory: guide/memory.md
       - Extensions: guide/extensions.md
-      - Representations during training: guide/representations.md
-      - Compatibility: guide/compatibility.md
       - Expert guidance: guide/expert-guidance.md
+      - Compatibility: guide/compatibility.md
+      - Representations during training: guide/representations.md
       - Differentiable simulation: guide/differentiable-simulation.md
       - World models: guide/world-models.md
   - Algorithms:

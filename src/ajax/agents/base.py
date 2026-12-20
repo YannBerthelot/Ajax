@@ -1372,7 +1372,7 @@ class ActorCritic:
                 compiled one after another instead of as a loop: on a GPU
                 they then run in one CUDA graph, about 1.2 times as fast
                 for DQN on CartPole, but each call compiles longer (about
-                16 s on bob's L40S). For long runs on a GPU; nothing changes
+                16 s on an L40S). For long runs on a GPU; nothing changes
                 on a CPU or on other agents.
             checkpoint_path: a file the run saves itself to, over the one
                 file, every ``checkpoint_every`` seconds of training and on
@@ -1644,7 +1644,7 @@ class ActorCritic:
                     warnings.warn(
                         f"Saving {path} took {time.monotonic() - began:.0f} s: a"
                         " stop on SIGTERM may not finish within a reboot's grace"
-                        " (about 90 s on bob).",
+                        " (systemd's default is 90 s).",
                         stacklevel=2,
                     )
                 if stop.signum is not None:

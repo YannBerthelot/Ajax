@@ -104,8 +104,7 @@ does not list. A task that terminates also needs `episodic=True`, as in
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Unless noted, paths are in
+Where each default comes from. Unless noted, paths are in
 nicklashansen/tdmpc2 at `5f6fade` (the agent) or `b67b21c` (the trainers),
 under `tdmpc2/`; "spec" is the [TD-MPC2 specification](../world_models/tdmpc2_spec.md)
 and "DESIGN" the [design notes](../world_models/DESIGN.md).

@@ -89,6 +89,7 @@ lstm = {"kind": "lstm", "hidden_size": 64}  # a dictionary works too
 | `bias` | `True` | transformer: biases in the attention and MLP layers and the LayerNorms (nanoGPT's `bias`); the input embedding keeps one either way. `APG.contextual_controller` sets `False`, as its reference does |
 | `layer_norm_epsilon` | `1e-6` | transformer, mamba: the LayerNorms' epsilon; flax's by default, where GPT-2, nanoGPT and Mamba use 1e-5 |
 | `mlp_ratio` | `2` | transformer: the MLP's width in multiples of `hidden_size`; GPT-2 and nanoGPT use 4 |
+| `gelu_approximate` | `True` | transformer: the MLP's GELU by flax's tanh approximation; `False` is the exact form, nanoGPT's and `APG.contextual_controller`'s |
 | `init` | `None` | every kind: the block's initialisation. `None` and `"flax"` are flax's defaults; `"stacked_orthogonal"` (GRU, LSTM) starts each gate as torch's orthogonal init of the stacked gates leaves it, as Ni et al. do; `"gpt2"` (transformer) draws every kernel from N(0, 0.02²), and `"nanogpt"` also scales the residual projections by 1/√(2 `num_layers`); `"mamba"` draws the step sizes log-uniformly in [0.001, 0.1], as Mamba does |
 
 Acting and training run the same code, acting being a sequence of one step,

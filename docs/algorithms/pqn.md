@@ -21,10 +21,10 @@ cheap, as in JAX simulators. With few environments, or costly steps,
 | Discrete actions | yes |
 | Continuous actions | no |
 | Memory (`memory=`) | no |
-| Environments | gymnax (Brax and Playground tasks have continuous actions) |
+| Environments | gymnax, Gymnasium (`"gymnasium:"`); Brax and Playground tasks have continuous actions |
 | Image observations | yes, a CNN encoder (`cnn_image_shape`) |
 | Several seeds in one call | yes, `train(seed=[...])` |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -64,7 +64,7 @@ configuration is a [preset](#presets).
 | `normalize_observations`, `normalize_rewards` | `False` | running normalisation |
 | `reward_normalization_gamma` | `None` | with `normalize_rewards`, the discount of the return whose spread divides the rewards: `gamma` if None, 0 for the single reward's |
 | `td_loss_fn` | `None` | the loss; `None` is half the squared error (the authors'), `make_huber_td_loss(delta)` the Huber loss |
-| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `None`, `0`, `None` | convolutional encoder for flat image observations; `None` builds the reference network (see the notes) |
+| `cnn_image_shape`, `cnn_extra_obs_dim`, `cnn_spec` | `"auto"`, `0`, `None` | convolutional encoder for flat image observations; `"auto"` reads the image an environment declares, `None` keeps the MLP; no `cnn_spec` builds the reference network (see the notes) |
 | `expose_recent_rollout` | `False` | keep the last rollout on `state.last_rollout` even when no extension reads it |
 | `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |
 | `expert_policy` | `None` | an expert, as an action index per row (see the notes) |
@@ -92,8 +92,7 @@ Atari's frame skip, life loss and reward clipping are the environment's.
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Paths are in mttga/purejaxql at
+Where each default comes from. Paths are in mttga/purejaxql at
 `47af6d7`, under `purejaxql/`.
 
 | Choice | Source |

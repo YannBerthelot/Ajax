@@ -26,12 +26,12 @@ TD3 with a cloning term.
 | Discrete actions | no |
 | Continuous actions | yes, a Gaussian on a `tanh` mean, its samples clipped to `[-1, 1]` and mapped onto the environment's bounds |
 | Memory (`memory=`) | no |
-| Environments | gymnax, Brax, MuJoCo Playground |
+| Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
 | Image observations | no |
 | PID policy | yes, `actor_architecture=PIDPolicy(...)` ([Networks](../guide/networks.md)) |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Offline training | yes, `train_offline` ([Training](../guide/training.md#training-offline)), then online with `train(initial_state=...)` |
-| Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
+| Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `on_target`, `critic_loss`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`, `choose_warmup_action`, `choose_replay_action`, `track_memory` ([which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
 
 ## Example
@@ -120,8 +120,7 @@ Each update samples one replay batch and runs, in the reference's order:
 
 ## Defaults and their sources
 
-The code keeps only the reasons that must sit next to it; where each
-default comes from is listed here. Paths are in
+Where each default comes from. Paths are in
 `ikostrikov/implicit_q_learning` at `09d7002`.
 
 | Choice | Source |
@@ -145,8 +144,8 @@ default comes from is listed here. Paths are in
 ## Differences from the reference
 
 The update follows the reference's equations and order
-([How it works](#how-it-works)); no conformance check runs it against the
-reference's code. `normalize_rewards`, off by default, is Ajax's: it
+([How it works](#how-it-works)), and a conformance check holds it to the
+reference's code ([Results](#results)). `normalize_rewards`, off by default, is Ajax's: it
 divides the rewards by a running standard deviation that counts the
 dataset's rows and each step collected, as on the other agents.
 
@@ -164,7 +163,10 @@ dataset's rows and each step collected, as on the other agents.
 
 ## Results
 
-The repository records no learning curves for IQL yet. A probe
+The repository records no learning curves for IQL yet. A conformance check
+(`tests/conformance/test_iql_original.py`) compares the reference's updates
+0, 1 and 1000 with Ajax's from the same state and batch, to within float32
+rounding. A probe
 (`tests/probing/test_offline.py`) trains it offline on logged one-step
 rows: V must reach the expectile of their returns, and the actor the
 advantage-weighted mean of their actions, with the weights clipped.

@@ -17,13 +17,13 @@ paper. The harness lives in
 ## Choosing the reference
 
 The reference is a library's implementation of the algorithm
-(Stable-Baselines3, its JAX version SBX, Brax), or the authors' code where no library has it
-(purejaxql for PQN). Both sides train on the same JAX environment, the
+(Stable-Baselines3, its JAX version SBX, Brax), or the authors' code where no
+library has it (purejaxql for PQN). Both sides train on the same JAX environment, the
 closest one to the task the reference was written for: gymnax's ports of
 Gymnasium's CartPole and Pendulum and of MinAtar, or Brax's own tasks.
 Stable-Baselines3 and SBX step a gymnax environment through a small `VecEnv`
 adapter (`refcmp_sb3.gymnax_vec_env`), so they run the same environment code
-as Ajax. Ajax itself only trains on JAX environments.
+as Ajax.
 
 ## What a comparison fixes before it runs
 

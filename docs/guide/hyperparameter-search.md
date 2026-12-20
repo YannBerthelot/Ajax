@@ -1,5 +1,9 @@
 # Hyperparameter search
 
+!!! warning "Experimental"
+    `ajax.hpo` has been validated on PPO CartPole only, and its API may
+    change in any release. Check what it finds with `hpo.confirm`.
+
 `ajax.hpo` searches an agent's hyperparameters on few, wide processes. It
 cuts weak settings early, and it treats what it finds as a lead to confirm
 on fresh seeds, not as a result.
@@ -161,17 +165,15 @@ found.rungs  # [(timesteps, rho, (low, high)), ...]
 found.min_timesteps
 ```
 
-## Running it on the lab server
+## Running it as one job
 
 A search is one job. Its record (`search.json`) and the survivors' states are
 written after each rung. Started again with the same `out_dir`, the search
-continues from the last rung written.
-
-While it runs, labd's progress file (`$LAB_PROGRESS`) holds the search's
-share of its steps. The steps are known before launch: `plan.timesteps(s,
-eval_every)` for each bracket. The first rung is the widest: book GPU memory
-and RAM for `candidates × seeds` members of the agent (`runs_at_once` is not
-needed: the width falls by `eta` at each rung).
+continues from the last rung written. The first rung is the widest: book GPU
+memory and RAM for `candidates × seeds` members of the agent
+(`runs_at_once` is not needed: the width falls by `eta` at each rung).
+`plan.timesteps(s, eval_every)` gives each bracket's steps before launch, and
+a [progress file](logging.md#a-progress-file) the share done.
 
 ## What it leaves out
 

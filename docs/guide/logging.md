@@ -42,6 +42,12 @@ without `backends` writes each run's TensorBoard event files under
 saying how often it evaluates and where it logs, and nothing more until
 `train` returns.
 
+### A progress file
+
+With the environment variable `LAB_PROGRESS` set to a path, as the labd
+scheduler sets it, a run with evaluations replaces that file as it trains
+with `{"done": share, "total": 1}`, its share done, at most every 10 seconds.
+
 ### The run configuration
 
 Each run stores `config` merged with the agent's `agent.config`: every

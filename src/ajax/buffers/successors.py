@@ -315,10 +315,14 @@ def record_successors(before: Any, after: Any, rows: dict) -> Any:
     # A place is still in use where its row is in the replay and names it.
     final_slot = before.experience[FINAL_SLOT]
     previous_owner = jnp.take_along_axis(finals.owner, places, axis=1)
-    named = _read(final_slot, (envs * held + jnp.maximum(previous_owner, 0)))[..., 0]
+    owner_rows = envs * held + jnp.maximum(previous_owner, 0)
+    # The first one twice: XLA repeats a read of a single value in each of its
+    # uses whatever the barrier below (jaxlib 0.10.2), one env's case.
+    owner_rows = jnp.concatenate([owner_rows, owner_rows[:, :1]], axis=1)
+    named = _read(final_slot, owner_rows)[..., 0]
     written_over = (previous_owner - before.current_index) % held < length
     # One read, not one fused into each of its uses, some after the write.
-    named = jax.lax.optimization_barrier(named)
+    named = jax.lax.optimization_barrier(named)[:, :length]
     in_use = (previous_owner >= 0) & ~written_over & (named == places + 1)
     added = jnp.sum(differs, axis=1)
     overflow = jnp.any(differs & in_use) | jnp.any(added > kept)

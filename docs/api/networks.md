@@ -16,6 +16,8 @@ the latents' normalisations). See [Networks](../guide/networks.md) and
 
 ::: ajax.networks.utils
 
+::: ajax.networks.convolution
+
 ::: ajax.networks.memory
 
 ::: ajax.modules.pid_actor
@@ -37,3 +39,12 @@ the latents' normalisations). See [Networks](../guide/networks.md) and
 ::: ajax.distributional
 
 ::: ajax.normalizers
+
+## Zero-shot tasks and policy
+
+The task vectors and the task-conditioned actor of [TD-JEPA](../algorithms/tdjepa.md)
+and [FB](../algorithms/fb.md).
+
+::: ajax.zero_shot
+
+::: ajax.zero_shot.networks

@@ -103,14 +103,19 @@ that runs. That last kind exists because of a real bug: PPO once treated
 ## Pins
 
 The pins are change detectors, not truth. `test_agent_pins.py` compares a
-fingerprint of a tiny run (the sum of squares of each parameter tree, and
-the state of a test extension) with the one recorded, under a relative
-tolerance that absorbs the floating-point drift between CI's Linux x86 and
-macOS ARM. A behaviour-neutral change that moves a pin only by that drift
-re-records it; a change that moves the numbers on purpose re-records it in
-its own commit, saying why. `test_downstream_api.py` pins the names and
-keywords the downstream projects import, so that removing one is a
-deliberate step (CLAUDE.md, rule 10).
+fingerprint of a tiny run (the sum of squares of each parameter tree, and the
+state of a test extension) with the one recorded, under a relative tolerance
+(1e-3) that absorbs the floating-point drift between platforms.
+`tests/agents/test_agent_surface.py` pins every public name the agent modules
+define and each agent's run config. On one machine, `uv run python -m
+tests.exact_pins record DIR`, then `compare DIR` after a change, shows a
+restructuring bitwise: every leaf of tiny runs' final states, their logged
+evaluations and the text of their training programs' jaxprs. A
+behaviour-neutral change that moves a pin only by that drift re-records it; a
+change that moves the numbers on purpose re-records it in its own commit,
+saying why. `test_downstream_api.py` pins the names and keywords the
+downstream projects import, so that removing one is a deliberate step
+(CLAUDE.md, rule 10).
 
 ## Conformance checks
 
@@ -126,6 +131,9 @@ check.
 | Agent | Original | Test |
 | --- | --- | --- |
 | IQL | ikostrikov/implicit_q_learning (JAX, the authors' code) | `tests/conformance/test_iql_original.py` |
+| FB, one update and five in a row | facebookresearch/controllable_agent (PyTorch, the ICLR 2023 paper's code; records only) | `tests/conformance/test_fb_original.py` |
+| TD-JEPA, asymmetric, symmetric and whitened goals | facebookresearch/td_jepa (PyTorch, CC BY-NC 4.0; records only) | `tests/conformance/test_td_jepa_original.py` |
+| UDRL's behaviour function, three Adam updates | the authors' LunarLander notebook (PyTorch 1.4; records committed) | `tests/conformance/test_udrl_notebook.py` |
 | PQN | purejaxql (JAX) | `tests/conformance/test_pqn_purejaxql.py` |
 | DAgger's fit (`IterationFit`) | HumanCompatibleAI/imitation's behaviour cloning (PyTorch, SB3) | `tests/conformance/test_dagger_imitation.py` |
 | DQN | CleanRL `dqn_jax.py` (JAX, run unmodified) | `tests/conformance/test_dqn_cleanrl.py` |
@@ -159,8 +167,9 @@ their tolerances are fixed per quantity rather than taken from rounding.
 
 - **Vendored.** The originals are vendored under
   `benchmarks/reference/vendor`, except RVI-SAC's and IBRL's, whose
-  repositories have no licence: only their records are committed (APG's
-  reference, buswayne/in-context-controller, likewise).
+  repositories have no licence, and TD-JEPA's (CC BY-NC) and FB's: only their
+  records are committed (APG's reference, buswayne/in-context-controller,
+  likewise).
 - **In environments of their own.** A PyTorch original runs in
   `benchmarks/reference/envs/torch`; ASAC's, CrossQ's and ReBRAC's on the
   versions their authors pinned (`benchmarks/reference/envs/asac`:
@@ -191,7 +200,7 @@ and asserted by a test of its own; PQN's also appear in the
 
 ## Running tests locally
 
-The full suite costs about an hour of CPU, so CI runs it on the pull request.
+The checks cost about half an hour of CPU, so CI runs them on the pull request.
 Before pushing, run the cheap checks
 ([CLAUDE.md](../../CLAUDE.md), "Commit requirement"):
 
@@ -257,12 +266,12 @@ summary (`-rxX`): the fix's pull request then removes the mark.
 ## How CI splits the suite
 
 The tests come in two tiers. The *fast tier* is the tests not marked slow,
-which every pull request must pass. A fast test may train, but for at most
-128 gradient steps: `tests/conftest.py` fails a fast test past them, and
-lists those past about 30 s without failing them. The *slow tier* is every
-test that trains: `tests/probing` (marked slow as it is collected, but for
-the harness's own checks) and the tests marked slow elsewhere.
-[Contributing](contributing.md#testing) describes both.
+which every pull request must pass. A fast test may train, but for at most 128
+gradient steps: `tests/conftest.py` fails a fast test past them
+(`AJAX_FAST_MAX_UPDATES`), and lists those past 30 s (`AJAX_FAST_MAX_SECONDS`)
+without failing them. The *slow tier* is every test that trains:
+`tests/probing` (marked slow as it is collected, but for the harness's own
+checks) and the tests marked slow elsewhere.
 
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on CPU for
 every pull request and every push to `main`:
@@ -270,8 +279,8 @@ every pull request and every push to `main`:
 | Job | What it runs |
 | --- | --- |
 | Pre-commit | ruff lint, ruff-format and mypy on every file |
-| Tests (6 shards) | the tests not marked slow (the probing harness's checks among them), conformance excluded, under coverage, a pytest-xdist worker per vCPU, at XLA optimisation level 0, on arm64 runners. The shards split the test files by recorded time (`--shard I/6 --shard-by file`, `tests/.file_durations`); a file without a recorded time still lands in one, so a new test file always runs somewhere |
-| Coverage | the six shards' coverage data combined and checked against a floor |
+| Tests (6 shards) | the tests not marked slow (the probing harness's checks among them), conformance excluded, under coverage, a pytest-xdist worker per vCPU, at XLA optimisation level 0, on arm64 runners. The shards split the test files by recorded time (`--shard I/6 --shard-by file`, `tests/.file_durations`); a file without a recorded time still lands in one, so a new test file always runs somewhere; `make file-durations` refreshes the times from CI's junit reports, `make durations` the slow tier's |
+| Coverage | the six shards' coverage data combined and checked against the 90% floor |
 | Conformance | `tests/conformance`: one training step of each agent that has a check against its original implementation (above) |
 | Docs | `mkdocs build --strict` with the `docs` group alone: a broken link, a page left out of the navigation or a docstring naming a parameter the signature lacks fails it |
 | Lint and Test | passes only when every job above passed; the one check branch protection requires |
@@ -323,6 +332,7 @@ The directory [`tests/probing`](../../tests/probing) holds:
 | `test_offline.py` | offline training on logged rows, with no environment step |
 | `test_memory.py` | a recurrent agent acts on what an episode showed it and restarts at the episode's end |
 | `test_world_models.py` | answers reachable only through a learned model (TD-MPC2's horizon, multi-task twins, DreamerV3's imagination) |
+| `test_zero_shot.py` | TD-JEPA and FB's task vectors inferred from a reward, and the policy at each, on a one-step environment |
 | `test_p4_split_run.py` | a run checkpointed, restored and resumed equals the run never interrupted |
 | `test_action_box.py` | a trained policy's deterministic action at either edge of, and inside, a box that overhangs [-1, 1] unequally, in env units, against each agent family's oracle (no entropy term, an auto-tuned or a fixed temperature) |
 
@@ -430,15 +440,17 @@ caught by a fast test alone):
  "fast": ["tests/agents/DQN/test_dqn_equations.py::test_the_target_bootstraps_on_the_largest_next_value_unless_terminated"]}
 ```
 
-`path` is under `src/ajax`; `old` must occur exactly once; `catches` lists
-the probe nodes that catch the fault, and is empty for a fault no probe can
-see; `fast` lists the fast tests that catch it, which every fault has, since
-the pull-request gate runs no probe. A parametrized node is named with its
-parameters. The runner copies the repository to a scratch directory, plants
-the fault there (your checkout is never modified), checks that Python imports
-the copy, runs the listed nodes with the compile cache off, and prints OK
-when every one failed on an assertion, otherwise CHECK with the nodes that
-did not (passed, not run, or the error they crashed with):
+`path` is under `src/ajax`; `old` must occur exactly once; `catches` lists the
+probe nodes that catch the fault, and is empty for a fault no probe can see;
+`fast` lists the fast tests that catch it, which every fault has, since the
+pull-request gate runs no probe (a new fault's are found with `uv run python
+-m tests.fault_catches SCRATCH [FAMILY ...]`, which plants it in a scratch
+copy and runs the fast tests that execute its lines). A parametrized node is
+named with its parameters. The runner copies the repository to a scratch
+directory, plants the fault there (your checkout is never modified), checks
+that Python imports the copy, runs the listed nodes with the compile cache
+off, and prints OK when every one failed on an assertion, otherwise CHECK with
+the nodes that did not (passed, not run, or the error they crashed with):
 
 ```bash
 JAX_PLATFORMS=cpu uv run python -m tests.probing.faults /tmp/faults P0a-D01-DQN P0a-gather-up

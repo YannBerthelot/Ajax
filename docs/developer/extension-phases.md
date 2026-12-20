@@ -10,58 +10,94 @@ how to add one.
 An extension overrides one or more *phases*, the points of the training loop
 where it may act. Every other phase keeps a default that changes nothing.
 
-| Phase | When it runs | What it may do | Across a stack |
+```python
+def init_state(self, agent_state, rng): ...
+def pretrain(self, agent_state, ext_state, context): ...
+def reward(self, agent_state, ext_state, batch, rewards, context): ...
+def on_target(self, agent_state, ext_state, batch, target, context): ...
+def critic_loss(self, agent_state, ext_state, batch, context): ...
+def critic_objective(self, predictions, targets, ext_state, context): ...
+def actor_loss(self, agent_state, ext_state, batch, context): ...
+def action(self, agent_state, ext_state, obs, rng, context): ...
+def eval_action(self, agent_state, ext_state, obs, rng, context): ...
+def transform_action(self, actions, inputs): ...
+def actuate(self, actions, inputs): ...
+def choose_warmup_action(self, uniform_actions, inputs): ...
+def choose_replay_action(self, executed_actions, policy_actions): ...
+def track_memory(self, expert, memory, obs, command, applied): ...
+def post_update(self, agent_state, ext_state, context): ...
+def eval_metrics(self, agent_state, ext_state, rng, context): ...
+def observe(self, inputs, state): ...
+def network_settings(self): ...
+def action_noise_key(self, ext_state, key, context): ...
+def optimizer_settings(self): ...
+```
+
+| Phase | When it runs, and on which agents | What it returns or may do | Across a stack |
 | --- | --- | --- | --- |
-| `init_state` | once, on a fresh run | build the extension's state | one state per extension |
-| `pretrain` | once, before training, on a fresh run | change the agent's state (clone the actor, pre-train a critic) | in list order, the replay's seeders (`ExpertPrefill`, `PriorData`, `RetainedDemonstrations`, `RLPD`) first |
-| `reward` | after each rollout, before the agent's targets | replace the rollout's rewards, and update the extension's own state | in list order, each sees the previous result |
-| `on_target` | at each critic update; on TD-JEPA at each predictor's (T_phi's, then T_psi's) | change the TD or value target, and log metrics | in list order, each sees the previous result |
-| `critic_loss` | at each critic update | add a term to the critic loss, and log metrics | summed |
-| `critic_objective` | at each critic update, on SAC, TD3, CrossQ, PPO and TD-JEPA (both predictors) | replace the critics' mean squared error by another regression loss of their predictions on the targets (`EVarEst`), reading the extension's state as the previous update left it and the collector's step (a schedule, a temperature or a dual, which its `on_target` steps); the agent keeps its own factors around it | one per stack |
-| `actor_loss` | at each actor update | add a term to the actor loss, and log metrics | summed |
-| `action` | at each collection step | replace the action the agent would take; after the warm-up's choice it may also write `replay_action`, the action the replay stores (`CHEQ`'s RL action) | the last proposal wins |
-| `eval_action` | at each evaluation step, on the agents evaluating through the shared loop | replace the executed action | the last proposal wins |
-| `transform_action` | at each collection step, before the action is chosen, in the losses and at evaluation | make the executed action a function of the policy's and the expert's; the replay stores the executed one, which the critics score | one per agent |
-| `actuate` | at each collection step, after the action is chosen, and at evaluation | execute the chosen action through the expert (gain mode); the replay stores the chosen one | one per agent |
-| `choose_warmup_action` | at each warm-up step (before `learning_starts`) | choose the warm-up's actions instead of the uniform ones, and say whether the expert took them (the replay flags those rows) | one per agent; the agents whose uniform warm-up takes one (<!-- agents: warmup-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TD3, IQL, DQN, AVG<!-- /agents -->) |
-| `choose_replay_action` | at each collection step, as the replay stores the step | choose the action the replay row stores instead of the executed one | one per agent; the [replay agents](../algorithms/index.md#agent-families) but DAgger, and UDRL (<!-- agents: replay-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, UDRL<!-- /agents -->) |
-| `track_memory` | at each collection step, after the environment steps, on the agents on the shared collector | set the expert's memory after the step from the action applied (`BumplessTracking`); by default it is the expert's own step | the first one's |
-| `post_update` | after each update; on a replay agent, after each iteration's last (`gradient_steps`) | change the agent's state (schedules, refreshes) | in list order |
-| `eval_metrics` | at each evaluation | add metrics to the log | merged |
-| `observe` | whenever an observation arrives, in collection and evaluation | append columns to it, stored with it (an observation feature) | in column order: the normalised ones, then the raw ones |
-| `optimizer_settings` | when the agent is built and when a train call binds its extensions, on every agent but the world models (their optimisers are their own) | set `OptimizerConfig` fields of one network's optimiser, over the agent's reference: `{"critic": {"eps": 1e-3}}`, or the critic's `rate_scales` (`CRITIC_OUTPUT_BIAS` at 0 freezes its output bias; on TD-JEPA, whose "critic" is its predictors, `PREDICTOR_OUTPUT_BIAS`); a network the agent lacks is refused | merged; two setting one field differently raise |
+| `init_state` | once, on a fresh run; every agent | the extension's state (`()`: none) | one state per extension |
+| `pretrain` | once, before training, on a fresh run; every agent | `(agent_state, ext_state)`: clone the actor, pre-train a critic | in list order, the replay's seeders (`ExpertPrefill`, `PriorData`, `RetainedDemonstrations`, `RLPD`) first |
+| `reward` | after each rollout, before the agent's targets; PPO | `(rewards, ext_state, metrics)`: the rollout's new rewards | in list order, each sees the previous result |
+| `on_target` | at each critic update; SAC, TD3, TQC, REDQ, ASAC, RVISAC, CrossQ, IQL, AVG, DQN, PQN, PPO, APO; on TD-JEPA at each predictor's (T_phi's, then T_psi's) | the new TD or value target, or `(target, metrics)`, or `(target, metrics, ext_state)` to update its own state | in list order, each sees the previous result |
+| `critic_loss` | at each critic update; the agents of `on_target` but TD-JEPA | a term added to the critic loss, or `(term, metrics)` | summed |
+| `critic_objective` | once per update, before the critic's step; SAC, TD3, CrossQ, RVISAC, DQN, PPO and TD-JEPA (both predictors) | the critics' regression loss in place of their mean squared error (`EVarEst`): `predictions` with the ensemble axis first (one member for a single critic), `targets` broadcast against one member's, no gradient through them. `ext_state` is as the previous update left it (this update's `on_target` comes after), `context.step` the collector's. The agent keeps its own factors around it. PPO takes one only with `clip_value_loss=False` | one per stack |
+| `actor_loss` | at each actor update; SAC, TD3, TQC, REDQ, ASAC, RVISAC, CrossQ, IQL, AVG, PPO, APO, APG, UDRL, DAgger, TD-JEPA, FB | a term added to the actor loss, or `(term, metrics)` | summed |
+| `action` | at each collection step, in the action stage (`action_slot`, below), with an `expert_policy`; every agent but APG and the world models. An extension acting here needs an off-policy update, which PPO, APO and REINFORCE lack | an action, or `None` to defer. After the warm-up's choice it may also write `replay_action`, the action the replay stores (`CHEQ`'s RL action) | the last non-`None` wins |
+| `eval_action` | at each evaluation step; the agents on the shared evaluation (all but APG, UDRL, DreamerV3, TD-MPC2) | an action, or `None`. `obs` is the evaluation's dict (`executed_action`, `expert_action`, `observations`, `raw_obs`); `expert_mask` written into it counts towards `Eval/expert share` | the last non-`None` wins |
+| `transform_action` | at each collection step, before the action is chosen, in the losses and at evaluation; SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVISAC, AVG, PPO, APO, IQL, APG and UDRL, with an expert policy | the executed action from the policy's and the expert's (`ajax.controller.TransformInputs`); the replay stores the executed one, which the critics score | one per agent |
+| `actuate` | at each collection step, after the action is chosen, and at evaluation; the agents of `transform_action`, in gain mode | `(env_actions, expert_state)`: the chosen action executed through the expert; the replay stores the chosen one. `policy_action_dim(env_args, expert)` gives its width where it is not the env's | one per agent |
+| `choose_warmup_action` | at each warm-up step (before `learning_starts`); the agents whose uniform warm-up takes one (<!-- agents: warmup-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TD3, IQL, DQN, AVG<!-- /agents -->) | `(actions, expert_took)`: the warm-up's actions instead of the uniform ones, and whether the expert took them (`ajax.controller.WarmupInputs`; the replay flags those rows) | one per agent |
+| `choose_replay_action` | at each collection step, as the replay stores the step; the [replay agents](../algorithms/index.md#agent-families) but DAgger, TD-JEPA and FB, and UDRL (<!-- agents: replay-action -->SAC, ASAC, RVI-SAC, REDQ, CrossQ, TQC, TD3, IQL, DQN, UDRL<!-- /agents -->) | the action the replay row stores instead of the executed one | one per agent |
+| `track_memory` | at each collection step, after the environment steps; the agents on the shared collector (all but APG, UDRL and the world models) | the expert's memory after the step, from `command`, the action sent, and `applied`, what the actuator made of it (both in agent units; `BumplessTracking`). By default the expert's own step | the first one's |
+| `post_update` | after each update; on a replay agent, after each iteration's last (`gradient_steps`); every agent | `(agent_state, ext_state)`: schedules, refreshes | in list order |
+| `eval_metrics` | at each evaluation; every agent | a dict of metrics for the log | merged |
+| `observe` | whenever an observation arrives, in collection and evaluation | `(columns, state)`: the `(n_envs, observation_width(env_args))` columns appended to the observation (`ajax.controller.ObserveInputs`), stored with it | in column order: the normalised ones (`observes_normalised`), then the raw ones |
+| `network_settings` | when the agent is built and when a train call binds its stack; PPO, APO and REINFORCE | `NetworkConfig` fields it sets (`GSDE`'s `state_dependent_noise`) | merged; two setting one field differently raise |
+| `action_noise_key` | at each collection step; PPO, APO and REINFORCE | the key the policy sample draws its noise with, from the collector's `key` (`GSDE`: one per exploration period) | the keys pass through each extension in stack order |
+| `optimizer_settings` | when the agent is built and when a train call binds its extensions; every agent but DreamerV3 and TD-MPC2 (their optimisers are their own) | `{"actor": {...}, "critic": {...}}`: `OptimizerConfig` fields of one network's optimiser, over the agent's reference: `{"critic": {"eps": 1e-3}}`, or the critic's `rate_scales` (`CRITIC_OUTPUT_BIAS` at 0 freezes its output bias; on TD-JEPA, whose "critic" is its predictors, `PREDICTOR_OUTPUT_BIAS`). A network the agent lacks is refused | merged; two setting one field differently raise |
 
 The agent hands its stack (an `ExtensionStack`) to its training step, which
 makes one call per phase: `apply_init` (every initial state, then every
-`pretrain`), `adjust_value_targets`, `compute_extensions_critic_loss`,
-`compute_extensions_actor_loss`, `apply_post_update` and `apply_eval_metrics`,
-and `bind_critic_objective` once per update, before the critic's step.
-Each call gets a random key of its own, on which the agent draws nothing else
+`pretrain`), `apply_reward`, `adjust_value_targets`,
+`compute_extensions_critic_loss`, `compute_extensions_actor_loss`,
+`apply_post_update`, `apply_eval_metrics` and `apply_action_noise_key`, and
+`bind_critic_objective` once per update, before the critic's step. Each call
+gets a random key of its own, on which the agent draws nothing else
 (`init_state` and `eval_metrics` split it, one sub-key per extension). On an
-empty stack a fold returns its input untouched and draws nothing. The `action`,
-`transform_action` and `actuate` phases are the exceptions: the agent's
-controller (its action pipeline, the shared collector and evaluation) calls
-them directly ([which agent runs which phase](../guide/extensions.md#which-agent-runs-which-phase)).
+empty stack a call returns its input untouched and draws nothing. The
+`action`, `transform_action`, `actuate`, `choose_warmup_action` and
+`choose_replay_action` phases are the exceptions: the agent's controller (its
+action pipeline, the shared collector and evaluation) calls them directly
+([which agent runs which
+phase](../guide/extensions.md#which-agent-runs-which-phase)). An agent lists
+the phases it folds in `supported_extension_phases`; an extension implementing
+another one is rejected when the agent is built. The world models (DreamerV3,
+TD-MPC2) fold only `pretrain`, `post_update`, `eval_metrics` and `observe`.
 
 ## What a phase hands an extension
 
 `on_target`, `critic_loss` and `actor_loss` hand the extension a `batch`
 dictionary of the quantities at that point of the update. Every agent folding
-a phase passes the keys of the first column; each agent lists the rest in its
-`phase_batch_keys` (`ajax.SAC.phase_batch_keys`, for instance). The replay
-actor-critics (SAC, TD3, REDQ, CrossQ, TQC, ASAC, AVG, IQL) share most of
-theirs:
+a phase passes the keys of the first column (`COMMON_BATCH_KEYS`, in
+`extensions/base.py`); each agent lists the rest in its `phase_batch_keys`
+(`ajax.SAC.phase_batch_keys`, for instance), and
+`tests/extensions/test_phase_contract.py` checks every agent's batches against
+its declaration. The agents on the shared replay steps (`critic_step`,
+`actor_step`) pass the sets `ajax.agents.update_steps` lists (`TARGET_KEYS`,
+`CRITIC_LOSS_KEYS`, `REPLAY_ACTOR_KEYS`):
 
-| Phase | Every agent folding it | The replay actor-critics add |
+| Phase | Every agent folding it | The shared replay steps add |
 | --- | --- | --- |
-| `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action`, `behaviour_loc`, `behaviour_log_scale`, `behaviour_log_prob` (None where nothing stores them), `next_actions`, `critic_subset` |
-| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go`, `replay_slots`, `behaviour_loc`, `behaviour_log_scale`, `behaviour_log_prob` |
-| `actor_loss` | `actor_params` | `actor_state`, `observations`, `raw_observations`, `pi_mean`, `agent_loss`, `critic_state`; `actions` and `a_expert` on most (None without an `expert_policy`) |
+| `on_target` | `observations`, `next_observations`, `rewards`, `gamma` | `actions`, `dones`, `terminated`, `reward_scale`, `raw_next_observations`, `next_a_expert`, `next_action`, `next_actions`, `next_values`, `critic_subset`, `predictions`, `target_value_at`, the `behaviour_*` fields |
+| `critic_loss` | `observations`, `targets` | `actions`, `next_observations`, `critic_params`, `critic_state`, `actor_state`, `return_to_go`, `replay_slots`, the `behaviour_*` fields |
+| `actor_loss` | `actor_params` | `actor_state`, `pi_mean`, `agent_loss`, and the rows the agent passes: `observations`, `raw_observations`, `actions`, `a_expert`, `critic_state` |
 
-PPO and APO add `terminated`, `truncated`, `gae` and `values` to `on_target`;
-DQN and PQN add `actions`, `dones`, `reward_scale` and their `q_state`; APG's
-`actor_loss` holds its `rollout` and `returns`. `pi_mean` is None for a
-discrete policy. TD-JEPA's `on_target` is its predictors' (next section).
+The other agents build their own batches: PPO's and APO's `on_target` carry
+`terminated`, `truncated`, `gae` and `values`; DQN's and PQN's `on_target`
+`actions`, `dones`, `reward_scale` and `terminated`, and their `critic_loss`
+`actions` and `q_state`; APG's `actor_loss` its `rollout` and `returns`;
+PPO's `reward` the rollout's `observations`, `raw_observations` and `actions`.
+TD-JEPA's `on_target` is its predictors' (next section).
 
 ### TD-JEPA's predictors
 
@@ -104,23 +140,29 @@ is bound once per update, before T_phi's `on_target`. `optimizer_settings`'
 extension can step the output bias itself in `post_update`, from what its
 `on_target` measured (each member's mean residual per dimension, in its state).
 
-`gamma` is `None` for an average-reward agent. `dones` marks where the
-target cut the bootstrap. `targets` is the target, held constant. The critic
-(`critic_params`, or DQN's and PQN's `q_state`) and the actor
-(`actor_params`) are the parameters being differentiated. `pi_mean` is the
-actor's mean action. `raw_observations` are the environment's own
-observations, before any normalisation; a replay agent keeps them only in a
-run with an expert, and passes `None` otherwise, except UDRL, whose replay
-holds them anyway. `next_actions` are the next actions the target scored
-(None for a target on a state value, IQL's V(s')). `critic_subset` holds
-the indices of the target critics whose minimum the target took, where it
-took a random subset of them (REDQ's), and None where it took all of them.
-`replay_slots` is each row's place in the replay
-(`ajax.buffers.utils.REPLAY_SLOT`), the same each time the row is drawn,
-whatever its values round to (None without a replay). The `behaviour_*`
-keys hold, per row, the distribution its stored action was drawn from (the
-`buffer_fields` below).
-An agent's own keys are in its `phase_batch_keys`.
+`gamma` is `None` for an average-reward agent (ASAC, APO). `dones` marks
+where the target cut the bootstrap; `terminated` is the episode's own end,
+where `dones` may not cut (a continuing run). `targets` is the target,
+held constant. The critic (`critic_params`, or `q_state` on DQN and PQN) and
+the actor (`actor_params`) are the parameters being differentiated.
+`pi_mean` is the actor's mean action, `None` for a discrete policy.
+`raw_observations` are the environment's own observations, before any
+normalisation; a replay agent keeps them only in a run with an expert, and
+passes `None` otherwise, except UDRL, whose replay holds them anyway, and so
+for every stored field (`next_action`, `return_to_go`, the `behaviour_*`
+fields, ...) a run does not store. `next_actions` are the next actions the
+target scored (`None` for a target on a state value, IQL's V(s')).
+`next_values` is the value the target bootstrapped at s', before the
+discount, the cut and the reward scale. `critic_subset` holds the indices of
+the target critics whose minimum the target took, where it took a random
+subset of them (REDQ's), and `None` where it took all of them.
+`predictions()` is the critics' mean prediction at the batch's rows, and
+`target_value_at(observations, actions)` their mean value at the target's
+parameters; each runs only when an extension calls it. `replay_slots` is each
+row's place in the replay (`ajax.buffers.utils.REPLAY_SLOT`), the same each
+time the row is drawn, whatever its values round to (`None` without a replay).
+The `behaviour_*` keys hold, per row, the distribution its stored action was
+drawn from (the `buffer_fields`, below).
 
 An extension never falls back to adding nothing, so a misplaced extension
 cannot look like a result. One declaring the keys it reads (`batch_keys`) is
@@ -130,16 +172,14 @@ declare raises when the program is built.
 
 ## What an extension declares
 
-Besides its phases, an extension states what it needs as class attributes,
-which the agent reads when it is built:
-
-| Attribute | What it says |
-| --- | --- |
-| `buffer_fields` | replay fields beyond the agent's own that the extension reads: `raw_next_obs` (the environment's own next observation), `next_action` or `return_to_go`. An agent stores one only when an extension declares it, and refuses an extension needing one it cannot store; SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store `raw_next_obs`. SAC, ASAC, RVISAC, REDQ, CrossQ and TQC, whose actor is a tanh-squashed Gaussian, also store `behaviour_loc`, `behaviour_log_scale` and `behaviour_log_prob` (below). |
-| `expert_fields` | the fields holding an expert. The agent converts each one to [agent units](../guide/expert-guidance.md#the-expert), and a run whose extensions hold an expert keeps the replay fields only experts read. |
-| `experts()` | the experts the extension calls itself, without a state, on the observations it is given. |
-| `reads_agent_expert_actions` | the extension reads the expert's actions the agent stored at collection when its expert is the agent's own `expert_policy` (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG, DQN, APO and DAgger store them). |
-| `uses_expert_actions_as_policy_actions()` | the extension puts an expert's actions where the policy's go: as the actor's target, or as an action its critics score. Gain mode refuses it, since there the policy chooses gains. |
+Besides its phases, an extension states what it needs as class attributes
+(`buffer_fields`, `requires`, `provides`, `context`, `batch_keys`,
+`expert_fields`, `sweepable` and others) which the agent reads when it is
+built. [Writing an extension](writing-an-extension.md#what-an-extension-declares)
+lists them. `buffer_fields` names replay fields beyond the agent's own:
+`raw_next_obs` (the environment's own next observation; SAC, TD3, REDQ,
+CrossQ, TQC, ASAC, RVISAC, AVG and IQL store it), `next_action`,
+`return_to_go` and the `behaviour_*` fields (below).
 
 ### The behaviour distribution of a row
 
@@ -170,18 +210,3 @@ The fields cost `2 * action_dim + 1` floats per row. An agent refuses them
 where a row holds no single draw: with memory (replayed windows) or with
 SAC's `n_step` above 1. Each is a `None` key in the `on_target` and
 `critic_loss` batches of a run that does not store it.
-| `requires` | the capabilities it needs beyond those its phases imply (`needs()` returns them all; an extension whose needs depend on its options overrides it). |
-| `provides` | the capabilities it gives the rest of its stack: `MCPretrain` provides `phi_star`. |
-| `context` | the agent-context keys it cannot work without (`bind_to_agent`); an agent's `extension_context` lists those it binds. |
-| `pretrain_context` | the `ExtensionContext` fields its `pretrain` reads (`update`, `buffer`: `PriorData`); an agent's `pretrain_context` lists those its loop fills. |
-| `batch_keys` | per phase, the batch keys it reads beyond those every agent folding the phase passes (`reads()` returns them). |
-| `reads_step_in_episode` | the extension reads each copy's step within its episode, which the agent then counts. |
-| `reads_last_rollout` | the extension reads the agent's latest rollout (`state.last_rollout`), which an on-policy or incremental agent then keeps. |
-| `action_slot` | where in the shared collector's action stage its `action` runs, before or after the warm-up's choice. |
-
-`φ*` is a separate critic fitted to an expert's returns before training.
-`MCPretrain` fits it (it provides `phi_star`); `OnlineBC`, `CriticBlend`,
-`MCVarianceCorrection`, `ValueBox` and `PhiRefresh` read it (they require
-`phi_star`). Without `MCPretrain` in the stack they would add nothing for the
-whole run, or fail when the program is built, so the agent refuses them. `EDGEExploration` scores with `φ*` when it exists and with the
-agent's own critic otherwise, so it needs no `MCPretrain`.

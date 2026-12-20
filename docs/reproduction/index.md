@@ -10,6 +10,8 @@ AdaStop decides how many seeds the answer takes.
 - [Specifications](specs.md): every comparison's settings, written before
   its runs.
 - [Results](results.md): the verdicts, speeds and learning curves.
+- [SB3 on MuJoCo](mujoco.md): Ajax's PPO and SAC beside
+  Stable-Baselines3's on Hopper and HalfCheetah.
 - [Expert guidance](expert-guidance.md): four ways of using an expert
   against SAC alone on Pendulum, registered before they ran.
 - [Agent benchmark](benchmark.md): every agent at its defaults on

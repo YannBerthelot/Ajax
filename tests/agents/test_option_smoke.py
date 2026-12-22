@@ -160,6 +160,7 @@ OPTIONS.update(
 CNN = {"Pendulum-v1": (1, 3, 1), "fast": (1, 2, 1), "CartPole-v1": (2, 2, 1)}
 #: The switches other tests run (tests/...).
 ELSEWHERE = {
+    "ensemble_target": "agents/SAC/test_sac_ensemble_options.py",
     "replay_on_host": "buffers/test_host_replay.py",
     "replay_final_share": "agents/test_replay_final_share.py",
     "replay_obs_decimals": "buffers/test_rounded_obs.py",
@@ -204,6 +205,10 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "IBRL": (lambda: tm.IBRL(EXPERT), "SAC"),
     "LCBGatedBootstrap": (lambda: tm.LCBGatedBootstrap(EXPERT), "SAC"),
     "EDGEExploration": (exploration.EDGEExploration, "SAC"),
+    "SUNRISEExploration": (
+        lambda: exploration.SUNRISEExploration(num_candidates=4),
+        "SAC REDQ ASAC RVISAC CrossQ TQC IQL",
+    ),
     "GSDE": (lambda: exploration.GSDE(sample_freq=4), "PPO"),
     "JSRLCurriculum": (
         lambda: expert.JSRLCurriculum(episode_length=8, schedule="time"),
@@ -261,7 +266,7 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     ),
 }
 ACTING = {"ValueBox", "EDGEExploration", "JSRLCurriculum", "ResidualPolicy"}
-ACTING.add("EpsilonGreedyPresample")
+ACTING.update({"EpsilonGreedyPresample", "SUNRISEExploration"})
 PHI_STAR = (
     "OnlineBC ValueBox CriticBlend MCVarianceCorrection PhiRefresh EDGEExploration"
 )
@@ -345,6 +350,14 @@ EXCLUSIVE = [
     ({"RLPD"}, {"RetainedDemonstrations"}),
     # The actor's mean is not what a residual executes (check_stack).
     ({"EpsilonGreedyPresample"}, {"ResidualPolicy"}),
+    # SUNRISE executes the policy's own samples, the only chooser of its
+    # slot (check_stack).
+    (
+        {"SUNRISEExploration"},
+        {"ResidualPolicy", "EDGEExploration", "JSRLCurriculum", "IBRL"}.union(
+            {"EpsilonGreedyPresample", "BumplessTracking"}
+        ),
+    ),
     # Cal-QL is CQL's term with a floor: a stack holds one of them.
     ({"ConservativeQ"}, {"CalQL"}),
     ({"AdversarialReward"}, {"fast", "CartPole-v1"}),

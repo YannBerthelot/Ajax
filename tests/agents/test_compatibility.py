@@ -174,6 +174,7 @@ GAPS: dict[str, dict[str, str]] = {
             ("EDGEExploration", "EpsilonGreedyPresample"),
             "TDMPC2 DreamerV3 TDMPC2MultiTask",
         ),
+        "SUNRISEExploration": "TDMPC2 TDMPC2MultiTask",
         "BellmanPretrain": "TDMPC2 TDMPC2MultiTask",
         **dict.fromkeys(
             "CloningPretrain ImitationLoss".split(),

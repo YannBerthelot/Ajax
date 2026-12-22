@@ -239,6 +239,7 @@ given an `expert_policy`.
 | Extension | What it does | Phases | Works with |
 | --- | --- | --- | --- |
 | `EDGEExploration` | Lets the expert act in place of the policy, step by step, as its `gate` decides: by default with probability `fixed_prob`, fading out over `decay_frac` of training ([details](expert-guidance.md#collection)). | `action`, `eval_metrics` | the off-policy actor-critics, DAgger and UDRL, with an expert and continuous actions |
+| `SUNRISEExploration` | SUNRISE's upper-confidence action choice (Lee et al., 2021): after the warm-up, executes the best of `num_candidates` policy samples by the critics' mean plus `ucb_lambda` times their standard deviation ([details](../algorithms/sac.md#ensemble-options)). | `action` | SAC, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL |
 | `GSDE` | Generalized state-dependent exploration (Raffin et al., 2021), as stable-baselines3's `use_sde=True`: the actor's noise is its last hidden layer times a learned random matrix, each env's matrix redrawn every `sample_freq` steps of a rollout and at its start ([details](../api/extensions.md#ajax.extensions.exploration.GSDE)). | `network_settings`, `action_noise_key`, `post_update` | PPO, APO and REINFORCE, with continuous actions |
 
 **Changing the critic's target** (`ajax.extensions.target_mods`)

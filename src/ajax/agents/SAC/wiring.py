@@ -8,8 +8,10 @@ gives each default's source.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Optional
+from types import MappingProxyType
+from typing import Any, ClassVar, Optional
 
 import jax
 import jax.numpy as jnp
@@ -29,11 +31,15 @@ from ajax.agents.families import (
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 from ajax.buffers.utils import BEHAVIOUR_FIELDS, get_buffer
-from ajax.state import LoadedTrainState
+from ajax.random_keys import derive_key
+from ajax.state import LoadedTrainState, network_variables
 from ajax.types import BufferType
 
 #: The reference's initialiser of every kernel, Glorot-uniform.
 GLOROT = "xavier_uniform"
+
+#: What SAC's critics may bootstrap from (SAC.ensemble_target).
+ENSEMBLE_TARGETS = ("min", "mean", "own")
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -85,6 +91,16 @@ class SACWiring(
         {"raw_next_obs", "return_to_go"}
     ).union(BEHAVIOUR_FIELDS)
 
+    #: Declared by a base, refused here (ActorCritic.unsweepable).
+    unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "critic_prior_scale": (
+                "a Python branch reads it while the program is built (0 builds"
+                " no prior)."
+            ),
+        }
+    )
+
     def sweepable_fields(self: Any) -> frozenset[str]:
         # An n-step replay sums its rewards with the gamma it was built with.
         fields = super().sweepable_fields()
@@ -124,6 +140,29 @@ class SACWiring(
         return self.learning_starts
 
     # -- How the options reach the networks and optimisers -------------------
+    def build_networks(self: Any, key: jax.Array, context: Any) -> tuple:
+        """A squashed Gaussian actor and num_critics Q critics, from key."""
+        return context.make_actor_critic(
+            key,
+            continuous=True,
+            action_value=True,
+            squash=True,
+            num_critics=self.num_critics,
+        )
+
+    def with_critic_prior(
+        self: Any, critic_state: LoadedTrainState, key: jax.Array, context: Any
+    ) -> LoadedTrainState:
+        """critic_state with its randomized prior (critic_prior_scale): the
+        variables of critics built as critic_state's on key's critic_prior
+        branch, which leaves every other draw of key as it was, each
+        member's its own."""
+        _, prior = self.build_networks(derive_key(key, "critic_prior"), context)
+        return critic_state.replace(
+            prior_variables=network_variables(prior, prior.params),
+            prior_scale=self.critic_prior_scale,
+        )
+
     def actor_critic_args(self: Any) -> dict[str, Any]:
         """The reference's initialisation: Glorot-uniform kernels and zero
         biases in both networks. The reference draws the mean and the log-std
@@ -159,6 +198,34 @@ class SACWiring(
                 "SAC's n_step folds windows of feedforward rows: a run with"
                 " memory replays windows of its own, so it takes n_step=1."
             )
+        if self.ensemble_target not in ENSEMBLE_TARGETS:
+            raise ValueError(
+                f"SAC's ensemble_target is one of {ENSEMBLE_TARGETS}, got"
+                f" {self.ensemble_target!r}."
+            )
+        if self.critic_prior_scale < 0:
+            raise ValueError(
+                "SAC's critic_prior_scale is at least 0, got"
+                f" {self.critic_prior_scale}."
+            )
+        if self.critic_prior_scale and self.memory is not None:
+            raise ValueError(
+                "SAC's critic prior (critic_prior_scale) is read by a"
+                " feedforward critic only; this run has memory."
+            )
+        if self.ensemble_target == "own":
+            reading = [
+                extension.name
+                for extension in self.extensions
+                if extension.implemented_phases().intersection(
+                    {"on_target", "critic_loss", "critic_objective"}
+                )
+            ]
+            if reading:
+                raise ValueError(
+                    f"{reading} read or replace one target per row, which"
+                    " SAC's ensemble_target='own' gives each critic apart."
+                )
 
 
 # -- State and logged metrics -------------------------------------------------

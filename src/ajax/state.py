@@ -281,6 +281,14 @@ class LoadedTrainState(TrainState):
     # so that acting reads the network as the critic left it. None for a
     # network with its own encoder.
     shared_params: Optional[flax.core.FrozenDict] = None
+    # A critic's randomized prior (Osband, Aslanides and Cassirer, NeurIPS
+    # 2018): the variables of a network of the critic's architecture, each
+    # member initialised apart, whose values times prior_scale every pass
+    # adds to the critic's, at its params and at its target params alike
+    # (networks.values.predict_value). The optimiser never steps them, and
+    # the target's Polyak average never reads them. None: no prior.
+    prior_variables: Optional[flax.core.FrozenDict] = None
+    prior_scale: float = struct.field(pytree_node=False, default=0.0)
 
     def soft_update(self, tau):
         new_target_params = optax.incremental_update(

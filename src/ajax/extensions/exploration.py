@@ -38,6 +38,7 @@ from flax import struct
 from ajax.agents.recurrent import actor_dist, q_values
 from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
 from ajax.networks.networks import phi_star_critic_state, predict_value
+from ajax.random_keys import split_by_index
 from ajax.schedule import progress
 
 
@@ -589,7 +590,7 @@ class SUNRISEExploration(Extension):
             raise ValueError("SUNRISEExploration scores feedforward networks only.")
         observations = obs["observations"]
         policy = actor_dist(actor_state, actor_state.params, observations)
-        keys = jax.random.split(rng, self.num_candidates)
+        keys = split_by_index(rng, self.num_candidates)
         candidates = jax.vmap(lambda key: policy.sample(seed=key))(keys)
         values = jax.vmap(
             lambda actions: q_values(

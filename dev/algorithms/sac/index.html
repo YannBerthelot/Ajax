@@ -1288,6 +1288,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ensemble-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensemble options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#notes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3268,6 +3279,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ensemble-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensemble options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#notes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3559,6 +3581,16 @@ lists every argument.</p>
 <td>critics; the target takes their minimum</td>
 </tr>
 <tr>
+<td><code>ensemble_target</code></td>
+<td><code>"min"</code></td>
+<td>what each critic bootstraps from: the members' minimum, their mean (<code>"mean"</code>, one target for all), or its own target network (<code>"own"</code>); the actor maximises the mean unless <code>"min"</code> (<a href="#ensemble-options">ensemble options</a>)</td>
+</tr>
+<tr>
+<td><code>critic_prior_scale</code></td>
+<td><code>0.0</code></td>
+<td>scale of each critic's fixed random prior network; 0 is none (<a href="#ensemble-options">ensemble options</a>)</td>
+</tr>
+<tr>
 <td><code>num_critic_updates</code></td>
 <td><code>1</code></td>
 <td>critic steps per update, on the same batch</td>
@@ -3677,6 +3709,14 @@ critic fitted on its Monte-Carlo returns, runs on SAC alone.</p>
 <td><code>n_step</code> returns, uncorrected</td>
 <td>Ajax's option, as Rainbow's (Hessel et al. 2018)</td>
 </tr>
+<tr>
+<td><code>critic_prior_scale</code></td>
+<td>Ajax's option: randomized prior functions (Osband, Aslanides and Cassirer, NeurIPS 2018)</td>
+</tr>
+<tr>
+<td><code>ensemble_target</code> <code>"mean"</code> and <code>"own"</code></td>
+<td>Ajax's options: one target from the members' mean, or each member's own</td>
+</tr>
 </tbody>
 </table>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
@@ -3694,8 +3734,45 @@ critic fitted on its Monte-Carlo returns, runs on SAC alone.</p>
 <li><strong>Ajax's own options,</strong> off by default: <code>n_step</code> returns,
   <code>policy_update_start</code> and <code>alpha_update_start</code> (the timesteps from which
   the actor and <code>alpha</code> update), a schedule as <code>target_entropy_per_dim</code>,
-  and the expert options above.</li>
+  the ensemble options below, and the expert options above.</li>
 </ul>
+<h2 id="ensemble-options">Ensemble options<a class="headerlink" href="#ensemble-options" title="Permanent link">&para;</a></h2>
+<p>Two options change how SAC's critics work as an ensemble. Both are off by
+default, and the default run is unchanged.</p>
+<ul>
+<li><strong>The target</strong> (<code>ensemble_target</code>). <code>"min"</code> is SAC's: every critic
+  regresses on <code>r + γ (min_i Q'_i(s', a') − α log π(a'|s'))</code>. <code>"mean"</code>
+  puts the members' mean in place of the minimum, one target for every
+  critic. With <code>"own"</code>, critic <code>i</code> regresses on its own target network's
+  value, <code>r + γ (Q'_i(s', a') − α log π(a'|s'))</code>, all at the same sampled
+  <code>a'</code>. Under <code>"mean"</code> and <code>"own"</code> the actor maximises the members' mean
+  instead of their minimum; the entropy term stays as in SAC. <code>"own"</code>
+  refuses the extensions that read or replace one target per row.</li>
+<li><strong>Randomized priors</strong> (<code>critic_prior_scale</code>; Osband, Aslanides and
+  Cassirer, NeurIPS 2018). Each critic gets a fixed network of its
+  architecture, initialised apart from the critic and from the other
+  members' priors. Each value the critic gives, online or in the target, is
+  its trained network's plus <code>critic_prior_scale</code> times its prior's. The
+  prior is never trained: no gradient, no optimiser state and no Polyak
+  average. Feedforward critics only.</li>
+</ul>
+<p><a href="../../api/extensions/#ajax.extensions.exploration.SUNRISEExploration"><code>SUNRISEExploration</code></a>
+adds SUNRISE's upper-confidence action choice (Lee, Laskin, Srinivas and
+Abbeel, ICML 2021) to the collection. After the warm-up it samples
+<code>num_candidates</code> actions from the policy at each observation and executes
+the one with the largest <code>mean_i Q_i + ucb_lambda · std_i Q_i</code> (ddof 1).
+SUNRISE's weighted Bellman backup is not part of it.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.exploration</span><span class="w"> </span><span class="kn">import</span> <span class="n">SUNRISEExploration</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">env_id</span><span class="o">=</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">num_critics</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">ensemble_target</span><span class="o">=</span><span class="s2">&quot;own&quot;</span><span class="p">,</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">critic_prior_scale</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">SUNRISEExploration</span><span class="p">(</span><span class="n">ucb_lambda</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">num_candidates</span><span class="o">=</span><span class="mi">10</span><span class="p">),),</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">)</span>
+</code></pre></div>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Actions.</strong> The warm-up's uniform actions cover the whole box, and the
@@ -3736,16 +3813,16 @@ Pre-Training for Efficient Online Fine-Tuning</em>, NeurIPS 2023,
 the data's Monte-Carlo returns, so that fine-tuning online does not start
 from values far too low. Both are extensions of SAC, trained with
 <a href="../../guide/training/#training-offline"><code>train_offline</code></a>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.offline</span><span class="w"> </span><span class="kn">import</span> <span class="n">CalQL</span><span class="p">,</span> <span class="n">ConservativeQ</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span>  <span class="c1"># the references&#39; policy rate</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>  <span class="c1"># online fine-tuning updates from the first step</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">ConservativeQ</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">5.0</span><span class="p">),),</span>  <span class="c1"># or CalQL(alpha=5.0)</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">)</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># state, evaluations = agent.train_offline(dataset, n_updates=1_000_000)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.offline</span><span class="w"> </span><span class="kn">import</span> <span class="n">CalQL</span><span class="p">,</span> <span class="n">ConservativeQ</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span>  <span class="c1"># the references&#39; policy rate</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>  <span class="c1"># online fine-tuning updates from the first step</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">ConservativeQ</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">5.0</span><span class="p">),),</span>  <span class="c1"># or CalQL(alpha=5.0)</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">)</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="c1"># state, evaluations = agent.train_offline(dataset, n_updates=1_000_000)</span>
 </code></pre></div>
 <p>The term is the authors' importance-sampled CQL(H)
 (<code>aviralkumar2907/CQL</code> at <code>d67dbe9</code>, <code>cql.py:234-264</code>): for each critic,
@@ -3835,9 +3912,11 @@ the other agents'.</p>
 <a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">reward_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
 <a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">fixed_alpha</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    <span class="n">num_critics</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">num_critic_updates</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    <span class="n">n_step</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a><span class="p">)</span>
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">ensemble_target</span><span class="o">=</span><span class="s2">&quot;min&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    <span class="n">critic_prior_scale</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>    <span class="n">num_critic_updates</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>    <span class="n">n_step</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -3907,11 +3986,54 @@ temperature); its loss is still computed for the logs.</p>
             <td>
               <div class="doc-md-description">
                 <p>The critics, whose minimum the targets and the actor
-read.</p>
+read (ensemble_target).</p>
               </div>
             </td>
             <td>
                   <code>2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ensemble_target</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>What each critic bootstraps from at (s', a'):
+"min", the members' minimum (SAC's); "mean", one target for
+every critic from the members' mean; "own", each critic its own
+target network's value. The actor maximises the minimum under
+"min", the members' mean otherwise. Ajax's option, for critic
+ensembles; "own" runs without the extensions that read or
+replace the target (on_target, critic_loss, critic_objective).</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;min&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>critic_prior_scale</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Each critic's randomized prior (Osband,
+Aslanides and Cassirer, NeurIPS 2018): a fixed network of the
+critic's architecture, each member initialised apart, whose
+values times this scale are added to the critic's, online and
+in the target alike. The prior is never trained. 0: no prior.
+Ajax's option; a feedforward critic only.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.0</code>
             </td>
           </tr>
           <tr class="doc-section-item">

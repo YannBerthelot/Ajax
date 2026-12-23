@@ -5368,6 +5368,45 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.SUNRISEExploration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SUNRISEExploration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="SUNRISEExploration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.SUNRISEExploration.check_stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.SUNRISEExploration.action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        action
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.exploration.GSDEState" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5565,6 +5604,17 @@
     <span class="md-ellipsis">
       
         edge_thompson_gate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.upper_confidence_choice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        upper_confidence_choice
       
     </span>
   </a>
@@ -9283,6 +9333,45 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.SUNRISEExploration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SUNRISEExploration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="SUNRISEExploration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.SUNRISEExploration.check_stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.SUNRISEExploration.action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        action
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.exploration.GSDEState" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9480,6 +9569,17 @@
     <span class="md-ellipsis">
       
         edge_thompson_gate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.exploration.upper_confidence_choice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        upper_confidence_choice
       
     </span>
   </a>
@@ -17416,6 +17516,10 @@ that decays over training. EDGEExploration selects one of six gates with
 gate: "fixed", "argmax" and "boltzmann" (value-gap gates) or "lcb",
 "argmax_lcb" and "thompson" (quality-aware gates); the gate maths are the
 functions below.</p>
+<p>SUNRISE (Lee, Laskin, Srinivas and Abbeel, ICML 2021) acts with an upper
+confidence bound over the critic ensemble: SUNRISEExploration executes the
+best of a few candidate actions by the members' mean plus a multiple of
+their spread. SUNRISE's weighted Bellman backup is not part of it.</p>
 <p>The action stage (ajax.environments.action_stage) hands the gate the
 step's quantities (post_warmup_action, expert_action, observations, ...)
 as a dict through the obs argument, as the batch dict of the on_target and
@@ -17601,6 +17705,164 @@ with the agent's live critic.</p>
 
         <p>The fraction of envs an expert drove on the last collection step,
 and the gate's schedule at the collector's timestep.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.extensions.exploration.SUNRISEExploration" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">SUNRISEExploration</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#ajax.extensions.exploration.SUNRISEExploration" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">SUNRISEExploration</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">ucb_lambda</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">num_candidates</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">&quot;sunrise_exploration&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="Extension (ajax.extensions.base.Extension)" href="#ajax.extensions.base.Extension">Extension</a></code></p>
+
+
+
+        <p>SUNRISE's upper-confidence action choice during collection (Lee,
+Laskin, Srinivas and Abbeel, ICML 2021, Section 4.3): after the
+warm-up, each step samples num_candidates actions from the policy at
+each env's observation and executes the one maximising
+mean_i Q_i(s, a) + ucb_lambda std_i Q_i(s, a) over the critic ensemble,
+at its live parameters (its prior included, where it has one).</p>
+<p>SUNRISE draws one candidate from each member of its ensemble of
+policies; an agent here has one policy, so the candidates are its
+samples. The weighted Bellman backup is not implemented. The warm-up's
+steps, the replay's rows and evaluation (the policy's mean action) are
+as without it; the replay stores the executed candidate.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>ucb_lambda</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The spread's multiple in the score.</p>
+              </div>
+            </td>
+            <td>
+                  <code>1.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>num_candidates</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The policy's samples scored at each step.</p>
+              </div>
+            </td>
+            <td>
+                  <code>10</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.exploration.SUNRISEExploration.check_stack" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_stack</span>
+
+
+<a href="#ajax.extensions.exploration.SUNRISEExploration.check_stack" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_stack</span><span class="p">(</span><span class="n">stack</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Refuse what changes the action between the policy and the env (a
+residual policy, gain mode), which the scored candidates would
+skip, and another chooser in its slot, which one of the two would
+silently override.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.exploration.SUNRISEExploration.action" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">action</span>
+
+
+<a href="#ajax.extensions.exploration.SUNRISEExploration.action" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">action</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">obs</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The best of num_candidates policy samples at obs["observations"]
+(the actor's and the critics' input), drawn on rng, its own key.</p>
 
 
     </div>
@@ -18124,6 +18386,29 @@ never sees policy actions in its updates -&gt; Q for policy actions
 stays stale -&gt; the gate can never flip even if the policy improves).
 Set carefully on brittle envs: too high crashes the agent, too low
 starves the policy of evaluation data. ~0.001-0.05 is a sane range.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.extensions.exploration.upper_confidence_choice" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">upper_confidence_choice</span>
+
+
+<a href="#ajax.extensions.exploration.upper_confidence_choice" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">upper_confidence_choice</span><span class="p">(</span><span class="n">candidates</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">ucb_lambda</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Per env, the candidate whose members' mean plus ucb_lambda times
+their standard deviation (ddof 1) is largest, the first on a tie.</p>
+<p>candidates: (n, n_envs, action_dim); values: each member's value of
+each, (n, members, n_envs, 1). Returns (n_envs, action_dim).</p>
 
 
     </div>

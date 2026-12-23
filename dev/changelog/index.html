@@ -2949,6 +2949,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#090" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3363,6 +3374,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#090" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3735,6 +3757,19 @@
 <p>Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged <code>vX.Y.Z</code> on main and published to
 PyPI as <code>ajax-rl</code>.</p>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>SAC's critics as an ensemble.</strong> Three options, off by default; the
+  default run is unchanged to the bit.</li>
+<li><code>ensemble_target</code>: <code>"min"</code> (SAC's), <code>"mean"</code> (one target from the
+    members' mean) or <code>"own"</code> (each critic bootstraps on its own target
+    network). Under <code>"mean"</code> and <code>"own"</code> the actor maximises the mean.</li>
+<li><code>critic_prior_scale</code>: each critic adds a fixed random prior network
+    times this scale, online and in the target (Osband et al., 2018).</li>
+<li><code>SUNRISEExploration</code>, an extension: SUNRISE's upper-confidence action
+    choice during collection (Lee et al., 2021), the best of a few policy
+    samples by the members' mean plus <code>ucb_lambda</code> times their spread.</li>
+</ul>
 <h2 id="090">0.9.0<a class="headerlink" href="#090" title="Permanent link">&para;</a></h2>
 <p>2026-12-19. What a user of 0.8.0 meets:</p>
 <ul>

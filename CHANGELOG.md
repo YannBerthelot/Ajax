@@ -4,6 +4,19 @@ Versions follow semantic versioning; before 1.0, a breaking change bumps
 the minor version. Each release is tagged `vX.Y.Z` on main and published to
 PyPI as `ajax-rl`.
 
+## Unreleased
+
+- **SAC's critics as an ensemble.** Three options, off by default; the
+  default run is unchanged to the bit.
+  - `ensemble_target`: `"min"` (SAC's), `"mean"` (one target from the
+    members' mean) or `"own"` (each critic bootstraps on its own target
+    network). Under `"mean"` and `"own"` the actor maximises the mean.
+  - `critic_prior_scale`: each critic adds a fixed random prior network
+    times this scale, online and in the target (Osband et al., 2018).
+  - `SUNRISEExploration`, an extension: SUNRISE's upper-confidence action
+    choice during collection (Lee et al., 2021), the best of a few policy
+    samples by the members' mean plus `ucb_lambda` times their spread.
+
 ## 0.9.0
 
 2026-12-19. What a user of 0.8.0 meets:

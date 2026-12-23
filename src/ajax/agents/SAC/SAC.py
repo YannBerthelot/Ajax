@@ -16,6 +16,11 @@ equations under it::
                                                          compute_temperature_loss
     Q_target <- tau Q + (1 - tau) Q_target                update_target_networks
 
+Two options change the ensemble: ensemble_target replaces the minimum,
+in the target by the members' mean or each critic's own value, in the
+actor's loss by the mean; critic_prior_scale adds a fixed random prior to
+each critic, online and in the target (Osband et al., 2018).
+
 The actor's and the temperature's steps are kept from their starts
 (policy_update_start, alpha_update_start). The steps follow one another:
 the actor reads the stepped critics, the temperature a fresh sample of the
@@ -82,7 +87,20 @@ class SAC(SACWiring):
         fixed_alpha: Keep the temperature at alpha_init (SAC v1's fixed
             temperature); its loss is still computed for the logs.
         num_critics: The critics, whose minimum the targets and the actor
-            read.
+            read (ensemble_target).
+        ensemble_target: What each critic bootstraps from at (s', a'):
+            "min", the members' minimum (SAC's); "mean", one target for
+            every critic from the members' mean; "own", each critic its own
+            target network's value. The actor maximises the minimum under
+            "min", the members' mean otherwise. Ajax's option, for critic
+            ensembles; "own" runs without the extensions that read or
+            replace the target (on_target, critic_loss, critic_objective).
+        critic_prior_scale: Each critic's randomized prior (Osband,
+            Aslanides and Cassirer, NeurIPS 2018): a fixed network of the
+            critic's architecture, each member initialised apart, whose
+            values times this scale are added to the critic's, online and
+            in the target alike. The prior is never trained. 0: no prior.
+            Ajax's option; a feedforward critic only.
         num_critic_updates: The critic steps of each update, all on the
             same replay batch (REDQ's steps each sample a fresh one).
         n_step: The rewards each target sums before it bootstraps, with
@@ -105,6 +123,8 @@ class SAC(SACWiring):
     reward_scale: float = 1.0
     fixed_alpha: bool = False
     num_critics: int = 2
+    ensemble_target: str = "min"
+    critic_prior_scale: float = 0.0
     num_critic_updates: int = 1
     n_step: int = 1
     buffer_size: int = int(1e6)
@@ -121,13 +141,9 @@ class SAC(SACWiring):
         training_key, init_key, collector_key, _, evaluation_key = jax.random.split(
             key, 5
         )
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=True,
-            action_value=True,
-            squash=True,
-            num_critics=self.num_critics,
-        )
+        actor_state, critic_state = self.build_networks(init_key, context)
+        if self.critic_prior_scale:
+            critic_state = self.with_critic_prior(critic_state, init_key, context)
         collector_state = context.make_collector(
             collector_key, include_seam=self.n_step > 1
         )
@@ -239,6 +255,7 @@ class SAC(SACWiring):
             reward_scale=self.reward_scale,
             map_next_actions=to_executed.at_next_obs,
             carries=carries,
+            ensemble_target=self.ensemble_target,
         )
 
         objective = update_steps.bind_critic_objective(
@@ -317,6 +334,7 @@ class SAC(SACWiring):
                 alpha,
                 actor_key,
                 carries,
+                q_reduce=jnp.min if self.ensemble_target == "min" else jnp.mean,
                 map_actions=to_executed.at_obs,
             )
             aux = PolicyAuxiliaries(
@@ -382,6 +400,7 @@ def compute_td_target(
     reward_scale: float = 1.0,
     map_next_actions: Callable[[jax.Array], jax.Array] = leave_unchanged,
     carries: Optional[RecurrentCarries] = None,
+    ensemble_target: str = "min",
 ) -> tuple[jax.Array, jax.Array, jax.Array]:
     """SAC's Bellman target r + gamma (1 - d)(min_i Q_target_i(s', a') -
     alpha log pi(a'|s')), a' ~ pi(.|s'), no gradient flowing back through
@@ -395,7 +414,9 @@ def compute_td_target(
     (ajax.controller.executed_action_maps): the bootstrap is queried where
     the critic was trained, clip(a_expert(s') + scale * pi(s'), -1, 1).
     Without it the target Q is out of distribution and training diverges.
-    The carries are set for sequence replay alone.
+    The carries are set for sequence replay alone. ensemble_target
+    replaces the minimum (bootstrap_value): with "own" the target and the
+    bootstrapped value hold one row per critic, on the leading axis.
     """
     sample_key, _ = jax.random.split(key)
     next_actions, log_probs = sample_next_actions(
@@ -409,12 +430,24 @@ def compute_td_target(
         carries,
         bootstrap=True,
     )
-    min_q_target = jnp.min(q_targets, axis=0, keepdims=False)
+    next_q = bootstrap_value(q_targets, ensemble_target)
     target = compute_soft_bellman_target(
-        min_q_target, log_probs, rewards, dones, gamma, alpha, reward_scale
+        next_q, log_probs, rewards, dones, gamma, alpha, reward_scale
     )
-    next_values = jax.lax.stop_gradient(min_q_target - alpha * log_probs)
+    next_values = jax.lax.stop_gradient(next_q - alpha * log_probs)
     return jax.lax.stop_gradient(target), next_actions, next_values
+
+
+def bootstrap_value(q_targets: jax.Array, ensemble_target: str) -> jax.Array:
+    """The target critics' values at (s', a'), members first, reduced to what
+    the critics bootstrap from: their minimum ("min", SAC's), their mean, one
+    value for all ("mean"), or each member's own ("own", the members kept on
+    the leading axis)."""
+    if ensemble_target == "own":
+        return q_targets
+    if ensemble_target == "mean":
+        return jnp.mean(q_targets, axis=0)
+    return jnp.min(q_targets, axis=0, keepdims=False)
 
 
 def compute_soft_bellman_target(

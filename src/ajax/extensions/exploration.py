@@ -11,6 +11,11 @@ gate: "fixed", "argmax" and "boltzmann" (value-gap gates) or "lcb",
 "argmax_lcb" and "thompson" (quality-aware gates); the gate maths are the
 functions below.
 
+SUNRISE (Lee, Laskin, Srinivas and Abbeel, ICML 2021) acts with an upper
+confidence bound over the critic ensemble: SUNRISEExploration executes the
+best of a few candidate actions by the members' mean plus a multiple of
+their spread. SUNRISE's weighted Bellman backup is not part of it.
+
 The action stage (ajax.environments.action_stage) hands the gate the
 step's quantities (post_warmup_action, expert_action, observations, ...)
 as a dict through the obs argument, as the batch dict of the on_target and
@@ -30,8 +35,10 @@ import jax
 import jax.numpy as jnp
 from flax import struct
 
+from ajax.agents.recurrent import actor_dist, q_values
 from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
 from ajax.networks.networks import phi_star_critic_state, predict_value
+from ajax.random_keys import split_by_index
 from ajax.schedule import progress
 
 
@@ -496,6 +503,103 @@ class EDGEExploration(Extension):
         return metrics
 
 
+def upper_confidence_choice(
+    candidates: jax.Array, values: jax.Array, ucb_lambda: Any
+) -> jax.Array:
+    """Per env, the candidate whose members' mean plus ucb_lambda times
+    their standard deviation (ddof 1) is largest, the first on a tie.
+
+    candidates: (n, n_envs, action_dim); values: each member's value of
+    each, (n, members, n_envs, 1). Returns (n_envs, action_dim)."""
+    scores = values.mean(axis=1) + ucb_lambda * values.std(axis=1, ddof=1)
+    best = jnp.argmax(scores[..., 0], axis=0)
+    return candidates[best, jnp.arange(candidates.shape[1])]
+
+
+@dataclass(frozen=True)
+class SUNRISEExploration(Extension):
+    """SUNRISE's upper-confidence action choice during collection (Lee,
+    Laskin, Srinivas and Abbeel, ICML 2021, Section 4.3): after the
+    warm-up, each step samples num_candidates actions from the policy at
+    each env's observation and executes the one maximising
+    mean_i Q_i(s, a) + ucb_lambda std_i Q_i(s, a) over the critic ensemble,
+    at its live parameters (its prior included, where it has one).
+
+    SUNRISE draws one candidate from each member of its ensemble of
+    policies; an agent here has one policy, so the candidates are its
+    samples. The weighted Bellman backup is not implemented. The warm-up's
+    steps, the replay's rows and evaluation (the policy's mean action) are
+    as without it; the replay stores the executed candidate.
+
+    Args:
+        ucb_lambda: The spread's multiple in the score.
+        num_candidates: The policy's samples scored at each step.
+    """
+
+    ucb_lambda: float = 1.0
+    num_candidates: int = 10
+    name: str = "sunrise_exploration"
+    requires: ClassVar[frozenset[str]] = frozenset(
+        {"actor", "policy_density", "q_critic", "critic_ensemble", "continuous_actions"}
+    )
+    # In the pre-warm-up slot, the stage keeps the warm-up's own steps.
+    action_slot: ClassVar[str] = "pre_warmup"
+
+    def __post_init__(self):
+        if self.num_candidates < 1:
+            raise ValueError(
+                "SUNRISEExploration.num_candidates is at least 1, got"
+                f" {self.num_candidates}."
+            )
+
+    def check_stack(self, stack: Any) -> None:
+        """Refuse what changes the action between the policy and the env (a
+        residual policy, gain mode), which the scored candidates would
+        skip, and another chooser in its slot, which one of the two would
+        silently override."""
+        for other in stack:
+            if other is self:
+                continue
+            phases = other.implemented_phases()
+            if phases.intersection({"transform_action", "actuate"}) or (
+                "action" in phases
+                and getattr(other, "action_slot", None) == self.action_slot
+            ):
+                raise ValueError(
+                    f"SUNRISEExploration executes the policy's samples, and"
+                    f" cannot run beside {other.name}."
+                )
+
+    def action(
+        self,
+        agent_state: Any,
+        ext_state: Any,
+        obs: Any,
+        rng: jax.Array,
+        context: ExtensionContext,
+    ) -> jax.Array:
+        """The best of num_candidates policy samples at obs["observations"]
+        (the actor's and the critics' input), drawn on rng, its own key."""
+        del ext_state, context
+        actor_state = agent_state.actor_state
+        critic_state = agent_state.critic_state
+        if (
+            actor_state.hidden_state is not None
+            or critic_state.hidden_state is not None
+        ):
+            raise ValueError("SUNRISEExploration scores feedforward networks only.")
+        observations = obs["observations"]
+        policy = actor_dist(actor_state, actor_state.params, observations)
+        keys = split_by_index(rng, self.num_candidates)
+        candidates = jax.vmap(lambda key: policy.sample(seed=key))(keys)
+        values = jax.vmap(
+            lambda actions: q_values(
+                critic_state, critic_state.params, observations, actions
+            )
+        )(candidates)
+        return upper_confidence_choice(candidates, values, self.ucb_lambda)
+
+
 @struct.dataclass
 class GSDEState:
     """The current exploration period's noise: the key its matrices are
@@ -566,4 +670,10 @@ class GSDE(Extension):
         return jax.random.fold_in(ext_state.key, period)
 
 
-__all__ = ["GSDE", "EDGEExploration", "GSDEState"]
+__all__ = [
+    "GSDE",
+    "EDGEExploration",
+    "GSDEState",
+    "SUNRISEExploration",
+    "upper_confidence_choice",
+]

@@ -122,10 +122,19 @@ def predict_value(
     units (TD3's, in the env's). ``quantiles``: a distributional critic's
     quantiles (last axis) in place of their mean, the value."""
     x = critic_input(critic_state, x)
-    variables = network_variables(critic_state, critic_params)
-    if quantiles:
-        return critic_state.apply_fn(variables, x, method="quantiles")
-    return critic_state.apply_fn(variables, x)
+
+    def apply(variables: Any) -> jax.Array:
+        if quantiles:
+            return critic_state.apply_fn(variables, x, method="quantiles")
+        return critic_state.apply_fn(variables, x)
+
+    values = apply(network_variables(critic_state, critic_params))
+    prior = getattr(critic_state, "prior_variables", None)
+    if prior is None:
+        return values
+    # The prior is fixed: no gradient reaches it, whichever params are read.
+    prior_values = apply(jax.lax.stop_gradient(prior))
+    return values + critic_state.prior_scale * prior_values
 
 
 def get_policy_updating_batch_statistics(

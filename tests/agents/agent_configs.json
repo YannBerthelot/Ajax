@@ -917,6 +917,8 @@
     "relu"
    ],
    "critic_learning_rate": 0.0003,
+   "critic_prior_scale": 0.0,
+   "ensemble_target": "min",
    "env_id": "fast",
    "env_params": null,
    "episode_length": null,

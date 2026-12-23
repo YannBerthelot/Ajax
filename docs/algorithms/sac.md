@@ -74,6 +74,8 @@ lists every argument.
 | `fixed_alpha` | `False` | keep `alpha` at `alpha_init` |
 | `target_entropy_per_dim` | `-1.0` | target entropy per action dimension: a number, or a schedule of the timestep |
 | `num_critics` | `2` | critics; the target takes their minimum |
+| `ensemble_target` | `"min"` | what each critic bootstraps from: the members' minimum, their mean (`"mean"`, one target for all), or its own target network (`"own"`); the actor maximises the mean unless `"min"` ([ensemble options](#ensemble-options)) |
+| `critic_prior_scale` | `0.0` | scale of each critic's fixed random prior network; 0 is none ([ensemble options](#ensemble-options)) |
 | `num_critic_updates` | `1` | critic steps per update, on the same batch |
 | `gradient_steps`, `gradient_steps_repeat` | `1`, `"update"` | updates per iteration, each on its own batch; `"critic"` steps the actor and the temperature once ([Training](../guide/training.md#gradient-steps)) |
 | `n_step` | `1` | rewards each target sums before it bootstraps |
@@ -114,6 +116,8 @@ Where each default comes from. Unless noted, paths are in
 | Adam's epsilon `1e-8` | TensorFlow's default, kept by `softlearning/algorithms/sac.py:236-244, :318-324`; torch's in Ni et al.'s `pomdp-baselines` `e7c19c3`, `policy_rnn.py:75, :93` |
 | With `memory=`: the critics' squared errors summed, the temperature stepping `alpha` on the actor loss's own log-probabilities | `pomdp-baselines` `policy_rnn.py:171-178, :180-216`, `policies/rl/sac.py:38-47` |
 | `n_step` returns, uncorrected | Ajax's option, as Rainbow's (Hessel et al. 2018) |
+| `critic_prior_scale` | Ajax's option: randomized prior functions (Osband, Aslanides and Cassirer, NeurIPS 2018) |
+| `ensemble_target` `"mean"` and `"own"` | Ajax's options: one target from the members' mean, or each member's own |
 
 ## Differences from the reference
 
@@ -130,7 +134,48 @@ Where each default comes from. Unless noted, paths are in
 - **Ajax's own options,** off by default: `n_step` returns,
   `policy_update_start` and `alpha_update_start` (the timesteps from which
   the actor and `alpha` update), a schedule as `target_entropy_per_dim`,
-  and the expert options above.
+  the ensemble options below, and the expert options above.
+
+## Ensemble options
+
+Two options change how SAC's critics work as an ensemble. Both are off by
+default, and the default run is unchanged.
+
+- **The target** (`ensemble_target`). `"min"` is SAC's: every critic
+  regresses on `r + γ (min_i Q'_i(s', a') − α log π(a'|s'))`. `"mean"`
+  puts the members' mean in place of the minimum, one target for every
+  critic. With `"own"`, critic `i` regresses on its own target network's
+  value, `r + γ (Q'_i(s', a') − α log π(a'|s'))`, all at the same sampled
+  `a'`. Under `"mean"` and `"own"` the actor maximises the members' mean
+  instead of their minimum; the entropy term stays as in SAC. `"own"`
+  refuses the extensions that read or replace one target per row.
+- **Randomized priors** (`critic_prior_scale`; Osband, Aslanides and
+  Cassirer, NeurIPS 2018). Each critic gets a fixed network of its
+  architecture, initialised apart from the critic and from the other
+  members' priors. Each value the critic gives, online or in the target, is
+  its trained network's plus `critic_prior_scale` times its prior's. The
+  prior is never trained: no gradient, no optimiser state and no Polyak
+  average. Feedforward critics only.
+
+[`SUNRISEExploration`](../api/extensions.md#ajax.extensions.exploration.SUNRISEExploration)
+adds SUNRISE's upper-confidence action choice (Lee, Laskin, Srinivas and
+Abbeel, ICML 2021) to the collection. After the warm-up it samples
+`num_candidates` actions from the policy at each observation and executes
+the one with the largest `mean_i Q_i + ucb_lambda · std_i Q_i` (ddof 1).
+SUNRISE's weighted Bellman backup is not part of it.
+
+```python
+from ajax import SAC
+from ajax.extensions.exploration import SUNRISEExploration
+
+agent = SAC(
+    env_id="Pendulum-v1",
+    num_critics=10,
+    ensemble_target="own",
+    critic_prior_scale=3.0,
+    extensions=(SUNRISEExploration(ucb_lambda=1.0, num_candidates=10),),
+)
+```
 
 ## Notes
 

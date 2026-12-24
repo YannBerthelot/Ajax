@@ -162,6 +162,44 @@ def test_pieces_are_timed_again_once_updates_start():
     assert after[0] == 16 and set(after[1:-1]) == {4}
 
 
+def piece_taking(stop: StopRequest, clock: TickClock, ticks: int, seconds: float):
+    """A piece of ``ticks`` ticks that ``seconds`` of the clock pass in;
+    whether the stop asks to stop after it."""
+    stop.begin()
+    clock.now += seconds
+    return stop.trained(jnp.zeros(()), ticks)
+
+
+def test_a_call_resumed_after_a_save_trains_before_its_next_save():
+    """Catches a save timer counting a call's compile as training. After a
+    save the run goes on in a new train call, which compiles again: 250
+    packed SAC Hopper runs on bob compiled for 15 min, past checkpoint_every,
+    so each call trained one tick and saved (68 times in 19 h, 12-23)."""
+    clock = TickClock(tick_seconds=0.0)
+    stop = StopRequest(save_every=60.0, piece=4, clock=clock)
+    for _call in range(2):
+        stop.plan([64])
+        assert not piece_taking(stop, clock, 4, seconds=900.0)  # compiles
+        stops = [piece_taking(stop, clock, 4, seconds=20.0) for _ in range(3)]
+        assert stops == [False, False, True]  # 60 s of training, then a save
+        stop.saved()
+
+
+def test_a_call_resumed_after_a_save_keeps_its_piece_length():
+    """Catches a new call's first piece, compiled again, timed as training:
+    the compile's minutes shrank the piece to one tick (250 packed SAC
+    Hopper runs, bob, 12-23), each piece then a program call of its own."""
+    clock = TickClock(tick_seconds=0.0)
+    stop = StopRequest(piece_seconds=1.0, piece=8, clock=clock)
+    stop.plan([64])
+    piece_taking(stop, clock, 8, seconds=30.0)  # compiles
+    piece_taking(stop, clock, 8, seconds=1.0)
+    stop.saved()
+    stop.plan([64])  # the call resumed after the save compiles again
+    piece_taking(stop, clock, 8, seconds=30.0)
+    assert stop.piece == 8
+
+
 def test_a_second_signal_stops_at_once_and_the_handlers_come_back():
     """Catches a handler that swallows every signal (a hung job labd must
     kill) or that stays installed after train returns."""

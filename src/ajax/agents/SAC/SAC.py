@@ -69,6 +69,7 @@ from ajax.agents.temperature import (
 from ajax.controller import leave_unchanged
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import latent
+from ajax.networks.ensembles import bootstrap_value as bootstrap_value
 from ajax.random_keys import split_by_index
 from ajax.state import LoadedTrainState, Transition
 from ajax.types import Architecture
@@ -415,8 +416,9 @@ def compute_td_target(
     the critic was trained, clip(a_expert(s') + scale * pi(s'), -1, 1).
     Without it the target Q is out of distribution and training diverges.
     The carries are set for sequence replay alone. ensemble_target
-    replaces the minimum (bootstrap_value): with "own" the target and the
-    bootstrapped value hold one row per critic, on the leading axis.
+    replaces the minimum (ajax.networks.ensembles.bootstrap_value): with
+    "own" the target and the bootstrapped value hold one row per critic, on
+    the leading axis.
     """
     sample_key, _ = jax.random.split(key)
     next_actions, log_probs = sample_next_actions(
@@ -436,18 +438,6 @@ def compute_td_target(
     )
     next_values = jax.lax.stop_gradient(next_q - alpha * log_probs)
     return jax.lax.stop_gradient(target), next_actions, next_values
-
-
-def bootstrap_value(q_targets: jax.Array, ensemble_target: str) -> jax.Array:
-    """The target critics' values at (s', a'), members first, reduced to what
-    the critics bootstrap from: their minimum ("min", SAC's), their mean, one
-    value for all ("mean"), or each member's own ("own", the members kept on
-    the leading axis)."""
-    if ensemble_target == "own":
-        return q_targets
-    if ensemble_target == "mean":
-        return jnp.mean(q_targets, axis=0)
-    return jnp.min(q_targets, axis=0, keepdims=False)
 
 
 def compute_soft_bellman_target(

@@ -31,15 +31,13 @@ from ajax.agents.families import (
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 from ajax.buffers.utils import BEHAVIOUR_FIELDS, get_buffer
+from ajax.networks.ensembles import ENSEMBLE_TARGETS
 from ajax.random_keys import derive_key
 from ajax.state import LoadedTrainState, network_variables
 from ajax.types import BufferType
 
 #: The reference's initialiser of every kernel, Glorot-uniform.
 GLOROT = "xavier_uniform"
-
-#: What SAC's critics may bootstrap from (SAC.ensemble_target).
-ENSEMBLE_TARGETS = ("min", "mean", "own")
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

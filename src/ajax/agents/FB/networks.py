@@ -18,28 +18,55 @@ from ajax.zero_shot.networks import TaskConditionedActor
 INIT = orthogonal(1.0)
 
 
+def forward_predictor(embedding: tuple[str, ...], head: nn.Module) -> nn.Module:
+    """F's layout: the observation with the action in one embedding and with
+    the task vector in another (ajax.latent.BranchedPredictor), then head."""
+    return BranchedPredictor(
+        condition_embedding=Encoder(embedding, kernel_init=INIT),
+        action_embedding=Encoder(embedding, kernel_init=INIT),
+        trunk=Encoder((), kernel_init=INIT),
+        head=head,
+    )
+
+
+class ForwardMember(nn.Module):
+    """One member of F with embeddings of its own."""
+
+    embedding: tuple[str, ...]
+    head: tuple[str, ...]
+
+    def setup(self) -> None:
+        head = Encoder(self.head, kernel_init=INIT)
+        self.predictor = forward_predictor(self.embedding, head)
+
+    def __call__(self, obs: jax.Array, action: jax.Array, task: jax.Array) -> jax.Array:
+        return self.predictor(obs, action, task)
+
+
 class ForwardBackward(nn.Module):
     """B(s) and F(s, a, z), parameters under ``backward_map`` and
-    ``forward_map``. F reads the observation with the action in one
-    embedding and with the task vector in another
-    (ajax.latent.BranchedPredictor); its members share those embeddings and
-    each has its own layers after them (members on a leading axis)."""
+    ``forward_map``, F's members on a leading axis. Its members share F's
+    two embeddings and each has its own layers after them; with
+    ``shared_embeddings`` False each member is a whole network of its own,
+    initialised apart (B stays one, shared)."""
 
     backward_architecture: tuple[str, ...]
     embedding: tuple[str, ...]
     hidden: tuple[str, ...]
     features: int
     members: int
+    shared_embeddings: bool = True
 
     def setup(self) -> None:
         self.backward_map = Encoder(self.backward_architecture, kernel_init=INIT)
         head = (*self.hidden, str(self.features))
-        self.forward_map = BranchedPredictor(
-            condition_embedding=Encoder(self.embedding, kernel_init=INIT),
-            action_embedding=Encoder(self.embedding, kernel_init=INIT),
-            trunk=Encoder((), kernel_init=INIT),
-            head=stacked(Encoder, self.members)(head, kernel_init=INIT),
-        )
+        if self.shared_embeddings:
+            heads = stacked(Encoder, self.members)(head, kernel_init=INIT)
+            self.forward_map = forward_predictor(self.embedding, heads)
+        else:
+            self.forward_map = stacked(ForwardMember, self.members)(
+                self.embedding, head
+            )
 
     def backward(self, obs: jax.Array) -> jax.Array:
         """B(s) [..., d]."""

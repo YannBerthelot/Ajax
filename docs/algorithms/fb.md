@@ -77,7 +77,7 @@ A trained state's networks can be read on any batch, apart from training.
 | Method | Returns |
 | --- | --- |
 | `agent.backward(state, obs)` | `B(s)`, `[N, d]` |
-| `agent.forward(state, obs, actions, z)` | `F(s, a, z)` of each member, `[n_forward, N, d]`; actions in the policy's `[-1, 1]` |
+| `agent.forward(state, obs, actions, z)` | `F(s, a, z)` of each member, `[n_forward, N, d]`, its prior included ([ensemble options](#ensemble-options)); actions in the policy's `[-1, 1]` |
 | `agent.task_actions(state, obs, z)` | `π(s, z)`, `[N, action_dim]`, with no noise |
 | `agent.reward_vector(state, obs, rewards)` | `z_r = mean_i rewards_i B(obs_i)`, `[d]`, the reward's task vector, unprojected |
 | `agent.infer_task(state, obs, rewards)` | `z_r` on the sphere of radius `sqrt(d)`: the task vector the reward's policy reads |
@@ -86,7 +86,8 @@ The rewards are a state reward's values at the observations, which should
 be states drawn from the training data (ρ): a reward of reaching them, as
 the replay's next observations are. `F(s, a, z)ᵀ z_r` is then the policy
 `π_z`'s value for that reward, in the reward's units and counted from the
-next state on; the agent's own estimate takes the members' minimum. For a
+next state on; the agent's own estimate takes the members' minimum (their
+mean under `ensemble_target` `"mean"` or `"own"`). For a
 reward `c` computed at the data's states (here, how upright the pendulum
 is), a task `z` and a batch of queries:
 
@@ -116,6 +117,9 @@ its code's on DeepMind Control (`controllable_agent@5a9950b`,
 | `embedding_architecture` | `("1024", "layernorm(1e-5, two_pass=True)", "tanh", "512", "relu")` | F's and the policy's two input embeddings | G.2; `fb_modules.py:166-167` |
 | `forward_architecture`, `actor_architecture` | `("1024", "relu")` | the layers after the embeddings | G.2; `fb_modules.py:180-182, 105` |
 | `n_forward` | `2` | members of F, sharing its embeddings; the target and the policy take their minimum | Eqs. 41, 43; `fb_modules.py:180-182` |
+| `share_forward_embeddings` | `True` | whether F's members share its two embeddings; `False` makes each member a whole network of its own ([ensemble options](#ensemble-options)) | Ajax's option |
+| `ensemble_target` | `"min"` | what each member regresses on: the target members' minimum, their mean (`"mean"`), or its own target network's measure (`"own"`); the policy maximises the mean unless `"min"` | Ajax's option |
+| `forward_prior_scale` | `0.0` | scale of each member's fixed random prior network; 0 is none | Ajax's option |
 | `forward_learning_rate`, `backward_learning_rate`, `actor_learning_rate` | `1e-4` | Adam step sizes (epsilon `1e-8`, torch's) | Table 1; `fb_ddpg.py:47, 146-151` |
 | `orthonormality` | `1.0` | weight of B's orthonormality term | Table 1; `fb_ddpg.py:69` |
 | `gamma` | `0.98` | discount | Table 1 |
@@ -158,6 +162,52 @@ Each evaluation infers its task vector, `E[r B]` on the sphere, from
 `inference_samples` replay rows and their rewards
 (`ajax.zero_shot.ReplayRewardTask`), then acts with the policy's mean.
 
+## Ensemble options
+
+By default F's members share its embeddings and regress on one target,
+their minimum, so they stay close to one another. Three options, off by
+default, train them apart, so that their disagreement can be read as a
+doubt about F. The default run is unchanged.
+
+- **Separate networks** (`share_forward_embeddings=False`). Each member is
+  a whole network of F's architecture, its embeddings included, initialised
+  apart from the others.
+- **The target** (`ensemble_target`). `"min"` is the paper's: every member
+  regresses on `min_k F⁻_k(s', a', z)ᵀ B⁻(s'_j)`. `"mean"` puts the members'
+  mean in place of the minimum, one target for every member. With `"own"`,
+  member `k` regresses on its own target network's measure, `F⁻_k(s', a',
+  z)ᵀ B⁻(s'_j)`, all at the same `a'`. Under `"mean"` and `"own"` the
+  policy maximises the members' mean `F_k(s, a, z)ᵀ z` instead of their
+  minimum, as SAC's `ensemble_target` does.
+- **Randomized priors** (`forward_prior_scale`; Osband, Aslanides and
+  Cassirer, NeurIPS 2018). Each member gets a fixed network of F's
+  architecture, initialised apart from F and from the other members'
+  priors. Each output of the member, online, in the target and in
+  `agent.forward`, is its trained network's plus `forward_prior_scale`
+  times its prior's. The prior is never trained: no gradient, no optimiser
+  state and no EMA.
+
+B stays one network shared by every member. FB is identified only up to a
+rotation of its task vectors, so members read against backward maps of
+their own would disagree in different bases. An ensemble of forward maps
+with one backward map is also the design of Armengol Urpí, Vlastelica,
+Martius and Coros (RLJ, RLC 2025), who use the members' disagreement to
+explore. Conservative FB (Jeen, Bewley and Cullen, *Zero-Shot Reinforcement
+Learning from Low Quality Data*, NeurIPS 2024) makes the values pessimistic
+with a penalty instead; it is not here.
+
+```python
+from ajax import FB
+
+agent = FB(
+    "Pendulum-v1",
+    n_forward=5,
+    share_forward_embeddings=False,
+    ensemble_target="own",
+    forward_prior_scale=1.0,
+)
+```
+
 ## Differences from the reference
 
 The update follows the paper's Eqs. 41 and 43 and its code's order.
@@ -171,6 +221,9 @@ Where the paper and its code differ:
 - **Discount and inference rows.** Table 1's 0.98 and 10,000, where the
   code's default configuration has 0.99 (`pretrain.py:68`) and 5,120
   (`fb_ddpg.py:55`).
+
+Ajax's own options, off by default, train F's members apart ([ensemble
+options](#ensemble-options)).
 
 Not here: learning from pixels, goal spaces, the variants of the paper's
 ablations (the auxiliary F loss of Eq. 42, random goal mixtures, a

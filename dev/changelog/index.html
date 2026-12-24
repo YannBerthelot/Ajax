@@ -3769,6 +3769,13 @@ PyPI as <code>ajax-rl</code>.</p>
 <li><code>SUNRISEExploration</code>, an extension: SUNRISE's upper-confidence action
     choice during collection (Lee et al., 2021), the best of a few policy
     samples by the members' mean plus <code>ucb_lambda</code> times their spread.</li>
+<li><strong>Fixed: long packed runs saving checkpoints stalled.</strong> After a save,
+  <code>train(checkpoint_path=...)</code> goes on in a new call, which compiles again.
+  <code>checkpoint_every</code> counted that compile as training and timed it as a
+  piece. A run whose compile outlasted <code>checkpoint_every</code> (250 packed SAC
+  Hopper runs on Warp: 15 min) trained one tick and saved, over and over.
+  The timer now starts after a call's first piece, and that piece no longer
+  sets the piece length.</li>
 </ul>
 <h2 id="090">0.9.0<a class="headerlink" href="#090" title="Permanent link">&para;</a></h2>
 <p>2026-12-19. What a user of 0.8.0 meets:</p>

@@ -6265,8 +6265,10 @@ its result.</p>
 
         <p>When a training loop stops, and the pieces it trains in.</p>
 <p>The loop stops after a piece once a signal came (<code>signum</code>) or once
-<code>save_every</code> seconds of the clock passed since the last save
-(:meth:<code>saved</code>); <code>stopped_at</code> is then the last tick trained (None: it
+<code>save_every</code> seconds of training passed since the last save
+(:meth:<code>saved</code>), counted from the end of the call's first piece: each
+call compiles anew, for minutes when many runs are packed, and a timer
+counting that compile would save after every piece. <code>stopped_at</code> is then the last tick trained (None: it
 trained the whole call). <code>piece</code> is the piece length in ticks: chosen
 once, then kept, by the resumed calls too (stored with the state), so
 every piece of a chunk of the usual length is one program.</p>
@@ -6392,7 +6394,8 @@ after it.</p>
 
     <div class="doc doc-contents ">
 
-        <p>A save was made: the next is due save_every from now.</p>
+        <p>A save was made: the next is due save_every of training after the
+next call's first piece.</p>
 
 
     </div>

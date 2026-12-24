@@ -51,8 +51,10 @@ class StopRequest:
     """When a training loop stops, and the pieces it trains in.
 
     The loop stops after a piece once a signal came (``signum``) or once
-    ``save_every`` seconds of the clock passed since the last save
-    (:meth:`saved`); ``stopped_at`` is then the last tick trained (None: it
+    ``save_every`` seconds of training passed since the last save
+    (:meth:`saved`), counted from the end of the call's first piece: each
+    call compiles anew, for minutes when many runs are packed, and a timer
+    counting that compile would save after every piece. ``stopped_at`` is then the last tick trained (None: it
     trained the whole call). ``piece`` is the piece length in ticks: chosen
     once, then kept, by the resumed calls too (stored with the state), so
     every piece of a chunk of the usual length is one program."""
@@ -68,7 +70,8 @@ class StopRequest:
         self.piece_seconds = PIECE_SECONDS if piece_seconds is None else piece_seconds
         self.signum: Optional[int] = None
         self.stopped_at: Optional[int] = None
-        self._saved = self._started = clock()
+        self._started = clock()
+        self._saved: Optional[float] = None  # set once a call's first piece ran
         self._spacing: Optional[int] = None
         self._compiled: set[int] = set()
         #: The ticks of the call before its first update (an off-policy
@@ -81,6 +84,7 @@ class StopRequest:
         the usual one."""
         self._spacing = max(set(chunks), key=chunks.count) if chunks else None
         self._first = first
+        self._compiled = set()  # a new call: its programs compile again
 
     def pieces(self, first: int, last: int) -> Iterator[tuple[int, int]]:
         """Ticks ``first`` to ``last`` as consecutive ``(begin, end)`` pieces:
@@ -131,12 +135,15 @@ class StopRequest:
             chosen = self._choose(took / length)
             self.piece = chosen if self.piece is None else min(chosen, self.piece)
         self._compiled.add(length)
+        if self._saved is None:
+            self._saved = self.clock()
         due = self.clock() - self._saved >= self.save_every
         return self.signum is not None or due
 
     def saved(self) -> None:
-        """A save was made: the next is due save_every from now."""
-        self._saved, self.stopped_at = self.clock(), None
+        """A save was made: the next is due save_every of training after the
+        next call's first piece."""
+        self._saved, self.stopped_at = None, None
 
 
 @contextlib.contextmanager

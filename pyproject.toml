@@ -271,5 +271,5 @@ exclude_also = [
     ]
 
 [build-system]
-requires = ["uv_build>=0.11.28,<0.12"]
+requires = ["uv_build>=0.13.15,<0.14"]
 build-backend = "uv_build"

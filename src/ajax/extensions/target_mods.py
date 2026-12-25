@@ -500,8 +500,8 @@ class LCBGatedBootstrap(Extension):
         p_expert = jax.nn.sigmoid(
             (score_e - score_p) / jnp.maximum(self.lcb_temperature, 1e-6)
         )
-        # Bellman target with the LCB-gated next action. We blend the
-        # min-Q part only (entropy term stays on the policy branch since
+        # Bellman target with the LCB-gated next action. The target blends
+        # the min-Q part only (entropy term stays on the policy branch since
         # the expert is deterministic — log_prob is undefined).
         min_q_lcb = (1.0 - p_expert) * q_min_p + p_expert * q_min_e
         gap_lcb = jax.lax.stop_gradient(gamma * (1.0 - dones) * (min_q_lcb - q_min_p))

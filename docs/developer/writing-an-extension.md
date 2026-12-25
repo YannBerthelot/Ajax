@@ -267,7 +267,7 @@ context it binds, its batches and replay fields;
 | `requires` (class attribute, a frozenset) and `needs()` | the capabilities it needs beyond those its phases imply (`on_target`, `critic_loss`: `critic`; `actor_loss`: `actor`; `action`: `off_policy`; `transform_action`: `continuous_actions`) | refuses it when its run lacks one (`MissingCapability`, naming each); `needs()` returns them all and may depend on the extension's options |
 | `provides` (class attribute) | the capabilities it gives its stack | adds them to the run's: `MCPretrain` provides `phi_star`, which its readers require |
 | `context` (class attribute) | the agent-context keys it cannot work without | refuses it when its `extension_context`, the keys its `make_train` binds, lacks one (`NotWired`) |
-| `pretrain_context` (class attribute) | the `ExtensionContext` fields its `pretrain` reads (`env_args`, `update`, `buffer`) | refuses it when its loop does not fill one: its `pretrain_context` (`NotWired`) |
+| `pretrain_context` (class attribute) | the `ExtensionContext` fields its `pretrain` reads (`env_args`, `update`, `buffer`, `seed_index`) | refuses it when its loop does not fill one: its `pretrain_context` (`NotWired`) |
 | `batch_keys` (class attribute) and `reads()` | per phase, the batch keys it reads beyond those every agent folding the phase passes | refuses it when the agent's `phase_batch_keys` lacks one of them (`NotWired`) |
 | `buffer_fields` (class attribute, a frozenset) | replay fields beyond the agent's own that the extension reads, such as `raw_next_obs`, the environment's own next observation | stores them only when an extension declares them; rejects the ones it cannot store (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, AVG and IQL store `raw_next_obs`; the six with a tanh-squashed Gaussian actor store the distribution each row's action was drawn from, `behaviour_loc`, `behaviour_log_scale` and `behaviour_log_prob`, see [the extension phases](extension-phases.md#the-behaviour-distribution-of-a-row)) |
 | `expert_fields` (class attribute) and `experts()` | the fields holding an expert, written in env units, and the experts the extension calls itself | reads every expert in `expert_fields` in agent units (`ExtensionStack.with_experts`); keeps the raw observations and expert flags in replay for a run with an expert; refuses a stateful expert (one with `init_state`) that `experts()` would call without its state |
@@ -416,7 +416,9 @@ in the other phases. Adding, removing or moving another extension leaves an
 extension's keys as they were, and two extensions of one class get keys of
 their own. A `pretrain` or `post_update` running the agent's own steps,
 which draw on `agent_state.rng`, gets a key the stack lends off the agent's
-and hands back after, so no extension moves the agent's streams. For
+and hands back after, so no extension moves the agent's streams. The
+exception is `action_noise_key`, which receives the collector's step key, so
+that the policy's sample stays the agent's. For
 several draws in one phase, derive each key by a registered name
 (`ajax.random_keys.derive_key`) or by its index in a loop (`fold_index`),
 rather than split one key in a count an option can change.

@@ -301,7 +301,7 @@ class BumplessTracking(Extension):
     info["applied_action"], or the commanded action where the env gives none or
     no env is stepped (a deployed policy). A step the expert chose itself stays
     its own, its anti-windup with it, whatever the actuator made of it: that is
-    the expert the study scores, and its discrepancy is not a takeover.
+    the expert being scored, and its discrepancy is not a takeover.
     """
 
     reading_channels: tuple[int, ...]

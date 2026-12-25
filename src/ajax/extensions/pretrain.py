@@ -106,6 +106,13 @@ def _first_and_last(losses: jax.Array) -> PretrainLosses:
     return PretrainLosses(first_loss=losses[0], last_loss=losses[-1])
 
 
+def mc_rollout_steps(n_mc_steps: int, n_mc_episodes: int, n_envs: int) -> int:
+    """The steps each of n_envs environments takes in the Monte Carlo
+    pretraining rollout, so that the envs together collect about
+    n_mc_steps * n_mc_episodes transitions (at least one step each)."""
+    return max(1, (n_mc_steps * n_mc_episodes) // n_envs)
+
+
 @partial(
     jax.jit,
     static_argnames=[
@@ -149,7 +156,7 @@ def pretrain_critic_mc(
     Returns: (agent_state, frozen_expert_params, obs_batched, action_batched,
               MCPretrainAux, expert_critic_state_trained)
     """
-    n_total_steps = max(1, (n_mc_steps * n_mc_episodes) // env_args.n_envs)
+    n_total_steps = mc_rollout_steps(n_mc_steps, n_mc_episodes, env_args.n_envs)
     all_transitions = collect_experience_from_expert_policy(
         expert_policy=expert_policy,
         rng=agent_state.rng,
@@ -325,7 +332,9 @@ def refresh_phi_star(
 
     Target: r + γ * min_k Q_φ*(s′, π*(s′))  — φ* supervises its own bootstraps.
     Non-expert transitions are masked out, so the gradient comes only from
-    (s, a_expert, r, s') rows where EDGE fired the expert action.
+    rows the replay flags is_expert (ExpertWarmup, ExpertPrefill, EDGE,
+    JSRLCurriculum, ValueBox). A batch without such rows still applies the
+    optimiser's weight decay, when the optimiser has one.
     """
     buffer_state = agent_state.collector_state.buffer_state
     collector = agent_state.collector_state
@@ -597,6 +606,11 @@ class MCPretrain(Extension):
     def uses_expert_actions_as_policy_actions(self) -> bool:
         return True
 
+    def rollout_steps(self, n_envs: int) -> int:
+        """The steps each of n_envs environments takes in the pretraining
+        rollout (mc_rollout_steps)."""
+        return mc_rollout_steps(self.n_mc_steps, self.n_mc_episodes, n_envs)
+
     def bind_to_agent(self, **agent_context: Any) -> "MCPretrain":
         """Copy the agent's context (``env_args``, ``network_args``,
         ``critic_optimizer_args``, ``num_critics``, ``gamma``,
@@ -693,15 +707,6 @@ class MCPretrain(Extension):
                 expert_critic_state_trained if self.use_phi_refresh else None
             ),
         )
-        jax.debug.print(
-            "[MC pretrain] loss: {i:.4f} -> {f:.4f}  |  "
-            "Q(s,a*) mean={qm:.1f}  min={qn:.1f}  max={qx:.1f}",
-            i=mc_aux.initial_loss,
-            f=mc_aux.final_loss,
-            qm=mc_aux.q_expert_mean,
-            qn=mc_aux.q_expert_min,
-            qx=mc_aux.q_expert_max,
-        )
         if self.use_online_light:
             agent_state = pretrain_critic_online_light(
                 agent_state,
@@ -709,11 +714,6 @@ class MCPretrain(Extension):
                 mc_action_batched,
                 n_steps=self.online_light_steps,
                 lr_scale=self.online_light_lr_scale,
-            )
-            jax.debug.print(
-                "[Online critic light pretrain] done ({n} steps, lr_scale={s})",
-                n=self.online_light_steps,
-                s=self.online_light_lr_scale,
             )
         return agent_state, MCPretrainResults(
             first_loss=mc_aux.initial_loss,
@@ -876,7 +876,6 @@ class BellmanPretrain(Extension):
             update_value_fn=self.update_value_fn,
             update_target_fn=self.update_target_fn,
         )
-        jax.debug.print("[Bellman pretrain] done ({n} steps)", n=self.n_steps)
         return agent_state, _first_and_last(losses)
 
     def eval_metrics(
@@ -982,20 +981,6 @@ class PhiRefresh(Extension):
             operand=agent_state,
         )
         return new_state, ext_state
-
-
-def collect_and_store_expert_transitions(
-    expert_policy: Callable,
-    env_args: EnvironmentConfig,
-    buffer: BufferType,
-    buffer_state: Any,
-    rng: jax.Array,
-    n_steps: int,
-) -> Any:
-    """Collect n_steps expert steps per env (collect_prefill_transitions)
-    and store them in the replay (store_expert_transitions)."""
-    transitions = collect_prefill_transitions(expert_policy, env_args, rng, n_steps)
-    return store_expert_transitions(transitions, env_args, buffer, buffer_state)
 
 
 def collect_prefill_transitions(

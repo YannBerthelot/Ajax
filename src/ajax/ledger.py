@@ -96,8 +96,7 @@ def _pretraining_charge(extension: Any, n_envs: int) -> Charge:
     elif isinstance(extension, (CloningPretrain, RetainedDemonstrations)):
         steps = extension.n_steps * n_envs
     elif isinstance(extension, MCPretrain):
-        total = extension.n_mc_steps * extension.n_mc_episodes
-        steps = max(1, total // n_envs) * n_envs  # as pretrain_critic_mc rolls out
+        steps = extension.rollout_steps(n_envs) * n_envs
     elif isinstance(extension, (BellmanPretrain, EpsilonGreedyPresample)):
         steps = 0  # it updates on the replay, or keeps the statistics, alone
     else:

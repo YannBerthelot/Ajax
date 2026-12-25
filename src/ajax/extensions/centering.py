@@ -64,7 +64,14 @@ class ValueCentering(Extension):
     requires: ClassVar[frozenset[str]] = frozenset({"discounted", "one_step_target"})
 
     def reads(self) -> Mapping[str, frozenset[str]]:
-        return {"on_target": RULE_KEYS[type(self.rule)]}
+        # A subclass of a known rule reads what its parent rule reads.
+        for rule_class in type(self.rule).__mro__:
+            if rule_class in RULE_KEYS:
+                return {"on_target": RULE_KEYS[rule_class]}
+        raise ValueError(
+            "ValueCentering supports the rules RVIBatchMean, TDErrorCentering"
+            f" and ReferencePoint; got {type(self.rule).__name__}."
+        )
 
     def check_stack(self, stack: Sequence[Extension]) -> None:
         """Refuse a stack where another extension shapes the target after

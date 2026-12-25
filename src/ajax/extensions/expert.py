@@ -4,13 +4,14 @@
 * :class:`ImitationLoss`         — plain BC loss term towards the expert.
 * :class:`ResidualPolicy`        — execute ``clip(a_expert + scale·a_pi)``.
 * :class:`ExpertGains`           — the action sets the expert's gains (gain mode).
-* ExpertWarmup                  — the expert acts on a share of the warm-up steps.
+* :class:`ExpertWarmup`          — the expert acts on a share of the warm-up steps.
+* :class:`StorePolicyAction`     — the replay stores the policy's action, not the executed one.
 * :class:`JSRLCurriculum`        — jump-start RL: the expert rolls in, the learner takes over.
 * :class:`ExpertValueMetrics`    — the critic at the expert's actions, logged.
 
 Each extension carries only frozen config on ``self``; the maths are the
-functions below. The expert is SAC's ``expert_policy``: OnlineBC,
-ResidualPolicy and JSRLCurriculum read the expert action SAC computes.
+functions below. The expert is the agent's expert_policy: OnlineBC,
+ResidualPolicy and JSRLCurriculum read the expert action the agent computes.
 ImitationLoss holds its own expert, and reads the actions the agent stored
 when that expert is the agent's.
 """
@@ -134,8 +135,9 @@ def reads_stored_expert_actions(ext: Any, agent_context: dict) -> bool:
 def extension_expert_actions(ext: Any, raw_observations: Any, stored: Any) -> jax.Array:
     """The extension's expert's actions at raw_observations (a replayed
     batch's s', or the step collection acts on): the stored ones
-    (reads_stored_expert_actions), else its call on the raw observations."""
-    if ext.reads_stored_expert:
+    (reads_stored_expert_actions) where the batch has them, else its call
+    on the raw observations."""
+    if ext.reads_stored_expert and stored is not None:
         return jax.lax.stop_gradient(stored)
     return jax.lax.stop_gradient(ext.expert_policy(raw_observations))
 
@@ -147,15 +149,14 @@ class OnlineBC(Extension):
     A ``bc_coef · w(s) · ||μ_θ(s) - a_expert||²`` penalty
     (:func:`compute_online_bc_loss`) that decays to zero once the training
     fraction exceeds ``critic_warmup_frac``. It reads the actor's mean
-    action (``pi_mean``), the expert's action (``a_expert``, which SAC puts
+    action (``pi_mean``), the expert's action (``a_expert``, which the agent puts
     in its actor-loss batch) and the observations from the batch, and the
     frozen expert critic phi* with its value range
     (``expert_critic_params``, ``expert_v_min``, ``expert_v_max``) and the
     critic phi* is applied with from the agent's state, which
     :class:`MCPretrain` fits (refused without it). The expert's action is
     the agent's ``expert_policy``'s, so an agent without one refuses it
-    (``requires`` ``agent_expert``); it raises on a batch without ``a_expert`` (an
-    agent other than SAC). Until phi* exists the term is 0.
+    (``requires`` ``agent_expert``). Until phi* exists the term is 0.
     """
 
     unsweepable: ClassVar[Mapping[str, str]] = {
@@ -187,11 +188,6 @@ class OnlineBC(Extension):
         context: ExtensionContext,
     ) -> Any:
         del ext_state
-        if "a_expert" not in batch:
-            raise ValueError(
-                "OnlineBC needs the expert's action ('a_expert') in the"
-                " actor-loss batch; only SAC provides it."
-            )
         a_expert = batch["a_expert"]
         if agent_state.expert_critic_params is None or self.critic_warmup_frac <= 0:
             return 0.0
@@ -405,14 +401,6 @@ class ImitationLoss(Extension):
             bound, buffer=agent_context.get("buffer", self.buffer)
         )
 
-    def _expert_actions(self, stored: Any, raw_obs: jax.Array) -> jax.Array:
-        """The expert's actions: the stored ones where the agent keeps them
-        (the agent's own expert), else its call on the raw observations."""
-        if self.reads_stored_expert and stored is not None:
-            return jax.lax.stop_gradient(stored)
-        assert self.expert_policy is not None  # target "expert" (__post_init__)
-        return jax.lax.stop_gradient(self.expert_policy(raw_obs))
-
     def actor_loss(
         self,
         agent_state: Any,
@@ -435,7 +423,7 @@ class ImitationLoss(Extension):
         if self.target == "replay":
             a_expert = jax.lax.stop_gradient(batch["actions"])
         else:
-            a_expert = self._expert_actions(batch.get("a_expert"), obs)
+            a_expert = extension_expert_actions(self, obs, batch.get("a_expert"))
         diff = pi_mean - a_expert
         if self.alpha is not None and self.action_scale is not None:
             diff = diff * jnp.asarray(self.action_scale, diff.dtype)  # env units
@@ -489,7 +477,7 @@ class ImitationLoss(Extension):
         a_expert = (
             batch.action
             if self.target == "replay"
-            else self._expert_actions(batch.a_expert, batch.raw_obs)
+            else extension_expert_actions(self, batch.raw_obs, batch.a_expert)
         )
         keep = q_filter_weight(agent_state.critic_state, obs, a_expert, pi_mean)
         return {"imitation/q_filter_frac": keep.mean()}
@@ -1022,17 +1010,6 @@ class JSRLCurriculum(Extension):
         return metrics
 
 
-__all__ = [
-    "ExpertGains",
-    "ExpertWarmup",
-    "ImitationLoss",
-    "JSRLCurriculum",
-    "JSRLState",
-    "OnlineBC",
-    "ResidualPolicy",
-]
-
-
 @dataclass(frozen=True)
 class ExpertValueMetrics(Extension):
     """The critic at the expert's actions, logged at each evaluation, on a
@@ -1124,3 +1101,16 @@ class ExpertValueMetrics(Extension):
             gap = jnp.abs(phi - q_expert).mean()
             out["value/phi_star_q_gap_ood"] = gap
         return out
+
+
+__all__ = [
+    "ExpertGains",
+    "ExpertValueMetrics",
+    "ExpertWarmup",
+    "ImitationLoss",
+    "JSRLCurriculum",
+    "JSRLState",
+    "OnlineBC",
+    "ResidualPolicy",
+    "StorePolicyAction",
+]

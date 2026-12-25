@@ -370,13 +370,13 @@ def critic_action_units(env_args: Any) -> Any:
 def reads_progress(env_args: Any) -> bool:
     """Whether a feature of ``env_args.observers`` reads the training
     progress, whose horizon the collector then keeps (``max_timesteps``)."""
-    return any(getattr(e, "reads_progress", False) for e in env_args.observers)
+    return any(e.reads_progress for e in env_args.observers)
 
 
 def reads_previous_action(observers: Any) -> bool:
     """Whether a feature among ``observers`` reads the action executed
     before each observation (``ObserveInputs.previous_action``)."""
-    return any(getattr(e, "reads_previous_action", False) for e in observers)
+    return any(e.reads_previous_action for e in observers)
 
 
 def previous_action_input(
@@ -407,7 +407,7 @@ def previous_action_input(
 def reads_previous_reward(observers: Any) -> bool:
     """Whether a feature among ``observers`` reads the reward paid for the
     action executed before each observation (``ObserveInputs.previous_reward``)."""
-    return any(getattr(e, "reads_previous_reward", False) for e in observers)
+    return any(e.reads_previous_reward for e in observers)
 
 
 def previous_reward_input(

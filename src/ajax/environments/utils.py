@@ -27,8 +27,8 @@ def check_if_environment_has_continuous_actions(
     if check_env_is_brax(env):
         return True
     # Discriminate on the space *type*, never on its repr: gymnax>=1.0
-    # formats Box bounds with ``np.asarray`` in ``__repr__``, which raises
-    # when the env builds them with ``jnp.array`` under a trace (this
+    # formats Box bounds with np.asarray in their repr method, which raises
+    # when the env builds them with jnp.array under a trace (this
     # check runs inside the jitted init).
     return "discrete" not in type(env.action_space(env_params)).__name__.lower()
 
@@ -51,7 +51,7 @@ def get_state_action_shapes(
 ) -> Tuple[tuple, tuple]:
     """The (obs_shape, action_shape) of a gymnax or brax env, wrapped or not.
 
-    Discrete action spaces return shape ``(1,)``.
+    Discrete action spaces return shape (1,).
     """
     if check_env_is_gymnax(env):
         env_params = env.default_params
@@ -71,15 +71,15 @@ def get_state_action_shapes(
 
 
 def brax_observation_size(env: "BraxEnv") -> "ObservationSize":
-    """The width of the observations ``env`` emits, off its traced reset (as
-    mujoco_playground's ``MjxEnv`` defines ``observation_size``; brax's
-    ``PipelineEnv`` property runs a real reset, seconds of physics on CPU).
+    """The width of the observations env emits, off its traced reset (as
+    mujoco_playground's MjxEnv defines observation_size; brax's
+    PipelineEnv property runs a real reset, seconds of physics on CPU).
 
     It is the stack's own observation, not the size its wrappers forward:
     the two agree on every env Ajax tests, and a wrapper declaring a size
     other than what it emits gets the width it emits. A dict observation
     gives each entry's per-env shape off the innermost env's reset, as brax
-    and playground read ``observation_size``, so a wrapper changing a dict
+    and playground read observation_size, so a wrapper changing a dict
     observation is not seen; Ajax's networks and buffers take flat array
     observations only."""
     key = jax.random.PRNGKey(0)
@@ -91,11 +91,11 @@ def brax_observation_size(env: "BraxEnv") -> "ObservationSize":
 
 
 def wrapper_chain(env: Any):
-    """``env`` and every env it wraps, outermost first.
+    """env and every env it wraps, outermost first.
 
-    Follows the attribute each wrapper stores its inner env in (``_env`` for
-    gymnax wrappers, ``env`` for brax / Ajax brax-stack wrappers), read from
-    the instance dict so attribute forwarding (``__getattr__``) is never
+    Follows the attribute each wrapper stores its inner env in (_env for
+    gymnax wrappers, env for brax / Ajax brax-stack wrappers), read from
+    the instance dict so attribute forwarding (the getattr hook) is never
     mistaken for a wrapped env.
     """
     seen: set = set()
@@ -108,7 +108,7 @@ def wrapper_chain(env: Any):
 
 
 def get_raw_env(env: EnvType) -> EnvType:
-    """The env under every wrapper of ``env``."""
+    """The env under every wrapper of env."""
     *_, raw = wrapper_chain(env)
     return raw
 
@@ -119,7 +119,7 @@ def env_keys(key: jax.Array, mode: str, n_envs: int) -> jax.Array:
 
 
 def per_env(mask: jax.Array, like: jax.Array) -> jax.Array:
-    """Reshape an ``[n_envs]`` mask to broadcast against ``like``."""
+    """Reshape an [n_envs] mask to broadcast against the argument like."""
     return mask.reshape(mask.shape + (1,) * (jnp.ndim(like) - mask.ndim))
 
 
@@ -150,16 +150,16 @@ def check_env_is_brax(env) -> bool:
 
 
 def raw_obs_columns(env: EnvType) -> int:
-    """How many leading observation columns ``env`` declares raw (its
-    ``raw_obs_columns``, 0 when undeclared): every observation normaliser
+    """How many leading observation columns env declares raw (its
+    raw_obs_columns, 0 when undeclared): every observation normaliser
     leaves them in the env's own units."""
     return int(getattr(env, "raw_obs_columns", 0))
 
 
 def steps_in_python(env: EnvType) -> bool:
-    """Whether ``env`` (wrapped or not) steps in Python, outside the compiled
+    """Whether env (wrapped or not) steps in Python, outside the compiled
     training: a Gymnasium environment
-    (:class:`ajax.environments.gymnasium.GymnasiumEnv`)."""
+    (ajax.environments.gymnasium.GymnasiumEnv)."""
     return bool(getattr(get_raw_env(env), "steps_in_python", False))
 
 
@@ -194,10 +194,10 @@ def get_env_type(env: EnvType) -> str:
 
 
 def env_action_repeat(env: EnvType) -> int:
-    """Simulator steps one ``env.step`` runs: the ``action_repeat`` of the
-    brax ``EpisodeWrapper`` in a brax / playground stack (read through the
+    """Simulator steps one env.step runs: the action_repeat of the
+    brax EpisodeWrapper in a brax / playground stack (read through the
     wrappers' attribute forwarding), 1 for gymnax envs and for brax stacks
-    without an ``EpisodeWrapper``."""
+    without an EpisodeWrapper."""
     if not check_env_is_brax(env):
         return 1
     repeat = getattr(env, "action_repeat", None)
@@ -234,14 +234,14 @@ def agent_episode_length(
 ) -> int:
     """Episode length in *agent* steps (the T of fixed-length schedules).
 
-    brax / playground: ``env.episode_length // action_repeat``
-    (``EpisodeWrapper`` counts simulator steps, see
-    ``ajax.environments.create``); the wrapper's own repeat
-    (:func:`env_action_repeat`) must equal ``action_repeat``. gymnax:
-    ``env_params.max_steps_in_episode // action_repeat`` (the env's own
-    params when ``env_params`` is None); per-env (batched) params must
-    agree on it, since a fixed-length schedule has one ``T``. The
-    simulator-step length must be a multiple of ``action_repeat``,
+    brax / playground: env.episode_length // action_repeat
+    (EpisodeWrapper counts simulator steps, see
+    ajax.environments.create); the wrapper's own repeat
+    (env_action_repeat) must equal action_repeat. gymnax:
+    env_params.max_steps_in_episode // action_repeat (the env's own
+    params when env_params is None); per-env (batched) params must
+    agree on it, since a fixed-length schedule has one T. The
+    simulator-step length must be a multiple of action_repeat,
     otherwise the last agent step of an episode would be cut short; that
     raises.
     """
@@ -280,10 +280,10 @@ def agent_episode_length(
 def _action_bounds(
     env: EnvType, env_params: Optional[EnvParams], n_envs: Optional[int] = None
 ) -> Optional[tuple[jax.Array, jax.Array]]:
-    """The centre ``(high + low) / 2`` and half-range ``(high - low) / 2``
-    of ``env``'s continuous action box (:func:`_action_box`), or None for
-    discrete actions. A dimension with an infinite bound gets ``(0, 1)``,
-    as a ``[-1, 1]`` one."""
+    """The centre (high + low) / 2 and half-range (high - low) / 2
+    of env's continuous action box (see the action-box helper), or None for
+    discrete actions. A dimension with an infinite bound gets (0, 1),
+    as a [-1, 1] one."""
     box = _action_box(env, env_params, n_envs)
     return None if box is None else _centre_and_half_range(*box)
 
@@ -291,15 +291,15 @@ def _action_bounds(
 def _action_box(
     env: EnvType, env_params: Optional[EnvParams], n_envs: Optional[int] = None
 ) -> Optional[tuple[jax.Array, jax.Array]]:
-    """``(low, high)`` of ``env``'s continuous action box, or None for
+    """(low, high) of env's continuous action box, or None for
     discrete actions.
 
-    brax / playground actions live in ``[-1, 1]``, unless the env
-    declares its own ``action_bounds`` ``(low, high)``, as the "mujoco:"
+    brax / playground actions live in [-1, 1], unless the env
+    declares its own action_bounds (low, high), as the "mujoco:"
     tasks do with Gymnasium's action space (each motor's ctrlrange).
     Per-env (batched)
-    gymnax params (``ajax.environments.system_class``) give each env its
-    own box, ``[n_envs, *action_shape]``; ``n_envs``, the number of actions
+    gymnax params (ajax.environments.system_class) give each env its
+    own box, an array with n_envs rows; n_envs, the number of actions
     they apply to, must match.
     """
     if not check_if_environment_has_continuous_actions(env, env_params):
@@ -342,7 +342,7 @@ def _centre_and_half_range(
 
 
 #: The units an agent acts in (EnvironmentConfig.action_units): "unit",
-#: ``[-1, 1]`` mapped onto the env's box; "env", the env's own, clipped to
+#: [-1, 1] mapped onto the env's box; "env", the env's own, clipped to
 #: its box.
 ACTION_UNITS = ("unit", "env")
 
@@ -353,29 +353,29 @@ def agent_action_to_env(
     env_params: Optional[EnvParams] = None,
     units: str = "unit",
 ) -> jax.Array:
-    """Map an agent action in ``[-1, 1]`` to the env's action bounds.
+    """Map an agent action in [-1, 1] to the env's action bounds.
 
     Every Ajax env step carrying an agent's or an expert's action calls it:
-    every continuous agent acts in ``[-1, 1]`` (squashed or not), whatever
-    the env's box. ``action`` is ``[n_envs, *action_shape]``. Continuous
-    actions are clipped to ``[-1, 1]`` and, on every dimension of the Box
-    with finite bounds ``[low, high]``, mapped affinely onto them: ``c + h
-    * clip(a, -1, 1)``, with centre ``c = (high + low) / 2`` and half-range
-    ``h = (high - low) / 2`` (CleanRL's ``action_bias`` and
-    ``action_scale``).
-    This is DreamerV3's ``ClipAction`` + ``NormalizeAction`` (a dimension
+    every continuous agent acts in [-1, 1] (squashed or not), whatever
+    the env's box. action has n_envs rows, one action each. Continuous
+    actions are clipped to [-1, 1] and, on every dimension of the Box
+    with finite bounds [low, high], mapped affinely onto them: c + h
+    * clip(a, -1, 1), with centre c = (high + low) / 2 and half-range
+    h = (high - low) / 2 (CleanRL's action_bias and
+    action_scale).
+    This is DreamerV3's ClipAction + NormalizeAction (a dimension
     with an infinite bound keeps the clipped action) and TD-MPC2's action
-    scaling. For ``[-1, 1]`` bounds -- brax / playground envs that declare
-    no ``action_bounds``, gymnax envs like MountainCarContinuous -- the map
+    scaling. For [-1, 1] bounds -- brax / playground envs that declare
+    no action_bounds, gymnax envs like MountainCarContinuous -- the map
     is exactly the clip, even when the bounds are traced; gymnax Pendulum's
-    torque is ``[-2, 2]``, "mujoco:Pusher-v5"'s motors ``[-2, 2]``.
-    Per-env (batched) gymnax params (``ajax.environments.system_class``)
-    give per-env bounds: env ``e``'s action is mapped with its own system's
+    torque is [-2, 2], "mujoco:Pusher-v5"'s motors [-2, 2].
+    Per-env (batched) gymnax params (ajax.environments.system_class)
+    give per-env bounds: env e's action is mapped with its own system's
     bounds. Discrete actions pass through. Replay stores the agent's raw
-    action, not this one. :func:`env_action_to_agent` is the inverse.
+    action, not this one. env_action_to_agent is the inverse.
 
-    With ``units="env"`` the action is already in the env's units: it is
-    only clipped to the box ``[low, high]``, as stable-baselines3 clips an
+    With units="env" the action is already in the env's units: it is
+    only clipped to the box [low, high], as stable-baselines3 clips an
     unsquashed Gaussian's sample (2.9.2, common/on_policy_algorithm.py:
     213-216); an infinite bound clips nothing.
     """
@@ -402,13 +402,13 @@ def flatten_action_column(action: jax.Array, continuous: bool) -> jax.Array:
 def critic_action_units(
     env: EnvType, env_params: Optional[EnvParams] = None
 ) -> Optional[tuple[tuple[float, ...], tuple[float, ...]]]:
-    """``(offsets, scales)`` of :func:`agent_action_to_env`'s map without its
-    clip, as static tuples for ``LoadedTrainState.action_units``, or None
-    where the map is the identity (discrete actions, ``[-1, 1]`` boxes).
+    """(offsets, scales) of agent_action_to_env's map without its
+    clip, as static tuples for LoadedTrainState.action_units, or None
+    where the map is the identity (discrete actions, [-1, 1] boxes).
     Per-env bounds must agree: a critic's batch mixes every env's rows.
 
     The bounds are read eagerly, so concrete params give static units even
-    while a train function is traced (``jax.eval_shape``); traced params
+    while a train function is traced (jax.eval_shape); traced params
     cannot fix them, and raise."""
     with jax.ensure_compile_time_eval():
         bounds = _action_bounds(env, env_params)
@@ -435,19 +435,19 @@ def critic_action_units(
 def env_action_to_agent(
     action: jax.Array, env: EnvType, env_params: Optional[EnvParams] = None
 ) -> jax.Array:
-    """Map an action in the env's bounds to agent units, ``[-1, 1]``.
+    """Map an action in the env's bounds to agent units, [-1, 1].
 
-    The inverse of :func:`agent_action_to_env` on the env's box, ``(a - c)
-    / h``, with the same ``action`` layout and per-env bounds. It does not
-    clip: an action outside the box stays outside ``[-1, 1]``. It is the
-    identity on ``[-1, 1]`` boxes, on a dimension with an infinite bound
+    The inverse of agent_action_to_env on the env's box, (a - c)
+    / h, with the same layout of the action argument and per-env bounds. It does not
+    clip: an action outside the box stays outside [-1, 1]. It is the
+    identity on [-1, 1] boxes, on a dimension with an infinite bound
     and on discrete actions.
     """
     return _to_agent_units(action, _action_bounds(env, env_params, action.shape[0]))
 
 
 def _to_agent_units(action: jax.Array, bounds: Optional[tuple[Any, Any]]) -> jax.Array:
-    """``(action - centre) / half``, given :func:`_action_bounds`'s output."""
+    """(action - centre) / half, given the output of the action-bounds helper."""
     if bounds is None:
         return action
     centre, half = (jnp.asarray(x, dtype=action.dtype) for x in bounds)
@@ -455,7 +455,7 @@ def _to_agent_units(action: jax.Array, bounds: Optional[tuple[Any, Any]]) -> jax
 
 
 def _checked_expert_action(action: Any, obs: Any, width: int) -> Any:
-    """``action`` when its last axis holds the env's ``width`` action
+    """action when its last axis holds the env's width action
     components (one, an index, on a discrete env), as the expert guide asks.
     Without the check an action missing that axis broadcasts against the
     agent's own, and the error names neither the expert nor the axis."""
@@ -473,16 +473,16 @@ def _checked_expert_action(action: Any, obs: Any, width: int) -> Any:
 
 
 class ExpertInAgentUnits:
-    """An expert written in env units, read in agent units (``[-1, 1]``).
+    """An expert written in env units, read in agent units ([-1, 1]).
 
-    What the expert returns -- ``expert(obs)``, a stateful ``expert(state,
-    obs)``'s action, ``step_with_gains``'s action -- goes through
-    :func:`env_action_to_agent`'s map, unclipped. ``init_state``,
-    ``learnable_fields``, ``anchor_gains`` and ``step_with_gains`` exist
-    exactly when the expert's do (``hasattr`` still tells a stateful
+    What the expert returns -- expert(obs), a stateful expert(state,
+    obs)'s action, step_with_gains's action -- goes through
+    env_action_to_agent's map, unclipped. init_state,
+    learnable_fields, anchor_gains and step_with_gains exist
+    exactly when the expert's do (hasattr still tells a stateful
     expert). It hashes by identity, for jit's static arguments.
 
-    Its bounds are one ``(A,)`` box read from concrete params, also inside
+    Its bounds are one (A,) box read from concrete params, also inside
     jit (static params): a stateless expert is also vmapped over single
     observations, where per-env bounds would broadcast its action. Per-env
     boxes that differ raise. On a discrete env the expert's index column
@@ -519,7 +519,7 @@ class ExpertInAgentUnits:
     def wrap(
         cls, expert: Any, env: EnvType, env_params: Optional[EnvParams] = None
     ) -> Any:
-        """``expert`` in agent units; None and a wrapped expert stay as they are."""
+        """expert in agent units; None and a wrapped expert stay as they are."""
         if expert is None or isinstance(expert, cls):
             return expert
         return cls(expert, env, env_params)

@@ -71,10 +71,10 @@ class MinAtarGame(BinaryObservations):
 
 
 def declared_networks(env: Union[str, EnvType]) -> Optional[ReferenceNetworks]:
-    """The networks ``env``, an id or an environment, declares: an
-    ``"octax:"`` id's and a MinAtar id's (read from the id, before any
+    """The networks env, an id or an environment, declares: an
+    "octax:" id's and a MinAtar id's (read from the id, before any
     environment is built, as an agent's defaults need them first), else
-    the ``reference_networks`` of the first layer of an environment's
+    the reference_networks of the first layer of an environment's
     wrappers that has one; None when it declares none."""
     if isinstance(env, str):
         if env.startswith(OCTAX_PREFIX):
@@ -130,8 +130,8 @@ _EXTRAS = {
 
 
 def _installed(module: str) -> Optional[ModuleType]:
-    """``module``, or None when its package is not installed (Brax and MuJoCo
-    Playground come with Ajax's ``brax`` and ``playground`` extras). A
+    """module, or None when its package is not installed (Brax and MuJoCo
+    Playground come with Ajax's brax and playground extras). A
     package that is installed but fails to import raises."""
     try:
         return importlib.import_module(module)
@@ -227,13 +227,13 @@ def _call_registered_builder(
     episode_length: int,
     action_repeat: int,
 ):
-    """Call a registered ``(n_envs, episode_length)`` builder.
+    """Call a registered (n_envs, episode_length) builder.
 
-    At ``action_repeat == 1`` the builder is called with two arguments.
-    Above 1, ``action_repeat`` is forwarded as a keyword when the
-    builder's signature takes it (by name or ``**kwargs``), and the built
+    At action_repeat == 1 the builder is called with two arguments.
+    Above 1, action_repeat is forwarded as a keyword when the
+    builder's signature takes it (by name or as variable keywords), and the built
     env -- not the signature -- decides: it must repeat each action
-    ``action_repeat`` times (:func:`env_action_repeat`), otherwise this
+    action_repeat times (env_action_repeat), otherwise this
     raises. A two-argument builder is accepted only when its env already
     repeats that many times (a repeat hardcoded in its EpisodeWrapper).
     """
@@ -385,31 +385,31 @@ def _build_playground_env(
     physics: str = "jax",
 ):
     """Compose a mujoco_playground env with the same wrapper stack as
-    `wrap_for_brax_training`, but inject FinalObsWrapper between the
+    wrap_for_brax_training, but inject FinalObsWrapper between the
     episode wrapper and the auto-reset wrapper so the terminal observation
     is preserved in info['final_obs'] for correct truncation bootstrapping.
 
     BatchRngWrapper sits at the top: the auto-reset wrapper expects an
-    already-batched rng (calls `jax.vmap(jax.random.split)(rng)`), so we
-    split the caller's single key into `n_envs` keys on reset to keep Ajax's
+    already-batched rng (calls jax.vmap(jax.random.split)(rng)), so we
+    split the caller's single key into n_envs keys on reset to keep Ajax's
     unbatched-rng convention intact.
 
-    ``action_repeat`` goes to brax's ``EpisodeWrapper``: one agent step runs
-    the simulator ``action_repeat`` times and returns the summed reward.
-    ``episode_length`` counts *simulator* steps (the episode lasts
-    ``episode_length // action_repeat`` agent steps), and the repeat does
+    action_repeat goes to brax's EpisodeWrapper: one agent step runs
+    the simulator action_repeat times and returns the summed reward.
+    episode_length counts *simulator* steps (the episode lasts
+    episode_length // action_repeat agent steps), and the repeat does
     not stop early on termination (brax's behaviour; the DMC tasks never
     terminate -- deviation E19 in docs/world_models/deviations.md).
 
-    `fresh_reset` selects the auto-reset. True (the default) uses
-    `FreshAutoResetWrapper`, which draws a new initial state for every
+    fresh_reset selects the auto-reset. True (the default) uses
+    FreshAutoResetWrapper, which draws a new initial state for every
     episode, as dm_control does. False keeps playground's
-    `BraxAutoResetWrapper`, which restarts every episode of env i from the
-    same cached first state (a run sees only `n_envs` initial conditions);
+    BraxAutoResetWrapper, which restarts every episode of env i from the
+    same cached first state (a run sees only n_envs initial conditions);
     that was Ajax's behaviour before fresh resets became the default, so it
-    reproduces playground results produced earlier. `differentiable_reset` and
-    `episode_keys` are passed to `FreshAutoResetWrapper` (see
-    `build_env_from_id`); the cached auto-reset computes no reset in `step`
+    reproduces playground results produced earlier. differentiable_reset and
+    episode_keys are passed to FreshAutoResetWrapper (see
+    build_env_from_id); the cached auto-reset computes no reset in step
     and needs neither. Registered builders own their whole stack, auto-reset
     included, and are not affected by these flags.
     """
@@ -460,7 +460,7 @@ def wrap_playground_env(
     differentiable_reset: bool = False,
     episode_keys: bool = True,
 ):
-    """Ajax's wrapper stack (see :func:`_build_playground_env`) over a bare
+    """Ajax's wrapper stack (see the playground builder) over a bare
     mujoco_playground env object."""
     from brax.envs.wrappers import training as brax_training
     from mujoco_playground._src.wrapper import BraxAutoResetWrapper
@@ -486,7 +486,7 @@ def wrap_prebuilt_playground_env(
     raw: Any, n_envs: int, episode_length: Optional[int], action_repeat: int = 1
 ):
     """A bare mujoco_playground env object, such as gymnasium-mjx's
-    ``PlaygroundTask``, wrapped as one built from an id. It has no id to be
+    PlaygroundTask, wrapped as one built from an id. It has no id to be
     rebuilt from, so the stack keeps the object, and evaluation wraps it
     again (_rebuild_for_evaluation). The episode length defaults to the
     env's own (_native_episode_length)."""
@@ -506,17 +506,17 @@ def _build_brax_env(
 ):
     """Build a brax env with the same stack Ajax uses for playground:
     Ajax owns vectorization via VmapWrapper (not brax's native batch_size
-    argument to `brax.envs.create`, which composes a different wrapper order
+    argument to brax.envs.create, which composes a different wrapper order
     and has been implicated in the Ant GPU double-free crash). EpisodeWrapper
     exposes truncation in info, FinalObsWrapper preserves the pre-reset
     observation, and FreshAutoResetWrapper starts each episode on its key
     (episode_keys); with episode_keys=False, AutoResetWrapper re-samples one
     reset seed for the batch, as before episode keys.
 
-    ``action_repeat`` is handled by ``EpisodeWrapper`` exactly as in
-    :func:`_build_playground_env` (episode_length in simulator steps,
-    summed reward, no early stop on termination). `differentiable_reset` is
-    passed to the auto-reset (see `build_env_from_id`); registered builders
+    action_repeat is handled by EpisodeWrapper exactly as in
+    the playground builder (episode_length in simulator steps,
+    summed reward, no early stop on termination). differentiable_reset is
+    passed to the auto-reset (see build_env_from_id); registered builders
     are not affected by it.
     """
     check_action_repeat(action_repeat)
@@ -556,12 +556,12 @@ def _build_brax_env(
 
 
 #: The first MuJoCo whose Warp exports the flag for dropped convex collisions
-#: (``OverflowType``; the flag itself dates from 3.11, no counter shows them).
+#: (OverflowType; the flag itself dates from 3.11, no counter shows them).
 WARP_MIN_MUJOCO = (3, 13)
 
 
 def warp_supported(mjx_version: str) -> bool:
-    """Whether this ``mujoco-mjx`` version's Warp can tell Ajax it dropped
+    """Whether this mujoco-mjx version's Warp can tell Ajax it dropped
     convex collisions, without which a run would go on with wrong physics."""
     major, minor = (int(part) for part in mjx_version.split(".")[:2])
     return (major, minor) >= WARP_MIN_MUJOCO
@@ -599,7 +599,7 @@ def _check_warp_physics(differentiable_reset: bool = False) -> None:
 def default_physics(
     on_gpu: bool, mjx_version: str, warp_installed: bool, differentiable_reset: bool
 ) -> str:
-    """The physics ``physics="auto"`` runs: MuJoCo Warp wherever it can run, as
+    """The physics physics="auto" runs: MuJoCo Warp wherever it can run, as
     it is much faster on a GPU (an L40S stepped 50 HalfCheetah-v5 environments
     15 times faster on it than on pure JAX), else MJX's pure JAX: on a CPU, on
     a MuJoCo before 3.13, without the warp package, and with gradients through
@@ -633,66 +633,66 @@ def build_env_from_id(
     """Build a wrapped env from its id (gymnax, Brax, MuJoCo Playground,
     mujoco:, octax: or gymnasium:).
 
-    ``"mujoco:<id>"`` builds Gymnasium's MuJoCo task ``<id>`` (such as
-    ``"mujoco:Reacher-v5"``) on MJX, from the gymnasium-mjx package (the
-    ``gymnasium-mjx`` extra), with the playground stack; ``episode_length``
+    The id "mujoco:" followed by ID builds Gymnasium's MuJoCo task ID (such as
+    "mujoco:Reacher-v5") on MJX, from the gymnasium-mjx package (the
+    gymnasium-mjx extra), with the playground stack; episode_length
     defaults to the task's time limit in Gymnasium's registry, and to 1000
     for every other id.
 
-    ``"gymnasium:<id>"`` builds the Gymnasium environment ``<id>``, which
-    steps in Python (:class:`ajax.environments.gymnasium.GymnasiumEnv`); the
-    keywords below other than ``action_repeat`` do not concern it.
+    The id "gymnasium:" followed by ID builds the Gymnasium environment ID, which
+    steps in Python (ajax.environments.gymnasium.GymnasiumEnv); the
+    keywords below other than action_repeat do not concern it.
 
-    ``"octax:<game>"`` builds octax's arcade game ``<game>`` (such as
-    ``"octax:brix"``) as a gymnax env
-    (:class:`ajax.environments.octax.OctaxGame`), from the octax package
-    (the ``octax`` extra); ``episode_length`` defaults to octax's 4,500
-    steps, and ``action_repeat`` is refused, octax's own frame skip being
+    The id "octax:" followed by GAME builds octax's arcade game GAME (such as
+    "octax:brix") as a gymnax env
+    (ajax.environments.octax.OctaxGame), from the octax package
+    (the octax extra); episode_length defaults to octax's 4,500
+    steps, and action_repeat is refused, octax's own frame skip being
     one already.
 
-    ``fresh_reset`` only concerns mujoco_playground envs (see
-    ``_build_playground_env``); gymnax and Ajax's brax stack already draw a
+    fresh_reset only concerns mujoco_playground envs (see
+    the playground builder); gymnax and Ajax's brax stack already draw a
     new initial state for every episode.
 
-    ``action_repeat`` (default 1) repeats each agent action for that many
+    action_repeat (default 1) repeats each agent action for that many
     simulator steps on brax / playground envs (see
-    :func:`_build_playground_env`); ``episode_length`` (a keyword, default
+    the playground builder); episode_length (a keyword, default
     1000) then counts simulator steps. gymnax envs do not support it.
 
-    ``differentiable_reset`` concerns the auto-resets that compute a fresh
-    reset inside ``step``: brax envs, and playground envs with
-    ``fresh_reset=True`` (the default). With ``differentiable_reset=False``
+    differentiable_reset concerns the auto-resets that compute a fresh
+    reset inside step: brax envs, and playground envs with
+    fresh_reset=True (the default). With differentiable_reset=False
     (the default) they evaluate the reset only on steps where some env is
-    done, inside a ``lax.while_loop``, because the reset can cost as much as
+    done, inside a lax.while_loop, because the reset can cost as much as
     many env steps. Gradients through such an env still flow with respect
     to the actions, the policy parameters and the env state, and forward
-    mode (``jax.jvp``) works with respect to anything.
-    Only reverse mode *through the reset itself* -- ``jax.grad`` with
+    mode (jax.jvp) works with respect to anything.
+    Only reverse mode *through the reset itself* -- jax.grad with
     respect to something the reset depends on, such as physics parameters
     of the env -- fails, loudly, at trace time: "Reverse-mode
     differentiation does not work for lax.while_loop". Pass
-    ``differentiable_reset=True`` for that case: the reset is then evaluated
+    differentiable_reset=True for that case: the reset is then evaluated
     on every step and kept only for done envs, which reverse mode can cross,
     at the cost of a reset per step. Transitions are the same either way,
     up to float rounding. Gymnax envs (whose auto-reset is always computed)
     and playground's cached auto-reset ignore the flag, and evaluation
-    (``evaluate.setup_environment``), which never differentiates, rebuilds
+    (evaluate.setup_environment), which never differentiates, rebuilds
     the env with the default.
 
-    ``episode_keys`` (default True) keys every env's resets by episode: env
+    episode_keys (default True) keys every env's resets by episode: env
     i's k-th episode starts, and on gymnax draws its dynamics, on keys of
     (i, k) alone, the same whatever the actions, updates and extensions
-    before it (:func:`with_episode_keys`). False keeps each backend's own
+    before it (with_episode_keys). False keeps each backend's own
     auto-reset, which reproduces runs from before episode keys.
-    playground's cached auto-reset (``fresh_reset=False``) ignores it.
+    playground's cached auto-reset (fresh_reset=False) ignores it.
 
-    ``physics`` only concerns mujoco_playground envs, ``"mujoco:"`` ones
-    included: ``"auto"`` (the default) is MuJoCo Warp on an NVIDIA GPU where
-    it can run and MJX's pure JAX elsewhere (:func:`default_physics`);
-    ``"jax"`` is MJX's pure-JAX implementation on any device; ``"warp"`` is
+    physics only concerns mujoco_playground envs, "mujoco:" ones
+    included: "auto" (the default) is MuJoCo Warp on an NVIDIA GPU where
+    it can run and MJX's pure JAX elsewhere (default_physics);
+    "jax" is MJX's pure-JAX implementation on any device; "warp" is
     MuJoCo Warp, Playground's own default, which needs an NVIDIA GPU and
     cannot be differentiated through, so it refuses
-    ``differentiable_reset=True``.
+    differentiable_reset=True.
     """
     check_action_repeat(action_repeat)
     if physics != "auto" and physics not in PLAYGROUND_PHYSICS:
@@ -758,15 +758,15 @@ def build_env_from_id(
         # action distribution *per spatial cell* instead of one per env. That
         # silently yields (n_envs, H, W)-shaped actions, which classic-control
         # envs absorb by broadcasting but grid envs reject when indexing
-        # (e.g. MinAtar's `action_set[action]`). Flatten here so every gymnax
+        # (e.g. MinAtar's action_set[action]). Flatten here so every gymnax
         # env presents a 1-D observation; the optional CNN encoder re-forms
-        # (H, W, C) from the flat vector via `cnn_image_shape`.
+        # (H, W, C) from the flat vector via cnn_image_shape.
         if len(env.observation_space(env_params).shape) > 1:
             env = FlattenObservationWrapper(env)
         return with_episode_keys(env, episode_keys), env_params
 
     # External callers (e.g. SafetyExperiments) may register a playground
-    # builder for an env id that is not part of `mp_registry.ALL_ENVS`
+    # builder for an env id that is not part of mp_registry.ALL_ENVS
     # (e.g. a custom MJX env composed from our own MJCF); a registered
     # builder owns its stack and ignores the auto-reset flags.
     playground = _installed("mujoco_playground")
@@ -839,7 +839,7 @@ def add_ajax_wrappers(
     norm_info: Optional[EnvNormalizationInfo] = None,
 ) -> EnvType:
     """Ajax's own layers over a task env: the observation / reward
-    normaliser (``train=False`` with ``norm_info`` freezes its statistics),
+    normaliser (train=False with norm_info freezes its statistics),
     then, on a continuous action space only, the clip to its bounds. The
     one place they are composed."""
     ClipAction, NormalizeVecObservation = get_wrappers(get_env_type(env))
@@ -863,9 +863,9 @@ _NORMALISERS = (NormalizeVecObservationGymnax, NormalizeVecObservationBrax)
 
 def strip_ajax_wrappers(env: EnvType) -> tuple[EnvType, dict]:
     """The task env under Ajax's own layers, and the keywords that rebuild
-    those layers with :func:`add_ajax_wrappers`. Everything under them is
+    those layers with add_ajax_wrappers. Everything under them is
     the task: the user's wrappers, the flattening of
-    :func:`build_env_from_id`, a brax stack's time limit. A
+    build_env_from_id, a brax stack's time limit. A
     MeasuredRewardWrapper comes off and stays off: it is what training reads,
     and an evaluation reports the true reward."""
     layers: dict = {}
@@ -931,22 +931,22 @@ def _rebuild_for_evaluation(
 
 def takes_seed(env: EnvType) -> bool:
     """Whether env's task env (under every wrapper) varies with the run's
-    seed: it defines ``for_seed`` (:func:`with_seed`)."""
+    seed: it defines for_seed (with_seed)."""
     return callable(getattr(get_raw_env(env), "for_seed", None))
 
 
 def with_seed(env: EnvType, seed: Any) -> EnvType:
-    """env for the run of seed ``seed``: its task env (under every wrapper)
-    replaced by ``task.for_seed(seed)``, each wrapper over it copied onto the
-    new one. train calls it once per member, inside the member's program:
-    ``seed`` is the integer the member trains with (``train(seed=[0, 3])``
+    """env for the run with the given seed: its task env (under every wrapper)
+    replaced by task.for_seed(seed), each wrapper over it copied onto the
+    new one. The train function calls it once per member, inside the member's
+    program: seed is the integer the member trains with (train(seed=[0, 3])
     gives 0 and 3), a scalar int32 array, traced under the seed vmap.
 
     Under the seed vmap an env receives only PRNG keys, which cannot say
     which seed a member is. A task whose episodes depend on the seed
-    (Meta-World's ``MT1(task, seed)`` gives each seed its own goals) defines
-    ``for_seed(self, seed)``, returning a copy of itself whose reset and
-    step read ``seed`` as an array (to pick its row of a table of task
+    (Meta-World's MT1(task, seed) gives each seed its own goals) defines
+    for_seed(self, seed), returning a copy of itself whose reset and
+    step read seed as an array (to pick its row of a table of task
     parameters, say), never as a Python int. The seed, not the member's
     index: the index depends on how the members are packed (the seeds of a
     call, a sweep's configurations), while seed 3 is seed 3 alone or with
@@ -1047,10 +1047,10 @@ def prepare_env(
         env = env_id  # Assume prebuilt env
         # Action repeat lives in the EpisodeWrapper Ajax composes when it
         # builds an env from its id, and the eval rebuild
-        # (``evaluate.setup_environment``) rebuilds from that id. A prebuilt
+        # (evaluate.setup_environment) rebuilds from that id. A prebuilt
         # env carries its own wrapper stack, so neither a requested repeat
         # nor one the env already carries can be kept consistent between
-        # the env, ``EnvironmentConfig.action_repeat`` and the eval rebuild:
+        # the env, EnvironmentConfig.action_repeat and the eval rebuild:
         # both raise. The check reads the env itself, not only the argument.
         env_repeat = env_action_repeat(env)
         if action_repeat > 1 or env_repeat != 1:

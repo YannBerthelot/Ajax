@@ -104,8 +104,8 @@ def spin(data: mujoco.MjData) -> float:
     """The torso's angular momentum reaching 10, with no standing term:
     tolerance(angular momentum, bounds (10, inf), margin 10, linear, 0 at the
     margin). Written in Ajax from that definition, the walker task TD-JEPA's
-    code evaluates (``facebookresearch/td_jepa@840a745``,
-    ``envs/dmc_tasks/walker.py``, cited only: that code is CC BY-NC 4.0 and
+    code evaluates (facebookresearch/td_jepa@840a745,
+    envs/dmc_tasks/walker.py, cited only: that code is CC BY-NC 4.0 and
     none of it is copied)."""
     return tolerance(
         _angular_momentum(data),

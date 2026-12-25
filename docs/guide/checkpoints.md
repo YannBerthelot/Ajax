@@ -111,7 +111,9 @@ The call must be made again with the same arguments; a file from another
 call (other seeds, sweep or length), another agent's arguments or other
 evaluations (`num_episode_test`, `log_frequency`,
 `evaluate_last_fifth_only`) is refused, naming each
-difference. Arguments that are objects or functions (extensions, a
+difference. Only `replay_final_share` and `replay_on_host`, which decide
+where and how the replay keeps its rows, may change. Arguments that are
+objects or functions (extensions, a
 schedule, a prebuilt environment) cannot be stored, so they are not
 compared: pass them again unchanged. `checkpoint_path` takes no
 `runs_at_once`, `devices` or Gymnasium environment, whose members train

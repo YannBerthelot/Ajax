@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import signal
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -318,7 +319,11 @@ def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(
 def crashed_run(path: str, **agent_arguments) -> dict:
     """The options of a PPO call that crashed at its second evaluation,
     after saving at every stop point to path."""
-    options = {"seed": [0, 1], "n_timesteps": 32 * 6, "checkpoint_path": path}
+    options: dict[str, Any] = {
+        "seed": [0, 1],
+        "n_timesteps": 32 * 6,
+        "checkpoint_path": path,
+    }
     seen = []
 
     def crash_at_the_second(metrics, index):

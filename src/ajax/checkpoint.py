@@ -202,19 +202,28 @@ def read_call(path: str) -> Any:
     return record
 
 
+#: Arguments a resume may change: they decide only where and how the
+#: replay keeps its rows, restore_into lays the saved rows out anew, and the
+#: batches stay the run's. replay_final_share's overflow error asks for a
+#: resume at a larger share.
+CHANGEABLE_ON_RESUME = frozenset({"replay_final_share", "replay_on_host"})
+
+
 def changed_arguments(record: dict, agent: Any) -> list[str]:
     """Each constructor argument of agent whose value differs from the one
     record (agent_record) stored, as "name: saved X, new Y". An argument
     that is an object or a function is not compared: neither record holds
     its value. Nor is one the record does not hold (a file written before
-    the agent took it)."""
+    the agent took it), nor one of CHANGEABLE_ON_RESUME."""
     now = agent_record(agent)
     if record["class"] != now["class"]:
         return [f"class: saved {record['class']}, new {now['class']}"]
     return [
         f"{name}: saved {value!r}, new {now['arguments'][name]!r}"
         for name, value in record["arguments"].items()
-        if name in now["arguments"] and now["arguments"][name] != value
+        if name in now["arguments"]
+        and name not in CHANGEABLE_ON_RESUME
+        and now["arguments"][name] != value
     ]
 
 

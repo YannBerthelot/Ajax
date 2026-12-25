@@ -11,7 +11,7 @@ and Algorithm J):
   ring. A row is the row collector's (:class:`ajax.environments.row_collector.
   Row`: ``obs``, ``reward``, ``is_first``, ``is_last``, ``is_terminal`` and the
   raw action, zeroed at ``is_last``) plus the posterior latent of that row as
-  the policy computed it (``deter`` float32, ``stoch`` as class indices, uint8
+  the policy computed it (``deter`` in the model's compute dtype, ``stoch`` as class indices, uint8
   when ``classes <= 256``; dreamerv3_spec 5.7). The reference's stream per
   worker (``replay.py:97-144``) is the same sequence of rows; its chunks are
   storage detail. Its capacity counts items over all workers; here it counts
@@ -94,7 +94,7 @@ class ReplayState(Replaceable):
             int32 (discrete): the agent's raw action, as the collector
             emitted it.
         reward, is_first, is_last, is_terminal: ``[n_envs, C]``.
-        deter: ``[n_envs, C, D]`` float32, the posterior ``h`` of each row.
+        deter: ``[n_envs, C, D]`` in the model's compute dtype, the posterior ``h`` of each row.
         stoch: ``[n_envs, C, S]`` class indices of its posterior ``z``.
         popped: ``[]`` int32, online-queue items consumed so far.
     """

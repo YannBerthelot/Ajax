@@ -82,11 +82,15 @@ In short:
 
 What both share:
 
-- **Flat observation vectors only, raw.** Do not normalise observations or
-  rewards: the agents scale them themselves, as their papers do.
+- **Vector observations, raw.** TD-MPC2 takes flat (rank 1) vectors;
+  DreamerV3 also takes rank 2 observations, which it flattens. Images are
+  not supported yet. Do not normalise observations or rewards: the agents
+  scale them themselves, as their papers do.
 - **gymnax, Brax and MuJoCo Playground environments**, with actions in
   `[-1, 1]` mapped onto the environment's bounds, as in every Ajax agent
-  ([Actions](environments.md#actions)).
+  ([Actions](environments.md#actions)). DreamerV3's page also lists
+  Gymnasium environments (`"gymnasium:"`); each algorithm page lists what
+  its agent takes.
 - **Their papers' DeepMind Control protocol**: `action_repeat=2` and
   `episode_length=1000` simulator steps.
 - **Fresh episodes at each evaluation**, as every agent
@@ -130,11 +134,9 @@ hyperparameter, and the multi-task pipeline (single-task runs, then
 
 ## Cost
 
-Both are much heavier than the model-free agents. In the CPU learning
-checks recorded in [PERFORMANCE_REPORT.md](../../PERFORMANCE_REPORT.md), on a
-busy shared machine, TD-MPC2 at `model_size=1` took 45 minutes for 6,000
-Pendulum steps over two seeds, and DreamerV3 at `"1m"` 68 minutes for 20,000
-Pendulum rows. Plan on a GPU for anything beyond a check.
+Both are much heavier than the model-free agents, and both are slow on a
+CPU: plan on a GPU for anything beyond a smoke run. The CPU learning checks
+are recorded in [PERFORMANCE_REPORT.md](../../PERFORMANCE_REPORT.md).
 
 Memory grows with the replay, and seeds trained together multiply it:
 
@@ -168,7 +170,7 @@ How far this has been checked:
   transcriptions of the reference functions, and with fixtures recorded by
   running the pinned reference code itself.
 - **End to end, DreamerV3.** The reference code and Ajax were run on the same
-  CartPole protocol in three pre-registered rounds; the training statistics
+  CartPole protocol; the training statistics
   of the two agree within their seed ranges in most measurement windows
   ([reference comparison](../world_models/reference_comparison/README.md)).
 - **Against the published curves.** The GPU validation's scripts, reference

@@ -2054,3 +2054,10 @@ on 8 windows of 16 + 1 rows, train ratio 8, about 500 updates in 8,000 rows, 4
 envs): one run at load average about 25 then gave a median of 80.9 steps/s
 (3 trials at 66.5, 82.1 and 80.9 steps/s; compile 41 s). Its baseline row is
 now in [the 2026-10-12 baseline](#cpu-baseline-after-the-close-out-batch-1-2026-10-12).
+
+### Per-seed gradients on convolutions (2026-12)
+
+On octax's network (one L40S), running the gradients one seed at a time took PPO
+at 50 seeds from 79k to 97k env steps/s and PQN from 96k to 120k. On MinAtar's
+small network, running one seed at a time was 29% (PPO) to 56% (PQN) slower, so
+the other gradients stay batched. The comment in `update_steps.py` points here.

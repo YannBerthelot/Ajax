@@ -1,8 +1,8 @@
 """A shared encoder is stored twice: the critic owns it, the actor holds a
 copy to act with. Every agent that can share one keeps the two equal.
 
-Contract (LoadedTrainState.shared_params, ajax/state.py; the owner's
-request for share_encoder, 2026-11-13): with ``share_encoder=True`` the
+Contract (LoadedTrainState.shared_params, ajax/state.py; the
+request for share_encoder): with ``share_encoder=True`` the
 critic's optimiser steps the encoder (and the memory block, when there is
 one), and after every update the actor's copy is the critic's, so acting
 and evaluating read the encoder as the last update left it. The expected

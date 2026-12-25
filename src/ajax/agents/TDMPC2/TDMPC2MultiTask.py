@@ -86,7 +86,7 @@ class TDMPC2MultiTask:
     extensions' eval_metrics and, with eval_envs, an evaluation of every
     task: num_episode_test episodes in its own env, the planner in eval_mode
     with t0 on each episode's first step, as the reference's offline trainer
-    evaluates. Logged per task: Eval/<name>/episodic mean reward and length;
+    evaluates. Logged per task: Eval/NAME/episodic mean reward and length;
     over tasks: their means and Eval/normalized score, the mean of return /
     10 (the paper's DMC normalisation, meaningful for returns in [0, 1000]).
     The first evaluation follows the first log_frequency updates; each
@@ -297,10 +297,10 @@ class TDMPC2MultiTask:
     def _train_fn(self, num_updates: int, total: int) -> Callable:
         """The jitted, seed-vmapped program of a chunk (cached per length).
 
-        ``(seeds, index, state, dataset) -> state``: the dataset is an
-        argument, unbatched (``in_axes=None``), so every seed reads the one
+        (seeds, index, state, dataset) -> state: the dataset is an
+        argument, unbatched (in_axes=None), so every seed reads the one
         copy and the program does not embed it; the carried state is
-        donated (as ``build_resumable_train`` donates ``initial_state``).
+        donated (as build_resumable_train donates initial_state).
         """
         cache_key = (num_updates, total)
         if cache_key not in self._train_fns:
@@ -332,10 +332,10 @@ class TDMPC2MultiTask:
         return self._train_fns[cache_key]
 
     def _init(self, seeds: jax.Array, total: int) -> TDMPC2MultiTaskState:
-        """Fresh states (:func:`make_init`: the extensions' ``init_state``
-        and ``pretrain`` folded, ``total`` their ``total_steps``), one jitted
-        program cached per ``total``: every chunk of a run is then the
-        resumed path of a single training program (:meth:`_train_fn`)."""
+        """Fresh states (make_init: the extensions' init_state
+        and pretrain folded, the argument total being their total_steps), one
+        jitted program cached per value of total: every chunk of a run is then the
+        resumed path of a single training program (the jitted train function)."""
         if total not in self._init_fns:
             init = make_init(
                 self.model_config,
@@ -354,7 +354,7 @@ class TDMPC2MultiTask:
         return self._init_fns[total](seeds, jnp.arange(seeds.shape[0]))
 
     def _eval_fn(self, task: int, num_episodes: int) -> Callable:
-        """Task ``task``'s seed-vmapped, jitted evaluation (cached)."""
+        """The seed-vmapped, jitted evaluation of one task (cached)."""
         cache_key = (task, num_episodes)
         if cache_key not in self._eval_fns:
             assert self.eval_env_args is not None
@@ -380,12 +380,12 @@ class TDMPC2MultiTask:
     ) -> dict[str, np.ndarray]:
         """One evaluation of every task (host loop), per seed.
 
-        ``state`` has a leading seed axis (as :meth:`train` returns it).
-        Returns ``{key: [n_seeds]}``: per task ``Eval/<name>/episodic mean
-        reward`` and ``Eval/<name>/mean episodic length``, their means over
-        tasks and ``Eval/normalized score`` (class docstring). It does not
-        advance ``state.n_logs``: :meth:`train` does after logging, so the
-        next evaluation draws fresh keys (:func:`ajax.log.evaluation_keys`).
+        The argument state has a leading seed axis (as the train method returns it).
+        Returns {key: [n_seeds]}: per task Eval/NAME/episodic mean
+        reward and Eval/NAME/mean episodic length, their means over
+        tasks and Eval/normalized score (class docstring). It does not
+        advance state.n_logs: the train method does so after logging, so the
+        next evaluation draws fresh keys (ajax.log.evaluation_keys).
         """
         if self.eval_env_args is None:
             raise ValueError("no eval_envs were given: nothing to evaluate on")
@@ -420,9 +420,9 @@ class TDMPC2MultiTask:
     def _log_metrics(
         self, state: TDMPC2MultiTaskState, num_episodes: int, total: int
     ) -> dict[str, np.ndarray]:
-        """``{key: [n_seeds]}`` of one log: the training metrics, the
-        evaluation (with ``eval_envs``) and the extensions' ``eval_metrics``
-        (``total`` is their ``total_steps``)."""
+        """{key: [n_seeds]} of one log: the training metrics, the
+        evaluation (with eval_envs) and the extensions' eval_metrics
+        (the argument total is their total_steps)."""
         out = {
             k: np.asarray(v)
             for k, v in jax.device_get(jax.vmap(train_metrics)(state)).items()
@@ -435,8 +435,8 @@ class TDMPC2MultiTask:
         return out
 
     def _extra_eval_fn(self, total: int) -> Callable:
-        """The extensions' ``eval_metrics`` fold, jitted, seed-vmapped
-        (cached); ``step`` = updates done."""
+        """The extensions' eval_metrics fold, jitted, seed-vmapped
+        (cached); the step argument is the number of updates done."""
         if total not in self._extra_eval_fns:
             stack = self.extension_stack
 
@@ -457,24 +457,24 @@ class TDMPC2MultiTask:
         initial_state: Optional[TDMPC2MultiTaskState] = None,
         total_timesteps: Optional[int] = None,
     ) -> tuple[TDMPC2MultiTaskState, Optional[dict[str, np.ndarray]]]:
-        """Run ``n_timesteps`` more updates for every seed (vmapped).
+        """Run n_timesteps more updates for every seed (vmapped).
 
         A fresh run initialises the networks (and folds the extensions'
-        ``init_state`` and ``pretrain``); ``initial_state`` (a state this
-        agent's ``train`` returned, or a checkpoint restored into the
-        ``n_timesteps=0`` skeleton) continues a run; its buffers are donated
-        to the first chunk (as ``ActorCritic.train`` donates them). The
-        updates run as jitted scans; with a ``logging_config`` whose
-        ``log_frequency`` (updates) is set, the scans stop every
-        ``log_frequency`` updates of the run (an absolute cadence: a resumed
-        run keeps it) to log the training metrics and, with ``eval_envs``,
-        to evaluate every task (class docstring). ``total_timesteps`` is the
-        whole run's updates, the extensions' ``total_steps`` (``None``: this
-        call's end), as :meth:`ActorCritic.train`'s.
+        init_state and pretrain); initial_state (a state this
+        agent's train method returned, or a checkpoint restored into the
+        n_timesteps=0 skeleton) continues a run; its buffers are donated
+        to the first chunk (as ActorCritic.train donates them). The
+        updates run as jitted scans; with a logging_config whose
+        log_frequency (updates) is set, the scans stop every
+        log_frequency updates of the run (an absolute cadence: a resumed
+        run keeps it) to log the training metrics and, with eval_envs,
+        to evaluate every task (class docstring). total_timesteps is the
+        whole run's updates, the extensions' total_steps (None: this
+        call's end), as ActorCritic.train's.
 
-        Returns ``(state, history)``: the state with a leading seed axis and,
-        when it logged, ``{key: [n_seeds, n_logs]}`` (training and evaluation
-        metrics), else ``None``.
+        Returns (state, history): the state with a leading seed axis and,
+        when it logged, {key: [n_seeds, n_logs]} (training and evaluation
+        metrics), else None.
         """
         seeds = jnp.asarray([seed] if isinstance(seed, int) else list(seed))
         if isinstance(initial_state, tuple) and len(initial_state) == 2:
@@ -504,7 +504,7 @@ class TDMPC2MultiTask:
 
         state = self._init(seeds, horizon) if initial_state is None else initial_state
         index = jnp.arange(seeds.shape[0])
-        # Chunk ends: the run's multiples of `every` (absolute), then `end`.
+        # Chunk ends: the run's multiples of the log frequency (absolute), then the end.
         stops = (
             sorted({*range(start - start % every + every, end, every), end})
             if every

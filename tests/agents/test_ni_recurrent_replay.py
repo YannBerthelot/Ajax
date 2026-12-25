@@ -1,6 +1,6 @@
 """The off-policy agents with memory replay Ni et al. (2022)'s windows.
 
-Contract (owner, 2026-11-13: Ajax's windows, at Ni et al.'s sizes;
+Contract (Ajax's windows, at Ni et al.'s sizes;
 twni2016/pomdp-baselines @e7c19c3):
 
 - 64 windows a batch, of 64 trained steps (configs/pomdp/*/rnn.yml:19-20),

@@ -199,7 +199,7 @@ def test_actor_critic_args_only_fill_a_field_left_none() -> None:
 
 
 def test_the_fields_are_fixed_once_built_and_replace_builds_another() -> None:
-    """What trains is what the run config logs (owner, 2026-10-24)."""
+    """What trains is what the run config logs."""
     agent = Toy("Pendulum-v1", lam=0.25)
     with pytest.raises(AttributeError, match=r"lam is fixed.*dataclasses.replace"):
         agent.lam = 1.0

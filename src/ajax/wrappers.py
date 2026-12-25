@@ -23,9 +23,9 @@ from ajax.utils import REWARD_CLIP, online_normalize
 if TYPE_CHECKING:  # brax comes with the brax extra
     from brax.envs.base import State
 
-# Return signature of ``Environment.step`` since gymnax 1.0: the single
-# pre-1.0 ``done`` flag was split into Gymnasium-style ``terminated`` (the
-# episode reached a natural terminal state) and ``truncated`` (the episode
+# Return signature of Environment.step since gymnax 1.0: the single
+# pre-1.0 done flag was split into Gymnasium-style terminated (the
+# episode reached a natural terminal state) and truncated (the episode
 # hit its time limit). Ajax needs the two apart -- a truncated episode must
 # still bootstrap on V(s_T), a terminated one must not.
 StepReturn = Tuple[
@@ -40,9 +40,9 @@ class GymnaxWrapper:
         self._env = env
 
     def __getattr__(self, name):
-        # copy and pickle build the instance before ``_env`` is set and then
-        # probe protocol dunders (``__setstate__``, ``__deepcopy__``):
-        # forwarding ``_env`` would recurse forever, and forwarding a dunder
+        # copy and pickle build the instance before _env is set and then
+        # probe protocol dunders (the state-restoring and deep-copy hooks):
+        # forwarding _env would recurse forever, and forwarding a dunder
         # would run the inner env's protocol on the wrapper.
         if name == "_env" or (name.startswith("__") and name.endswith("__")):
             raise AttributeError(name)
@@ -58,9 +58,9 @@ class GymnaxWrapper:
 class BraxWrapper:
     """Base class for the wrappers of a brax or MuJoCo Playground stack.
 
-    A copy of ``brax.envs.base.Wrapper`` (brax 0.14.2, Apache-2.0) without
-    its ``Env`` base class, so that Ajax imports brax only to build a brax
-    env (brax comes with the ``brax`` extra).
+    A copy of brax.envs.base.Wrapper (brax 0.14.2, Apache-2.0) without
+    its Env base class, so that Ajax imports brax only to build a brax
+    env (brax comes with the brax extra).
     """
 
     def __init__(self, env):
@@ -96,14 +96,14 @@ class BraxWrapper:
 
 # Keys under which the supported backends expose the pre-reset ("final")
 # observation of a transition. Ajax's brax/playground stack writes
-# ``final_obs`` (see :class:`FinalObsWrapper`); gymnax >= 1.0 writes
-# ``final_observation``.
+# final_obs (see FinalObsWrapper); gymnax >= 1.0 writes
+# final_observation.
 _FINAL_OBS_KEYS = ("final_obs", "final_observation")
 # Where an observation normaliser keeps the pre-reset observation in the
 # env's own units once it has normalised the final-observation keys.
 RAW_FINAL_OBS_KEY = "raw_final_obs"
 # Where an observation normaliser keeps a brax state's observation in the
-# env's own units, the state's ``obs`` being the normalised one.
+# env's own units, the state's obs being the normalised one.
 RAW_OBS_KEY = "raw_obs"
 # Where a reward normaliser keeps the step's reward in the env's own units.
 RAW_REWARD_KEY = "raw_reward"
@@ -124,13 +124,13 @@ class BinaryObservations(GymnaxWrapper):
 
 
 class ObservationWrapper(GymnaxWrapper):
-    """A gymnax env whose observations are ``self.observation(obs)``: at
+    """A gymnax env whose observations are self.observation(obs): at
     reset, at every step, and for the pre-reset observation an episode end
     leaves in the info, which the agent reads as that transition's next
     observation. A wrapper changing only what reset and step return leaves
     that one as the env made it, and the agent then learns from two kinds
     of observations, with no error. A subclass that changes the
-    observations' shape also defines ``observation_space``."""
+    observations' shape also defines observation_space."""
 
     def observation(self, obs: jax.Array) -> jax.Array:
         raise NotImplementedError
@@ -187,10 +187,10 @@ class FlattenObservationWrapper(GymnaxWrapper):
             key, state, action, params
         )
         obs = jnp.reshape(obs, (-1,))
-        # The pre-reset observation is written to `info` by the *inner* env, so
+        # The pre-reset observation is written to info by the *inner* env, so
         # it escapes the flattening above. Ajax reads it back for the
         # truncation value-bootstrap, where an unflattened array would clash
-        # with the flat `last_obs` carried through the rollout scan.
+        # with the flat last_obs carried through the rollout scan.
         info = {
             k: (jnp.reshape(v, (-1,)) if k in _FINAL_OBS_KEYS else v)
             for k, v in info.items()
@@ -203,18 +203,18 @@ class FlattenObservationWrapper(GymnaxWrapper):
         params: Optional[environment.EnvParams] = None,
         key: Optional[chex.PRNGKey] = None,  # noqa: ARG002 -- gymnax's get_obs signature
     ) -> chex.Array:
-        """Recompute the observation from state, flattened to match `reset`."""
+        """Recompute the observation from state, flattened to match reset."""
         return jnp.reshape(self._env.get_obs(state, params), (-1,))
 
 
 class ClipAction(GymnaxWrapper):
-    """Clip a continuous action to the env's action space, or to ``[low,
-    high]`` when given: gym's ``ClipAction``. PureJaxRL's, which this one
-    descends from, clips to ``[-1, 1]`` and leaves reading the space as a
-    TODO; ``[-1, 1]`` would make the top of a ``Box(0, 2)`` unreachable.
+    """Clip a continuous action to the env's action space, or to [low,
+    high] when given: gym's ClipAction. PureJaxRL's, which this one
+    descends from, clips to [-1, 1] and leaves reading the space as a
+    TODO; [-1, 1] would make the top of a Box(0, 2) unreachable.
     Ajax's own steps map agent actions onto the box first
-    (:func:`ajax.environments.utils.agent_action_to_env`), so here it is a
-    guard for raw stepping (``interaction.step``)."""
+    (ajax.environments.utils.agent_action_to_env), so here it is a
+    guard for raw stepping (interaction.step)."""
 
     def __init__(self, env, low=None, high=None):
         super().__init__(env)
@@ -232,7 +232,7 @@ class ClipAction(GymnaxWrapper):
 
 
 class ClipActionBrax(BraxWrapper):
-    """Clip an action to brax's action space, ``[-1, 1]`` (or ``[low, high]``)."""
+    """Clip an action to brax's action space, [-1, 1] (or [low, high])."""
 
     def __init__(self, env, low=-1.0, high=1.0):
         super().__init__(env)
@@ -247,15 +247,15 @@ class ClipActionBrax(BraxWrapper):
 class InitialStateWrapper(GymnaxWrapper):
     """Override the plant's state at reset (an initial-condition distribution).
 
-    ``init_state_fn(key, state, params) -> state`` receives the env's own
+    init_state_fn(key, state, params) -> state receives the env's own
     reset state and returns the state to start from; the observation is
-    recomputed with ``env.get_obs``. Use it to narrow (or fix) the initial
-    conditions of a benchmark, e.g. the ``p(O)`` of a control meta-dataset
+    recomputed with env.get_obs. Use it to narrow (or fix) the initial
+    conditions of a benchmark, e.g. the p(O) of a control meta-dataset
     (Busetto et al. 2024 keep it fixed at the nominal steady state).
 
     Every episode starts this way, the auto-reset ones included: gymnax's
-    ``step`` auto-resets with the inner env's ``reset_env``, so ``step``
-    applies ``init_state_fn`` to that reset state too (fields the inner step
+    step auto-resets with the inner env's reset_env, so step
+    applies init_state_fn to that reset state too (fields the inner step
     carries across its auto-reset stay as it left them). Under resets keyed
     by episode its key derives from the episode's start key
     (episode_draws_key).
@@ -290,15 +290,15 @@ class InitialStateWrapper(GymnaxWrapper):
 def init_norm_info(
     batch_size: int, obs_shape: tuple, returns: bool = False
 ) -> NormalizationInfo:
-    """Initialise running stats with leading axis ``batch_size``.
+    """Initialise running stats with leading axis batch_size.
 
     The leading axis is *redundant* (online_normalize collapses it on
     every update, so rows carry identical values) but it is load-bearing
     for env-side callers: env-side stats live inside the env state
-    pytree, which Brax's ``VmapWrapper`` vmaps over the n_envs axis.
-    Shrinking the stats to ``(1, *)`` would break that vmap with a
+    pytree, which Brax's VmapWrapper vmaps over the n_envs axis.
+    Shrinking the stats to a leading axis of size 1 would break that vmap with a
     mismatched-axis error. Agent-side callers should pass
-    ``batch_size=1`` instead (see ``init_agent_obs_norm``).
+    batch_size=1 instead (see init_agent_obs_norm).
     """
     count = jnp.zeros((batch_size, 1))
     mean = jnp.zeros((batch_size, *obs_shape))
@@ -315,7 +315,7 @@ def init_norm_info(
 
 def _fields(state: Any) -> dict:
     """A state's fields one level deep. A wrapper's nested env state stays
-    a state; ``to_state_dict`` would turn it into a dict the inner env
+    a state; to_state_dict would turn it into a dict the inner env
     cannot step."""
     return {f.name: getattr(state, f.name) for f in dataclasses.fields(state)}
 
@@ -324,7 +324,7 @@ class _OnlineNormalization:
     """Online normalisation of an env's observations and rewards, the
     arithmetic the brax and gymnax normalisers below share; each says where
     its backend's reset and step keep the observation, the reward, the info
-    and the statistics (``normalization_info``)."""
+    and the statistics (normalization_info)."""
 
     mode: str
 
@@ -384,7 +384,7 @@ class _OnlineNormalization:
         self, raw_obs: jax.Array, stats: Optional[NormalizationInfo], info: dict
     ) -> Tuple[jax.Array, Optional[NormalizationInfo], dict]:
         """The observation the agent sees, the updated statistics and the
-        info entries normalising adds (see :meth:`_normalized_info`)."""
+        info entries normalising adds (see the normalized-info helper)."""
         if not self.normalize_obs:
             return raw_obs, stats, {}
         assert stats is not None
@@ -403,7 +403,7 @@ class _OnlineNormalization:
         """The pre-reset observations an auto-reset stack leaves in its
         info, normalised as the step's observation was (they are the
         transition's next observation), and the raw one under
-        ``RAW_FINAL_OBS_KEY`` for readers of the env's own units (a
+        RAW_FINAL_OBS_KEY for readers of the env's own units (a
         stateful expert)."""
         keys = [k for k in _FINAL_OBS_KEYS if k in info]
         out = {
@@ -464,7 +464,7 @@ class _OnlineNormalization:
         reward: Optional[jax.Array] = None,
         done: Optional[jax.Array] = None,
     ) -> Tuple[jax.Array, Optional[jax.Array], EnvNormalizationInfo, dict]:
-        """A reset's (no ``reward``) or a step's observation and reward
+        """A reset's (no reward) or a step's observation and reward
         normalised, the statistics updated and the info entries added."""
         obs, obs_stats, extra = self._normalize_obs(raw_obs, stats.obs, info)
         reward_stats = stats.reward
@@ -482,9 +482,9 @@ class _OnlineNormalization:
 
 class NormalizeVecObservationBrax(_OnlineNormalization, BraxWrapper):
     """Online normalisation of a brax / playground stack's observations and
-    rewards. The statistics live in ``state.info["normalization_info"]``,
-    and the info keeps the raw observation and reward (``RAW_OBS_KEY``,
-    ``RAW_REWARD_KEY``): the state's own are the normalised ones."""
+    rewards. The statistics live in state.info["normalization_info"],
+    and the info keeps the raw observation and reward (RAW_OBS_KEY,
+    RAW_REWARD_KEY): the state's own are the normalised ones."""
 
     mode = "brax"
 
@@ -526,8 +526,8 @@ class NormalizeVecObservationBrax(_OnlineNormalization, BraxWrapper):
 
 @cache
 def _with_statistics(raw_state: type) -> type:
-    """``raw_state`` with a ``normalization_info`` field, the state of an
-    env under :class:`NormalizeVecObservationGymnax`: one class per inner
+    """raw_state with a normalization_info field, the state of an
+    env under NormalizeVecObservationGymnax: one class per inner
     state class. Built here, not kept on the wrapper, which pickle could
     then not save (it cannot name a class built inside a function)."""
 
@@ -541,7 +541,7 @@ def _with_statistics(raw_state: type) -> type:
 class NormalizeVecObservationGymnax(_OnlineNormalization, GymnaxWrapper):
     """Online normalisation of a gymnax env's observations and rewards. The
     statistics live in the env state, a subclass of the inner env's state
-    class with a ``normalization_info`` field."""
+    class with a normalization_info field."""
 
     mode = "gymnax"
 
@@ -736,14 +736,14 @@ class AutoResetWrapper(BraxWrapper):
     (FreshAutoResetWrapper keys them).
 
     By default the reset is evaluated only on steps where some env is done,
-    inside a ``lax.while_loop`` (see :func:`_call_if_any`), and skipped on
+    inside a lax.while_loop (see the call-if-any helper), and skipped on
     the others. Rollouts stay differentiable with respect to the actions,
     the policy parameters and the env state, none of which the reset depends
-    on, and forward mode (``jax.jvp``) works with respect to anything. What
+    on, and forward mode (jax.jvp) works with respect to anything. What
     reverse mode cannot do is differentiate *through the reset itself*, with
     respect to something it depends on (e.g. physics parameters of the env):
-    ``jax.grad`` then raises "Reverse-mode differentiation does not work for
-    lax.while_loop" at trace time. ``differentiable_reset=True`` evaluates
+    jax.grad then raises "Reverse-mode differentiation does not work for
+    lax.while_loop" at trace time. differentiable_reset=True evaluates
     the reset on every step instead and keeps the result only for done envs,
     which reverse mode can cross, at the cost of a reset per step.
     """
@@ -760,14 +760,14 @@ class AutoResetWrapper(BraxWrapper):
 
     def _initial_state(self, rng: jax.Array):
         """Pipeline state and observation of every env after a reset keyed by
-        ``rng``."""
+        rng."""
         state = self.env.reset(rng)
         return state.pipeline_state, state.obs
 
     @staticmethod
     def _advance(rng: jax.Array) -> Tuple[jax.Array, jax.Array]:
-        """``_call_if_any``'s key advance: the reset is keyed by the seed's
-        next value itself, as ``step`` stores it."""
+        """The call-if-any helper's key advance: the reset is keyed by the seed's
+        next value itself, as step stores it."""
         rng = split(rng)
         return rng, rng
 
@@ -809,9 +809,9 @@ class AutoResetWrapper(BraxWrapper):
 class BatchRngWrapper(BraxWrapper):
     """Splits an unbatched PRNG key into n_envs keys on reset.
 
-    Playground's `BraxAutoResetWrapper.reset` (and `FreshAutoResetWrapper.reset`)
-    assumes `rng` is already shape (n_envs, 2) so it can
-    `jax.vmap(jax.random.split)(rng)`. Ajax callers pass a single unbatched
+    Playground's BraxAutoResetWrapper.reset (and FreshAutoResetWrapper.reset)
+    assumes rng is already shape (n_envs, 2) so it can
+    jax.vmap(jax.random.split)(rng). Ajax callers pass a single unbatched
     key, so this adapter bridges the two conventions.
     """
 
@@ -830,8 +830,8 @@ class WarpCapacityWrapper(BraxWrapper):
 
     MuJoCo Warp keeps one contact buffer for every world of a batch (all the
     seeds and envs stepped at once), sized when the task makes its data
-    (``naconmax``), one buffer for the geom pairs its convex (GJK/EPA)
-    collision code handles (``naccdmax``), and room for ``njmax`` constraint
+    (naconmax), one buffer for the geom pairs its convex (GJK/EPA)
+    collision code handles (naccdmax), and room for njmax constraint
     rows in each world. A step needing more drops the rest, prints a warning
     and goes on with wrong physics: a body sinks through the floor. This
     raises instead, after each reset and step, from Warp's own counters,
@@ -919,8 +919,8 @@ class NonFiniteStepWrapper(BraxWrapper):
     Such a step ends as a termination: reward 0, the observation its action was
     taken from as the final one (only ever multiplied by 0), metrics 0. The
     auto-reset restarts the physics, and each env counts these steps over the
-    run. Goes directly over the raw env: EpisodeWrapper then reads this ``done``
-    for its time limit, and its ``*= (1 - done)`` would keep a NaN metric for
+    run. Goes directly over the raw env: EpisodeWrapper then reads this done
+    for its time limit, and its multiplication by (1 - done) would keep a NaN metric for
     ever.
     """
 
@@ -948,14 +948,14 @@ class FinalObsWrapper(BraxWrapper):
     """Stashes state.obs in state.info['final_obs'] on every reset/step.
 
     Place this directly below an auto-reset wrapper in the stack. The auto-reset
-    wrapper overwrites state.obs with the reset observation on `done`, so
+    wrapper overwrites state.obs with the reset observation on done, so
     without this the pre-reset observation is lost — breaking correct value
     bootstrapping on truncation (PPO/SAC need V(s_T) at truncation, not
     V(s_reset)). With this wrapper, downstream code can read
     state.info['final_obs'] to recover the terminal observation.
 
     Backend-agnostic: duck-typed passthrough that works for both brax State
-    and mujoco_playground State (both expose `.obs` and `.info`).
+    and mujoco_playground State (both expose .obs and .info).
     """
 
     def reset(self, rng):
@@ -970,7 +970,7 @@ class FinalObsWrapper(BraxWrapper):
 
 
 def _split_each(keys: jax.Array) -> Tuple[jax.Array, jax.Array]:
-    """Split every key of an ``(n, 2)`` batch; returns two ``(n, 2)`` batches."""
+    """Split every key of an (n, 2) batch; returns two (n, 2) batches."""
     pairs = jax.vmap(jax.random.split)(keys)
     return pairs[:, 0], pairs[:, 1]
 
@@ -981,27 +981,27 @@ def _call_if_any(
     keys: jax.Array,
     advance: Callable[[jax.Array], Tuple[jax.Array, jax.Array]] = _split_each,
 ):
-    """Return ``fn(subkeys)`` if any element of ``pred`` is set, else zeros of
-    the same structure -- evaluating ``fn`` at most once, and not at all when
-    no element is set, including under ``jax.vmap``.
+    """Return fn(subkeys) if any element of pred is set, else zeros of
+    the same structure -- evaluating fn at most once, and not at all when
+    no element is set, including under jax.vmap.
 
-    ``advance(keys)`` returns ``(next_keys, subkeys)``. By default ``keys`` is
-    an ``(n, 2)`` batch of PRNG keys and ``advance`` splits each of them.
+    advance(keys) returns (next_keys, subkeys). By default keys is
+    an (n, 2) batch of PRNG keys and advance splits each of them.
 
-    Why a ``while_loop`` and not a ``lax.cond``: Ajax always vmaps training
+    Why a while_loop and not a lax.cond: Ajax always vmaps training
     over seeds, so a predicate computed from the env state is batched, and a
-    ``cond`` with a batched predicate lowers to ``select``, which evaluates
-    the branch on every call. A batched ``while_loop`` instead keeps
+    cond with a batched predicate lowers to select, which evaluates
+    the branch on every call. A batched while_loop instead keeps
     iterating while *any* element's predicate holds, so here it runs its
     body once when some element needs it and skips it otherwise; elements
     whose own predicate is false keep the zeros.
 
     The keys travel in the loop carry and the body advances them. This is
-    load-bearing: were ``fn`` to close over constant keys, its whole
+    load-bearing: were fn to close over constant keys, its whole
     computation would be loop-invariant and XLA's while-loop invariant code
     motion would hoist it out of the loop, evaluating it unconditionally
     again (measured on CheetahRun: the same cost as resetting every step).
-    So ``next_keys`` must differ from ``keys``, as any split's output does.
+    So next_keys must differ from keys, as any split's output does.
     """
     zeros = jax.tree.map(
         lambda s: jnp.zeros(s.shape, s.dtype),
@@ -1023,42 +1023,42 @@ class FreshAutoResetWrapper(BraxWrapper):
     """Auto-resets a batched mujoco_playground or brax env to a *fresh*
     initial state.
 
-    Drop-in replacement for playground's ``BraxAutoResetWrapper`` in Ajax's
+    Drop-in replacement for playground's BraxAutoResetWrapper in Ajax's
     playground stack (EpisodeWrapper, VmapWrapper, FinalObsWrapper, this,
-    BatchRngWrapper; see ``ajax.environments.create``), and for
+    BatchRngWrapper; see ajax.environments.create), and for
     AutoResetWrapper in its brax stack under episode keys. With its default
-    ``full_reset=False``, upstream caches each env's first reset and restarts
-    every later episode from it, so a whole run sees only ``n_envs`` initial
+    full_reset=False, upstream caches each env's first reset and restarts
+    every later episode from it, so a whole run sees only n_envs initial
     conditions, whereas dm_control draws a new one per episode. Upstream's
-    ``full_reset=True`` does draw new ones, but it (a) evaluates a full reset
+    full_reset=True does draw new ones, but it (a) evaluates a full reset
     on every step (on CheetahRun, whose reset runs a 200-step stabilisation,
-    ~180x the cost of a step) and (b) replaces the whole ``info`` of done
-    envs with the reset's, which zeroes ``truncation``, ``episode_done`` and
-    ``episode_metrics`` and overwrites ``final_obs`` with the reset
+    ~180x the cost of a step) and (b) replaces the whole info of done
+    envs with the reset's, which zeroes truncation, episode_done and
+    episode_metrics and overwrites final_obs with the reset
     observation, breaking the V(s_T) bootstrap at truncation.
 
     On a step where some env is done, this wrapper draws a fresh batched
-    reset (computed only on such steps, see :func:`_call_if_any`) and gives
+    reset (computed only on such steps, see the call-if-any helper) and gives
     each done env, from it:
 
-    * ``data`` (a brax state's ``pipeline_state``) and ``obs``, but for the
+    * data (a brax state's pipeline_state) and obs, but for the
       arrays the physics keeps for the whole batch of envs (MuJoCo Warp's
       contact buffer and counters), which belong to no env and pass through;
-    * the ``info`` entries produced by the base environment's own ``reset``,
+    * the info entries produced by the base environment's own reset,
       i.e. its per-episode state (its rng, task targets, ...).
 
     Everything else describes the transition just taken and passes through:
-    ``reward``, ``done``, ``metrics``, and the bookkeeping that the wrappers
-    below write into ``info`` on every step (EpisodeWrapper's ``steps``,
-    ``truncation`` and ``episode_*``; FinalObsWrapper's ``final_obs``).
+    reward, done, metrics, and the bookkeeping that the wrappers
+    below write into info on every step (EpisodeWrapper's steps,
+    truncation and the episode_ entries; FinalObsWrapper's final_obs).
 
-    With ``episode_keys`` (the default) env i's k-th episode starts on
+    With episode_keys (the default) env i's k-th episode starts on
     episode_start_key(root_i, k), as under EpisodeKeyedAutoResetWrapper;
     without, on its key split at every step, as before them.
 
-    ``differentiable_reset=True`` evaluates the reset on every step instead,
+    differentiable_reset=True evaluates the reset on every step instead,
     for reverse-mode gradients through the reset itself; see
-    :class:`AutoResetWrapper`.
+    AutoResetWrapper.
     """
 
     _RNG_KEY = "fresh_auto_reset_rng"
@@ -1083,11 +1083,11 @@ class FreshAutoResetWrapper(BraxWrapper):
 
     @cached_property
     def _episode_info_keys(self) -> Tuple[str, ...]:
-        """``info`` keys of the base environment's own reset."""
+        """info keys of the base environment's own reset."""
         return tuple(self._base_reset.info)
 
     def reset(self, rng: jax.Array):
-        """``rng``: one key per env, shape ``(n_envs, 2)``."""
+        """rng: one key per env, shape (n_envs, 2)."""
         if not self.episode_keys:
             rng, key = _split_each(rng)
             state = self.env.reset(key)
@@ -1168,16 +1168,16 @@ class TerminatedTruncatedWrapper(GymnaxWrapper):
 
     Stock gymnax >= 1.0 environments already return the two flags apart, so
     they do **not** need this wrapper. It is for third-party environments that
-    subclass gymnax's ``Environment`` but whose ``step_env`` still reports the
-    pre-1.0 ``done = terminated | truncated``, which gymnax's base ``step``
-    hands back in the ``terminated`` slot. Left unwrapped, such an env makes
+    subclass gymnax's Environment but whose step_env still reports the
+    pre-1.0 done = terminated | truncated, which gymnax's base step
+    hands back in the terminated slot. Left unwrapped, such an env makes
     every time-limit truncation look like a natural termination, so PPO/SAC
-    drop the ``V(s_T)`` bootstrap and silently underestimate the value of
+    drop the V(s_T) bootstrap and silently underestimate the value of
     long-running states.
 
-    The time limit is the ``truncated`` flag gymnax's base ``step`` reports:
+    The time limit is the truncated flag gymnax's base step reports:
     it is computed from the pre-reset state, whereas the returned state has
-    already been auto-reset (``time == 0``) at the limit.
+    already been auto-reset (time == 0) at the limit.
     """
 
     def __init__(self, env):
@@ -1220,7 +1220,7 @@ def _reports_measured_reward(env: Any) -> bool:
 
 class MeasuredRewardWrapper(GymnaxWrapper):
     """Trains on what a plant can compute from its own sensors: each step's
-    reward is the env's ``info["measured_reward"]``, so the replay, every
+    reward is the env's info["measured_reward"], so the replay, every
     rollout before training and any reward normaliser read it. Keep it over
     any wrappers of yours: evaluation strips it with Ajax's own layers
     (strip_ajax_wrappers), which stop at the first of yours, and so reports
@@ -1243,16 +1243,16 @@ class MeasuredRewardWrapper(GymnaxWrapper):
 
 
 class ObservationNoiseWrapper(GymnaxWrapper):
-    """Sensor noise on a gymnax env's observations, ``obs + sigma * scale *
-    N(0, I)``, drawn afresh at every reset and step from a key folded off
+    """Sensor noise on a gymnax env's observations, obs + sigma * scale *
+    N(0, I), drawn afresh at every reset and step from a key folded off
     the call's own (the env's own draws are unchanged).
 
     The pre-reset observation an episode end leaves in the info gets the
     step's draw, so a transition's next observation is the one the agent
-    then sees. ``scale`` is a scalar or one value per dimension (e.g. the
-    observations' standard deviations). ``get_obs`` stays the state's
+    then sees. scale is a scalar or one value per dimension (e.g. the
+    observations' standard deviations). get_obs stays the state's
     noiseless observation, which an expert reads
-    (``interaction.get_raw_obs``).
+    (interaction.get_raw_obs).
     """
 
     def __init__(self, env, sigma: float, scale: Any = 1.0):
@@ -1278,8 +1278,8 @@ class ObservationNoiseWrapper(GymnaxWrapper):
 
 
 class ObservationNoiseWrapperBrax(BraxWrapper):
-    """:class:`ObservationNoiseWrapper` for a batched brax / playground stack
-    (above its ``VmapWrapper``, as ``build_env_from_id`` builds it). Its
+    """ObservationNoiseWrapper for a batched brax / playground stack
+    (above its VmapWrapper, as build_env_from_id builds it). Its
     step takes no key: the wrapper's own lives in the state's info, tiled
     over the envs (row 0 is read), and is split at every reset and step."""
 

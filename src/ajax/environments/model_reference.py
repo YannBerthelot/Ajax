@@ -1,26 +1,26 @@
 """Model-reference tracking tasks on top of any gymnax environment.
 
 Model-reference control (Busetto et al. 2024, arXiv:2411.06482, §2)
-asks a controller to make a plant's measured output ``y_k`` follow the
-output ``y^d_k`` of a *reference model* ``M`` driven by a user reference
-``r_k``. This module turns any gymnax env into such a task:
+asks a controller to make a plant's measured output y_k follow the
+output y^d_k of a *reference model* M driven by a user reference
+r_k. This module turns any gymnax env into such a task:
 
-* :class:`StepReference` is the reference distribution ``p(R)``:
+* StepReference is the reference distribution p(R):
   piecewise-constant random steps of random amplitude and duration.
-* :class:`LinearReferenceModel` is a discrete-time linear ``M``
-  (``x_{k+1} = A x_k + B r_k``, ``y^d_k = C x_k + D r_k``); the paper's
-  first-order model is :meth:`LinearReferenceModel.first_order`.
-* :class:`ModelReferenceWrapper` exposes the *controller's* view of the
-  problem: observation ``[e_k, u_{k-1}]`` (tracking error and previous
+* LinearReferenceModel is a discrete-time linear M
+  (x_{k+1} = A x_k + B r_k, y^d_k = C x_k + D r_k); the paper's
+  first-order model is LinearReferenceModel.first_order.
+* ModelReferenceWrapper exposes the *controller's* view of the
+  problem: observation [e_k, u_{k-1}] (tracking error and previous
   input, optionally followed by the raw plant observation) and reward
-  ``-||y^d_k - y_k||^2``, so the undiscounted return is the negative
+  -||y^d_k - y_k||^2, so the undiscounted return is the negative
   closed-loop matching cost of eq. (9) and the paper's M-RMSE is
-  ``sqrt(-return / horizon)``.
+  sqrt(-return / horizon).
 
-Every operation is plain ``jnp`` so the wrapper is differentiable when
-the inner env is (see :mod:`ajax.environments.differentiable`), and it
-composes with :mod:`ajax.environments.system_class` batched params
-because the wrapper is per-env (Ajax vmaps ``reset``/``step``).
+Every operation is plain jnp so the wrapper is differentiable when
+the inner env is (see ajax.environments.differentiable), and it
+composes with ajax.environments.system_class batched params
+because the wrapper is per-env (Ajax vmaps reset/step).
 """
 
 from __future__ import annotations
@@ -44,13 +44,13 @@ from ajax.wrappers import (
 
 @struct.dataclass
 class StepReference:
-    """Random piecewise-constant references ``r_{[0, N-1]}``.
+    """Random piecewise-constant references r_{[0, N-1]}.
 
-    Each segment holds a value drawn uniformly in ``[min_value,
-    max_value]`` for a duration drawn uniformly in ``[min_duration,
-    max_duration]`` steps (both inclusive), independently per output.
-    The paper's evaporator case uses values in ``[20, 25]`` % and
-    durations in ``[20, 50]`` s at 1 s sampling over ``N = 100``.
+    Each segment holds a value drawn uniformly in [min_value,
+    max_value] for a duration drawn uniformly in [min_duration,
+    max_duration] steps (both inclusive), independently per output.
+    The paper's evaporator case uses values in [20, 25] % and
+    durations in [20, 50] s at 1 s sampling over N = 100.
     """
 
     horizon: int = struct.field(pytree_node=False)
@@ -70,7 +70,7 @@ class StepReference:
             )
 
     def sample(self, rng: jax.Array) -> jax.Array:
-        """One reference sequence, shape ``(horizon, n_outputs)``.
+        """One reference sequence, shape (horizon, n_outputs).
 
         Step t draws a candidate value and duration from its own key; a new
         segment starts on the steps where the previous one has run out.
@@ -110,10 +110,10 @@ class StepReference:
 
 @struct.dataclass
 class LinearReferenceModel:
-    """Discrete-time linear reference model ``M``.
+    """Discrete-time linear reference model M.
 
-    ``x_{k+1} = A x_k + B r_k``, ``y^d_k = C x_k + D r_k`` with
-    ``A: (nx, nx)``, ``B: (nx, ny)``, ``C: (ny, nx)``, ``D: (ny, ny)``.
+    x_{k+1} = A x_k + B r_k, y^d_k = C x_k + D r_k with
+    A: (nx, nx), B: (nx, ny), C: (ny, nx), D: (ny, ny).
     """
 
     A: jax.Array
@@ -132,8 +132,8 @@ class LinearReferenceModel:
     ) -> "LinearReferenceModel":
         """Diagonal first-order model, one independent channel per output.
 
-        Defaults are the paper's eq. (12): ``x_{k+1} = 0.4286 x_k + 0.7143
-        r_k``, ``y^d_k = 0.5669 x_k + 0.2914 r_k`` (unit DC gain).
+        Defaults are the paper's eq. (12): x_{k+1} = 0.4286 x_k + 0.7143
+        r_k, y^d_k = 0.5669 x_k + 0.2914 r_k (unit DC gain).
         """
         eye = jnp.eye(n_outputs)
         return cls(A=a * eye, B=b * eye, C=c * eye, D=d * eye)
@@ -145,9 +145,9 @@ class LinearReferenceModel:
     def init_state(self, y0: jax.Array, r0: jax.Array) -> jax.Array:
         """State whose output equals the plant's initial output.
 
-        The paper initialises ``x^M_0`` at the plant's initial condition
+        The paper initialises x^M_0 at the plant's initial condition
         so the desired trajectory starts where the plant starts. Solves
-        ``C x = y0 - D r0`` in the least-squares sense.
+        C x = y0 - D r0 in the least-squares sense.
         """
         # A model built from concrete matrices has a constant pseudo-inverse:
         # computed once while tracing, not as an SVD on every env step (the
@@ -179,24 +179,24 @@ class ModelReferenceWrapper(GymnaxWrapper):
 
     Args:
         env: gymnax env (the plant).
-        reference: reference distribution ``p(R)``.
-        model: reference model ``M``.
-        output_idx: observation dims forming the measured output ``y``.
-            Ignored when ``output_fn`` is given.
-        output_fn: ``obs -> y`` (shape ``(n_y,)``); use it when the
+        reference: reference distribution p(R).
+        model: reference model M.
+        output_idx: observation dims forming the measured output y.
+            Ignored when output_fn is given.
+        output_fn: obs -> y (shape (n_y,)); use it when the
             output is not a plain slice of the observation (e.g. an angle
-            recovered from ``(cos, sin)``).
-        include_raw_obs: append the plant observation to ``[e, u_prev]``.
-        action_dim: dimension of the input ``u`` (needed for ``u_prev``).
+            recovered from (cos, sin)).
+        include_raw_obs: append the plant observation to [e, u_prev].
+        action_dim: dimension of the input u (needed for u_prev).
 
     The reference sequence is re-sampled whenever the plant episode ends
     (the inner env's auto-reset). That step's reward scores the plant's
-    final, pre-reset output, and ``info``'s final observation is the
+    final, pre-reset output, and info's final observation is the
     controller's view of it. Past the reference horizon the last sample is
-    held; size ``reference.horizon`` to the episode length.
+    held; size reference.horizon to the episode length.
 
     The new reference is drawn only on the steps where some env's episode
-    ends (inside a ``lax.while_loop``, see ``ajax.wrappers._call_if_any``),
+    ends (inside a lax.while_loop, see ajax.wrappers._call_if_any),
     so reverse mode cannot differentiate with respect to the reference's
     own fields (its value bounds); the plant, the policy and the actions
     differentiate as before.
@@ -226,7 +226,7 @@ class ModelReferenceWrapper(GymnaxWrapper):
         self.action_dim = action_dim
 
     def output(self, obs: jax.Array) -> jax.Array:
-        """Measured output ``y`` of the plant, shape ``(n_y,)``."""
+        """Measured output y of the plant, shape (n_y,)."""
         if self._output_fn is not None:
             return jnp.reshape(self._output_fn(obs), (-1,))
         return obs[self._output_idx]
@@ -314,14 +314,14 @@ class ModelReferenceWrapper(GymnaxWrapper):
     def _controller_obs(
         self, state: ModelReferenceState, raw_obs: jax.Array
     ) -> jax.Array:
-        """Controller observation ``[r_t - y_t, u_{t-1} (, raw obs)]``.
+        """Controller observation [r_t - y_t, u_{t-1} (, raw obs)].
 
         Built from the observation the plant returned, the one the reward
         scores: recomputing it from the plant's state would differ for a
         plant whose observation is not a function of its state (measurement
-        noise drawn in ``step``, an observation-transforming inner wrapper).
-        On the step a plant episode ends, ``raw_obs`` is the plant's reset
-        observation and ``state`` the fresh task; the final observation is
+        noise drawn in step, an observation-transforming inner wrapper).
+        On the step a plant episode ends, raw_obs is the plant's reset
+        observation and state the fresh task; the final observation is
         the ended task's on the pre-reset one.
         """
         error = state.reference[state.t] - self.output(raw_obs)

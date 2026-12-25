@@ -98,8 +98,8 @@ def get_final_obs(info: Any, fallback: jax.Array) -> jax.Array:
 
     Auto-resetting environments overwrite the returned observation with the
     reset one whenever the episode ends, so the terminal observation has to be
-    recovered from ``info`` -- truncation must bootstrap on ``V(s_T)``, not on
-    ``V(s_reset)``. Falls back to ``fallback`` (the post-step observation) for
+    recovered from info -- truncation must bootstrap on V(s_T), not on
+    V(s_reset). Falls back to fallback (the post-step observation) for
     environments that expose neither key.
     """
     for key in _FINAL_OBS_KEYS:
@@ -145,21 +145,21 @@ def reward_statistics(
 
 
 def with_reward_statistics(env_state: Any, stats: NormalizationInfo) -> Any:
-    """``env_state`` with its reward normaliser's statistics ``stats``,
-    where :func:`reward_statistics` reads them."""
+    """env_state with its reward normaliser's statistics stats,
+    where reward_statistics reads them."""
     norm = normalisation_info(env_state).replace(reward=stats)
     return with_normalisation_info(env_state, norm)
 
 
 def non_finite_env_steps(env_state: Any) -> jax.Array:
-    """The steps :class:`ajax.wrappers.NonFiniteStepWrapper` ended, over all
+    """The steps ajax.wrappers.NonFiniteStepWrapper ended, over all
     the envs of a brax state; 0 on a registered stack without it."""
     info = getattr(env_state, "info", {})
     return jnp.sum(info.get(NON_FINITE_STEPS_KEY, 0), dtype=jnp.float32)
 
 
 def get_raw_final_obs(info: Any, fallback: jax.Array) -> jax.Array:
-    """:func:`get_final_obs` in the env's own units: an observation
+    """get_final_obs in the env's own units: an observation
     normaliser normalises the final observation and keeps the raw one."""
     return info.get(RAW_FINAL_OBS_KEY, get_final_obs(info, fallback))
 
@@ -173,17 +173,17 @@ def bootstrap_obs(
 ) -> jax.Array:
     """The observation a replayed transition's target bootstraps on.
 
-    ``next_obs`` is the one the agent sees next, the reset observation after
+    next_obs is the one the agent sees next, the reset observation after
     an end. A time limit is not part of the task: where it alone ended the
     episode, the episode was cut, not finished, so the target bootstraps on
-    the final pre-reset observation ``final_obs`` (SB3's
-    ``handle_timeout_termination``, CleanRL's ``real_next_obs``). After a
+    the final pre-reset observation final_obs (SB3's
+    handle_timeout_termination, CleanRL's real_next_obs). After a
     termination the reset observation stays: a discounted target masks it,
     and ASAC's differential target, which never cuts, continues into the
-    next episode from it. ``keep_terminal`` keeps the final observation
-    after a termination too (``EnvironmentConfig.keep_terminal_obs``), for
+    next episode from it. keep_terminal keeps the final observation
+    after a termination too (EnvironmentConfig.keep_terminal_obs), for
     a target that encodes the state each step reached, as TD-JEPA's latent
-    target does. Flags are shaped ``(n,)`` or ``(n, 1)``.
+    target does. Flags are shaped (n,) or (n, 1).
     """
     ended = (truncated > 0) | (terminated > 0)
     kept = ended if keep_terminal else (truncated > 0) & ~(terminated > 0)
@@ -244,7 +244,7 @@ def step(
     if mode == "gymnax":
         # Ajax carries actions as float32 end-to-end (the replay buffer uses a
         # float32 schema). Discrete gymnax envs index with the action --
-        # e.g. MinAtar's `action_set[action]` -- and JAX rejects a float
+        # e.g. MinAtar's action_set[action] -- and JAX rejects a float
         # indexer, so restore the integer dtype at the env boundary. Envs
         # whose dynamics only compare the action (classic control) accepted
         # the float silently, which is why this stayed hidden.
@@ -268,8 +268,8 @@ def step(
         else:
             out = step_wrapper(rng, state, action, env_params)
         # Gymnax >= 1.0 reports terminated and truncated apart; an env still
-        # folding the time limit into one ``done`` needs
-        # :class:`ajax.wrappers.TerminatedTruncatedWrapper`.
+        # folding the time limit into one done needs
+        # ajax.wrappers.TerminatedTruncatedWrapper.
         obsv, env_state, reward, terminated, truncated, info = out
         # float32, the replay buffer's schema; jnp.float_ asks for float64,
         # which JAX lacks by default and warns about on every first step.
@@ -371,14 +371,14 @@ def get_pi_sequence(
 ) -> Tuple[distrax.Distribution, Any]:
     """Run a recurrent actor over a time-major sequence (training/BPTT path).
 
-    Unlike :func:`get_pi` (single-step path, which reads/advances the live
-    carry on ``actor_state``), this takes an explicit initial carry — e.g.
+    Unlike get_pi (single-step path, which reads/advances the live
+    carry on actor_state), this takes an explicit initial carry — e.g.
     the rollout-start carry for on-policy updates, or a burned-in carry for
     replayed sequences — and does NOT mutate the actor state.
 
     Args:
         obs: (T, B, obs_dim) observations.
-        resets: (T, B) episode-start flags aligned with ``obs``.
+        resets: (T, B) episode-start flags aligned with obs.
         initial_hidden: carry valid for obs[0].
 
     Returns:
@@ -404,8 +404,8 @@ def sample_policy(
     recurrent: bool = False,
 ):
     """The policy at the current observation and a sample of it:
-    ``(pi, action, log_probs, raw_action, agent_state)``, those of
-    :func:`get_action_and_new_agent_state` after the distribution sampled
+    (pi, action, log_probs, raw_action, agent_state), those of
+    get_action_and_new_agent_state after the distribution sampled
     (over a single-step sequence, (1, B, ...), when recurrent)."""
     if recurrent:
         chex.assert_tree_no_nones(done)
@@ -452,7 +452,7 @@ def get_action_and_new_agent_state(
         done: Done flags for recurrent mode.
 
     Returns:
-        ``(action, log_probs, raw_action, agent_state)``.
+        (action, log_probs, raw_action, agent_state).
     """
     return sample_policy(rng, agent_state, obs, done, recurrent)[1:]
 
@@ -464,11 +464,11 @@ def update_episodic_return(
 ) -> tuple[RollinEpisodicMeanRewardState, jnp.ndarray]:
     """Advance the per-env rolling mean of episode returns by one step.
 
-    ``reward`` (``[n_envs]``, raw) is added to every env's running return;
-    an env whose episode is ``done`` pushes that return into its rolling
+    reward ([n_envs], raw) is added to every env's running return;
+    an env whose episode is done pushes that return into its rolling
     window and restarts at 0. Returns the new state and the mean over envs
     of each env's rolling mean (NaN until every env finished an episode),
-    the house ``Train/episodic mean reward``.
+    the house Train/episodic mean reward.
     """
     state = episodic_return_state
     done = done.reshape(done.shape[0], 1)
@@ -499,11 +499,11 @@ def get_action_and_log_probs(
     recurrent: bool,
     acting: ActingState,
 ) -> Tuple[Any, jax.Array, jax.Array, jax.Array, BaseAgentState]:
-    """Sample an action from the policy at ``acting``'s observation, from
+    """Sample an action from the policy at acting's observation, from
     its carry.
 
     Returns (pi, action, log_probs, raw_action, agent_state): pi the
-    distribution sampled (:func:`sample_policy`), raw_action the pre-tanh
+    distribution sampled (sample_policy), raw_action the pre-tanh
     sample (PPO/APO recompute log_prob without arctanh).
     The updated agent state must be kept by callers: recurrent actors
     advance their hidden state on every forward pass, and dropping it
@@ -549,8 +549,8 @@ def get_raw_obs(
     params."""
     vmap_on = holds_many_envs(env_state, mode)
     if mode == "gymnax":
-        # gymnax 1.0's signature is `get_obs(state, params, key=None)`, and some
-        # envs (e.g. MemoryChain) make `params` required rather than optional.
+        # gymnax 1.0's signature is get_obs(state, params, key=None), and some
+        # envs (e.g. MemoryChain) make params required rather than optional.
         if env_params is None:
             env_params = getattr(env, "default_params", None)
         axes = (0, 0 if env_params_is_batched(env_params) else None)
@@ -561,18 +561,18 @@ def get_raw_obs(
         return env_state.info[RAW_OBS_KEY]
     if check_env_is_playground(env):
         # env_state.obs is already the post-wrapper observation (e.g. with
-        # safety-wrapper augmentations). Recomputing it via the raw env's
-        # `_get_obs(env_state.data)` would strip those augmentations and
+        # safety-wrapper augmentations). Recomputing it with the raw env's
+        # _get_obs on env_state.data would strip those augmentations and
         # mismatch the buffer schema (which was sized from the wrapped
-        # `env.observation_size`). Trust the env's own bookkeeping.
+        # env.observation_size). Trust the env's own bookkeeping.
         return env_state.obs
     # Brax: prefer env._get_obs for pre-normalization obs. Some minimal envs
-    # (brax `fast`) don't expose `_get_obs`; fall back to env_state.obs.
+    # (brax fast) don't expose _get_obs; fall back to env_state.obs.
     raw_env = get_raw_env(env)
     if not hasattr(raw_env, "_get_obs"):
         return env_state.obs
-    # Some brax envs (e.g. humanoid) have `_get_obs(pipeline_state, action)`
-    # and cannot be recomputed without the action; env_state.obs already
+    # Some brax envs (e.g. humanoid) have a _get_obs that takes pipeline_state
+    # and action and cannot be recomputed without the action; env_state.obs already
     # holds the correct pre-normalization observation -> trust it.
     try:
         n_obs_params = len(inspect.signature(raw_env._get_obs).parameters)
@@ -584,10 +584,10 @@ def get_raw_obs(
 
 
 class ActionPipelineResult(NamedTuple):
-    """What an ``action_pipeline`` hands :func:`collect_experience`.
+    """What an action_pipeline hands collect_experience.
 
-    The first two fields are required. The others default to ``None``, and
-    ``collect_experience`` then falls back: zero log-probs, no expert acting,
+    The first two fields are required. The others default to None, and
+    collect_experience then falls back: zero log-probs, no expert acting,
     no value box, the env action stored, no expert state or action
     threaded, and the actor's carry as the pipeline found it.
     """
@@ -655,9 +655,9 @@ def policy_pipeline(
     after_choice: bool = False,
     warmups: tuple = (),
 ) -> ActionPipelineResult:
-    """The default action pipeline: the policy's action or, while ``uniform``
-    (the warm-up), a uniform one in [-1, 1]. With ``after_choice`` the run's
-    residual ``transform`` (its ``transform_action``) acts on the chosen
+    """The default action pipeline: the policy's action or, where the uniform flag
+    is set (the warm-up), a uniform one in [-1, 1]. With after_choice the run's
+    residual transform (its transform_action) acts on the chosen
     action, so the warm-up draws residuals around the expert, and the policy
     action stored is the one chosen. The run's warm-up chooser (warmups:
     ExpertWarmup) may take a warm-up step instead of the uniform action, the
@@ -730,7 +730,7 @@ class BehaviourDraws(NamedTuple):
     """The draws a step's stored action may be, per env: the actor's, with
     its tanh-squashed Gaussian's loc and log-scale and its log-prob summed
     over the action's dimensions ([n_envs, 1]), and the warm-up's uniform
-    one where ``uniform`` (a step of the warm-up)."""
+    one where the uniform flag is set (a step of the warm-up)."""
 
     action: jax.Array
     loc: jax.Array
@@ -747,8 +747,8 @@ def behaviour_draws(
     uniform_action: jax.Array,
     uniform: jax.Array,
 ) -> Optional[BehaviourDraws]:
-    """The step's draws, the actor ``pi``'s ``action`` (``log_probs`` per
-    dimension) and the warm-up's ``uniform_action``; None unless ``pi`` is a
+    """The step's draws, the actor pi's action (log_probs per
+    dimension) and the warm-up's uniform_action; None unless pi is a
     tanh-squashed diagonal Gaussian, whose replay keeps none."""
     gaussian = latent(pi)
     if not (isinstance(pi, Squash) and isinstance(gaussian, distrax.Normal)):
@@ -764,7 +764,7 @@ def behaviour_draws(
 
 
 def stored_behaviour(draws: BehaviourDraws, stored: jax.Array) -> dict:
-    """The BEHAVIOUR_FIELDS of the rows storing ``stored``: the actor's
+    """The BEHAVIOUR_FIELDS of the rows storing stored: the actor's
     values where a row stores its draw, the uniform density where it stores
     the warm-up's, NaN elsewhere. A row stores a draw where its action is
     the draw's to the bit: two continuous draws, or an expert's action and
@@ -786,10 +786,10 @@ def stored_behaviour(draws: BehaviourDraws, stored: jax.Array) -> dict:
     return {name: value.astype(jnp.float32) for name, value in fields.items()}
 
 
-#: ``explore(pi, key, step) -> action``: a behaviour policy. From the
-#: policy ``pi`` at the last observations (a distribution; DQN's greedy
+#: explore(pi, key, step) -> action: a behaviour policy. From the
+#: policy pi at the last observations (a distribution; DQN's greedy
 #: Q-policy), a key of its own and the timestep, the actions to take: in
-#: [-1, 1], or a discrete action's index (:func:`explore_pipeline`).
+#: [-1, 1], or a discrete action's index (explore_pipeline).
 Explore = Callable[[Any, jax.Array, jax.Array], jax.Array]
 
 
@@ -804,8 +804,8 @@ def acts_on_the_choice(transform: Any) -> bool:
 def executed_action(
     transform: Any, action: jax.Array, acting: ActingState, raw_obs: jax.Array
 ) -> jax.Array:
-    """The policy's ``action`` through a residual ``transform`` (its
-    ``transform_action``), from the expert's action on ``acting``; the
+    """The policy's action through a residual transform (its
+    transform_action), from the expert's action on acting; the
     action itself otherwise (gain mode's actuation comes after the choice)."""
     if transform is None or "transform_action" not in transform.implemented_phases():
         return action
@@ -822,10 +822,10 @@ def explore_pipeline(
     warmups: tuple = (),
     keep_q_values: bool = False,
 ) -> Callable:
-    """The action pipeline of the behaviour policy ``explore`` (``n_actions``:
-    a discrete action space's size), or uniform actions, on ``mix_key``,
-    during the warm-up; an agent that never warms up (``warmup=False``, an
-    on-policy one) draws none. The run's residual ``transform`` acts on
+    """The action pipeline of the behaviour policy explore (n_actions:
+    a discrete action space's size), or uniform actions, on mix_key,
+    during the warm-up; an agent that never warms up (warmup=False, an
+    on-policy one) draws none. The run's residual transform acts on
     either, so the warm-up draws residuals around the expert, and the policy
     action stored is the one chosen. The run's warm-up chooser (warmups:
     ExpertWarmup) may take a warm-up step instead of the uniform action,
@@ -833,9 +833,9 @@ def explore_pipeline(
     replay flags the steps the expert took.
 
     A recurrent actor advances its carry, its one-step time axis dropped
-    from the action. A discrete action is stored as an ``(n_envs, 1)``
-    column. No log-probs or value box. ``keep_q_values``: a greedy
-    Q-network policy's Q-values are kept (``ActionPipelineResult.q_values``).
+    from the action. A discrete action is stored as an (n_envs, 1)
+    column. No log-probs or value box. keep_q_values: a greedy
+    Q-network policy's Q-values are kept (ActionPipelineResult.q_values).
     """
 
     def pipeline(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key):
@@ -910,7 +910,7 @@ def explore_pipeline(
 
 
 def epsilon_greedy(epsilon: Schedule, n_actions: int) -> Explore:
-    """DQN's behaviour policy: with probability ``epsilon`` (a schedule of
+    """DQN's behaviour policy: with probability epsilon (a schedule of
     the timestep) a uniform action, else the greedy one."""
 
     def explore(pi: Any, key: jax.Array, step: jax.Array) -> jax.Array:
@@ -928,7 +928,7 @@ def epsilon_greedy(epsilon: Schedule, n_actions: int) -> Explore:
 
 
 def with_expert_state(collector_state: Any, expert_policy: Any, n_envs: int) -> Any:
-    """``collector_state`` holding a stateful expert's initial state (a PID's
+    """collector_state holding a stateful expert's initial state (a PID's
     integrator), so the scan carry keeps one shape; unchanged for no expert
     or a stateless one. Collection resets it per env at episode starts."""
     if expert_policy is None or not hasattr(expert_policy, "init_state"):
@@ -952,11 +952,11 @@ def expert_step(
     n_envs: int,
     stop_gradient: bool = True,
 ) -> Tuple[jax.Array, Any]:
-    """The expert's action at ``raw_obs`` and its state after the call: a
-    stateful expert (with ``init_state``) is called from its state for this
-    step (:func:`expert_state_at_step`), a stateless one on the observation
-    alone (its state ``None``). Both held constant, unless a differentiable
-    rollout runs through them (``stop_gradient`` False: APG's)."""
+    """The expert's action at raw_obs and its state after the call: a
+    stateful expert (with init_state) is called from its state for this
+    step (expert_state_at_step), a stateless one on the observation
+    alone (its state None). Both held constant, unless a differentiable
+    rollout runs through them (stop_gradient False: APG's)."""
     hold = jax.lax.stop_gradient if stop_gradient else (lambda x: x)
     if hasattr(expert_policy, "init_state"):
         state = expert_state_at_step(expert_policy, acting, n_envs)
@@ -974,12 +974,12 @@ def act_through_expert(
     n_envs: int,
     stop_gradient: bool = True,
 ) -> Tuple[jax.Array, jax.Array, Any]:
-    """``(env_action, a_expert, expert_state)`` for a policy acting without
-    a warm-up (UDRL, APG): its ``action`` through the run's ``transform``
-    (residual RL's ``transform_action``, gain mode's ``actuate``), the
+    """(env_action, a_expert, expert_state) for a policy acting without
+    a warm-up (UDRL, APG): its action through the run's transform
+    (residual RL's transform_action, gain mode's actuate), the
     tracked expert called once from its state at this step (its state after
     the actuation under gain mode). APG differentiates through the expert
-    (``stop_gradient`` False): it is part of the loop its return's gradient
+    (stop_gradient False): it is part of the loop its return's gradient
     runs through."""
     a_expert, new_state = expert_step(
         expert_policy, acting, raw_obs, n_envs, stop_gradient
@@ -998,9 +998,9 @@ def act_through_expert(
 
 
 def make_next_expert_fn(expert_policy: Any) -> Optional[Callable]:
-    """``next_expert_fn(post_step_state, raw_next_obs)``: the expert's action
-    at ``s_{t+1}`` from its state after the call at ``s_t``, the action it
-    would take next (stored as ``next_a_expert``); None without an expert,
+    """next_expert_fn(post_step_state, raw_next_obs): the expert's action
+    at s_{t+1} from its state after the call at s_t, the action it
+    would take next (stored as next_a_expert); None without an expert,
     when collection stores zeros."""
     if expert_policy is None:
         return None
@@ -1033,7 +1033,7 @@ def with_action_noise_keys(
     action_pipeline: Optional[Callable], extensions: Any, recurrent: bool, n_envs: int
 ) -> Optional[Callable]:
     """action_pipeline (the policy's, when None) sampling its policy with
-    the key its stack's ``action_noise_key`` phases make of the collector's
+    the key its stack's action_noise_key phases make of the collector's
     (GSDE: one per exploration period); action_pipeline itself when no
     extension has the phase, decided before tracing."""
     if not any("action_noise_key" in e.implemented_phases() for e in extensions):
@@ -1151,15 +1151,15 @@ def step_features(
     paid_reward: jax.Array,
     **at: Any,
 ) -> tuple[jax.Array, jax.Array, Any]:
-    """A step's observation features (``env_args.observers``): those of the
+    """A step's observation features (env_args.observers): those of the
     next row's observation, the reset one where an episode ended, from fresh
     observer and expert states; those of the step's final observation (the
-    transition's next) from the continuing ``observer_states``, the expert's
-    ``expert_state`` after this step's call; and the observers' states after
-    the next observation. ``executed_action`` is the action the envs
-    executed this step, in agent units, and ``paid_reward`` what the
-    environment paid for it. ``at``: the inputs' timestep and
-    horizon, or progress (:class:`ajax.controller.ObserveInputs`)."""
+    transition's next) from the continuing observer_states, the expert's
+    expert_state after this step's call; and the observers' states after
+    the next observation. executed_action is the action the envs
+    executed this step, in agent units, and paid_reward what the
+    environment paid for it. at: the inputs' timestep and
+    horizon, or progress (ajax.controller.ObserveInputs)."""
     observers, n_envs = env_args.observers, env_args.n_envs
     start, expert_start = restart_observers(
         ended, observers, observer_states, expert, expert_state, n_envs
@@ -1290,11 +1290,11 @@ def collect_experience(
     Args:
         action_pipeline: Optional callable that handles agent-specific action
             selection (obs augmentation, expert exploration, residual RL, etc.).
-            When None, the policy's (:func:`policy_pipeline`): uniform during
+            When None, the policy's (policy_pipeline): uniform during
             the warm-up, the policy's action after.
             Signature: (agent_state, acting, raw_obs, rng, uniform, mix_key,
-                action_key) -> :class:`ActionPipelineResult`, ``acting`` the
-                step's :class:`~ajax.controller.ActingState`, ``rng`` the
+                action_key) -> ActionPipelineResult, acting the
+                step's ajax.controller.ActingState, rng the
                 collection's carry, which only the action stage derives its
                 key from (apply_action_extensions).
         track_expert: The expert's next state from what the step applied, once
@@ -1602,14 +1602,14 @@ def collect_experience(
 def preallocate_last_rollout(
     agent_state: BaseAgentState, length: int, **collect_kwargs: Any
 ) -> BaseAgentState:
-    """``agent_state`` with a zero ``last_rollout`` shaped like one rollout.
+    """agent_state with a zero last_rollout shaped like one rollout.
 
     An agent exposing its latest rollout (an extension reading it, or
-    ``expose_recent_rollout``) writes
-    it on ``agent_state.last_rollout`` every iteration. Allocating it before
-    the first one keeps the scan carry's structure fixed (``None`` would
-    become a :class:`Transition`). ``collect_kwargs`` are the agent's
-    :func:`collect_experience` arguments; ``length`` its steps per rollout.
+    expose_recent_rollout) writes
+    it on agent_state.last_rollout every iteration. Allocating it before
+    the first one keeps the scan carry's structure fixed (None would
+    become a Transition). collect_kwargs are the agent's
+    collect_experience arguments; length its steps per rollout.
     """
     collect = partial(collect_experience, **collect_kwargs)
     _, rollout = jax.eval_shape(
@@ -1627,8 +1627,8 @@ def reset_features(
     expert: Any,
     progress: Any,
 ) -> tuple[jax.Array, Any]:
-    """Reset observations ``obs`` with their features (``env_args.observers``),
-    from fresh observer and expert states at the training ``progress``, and
+    """Reset observations obs with their features (env_args.observers),
+    from fresh observer and expert states at the training progress, and
     the observers' states after them."""
     n_envs = env_args.n_envs
     stateful = expert is not None and hasattr(expert, "init_state")
@@ -1675,11 +1675,11 @@ def init_collector_state(
     swept_bootstrap_truncations: Optional[jax.Array] = None,
 ):
     """Initialise the rollout collector: its first observations carry their
-    features (``env_args.observers``) at progress 0; the training loop gives
-    it the run's horizon (:func:`ajax.agents.loop.with_horizon`). With the
-    agent's ``expert_policy`` the replay keeps the expert's actions
-    (``a_expert``, ``next_a_expert``) and the collector holds a stateful
-    expert's initial state (:func:`with_expert_state`). With
+    features (env_args.observers) at progress 0; the training loop gives
+    it the run's horizon (ajax.agents.loop.with_horizon). With the
+    agent's expert_policy the replay keeps the expert's actions
+    (a_expert, next_a_expert) and the collector holds a stateful
+    expert's initial state (with_expert_state). With
     count_episode_steps it counts each env's steps in its episode
     (step_in_episode), for the extensions that read them (JSRLCurriculum);
     without, collection skips the count. replay_rows is the replay's ring
@@ -1792,7 +1792,7 @@ def init_collector_state(
 
 
 def should_use_uniform_sampling(timestep: jax.Array, learning_starts: int) -> jax.Array:
-    """Whether the collector acts uniformly: before ``learning_starts``."""
+    """Whether the collector acts uniformly: before learning_starts."""
     return timestep < learning_starts
 
 
@@ -1803,7 +1803,7 @@ def force_reset(
     expert_policy: Any = None,
 ) -> Any:
     """Reset every env on a key derived from the collection's (brax's
-    ``num_resets_per_eval``).
+    num_resets_per_eval).
 
     The reset observations get their features (from fresh observer states)
     and are normalised with the agent's running statistics, which they do

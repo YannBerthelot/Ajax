@@ -1,15 +1,15 @@
-"""Expert-guidance research features as composable :class:`Extension`s.
+"""Expert-guidance research features as composable Extensions.
 
-* :class:`OnlineBC`              — value-weighted decaying BC loss term.
-* :class:`ImitationLoss`         — plain BC loss term towards the expert.
-* :class:`ResidualPolicy`        — execute ``clip(a_expert + scale·a_pi)``.
-* :class:`ExpertGains`           — the action sets the expert's gains (gain mode).
-* :class:`ExpertWarmup`          — the expert acts on a share of the warm-up steps.
-* :class:`StorePolicyAction`     — the replay stores the policy's action, not the executed one.
-* :class:`JSRLCurriculum`        — jump-start RL: the expert rolls in, the learner takes over.
-* :class:`ExpertValueMetrics`    — the critic at the expert's actions, logged.
+* OnlineBC              — value-weighted decaying BC loss term.
+* ImitationLoss         — plain BC loss term towards the expert.
+* ResidualPolicy        — execute clip(a_expert + scale·a_pi).
+* ExpertGains           — the action sets the expert's gains (gain mode).
+* ExpertWarmup          — the expert acts on a share of the warm-up steps.
+* StorePolicyAction     — the replay stores the policy's action, not the executed one.
+* JSRLCurriculum        — jump-start RL: the expert rolls in, the learner takes over.
+* ExpertValueMetrics    — the critic at the expert's actions, logged.
 
-Each extension carries only frozen config on ``self``; the maths are the
+Each extension carries only frozen config on self; the maths are the
 functions below. The expert is the agent's expert_policy: OnlineBC,
 ResidualPolicy and JSRLCurriculum read the expert action the agent computes.
 ImitationLoss holds its own expert, and reads the actions the agent stored
@@ -59,7 +59,7 @@ def residual_action_transform(
 
     The critic was trained on (s, executed_action) tuples, so the policy
     gradient must flow through Q(s, executed_action), not Q(s, a_pi).
-    ``scale`` follows Johannink et al. 2019; values < 1 keep the initial
+    scale follows Johannink et al. 2019; values < 1 keep the initial
     behaviour close to the expert when the policy is randomly initialised.
     """
     return jnp.clip(a_expert + scale * actions, -1.0, 1.0)
@@ -67,7 +67,7 @@ def residual_action_transform(
 
 def online_bc_weight(train_frac: jax.Array, critic_warmup_frac: float) -> jax.Array:
     """The online BC term's schedule: 1 at the start, falling linearly to 0
-    at ``critic_warmup_frac`` of training."""
+    at critic_warmup_frac of training."""
     return jnp.maximum(1.0 - train_frac / critic_warmup_frac, 0.0)
 
 
@@ -124,11 +124,11 @@ def compute_online_bc_loss(
 def reads_stored_expert_actions(ext: Any, agent_context: dict) -> bool:
     """Whether an extension that carries an expert of its own (IBRL,
     LCBGatedBootstrap, CriticBlend, PhiRefresh) reads that expert's actions
-    as collection stored them (``next_a_expert``): when it is the agent's
-    ``expert_policy``, whose state collection tracks along each trajectory.
+    as collection stored them (next_a_expert): when it is the agent's
+    expert_policy, whose state collection tracks along each trajectory.
     Another expert is called on the raw observations the extension is
     given, without a state (a stateful one is refused at construction,
-    ``check_extension_experts``)."""
+    check_extension_experts)."""
     return ext.expert_policy is agent_context.get("expert_policy")
 
 
@@ -146,17 +146,17 @@ def extension_expert_actions(ext: Any, raw_observations: Any, stored: Any) -> ja
 class OnlineBC(Extension):
     """Online, value-weighted, warmup-decaying behavioural-cloning term.
 
-    A ``bc_coef · w(s) · ||μ_θ(s) - a_expert||²`` penalty
-    (:func:`compute_online_bc_loss`) that decays to zero once the training
-    fraction exceeds ``critic_warmup_frac``. It reads the actor's mean
-    action (``pi_mean``), the expert's action (``a_expert``, which the agent puts
+    A bc_coef · w(s) · ||μ_θ(s) - a_expert||² penalty
+    (compute_online_bc_loss) that decays to zero once the training
+    fraction exceeds critic_warmup_frac. It reads the actor's mean
+    action (pi_mean), the expert's action (a_expert, which the agent puts
     in its actor-loss batch) and the observations from the batch, and the
     frozen expert critic phi* with its value range
-    (``expert_critic_params``, ``expert_v_min``, ``expert_v_max``) and the
+    (expert_critic_params, expert_v_min, expert_v_max) and the
     critic phi* is applied with from the agent's state, which
-    :class:`MCPretrain` fits (refused without it). The expert's action is
-    the agent's ``expert_policy``'s, so an agent without one refuses it
-    (``requires`` ``agent_expert``). Until phi* exists the term is 0.
+    MCPretrain fits (refused without it). The expert's action is
+    the agent's expert_policy's, so an agent without one refuses it
+    (requires agent_expert). Until phi* exists the term is 0.
     """
 
     unsweepable: ClassVar[Mapping[str, str]] = {
@@ -209,8 +209,8 @@ class OnlineBC(Extension):
 
 
 def anneal_weight(step: jax.Array, total_steps: int, anneal_frac: float) -> jax.Array:
-    """1 at the start of training, falling linearly to 0 at ``anneal_frac``
-    of ``total_steps``, 0 after."""
+    """1 at the start of training, falling linearly to 0 at anneal_frac
+    of total_steps, 0 after."""
     return jnp.clip(1.0 - progress(step, anneal_frac * total_steps), 0.0, 1.0)
 
 
@@ -220,9 +220,9 @@ def q_filter_weight(
     a_expert: jax.Array,
     a_policy: jax.Array,
 ) -> jax.Array:
-    """The Q-filter of Nair et al. 2018 (eq. 8), ``(batch, 1)``: 1 where the
+    """The Q-filter of Nair et al. 2018 (eq. 8), (batch, 1): 1 where the
     critic's ensemble minimum rates the expert's action above the policy's,
-    ``min_k Q_k(s, a_E) > min_k Q_k(s, π(s))``, else 0; held constant."""
+    min_k Q_k(s, a_E) > min_k Q_k(s, π(s)), else 0; held constant."""
 
     def q_min(a: jax.Array) -> jax.Array:
         x = jnp.concatenate([observations, a], axis=-1)
@@ -235,11 +235,11 @@ def q_filter_weight(
 def td3bc_lambda(
     critic_state: Any, observations: jax.Array, pi_mean: jax.Array, alpha: float
 ) -> jax.Array:
-    """TD3+BC's ``lambda = alpha / mean|Q_1(s, pi(s))|``, held constant,
+    """TD3+BC's lambda = alpha / mean|Q_1(s, pi(s))|, held constant,
     with Q_1 the first critic, the one TD3's actor follows
-    (sfujim/TD3_BC@8791ad7, TD3_BC.py:141-143: ``lmbda = alpha /
-    Q.abs().mean().detach()``, actor loss ``-lmbda * Q.mean() +
-    mse_loss(pi, action)``)."""
+    (sfujim/TD3_BC@8791ad7, TD3_BC.py:141-143: lmbda = alpha /
+    Q.abs().mean().detach(), actor loss -lmbda * Q.mean() +
+    mse_loss(pi, action))."""
     x = jnp.concatenate([observations, jax.lax.stop_gradient(pi_mean)], axis=-1)
     q1 = predict_value(critic_state, critic_state.params, x)[0]
     return jax.lax.stop_gradient(alpha / jnp.mean(jnp.abs(q1)))
@@ -247,70 +247,70 @@ def td3bc_lambda(
 
 @dataclass(frozen=True)
 class ImitationLoss(Extension):
-    """Behavioural-cloning regulariser: ``coef · mean((μ(s) - a_E(s))²) / 4``.
+    """Behavioural-cloning regulariser: coef · mean((μ(s) - a_E(s))²) / 4.
 
     Same form as the actor-side BC term of TD3+BC (Fujimoto & Gu, 2021),
-    with a frozen expert's action as the target: ``μ(s)`` is the actor's mean action
-    (``pi.mean()``, which is TD3's deterministic action), ``a_E(s)`` the
+    with a frozen expert's action as the target: μ(s) is the actor's mean action
+    (pi.mean(), which is TD3's deterministic action), a_E(s) the
     expert's action, held constant: its call on the raw observation, or,
-    when it is the agent's ``expert_policy``, the action collection stored
+    when it is the agent's expert_policy, the action collection stored
     from its tracked state (which a stateful expert, a PID with its
     integral, needs). The mean runs over
-    batch and action dims; ``/ 4`` maps the squared distance of two
-    actions in ``[-1, 1]`` to ``[0, 1]``. Unlike :class:`OnlineBC` the term
+    batch and action dims; the division by 4 maps the squared distance of two
+    actions in [-1, 1] to [0, 1]. Unlike OnlineBC the term
     is unweighted and needs no pre-trained expert critic.
 
-    ``q_filter=True`` counts only the rows where the critic rates the
-    expert's action above the policy's (:func:`q_filter_weight`, at
-    ``μ(s)``) and still divides by every row, as the paper's fixed ``λ2 =
-    1/N_D`` does: the Q-filtered BC of Nair, McGrew, Andrychowicz, Zaremba
+    q_filter=True counts only the rows where the critic rates the
+    expert's action above the policy's (q_filter_weight, at
+    μ(s)) and still divides by every row, as the paper's fixed λ2 =
+    1/N_D does: the Q-filtered BC of Nair, McGrew, Andrychowicz, Zaremba
     and Abbeel (ICRA 2018, Sec. IV-C, eq. 8). Deviations: replay rows
     labelled with the expert's action, not a demonstration buffer (the
-    replay's expert flags would restore it); ``coef`` on the BC term, not
-    the paper's ``λ1 = 1e-3`` on the RL term and ``λ2``; the policy's mean
+    replay's expert flags would restore it); coef on the BC term, not
+    the paper's λ1 = 1e-3 on the RL term and λ2; the policy's mean
     action and the minimum over the agent's critics (TD3's actor reads its
     first, REDQ's the mean of its ensemble), not DDPG's one critic. The
     filter needs a Q critic, which the off-policy actor-critics (SAC, TD3,
     REDQ, CrossQ, TQC, ASAC, RVI-SAC, AVG and IQL) put in their actor-loss
-    batch (``critic_state``); a state-value critic (PPO, APO) cannot rate
-    an action. It refuses :class:`ResidualPolicy`, whose
-    critic reads the executed action. ``imitation/q_filter_frac`` logs, at
+    batch (critic_state); a state-value critic (PPO, APO) cannot rate
+    an action. It refuses ResidualPolicy, whose
+    critic reads the executed action. imitation/q_filter_frac logs, at
     each evaluation, the share of a replay batch the filter keeps (every
     agent but AVG, which keeps no replay).
 
-    With ``anneal_frac`` the term is multiplied by a weight falling
-    linearly from 1 to 0 at that fraction of training (:func:`anneal_weight`),
+    With anneal_frac the term is multiplied by a weight falling
+    linearly from 1 to 0 at that fraction of training (anneal_weight),
     as in kickstarting (Schmitt et al., 2018, *Kickstarting Deep
     Reinforcement Learning*, arXiv:1803.03835, eqs. 2-3), whose distillation
     weight on the teacher decays so the student ends on its own RL loss.
     Deviations from kickstarting: a squared error on the mean action
     instead of the cross-entropy between the teacher's and the student's
     policies (the expert is deterministic: it gives an action, not a
-    distribution); a linear schedule set by ``anneal_frac`` instead of the
-    weights population-based training tunes. ``None`` keeps the weight at 1.
+    distribution); a linear schedule set by anneal_frac instead of the
+    weights population-based training tunes. None keeps the weight at 1.
 
-    ``target="replay"`` clones the replayed rows' own actions (``actions``,
+    target="replay" clones the replayed rows' own actions (actions,
     which the replay actor-critics, SAC, TD3, REDQ, CrossQ, TQC, ASAC,
     RVI-SAC and IQL, put in their actor-loss batch) instead of
-    an expert's: logged data needs no expert, and ``expert_policy`` may be
-    None. ``alpha`` makes the actor loss TD3+BC's (Fujimoto and Gu, 2021),
-    ``λ · (the agent's own) + coef · mean((μ(s) - a)²)`` with ``λ = alpha /
-    mean|Q_1(s, μ(s))|`` (:func:`td3bc_lambda`), the actions compared in
-    the env's units and without the ``/ 4``: the term adds ``(λ - 1)`` times
-    the agent's own loss (``agent_loss`` in its actor batch), already
-    counted. On TD3, whose own loss is ``-mean Q_1``, that is the paper's
-    ``-λ mean Q + mean((π(s) - a)²)``; ``anneal_frac`` and the filter act
+    an expert's: logged data needs no expert, and expert_policy may be
+    None. alpha makes the actor loss TD3+BC's (Fujimoto and Gu, 2021),
+    λ · (the agent's own) + coef · mean((μ(s) - a)²) with λ = alpha /
+    mean|Q_1(s, μ(s))| (td3bc_lambda), the actions compared in
+    the env's units and without the division by 4: the term adds (λ - 1) times
+    the agent's own loss (agent_loss in its actor batch), already
+    counted. On TD3, whose own loss is -mean Q_1, that is the paper's
+    -λ mean Q + mean((π(s) - a)²); anneal_frac and the filter act
     on the cloning part only. With both, on TD3, a transition
-    dataset trained offline (``train_offline``) and
-    ``normalize_observations=True`` (the dataset's statistics, sqrt(var +
+    dataset trained offline (train_offline) and
+    normalize_observations=True (the dataset's statistics, sqrt(var +
     1e-8) in place of the reference's std + 1e-3), it is TD3+BC.
 
     The agents it runs on, with continuous actions (the off-policy
-    actor-critics, APO, DAgger, PPO, APG and UDRL), put ``pi_mean`` and
-    ``raw_observations`` in their actor-loss batch, and those storing their
-    expert's actions (``stores_expert_actions``) the stored ``a_expert``,
+    actor-critics, APO, DAgger, PPO, APG and UDRL), put pi_mean and
+    raw_observations in their actor-loss batch, and those storing their
+    expert's actions (stores_expert_actions) the stored a_expert,
     which the term reads when its expert is the agent's. An agent whose
-    batch has no ``pi_mean`` (a discrete-action policy) raises at trace
+    batch has no pi_mean (a discrete-action policy) raises at trace
     time.
     """
 
@@ -358,14 +358,14 @@ class ImitationLoss(Extension):
         return self.target == "expert"
 
     def needs(self) -> frozenset[str]:
-        """The filter and ``alpha`` also read the Q critic; the replayed
+        """The filter and alpha also read the Q critic; the replayed
         target needs a replay."""
         q = {"q_critic"} if self.q_filter or self.alpha is not None else set()
         replay = {"replay"} if self.target == "replay" else set()
         return super().needs().union(q, replay)
 
     def reads(self) -> Mapping[str, frozenset[str]]:
-        """The filter and ``alpha`` also read the critic from the actor-loss
+        """The filter and alpha also read the critic from the actor-loss
         batch, the replayed target its rows' actions."""
         keys = self.batch_keys["actor_loss"]
         if self.q_filter or self.alpha is not None:
@@ -378,7 +378,7 @@ class ImitationLoss(Extension):
 
     def bind_to_agent(self, **agent_context: Any) -> "ImitationLoss":
         """Read the expert's stored actions when it is the agent's; with
-        ``alpha``, the env's action half-ranges (TD3+BC compares env actions);
+        alpha, the env's action half-ranges (TD3+BC compares env actions);
         with the filter, bind the agent's replay buffer (its logged share
         samples it) and SAC's observation augmentation."""
         expert = self.target == "expert"
@@ -460,7 +460,7 @@ class ImitationLoss(Extension):
         rng: jax.Array,
         context: ExtensionContext,
     ) -> dict:
-        """``imitation/q_filter_frac``, the share of a replay batch the
+        """imitation/q_filter_frac, the share of a replay batch the
         Q-filter keeps (an agent with a replay, which it binds)."""
         from ajax.buffers.utils import get_batch_from_buffer
         from ajax.environments.interaction import get_pi
@@ -487,22 +487,22 @@ class ImitationLoss(Extension):
 class ResidualPolicy(Extension):
     """Residual RL (Johannink et al. 2019; Silver et al. 2018).
 
-    The executed action is ``clip(a_expert + scale·a_pi, -1, 1)``, from the
+    The executed action is clip(a_expert + scale·a_pi, -1, 1), from the
     agent's tracked expert, at every step: the warm-up draws uniform
     residuals, not uniform executed actions. The replay stores the executed
     action, the critics score it (the TD-target bootstrap at
-    ``next_a_expert`` and the actor's policy gradient flow through the same
-    transform, :func:`ajax.controller.executed_actions`), and evaluation
+    next_a_expert and the actor's policy gradient flow through the same
+    transform, ajax.controller.executed_actions), and evaluation
     acts through it. Its presence alone turns residual RL on, with the
     agent's expert policy.
 
-    ``zero_start`` puts the actor's output head at 0, so that the policy
+    zero_start puts the actor's output head at 0, so that the policy
     starts as the expert: its mean residual is 0 at every observation. It is
     Silver et al.'s (Sec. IV-A), not Johannink et al.'s.
 
-    ``critic_reads_residual`` is both papers' critic: the replay stores the
+    critic_reads_residual is both papers' critic: the replay stores the
     residual and the critics read it (Johannink et al.'s Algorithm 1 stores
-    ``u_t``; Silver et al.'s residual MDP holds the expert in its
+    u_t; Silver et al.'s residual MDP holds the expert in its
     transitions). The default, the critics scoring the executed action, is
     neither's. It needs a Q critic, and refuses what puts an expert's action
     where a residual goes (uses_expert_actions_as_policy_actions, rows seeded
@@ -565,7 +565,7 @@ class ResidualPolicy(Extension):
         return agent_state.replace(actor_state=actor), ext_state
 
     def transform_action(self, actions: jax.Array, inputs: Any) -> jax.Array:
-        """``clip(a_expert + scale·a_pi, -1, 1)`` — the residual mix."""
+        """clip(a_expert + scale·a_pi, -1, 1) — the residual mix."""
         return residual_action_transform(
             actions, inputs.expert_action, scale=self.scale
         )
@@ -578,12 +578,12 @@ class ResidualPolicy(Extension):
 @dataclass(frozen=True)
 class ExpertGains(Extension):
     """Gain mode: the policy's action sets the agent's expert's learnable
-    gains, ``anchor_gains · max_factor**a`` per gain, and the expert acts with
-    them (its ``step_with_gains``, which advances its state). The replay and
+    gains, anchor_gains times max_factor^a per gain, and the expert acts with
+    them (its step_with_gains, which advances its state). The replay and
     the critics hold the policy's action, the gains: the agent acts in a space
     as wide as the expert's learnable gains, and the warm-up draws uniform
-    gains. The expert needs ``learnable_fields`` and ``anchor_gains``
-    (``register_learnable_gains``, or a ``GainScheduledLaw``, whose gains are
+    gains. The expert needs learnable_fields and anchor_gains
+    (register_learnable_gains, or a GainScheduledLaw, whose gains are
     multipliers).
     """
 
@@ -771,9 +771,9 @@ class JSRLCurriculum(Extension):
     learner the others, and the guide's share falls as the learner takes
     over. h runs through H, H - H / n_stages, ..., 0. schedule chooses it:
 
-    * ``"performance"``, the paper's JSRL-Curriculum (its Algorithm 1): h
+    * "performance", the paper's JSRL-Curriculum (its Algorithm 1): h
       moves on when an evaluation of the combined policy passes
-      (:func:`next_stage`, :func:`combined_policy_return`). Its defaults are
+      (next_stage, combined_policy_return). Its defaults are
       the paper's for D4RL: an evaluation every 10,000 steps, a moving average
       of 5 (A.4), n_stages 10 and tolerance 5% (Table 11). Evaluations run on
       envs of their own, eval_episodes episodes each, and they are steps on
@@ -783,9 +783,9 @@ class JSRLCurriculum(Extension):
       1M steps spends 2% of them on evaluations on 200-step episodes and 14%
       on 1,600-step ones. The paper leaves open whether the average restarts
       at a new stage; here it runs on.
-    * ``"random"``, the paper's JSRL-Random: h drawn uniformly from that
+    * "random", the paper's JSRL-Random: h drawn uniformly from that
       sequence at each episode's start, without a curriculum.
-    * ``"time"``, Ajax's own and not the paper's: h falls linearly from H to 0
+    * "time", Ajax's own and not the paper's: h falls linearly from H to 0
       at decay_frac (default 0.5) of training, whatever the performance.
 
     episode_length is H, in agent steps: None reads the task's, the paper's
@@ -869,7 +869,7 @@ class JSRLCurriculum(Extension):
 
     def bind_to_agent(self, **agent_context: Any) -> "JSRLCurriculum":
         """Read H off the task and keep the expert and the env that
-        "performance" evaluates. Raises ``ValueError`` on an agent that does
+        "performance" evaluates. Raises ValueError on an agent that does
         not give them."""
         env_args = agent_context.get("env_args")
         length = self.episode_length
@@ -959,8 +959,8 @@ class JSRLCurriculum(Extension):
         return jax.vmap(draw)(jnp.arange(steps.shape[0]), first_ticks)
 
     def horizon(self, timestep: Any, total_steps: int) -> jax.Array:
-        """The "time" schedule's h: ``episode_length`` at the start, falling
-        linearly to 0 at ``decay_frac`` of the run."""
+        """The "time" schedule's h: episode_length at the start, falling
+        linearly to 0 at decay_frac of the run."""
         decay_frac = 0.5 if self.decay_frac is None else self.decay_frac
         curriculum_progress = jnp.clip(
             progress(timestep, total_steps) / decay_frac, 0.0, 1.0
@@ -1013,17 +1013,17 @@ class JSRLCurriculum(Extension):
 @dataclass(frozen=True)
 class ExpertValueMetrics(Extension):
     """The critic at the expert's actions, logged at each evaluation, on a
-    replay batch: ``value/q_expert_mean``, the mean of ``min_k Q_k(s,
-    a_E)``; ``value/q_gap``, that minus the same at the batch's actions
+    replay batch: value/q_expert_mean, the mean of min_k Q_k(s,
+    a_E); value/q_gap, that minus the same at the batch's actions
     (above 0: the critic rates the expert above what was done); and, once
-    :class:`~ajax.extensions.pretrain.MCPretrain` has fitted ``φ*``,
-    ``value/phi_star_q_gap_ood``, the mean ``|min_k Q_φ*(s, a_E) - min_k
-    Q(s, a_E)|``.
+    ajax.extensions.pretrain.MCPretrain has fitted phi-star,
+    value/phi_star_q_gap_ood, the mean |min_k Q_φ*(s, a_E) - min_k
+    Q(s, a_E)|.
 
     One replay batch per evaluation pays for them, not a critic pass (two
-    with ``φ*``) per update for three logged numbers. ``a_E`` is the
+    with phi-star) per update for three logged numbers. a_E is the
     expert's action stored at collection. A replay agent with an
-    ``expert_policy`` (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL and
+    expert_policy (SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVI-SAC, IQL and
     DQN) binds its replay buffer,
     its expert and whether its actions are discrete: a discrete agent's
     Q-network gives every action's value, read at the stored index

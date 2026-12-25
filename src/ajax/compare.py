@@ -3,19 +3,19 @@
 AdaStop (Mathieu, Della Vecchia, Shilova, Centa de Medeiros, Kohler, Maillard
 and Preux, "AdaStop: adaptive statistical testing for sound comparisons of
 Deep RL agents", TMLR 2024, arXiv:2306.10882) is a permutation-based group
-sequential test with a step-down procedure. At each of up to ``K`` interims,
-every agent still in an undecided comparison adds ``n`` runs. A comparison
+sequential test with a step-down procedure. At each of up to K interims,
+every agent still in an undecided comparison adds n runs. A comparison
 stops once its two score distributions are shown to differ. The chance of
 declaring any difference where there is none (the family-wise error) stays at
-most ``alpha``. A comparison still undecided after ``K`` interims is "equal":
+most alpha. A comparison still undecided after K interims is "equal":
 not shown to differ, which does not prove the agents equal.
 
 docs/guide/comparing-agents.md lists the differences from the paper and from
-the authors' ``adastop`` package. :func:`difference` and :func:`resolution`
+the authors' adastop package. difference and resolution
 say what a verdict leaves open: the gap's size, and the smallest gap the
 runs could detect.
 
-:func:`estimate` measures one agent instead: it trains seeds until a
+estimate measures one agent instead: it trains seeds until a
 confidence sequence pins down each chosen metric.
 """
 
@@ -31,7 +31,7 @@ from ajax.logging.wandb_logging import LoggingConfig
 
 
 def final_return(curves: np.ndarray) -> np.ndarray:
-    """Each seed's last evaluation; ``curves`` is ``(seeds, evaluations)``."""
+    """Each seed's last evaluation; curves is (seeds, evaluations)."""
     return curves[:, -1]
 
 
@@ -110,8 +110,8 @@ class AdaStop:
         return self.k == self.K or not self.active
 
     def update(self, scores: Mapping[str, Any]) -> dict:
-        """Run interim ``k`` on the ``n`` new scores of every active agent;
-        ``decisions[(a, b)]`` becomes "larger" (a's mean is larger),
+        """Run interim k on the n new scores of every active agent;
+        decisions[(a, b)] becomes "larger" (a's mean is larger),
         "smaller", or, after the last interim, "equal". Paired, row i of
         interim k is one seed number in every agent, so seed numbers go by
         interim: an agent that stopped leaves no gap in the others' rows."""
@@ -147,7 +147,7 @@ class AdaStop:
         return self.decisions
 
     def _boundary(self, comparisons: list[int], k: int) -> float:
-        """Eqs. 10-11 for ``comparisons``: interim k's boundary over the
+        """Eqs. 10-11 for comparisons: interim k's boundary over the
         permutations that stayed at or under every earlier boundary."""
         # |.| before the max, as in Eqs. 8-9: adastop 0.1.3 takes the signed
         # max here, which about doubles its error rate.
@@ -170,10 +170,10 @@ class AdaStop:
 
 @dataclasses.dataclass(frozen=True)
 class Comparison:
-    """What :func:`compare` decided, and on which runs.
+    """What compare decided, and on which runs.
 
-    ``decisions[(a, b)]`` is "larger", "smaller" or "equal", a against b;
-    ``seeds[a]`` and ``scores[a]`` are a's runs in training order.
+    decisions[(a, b)] is "larger", "smaller" or "equal", a against b;
+    seeds[a] and scores[a] are a's runs in training order.
     """
 
     decisions: dict
@@ -211,24 +211,24 @@ def compare(
     """Train and score agents in AdaStop's interims until it decides.
 
     At each interim, every agent still in an undecided comparison trains
-    ``n`` new seeds in one ``train`` call, evaluated every ``eval_every``
-    steps; ``score`` turns the ``(seeds, evaluations)`` returns into one
-    score per seed. At most ``n * K`` runs per agent; the paper advises
-    ``n * K >= 30``.
+    n new seeds in one train call, evaluated every eval_every
+    steps; score turns the (seeds, evaluations) returns into one
+    score per seed. At most n * K runs per agent; the paper advises
+    n * K >= 30.
 
     Args:
         agents: a factory per name, building the agent to train.
         n_timesteps: each run's training budget.
         eval_every: steps between evaluations.
-        score: :func:`final_return`, :func:`last_third`, :func:`auc` or
+        score: final_return, last_third, auc or
             another map from evaluation curves to per-seed scores.
         baseline: compare it with each other agent; every pair when None.
         num_episode_test: episodes per evaluation.
         seed: the permutations' seed and the first run seed. Agents train
-            disjoint seeds, so their runs are independent; with ``paired``,
+            disjoint seeds, so their runs are independent; with paired,
             the same seeds at each interim, so their rows match.
-        **adastop: :class:`AdaStop`'s ``n``, ``K``, ``alpha``, ``B`` and
-            ``paired``.
+        adastop: the keyword arguments of AdaStop: n, K, alpha, B and
+            paired.
     """
     names = list(agents)
     pairs = [(baseline, a) for a in names if a != baseline] if baseline else None
@@ -276,10 +276,10 @@ def difference(
     seed: int = 0,
     paired: bool = False,
 ) -> tuple[float, tuple[float, float]]:
-    """``mean(a) - mean(b)`` and its percentile bootstrap interval: ``B``
-    resamples of each sample, with replacement. ``paired`` resamples rows,
+    """mean(a) - mean(b) and its percentile bootstrap interval: B
+    resamples of each sample, with replacement. paired resamples rows,
     a's and b's together: what the rows share then leaves the interval, as
-    it leaves a paired :class:`AdaStop`."""
+    it leaves a paired AdaStop."""
     rng = np.random.default_rng(seed)
     x, y = _samples(a, b, paired)
     if paired:
@@ -302,19 +302,19 @@ def resolution(
     seed: int = 0,
     paired: bool = False,
 ) -> float:
-    """The smallest gap between two means that AdaStop, run with ``n``,
-    ``K`` and ``alpha``, detects with probability ``power``, for scores
-    spread as ``a`` and ``b``: what an "equal" can miss.
+    """The smallest gap between two means that AdaStop, run with n,
+    K and alpha, detects with probability power, for scores
+    spread as a and b: what an "equal" can miss.
 
     A simulation, as the power study of the AdaStop paper (Section 5), from
-    the observed spread rather than a known distribution: each of ``reps``
-    replicates draws ``n * K`` scores with replacement from each sample,
-    centred on its mean, and adds the gap to ``b``'s. The same draws serve
+    the observed spread rather than a known distribution: each of reps
+    replicates draws n * K scores with replacement from each sample,
+    centred on its mean, and adds the gap to b's. The same draws serve
     every gap, which a bisection narrows to 1/1000 of the samples' spread;
     samples without spread give 0. Shifting every score says little about a
     gap made of a few failing runs among scores at a task's maximum.
 
-    For a paired test pass ``paired``: replicates then draw whole rows, a's
+    For a paired test pass paired: replicates then draw whole rows, a's
     and b's together, which keeps what the rows share. Unpaired replicates
     lose it, and report the resolution of a test the rows do not help.
     """
@@ -359,24 +359,24 @@ def resolution(
 
 
 def half_width(width: float) -> Callable[[float, float], bool]:
-    """A rule for :func:`estimate`: the interval is at most ``2 * width`` wide."""
+    """A rule for estimate: the interval is at most 2 * width wide."""
     return lambda lower, upper: (upper - lower) / 2 <= width
 
 
 def threshold(value: float) -> Callable[[float, float], bool]:
-    """A rule for :func:`estimate`: the interval lies above or below ``value``,
+    """A rule for estimate: the interval lies above or below value,
     so the mean is decided against it."""
     return lambda lower, upper: lower > value or upper < value
 
 
 @dataclasses.dataclass(frozen=True)
 class Estimate:
-    """What :func:`estimate` measured, and on which runs.
+    """What estimate measured, and on which runs.
 
-    Per metric: ``mean`` is the scores' sample mean; ``interval`` the
-    ``(lower, upper)`` confidence interval when it stopped (adastop's "est"
-    is its midpoint, not the mean); ``met`` whether its rule held then;
-    ``scores`` one per seed, in training order. ``seeds`` are the runs.
+    Per metric: mean is the scores' sample mean; interval the
+    (lower, upper) confidence interval when it stopped (adastop's "est"
+    is its midpoint, not the mean); met whether its rule held then;
+    scores one per seed, in training order. seeds are the runs.
     """
 
     mean: dict
@@ -398,27 +398,27 @@ def estimate(
     num_episode_test: int = 10,
     seed: int = 0,
 ) -> Estimate:
-    """Train one agent ``n`` seeds per ``train`` call until every metric's
-    rule holds or ``max_seeds`` have trained.
+    """Train one agent n seeds per train call until every metric's
+    rule holds or max_seeds have trained.
 
     Each metric's mean gets the hedged betting confidence sequence of
     Waudby-Smith and Ramdas ("Estimating means of bounded random variables
-    by betting", JRSS-B, Section 4.4): ``adastop``'s ``Bounded_Confseq``,
-    from the ``compare`` extra. It holds at every seed count at once, so
+    by betting", JRSS-B, Section 4.4): adastop's Bounded_Confseq,
+    from the compare extra. It holds at every seed count at once, so
     stopping on what the scores show keeps its level. The metrics split
-    ``delta`` evenly (a union bound), so all intervals hold together with
-    probability at least ``1 - delta``. ``n_timesteps``, ``eval_every`` and
-    ``num_episode_test`` are as in :func:`compare`.
+    delta evenly (a union bound), so all intervals hold together with
+    probability at least 1 - delta. n_timesteps, eval_every and
+    num_episode_test are as in compare.
 
     Args:
         agent: builds the agent to train.
-        metrics: per name, ``(score, (low, high), rule)``. ``score`` maps
-            ``train``'s evaluations, each ``(seeds, evaluations)``, to one
-            value per seed, which ``low`` and ``high`` must bound for every
-            possible run, not only those seen. ``rule`` is :func:`half_width`,
-            :func:`threshold` or another test of ``(lower, upper)``.
+        metrics: per name, (score, (low, high), rule). score maps
+            train's evaluations, each (seeds, evaluations), to one
+            value per seed, which low and high must bound for every
+            possible run, not only those seen. rule is half_width,
+            threshold or another test of (lower, upper).
         delta: the chance that any interval misses its mean.
-        seed: the first run seed; the runs are ``seed, seed + 1, ...``.
+        seed: the first run seed; the runs are seed, seed + 1, ....
     """
     try:
         from adastop.confidence_sequences import Bounded_Confseq

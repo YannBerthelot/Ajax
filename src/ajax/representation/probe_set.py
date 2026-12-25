@@ -42,10 +42,10 @@ TRUTH_PREFIX = "truth/"
 class ProbeSet:
     """States, with the seed that generated them.
 
-    ``observations`` are as the env emits them; ``actions`` (in the agent's
-    units, ``[-1, 1]`` for continuous ones) are the random policy's there,
+    observations are as the env emits them; actions (in the agent's
+    units, [-1, 1] for continuous ones) are the random policy's there,
     what a Q-critic reads them with, so that its input too stays fixed.
-    ``ground_truth`` holds the env's own fields at each state.
+    ground_truth holds the env's own fields at each state.
     """
 
     observations: np.ndarray
@@ -80,7 +80,7 @@ class ProbeSet:
 
 
 def _ground_truth_leaves(env_state: Any, reward: jax.Array) -> dict[str, jax.Array]:
-    """``reward`` and the env state's numeric fields, per env, narrow enough
+    """reward and the env state's numeric fields, per env, narrow enough
     to keep (an env's random keys are unsigned, and stay out)."""
     n_envs = reward.shape[0]
     truth = {"reward": reward}
@@ -95,8 +95,8 @@ def _ground_truth_leaves(env_state: Any, reward: jax.Array) -> dict[str, jax.Arr
 
 
 def random_rollouts(env_args: EnvironmentConfig, n_steps: int, key: jax.Array) -> dict:
-    """``n_steps`` of uniform random actions in every env: the observations,
-    the actions and the ground truth, leaves ``(n_steps, n_envs, ...)``."""
+    """n_steps of uniform random actions in every env: the observations,
+    the actions and the ground truth, leaves (n_steps, n_envs, ...)."""
     env, env_params, mode = env_args.env, env_args.env_params, env_args.mode
     n_envs = env_args.n_envs
     continuous = check_if_environment_has_continuous_actions(env, env_params)
@@ -138,8 +138,8 @@ def random_rollouts(env_args: EnvironmentConfig, n_steps: int, key: jax.Array) -
 def make_probe_set(
     env_args: EnvironmentConfig, n_states: int = 2048, seed: int = 0
 ) -> ProbeSet:
-    """``n_states`` drawn without replacement from random rollouts holding
-    at least twice as many, on ``seed`` alone: the same call gives the same
+    """n_states drawn without replacement from random rollouts holding
+    at least twice as many, on seed alone: the same call gives the same
     states."""
     n_envs = env_args.n_envs
     n_steps = max(2 * n_states // n_envs, MIN_ROLLOUT_STEPS)
@@ -167,10 +167,10 @@ def probe_set_for(
     n_states: int = 2048,
     seed: int = 0,
 ) -> ProbeSet:
-    """The probe set saved in ``directory``, or a new one saved there, so
+    """The probe set saved in directory, or a new one saved there, so
     that every run pointed at that directory reads the same states.
 
-    Raises ``ValueError`` when the one saved there has another seed or size.
+    Raises ValueError when the one saved there has another seed or size.
     """
     path = Path(directory) / PROBE_SET_FILE
     if not path.exists():

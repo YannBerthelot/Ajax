@@ -7,7 +7,7 @@ critic learns the termination rate of the policy by RVI Q-learning on the
 indicator of a termination (Eq. 22-23), and c rises while that rate is above
 eps, falls while it is below, and never goes below 0 (Eq. 24).
 
-As the authors' code (yhisaki/average-reward-drl b5b0d31, rvi_sac.py:64-74,
+As the authors' code (yhisaki/average-reward-drl, rvi_sac.py:64-74,
 :91-93, :158-214; the same in their SAC and ARO-DDPG with reset): a 64-64
 ReLU reset critic whose every layer starts orthogonal with gain sqrt(1/3)
 and a zero bias, its own Adam and Polyak target, a mean squared error

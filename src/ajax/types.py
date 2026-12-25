@@ -24,15 +24,15 @@ InitializationFunction: TypeAlias = Callable
 
 FloatOrCallable: TypeAlias = Union[float, Callable[[int], float]]
 #: A network as an agent takes it: its hidden layers and their activations
-#: (``("256", "relu", "256", "relu")``), or a module in its place (an actor's
-#: :class:`~ajax.modules.pid_actor.PIDPolicy`).
+#: (("256", "relu", "256", "relu")), or a module in its place (an actor's
+#: ajax.modules.pid_actor.PIDPolicy).
 Architecture: TypeAlias = Union[tuple[str, ...], "PIDPolicy"]
 
 # A deliberate workaround for a typing gap: flax.struct.dataclass adds a
-# ``replace`` method at runtime but does not declare it, so a type checker
-# rejects ``state.replace(...)``. A struct dataclass whose ``replace`` typed
+# replace method at runtime but does not declare it, so a type checker
+# rejects state.replace(...). A struct dataclass whose replace typed
 # code calls derives from Replaceable, which declares it for the type checker
-# only; at runtime it is ``object``, so the class is unchanged.
+# only; at runtime it is object, so the class is unchanged.
 if TYPE_CHECKING:
     from typing import Self
 

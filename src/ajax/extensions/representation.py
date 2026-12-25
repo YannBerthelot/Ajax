@@ -2,7 +2,7 @@
 
 Neuroscience embeds a population's activity into a low-dimensional manifold;
 the ML analogue tracks a network's hidden activations on a fixed set of states
-across training. :class:`RepresentationProbe` does the part that belongs in the
+across training. RepresentationProbe does the part that belongs in the
 compiled loop, reading the networks at chosen steps; embedding what it wrote
 takes minutes on a CPU, offline.
 """
@@ -47,7 +47,7 @@ from ajax.types import Replaceable
 
 
 def probe_metrics(layer: jax.Array, previous: jax.Array) -> dict[str, jax.Array]:
-    """One network member's layer on the probe set, ``(n_states, n_units)``,
+    """One network member's layer on the probe set, (n_states, n_units),
     against its activations at the previous probe."""
     return {
         "effective_rank": effective_rank(layer),
@@ -58,7 +58,7 @@ def probe_metrics(layer: jax.Array, previous: jax.Array) -> dict[str, jax.Array]
 
 
 def layer_metrics(layer: jax.Array, previous: jax.Array) -> dict[str, jax.Array]:
-    """:func:`probe_metrics`, averaged over an ensemble's members (its layers
+    """probe_metrics, averaged over an ensemble's members (its layers
     have a leading member axis). An ensemble's members are not a batch of one
     representation: each is compared with its own past."""
     if layer.ndim == 2:
@@ -78,7 +78,7 @@ def named_metrics(layers: dict, previous: dict) -> dict[str, jax.Array]:
 
 
 def read_activations(train_state: Any, x: jax.Array) -> tuple[Any, dict]:
-    """The network's output at ``x`` as it reads it, and each of its
+    """The network's output at x as it reads it, and each of its
     activation layers' outputs by path. A network without such a layer
     (a CNN encoder's activations are plain functions) reports none."""
     output, captured = train_state.apply_fn(
@@ -115,24 +115,24 @@ class RepresentationProbe(Extension):
     """Reads the networks on a fixed probe set during training.
 
     At step 0 and then at the first update on or past each multiple of
-    ``probe_interval`` env steps, it writes one file per seed to
-    ``run_directory``, and logs at each evaluation the metrics of the latest
-    probe as ``Representation/<layer>/<metric>``. The file ``seed000_probe00001.npz``
-    holds ``step``, ``metrics/<name>``, ``parameters/<network>/...``,
-    ``layers/<layer>`` (``(n_states, n_units)``, an ensemble's with a leading
-    member axis) and ``values``, the critic's ensemble mean, when the agent
+    probe_interval env steps, it writes one file per seed to
+    run_directory, and logs at each evaluation the metrics of the latest
+    probe as Representation/LAYER/METRIC. The file seed000_probe00001.npz
+    holds step, metrics/NAME, parameters/NETWORK/...,
+    layers/LAYER ((n_states, n_units), an ensemble's with a leading
+    member axis) and values, the critic's ensemble mean, when the agent
     has one.
 
-    The probe set is the run directory's ``probe_set.npz``, made there from
-    the seed ``probe_seed`` unless it exists: runs pointed at one directory
-    read the same states. Give ``probe_set`` to bring your own.
+    The probe set is the run directory's probe_set.npz, made there from
+    the seed probe_seed unless it exists: runs pointed at one directory
+    read the same states. Give probe_set to bring your own.
 
-    ``replay_states`` also keeps that many observations of a training batch
-    at each probe after the first (``replay/observations``), on an agent with
+    replay_states also keeps that many observations of a training batch
+    at each probe after the first (replay/observations), on an agent with
     a replay, to set what it learns from against the probe set later.
 
-    ``layers`` keeps the layers whose name (``actor/encoder/network/layers_1``)
-    holds one of the strings; empty, every one. ``float16`` halves the
+    layers keeps the layers whose name (actor/encoder/network/layers_1)
+    holds one of the strings; empty, every one. float16 halves the
     activations' size, and turns values above 65504 infinite. Parameters stay
     float32: rounding them would swamp the small steps between two probes.
 
@@ -162,10 +162,10 @@ class RepresentationProbe(Extension):
             )
 
     def bind_to_agent(self, **agent_context: Any) -> "RepresentationProbe":
-        """Copies the agent's ``env_args`` and fetches the probe set.
+        """Copies the agent's env_args and fetches the probe set.
 
-        Raises ``ValueError`` on observation columns or actions the env's
-        own random rollouts cannot give the networks, and on ``replay_states``
+        Raises ValueError on observation columns or actions the env's
+        own random rollouts cannot give the networks, and on replay_states
         without a replay."""
         env_args = agent_context["env_args"]
         if env_args.observers or env_args.policy_action_dim is not None:

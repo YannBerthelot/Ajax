@@ -288,7 +288,7 @@ def jsrl(length: int, gate: JSRLCurriculum, **kwargs) -> SAC:
     [(200, 980_400, 19_600), (1_600, 862_400, 137_600)],
 )
 def test_the_gates_default_evaluations_fit_the_budget(length, online, gate_steps):
-    """The owner's decision: charge the gate, and shrink it so JSRL fits 1M on
+    """Charge the gate, and shrink it so JSRL fits 1M on
     both task lengths. At 10 episodes the same gate costs 200,000 and 1.6M
     steps, more than the whole budget on the long task. n + g length = 1M with
     g the evaluations by step n: 98 at 200 steps, 86 at 1,600."""

@@ -1,6 +1,6 @@
 """Compute precision: ``train(precision=...)`` and ``ajax.precision``.
 
-Contract (the bf16 study's design, owner's decisions of 2026-11-20; not read
+Contract (the bf16 study's design; not read
 off the implementation):
 * ``"auto"`` resolves to bfloat16 exactly when every device of the run has
   bfloat16 matrix units -- a TPU, or an NVIDIA GPU of compute capability 8.0

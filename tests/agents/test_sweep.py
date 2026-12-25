@@ -2,7 +2,7 @@
 sweep, ajax.agents.sweep), on SAC (off-policy, evaluating between chunks of
 training) and PPO (on-policy, one jitted scan).
 
-Contract (owner's design decisions of 2026-11-13 and train's docstring):
+Contract (the design decisions and train's docstring):
 
 - each member, a configuration with a seed, trains as a separate run of that
   configuration with that seed does, up to float32 rounding;

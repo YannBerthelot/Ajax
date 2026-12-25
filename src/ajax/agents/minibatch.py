@@ -72,8 +72,8 @@ def default_bptt_length(n_steps: int, n_envs: int, num_minibatches: int) -> int:
     Sample Factory the rollout, Pleines et al., 2022, tuned per task), so the
     minibatches set it. When n_envs is a multiple of num_minibatches
     it is the whole rollout, each minibatch a subset of the envs, as in
-    Baselines' ppo2 (ea25b9e, ppo2.py:167-180), CleanRL's ppo_atari_lstm
-    (fe8d8a0, :296-313) and PureJaxRL's ppo_rnn (31756b1, :258-291).
+    Baselines' ppo2 (ppo2.py:167-180), CleanRL's ppo_atari_lstm
+    (:296-313) and PureJaxRL's ppo_rnn (:258-291).
     Otherwise each rollout is cut into the fewest equal pieces that split:
     num_minibatches // gcd(n_envs, num_minibatches) of them, which must
     divide n_steps (ValueError if not; no length would split then).

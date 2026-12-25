@@ -146,7 +146,7 @@ def test_rows_filling_the_whole_ring_keep_their_next_observations():
 def test_a_training_step_needs_no_more_memory_for_a_longer_ring(n_envs, on_host):
     """Adding a row then sampling, in a loop: catches a step copying a whole
     ring column, whose time then grows with the ring (about 19 ms a step for
-    50 runs of 300k rows, 2026-12-19). The copy needs the column's bytes as
+    50 runs of 300k rows). The copy needs the column's bytes as
     scratch memory: 40 kB per env at 10,000 rows, 400 kB at 100,000."""
     row = _stream(n_envs, 1, (), jax.random.PRNGKey(0))[0]
 

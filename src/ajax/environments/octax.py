@@ -1,6 +1,6 @@
 """octax's arcade games as gymnax environments: CHIP-8 programs emulated in
 JAX (Radji et al., 2025, https://github.com/riiswa/octax). Ajax builds one
-from an ``"octax:<game>"`` id; the package comes with the ``octax`` extra."""
+from an "octax:GAME" id; the package comes with the octax extra."""
 
 import pkgutil
 from typing import Any, Optional
@@ -52,9 +52,9 @@ class OctaxState(environment.EnvState):
 
 
 class OctaxGame(environment.Environment):
-    """One octax game with octax's own settings: ``game`` as octax's
-    create_environment reads it (``"brix"``, ``"pong"``; a game with levels
-    takes the level's number, ``"space_flight3"``).
+    """One octax game with octax's own settings: game as octax's
+    create_environment reads it ("brix", "pong"; a game with levels
+    takes the level's number, "space_flight3").
 
     A step holds the action's key down for 4 frames (octax's frame skip),
     and the observation is those 4 frames of the 64 x 32 screen as a
@@ -62,7 +62,7 @@ class OctaxGame(environment.Environment):
     says bool, as MinAtar's does (BinaryObservations), so a replay keeps it
     in a byte. The last action presses no key. The reward is the change in
     the game's score, unclipped. An episode is terminated when the game is
-    over and truncated after ``episode_length`` steps (None: octax's 4,500,
+    over and truncated after episode_length steps (None: octax's 4,500,
     five minutes of play). Every episode starts from the same screen; the
     reset's key seeds the CHIP-8's random-number instruction.
     """

@@ -66,9 +66,9 @@ def compose_eval_metrics(
 
 
 def unevaluated(shapes: Any, rows: tuple[int, ...] = ()) -> Any:
-    """Metrics of the structure ``shapes`` (a :func:`jax.eval_shape` result)
+    """Metrics of the structure shapes (a jax.eval_shape result)
     for no evaluation: -1 in the integer leaves (the timestep sentinel), NaN
-    in the others; ``rows`` axes in front."""
+    in the others; rows axes in front."""
     return jax.tree.map(
         lambda s: jnp.full(
             (*rows, *s.shape),
@@ -80,17 +80,17 @@ def unevaluated(shapes: Any, rows: tuple[int, ...] = ()) -> Any:
 
 
 def gated_log_callback(log_fn: Callable, flag: Any, metrics: dict, index: Any) -> None:
-    """``log_fn(metrics, index)`` in the host, with NumPy arrays, only when
-    ``flag`` is set: under the seed ``vmap`` once per member whose flag is
+    """log_fn(metrics, index) in the host, with NumPy arrays, only when
+    flag is set: under the seed vmap once per member whose flag is
     set, the members sharing one call to the host
-    (:func:`ajax.perf_utils.callback_per_member`).
+    (ajax.perf_utils.callback_per_member).
 
-    The logging branch runs inside ``jax.lax.cond(flag, ...)``. Under ``vmap``
+    The logging branch runs inside jax.lax.cond(flag, ...). Under vmap
     with a *batched* predicate (anything derived from a state batched across
-    seeds) JAX lowers the cond to a ``select``: both branches execute on
+    seeds) JAX lowers the cond to a select: both branches execute on
     every iteration and an unconditional callback in the log branch
     fires every time. Fresh and resumed runs keep the counters the gate reads
-    unbatched (:func:`ajax.agents.base.shared_counters`); gating inside the
+    unbatched (ajax.agents.base.shared_counters); gating inside the
     callback keeps the side effect correct in both lowerings (each member is
     logged on its own flag).
     """
@@ -109,9 +109,9 @@ def scores_now_or_later(
     evaluator: Optional["AsyncEvaluator"],
     *also: Any,
 ) -> dict:
-    """The policy's evaluation, ``scores(agent_state, key, *also)``; with an
-    asynchronous evaluator, its structure filled with NaN: the evaluator
-    scores it later (:mod:`ajax.async_evaluation`)."""
+    """The policy's evaluation, the scores function applied to the agent state,
+    a key and any extra arguments; with an asynchronous evaluator, its
+    structure filled with NaN: the evaluator scores it later (ajax.async_evaluation)."""
     if evaluator is None:
         return scores(agent_state, key, *also)
     return unevaluated(jax.eval_shape(scores, agent_state, key, *also))
@@ -128,9 +128,9 @@ def send_logs(
     key: jax.Array,
     *also: Any,
 ) -> None:
-    """Log ``metrics`` when ``flag`` is set (:func:`gated_log_callback`);
-    with an asynchronous evaluator, hand them over with what ``scores``
-    reads (the state, the key and ``also``), to be logged with its scores."""
+    """Log metrics when flag is set (gated_log_callback);
+    with an asynchronous evaluator, hand them over with what scores
+    reads (the state, the key and also), to be logged with its scores."""
     if evaluator is None:
         gated_log_callback(log_fn, flag, metrics, index)
     else:
@@ -140,12 +140,12 @@ def send_logs(
 def evaluation_keys(
     agent_state: Any, progress: Any, phase: str = "online"
 ) -> tuple[jax.Array, jax.Array]:
-    """``(eval_key, extra_key)``: the keys of the policy's evaluation and of
-    the extensions' ``eval_metrics`` at ``progress`` (the env steps
+    """(eval_key, extra_key): the keys of the policy's evaluation and of
+    the extensions' eval_metrics at progress (the env steps
     collected; offline, the updates done, a count online restarts) in
-    ``phase`` ("online" or "offline"): fresh at each evaluation, whatever
-    the log frequency, and apart from training (``eval_rng`` is split apart
-    from ``rng``)."""
+    phase ("online" or "offline"): fresh at each evaluation, whatever
+    the log frequency, and apart from training (eval_rng is split apart
+    from rng)."""
     phase_key = derive_key(agent_state.eval_rng, f"{phase}_evaluation")
     eval_key, extra_key = jax.random.split(jax.random.fold_in(phase_key, progress))
     return eval_key, extra_key
@@ -166,8 +166,8 @@ def final_evaluation_key(task: str, seed_number: int) -> jax.Array:
 
 
 class FinalEvaluation(NamedTuple):
-    """Three tables of :class:`ajax.evaluate.EpisodeRecord`, each array
-    ``(seeds, episodes)``, rows in the order of the seed numbers, matched
+    """Three tables of ajax.evaluate.EpisodeRecord, each array
+    (seeds, episodes), rows in the order of the seed numbers, matched
     episode by episode: the entries TargetGym's seed_scores reads.
 
     policy: the arm as it deploys, the expert in the loop where it keeps it
@@ -202,8 +202,8 @@ def final_expert_episodes(
     num_episodes: int = FINAL_EPISODES,
 ) -> EpisodeRecord:
     """The expert's record on the seed numbers' episode sets, each array
-    ``(seeds, episodes)``. It runs only the sets cache lacks, keyed ``(task,
-    seed number, num_episodes, env_params)``: its record is a function of the
+    (seeds, episodes). It runs only the sets cache lacks, keyed (task,
+    seed number, num_episodes, env_params): its record is a function of the
     episode set and the params it ran under (a noise level, say), so the arms
     share one rollout. A cache holds one expert per params: pass an expert
     tuned otherwise a cache of its own. The expert speaks env units."""
@@ -297,29 +297,29 @@ def maybe_eval_and_log(
     log_fn: Callable,
     evaluator: Optional["AsyncEvaluator"] = None,
 ) -> tuple[Any, Optional[dict]]:
-    """Evaluate + log when ``due``, the caller's gate (``None``: never).
+    """Evaluate + log when due, the caller's gate (None: never).
 
     For agents with their own evaluation
-    (:meth:`ajax.agents.loop.TrainLoop.evaluate_every`, whose
-    :class:`~ajax.agents.loop.Evaluation` computes ``due`` from the scan
-    index). ``due`` is unbatched even when the agent state is batched across
-    seeds (resume, curriculum), so the ``lax.cond`` stays a real cond and
+    (ajax.agents.loop.TrainLoop.evaluate_every, whose
+    ajax.agents.loop.Evaluation computes due from the scan
+    index). due is unbatched even when the agent state is batched across
+    seeds (resume, curriculum), so the lax.cond stays a real cond and
     the evaluation only runs on the iterations that log.
 
-    On a logging iteration the metrics are ``metrics_fn(agent_state, aux)``
-    (the agent's training metrics, e.g. ``timestep`` and losses) updated
-    with ``evaluate_fn(agent_state, eval_key)`` and, when given,
-    ``extra_eval_metrics(agent_state, extra_key)`` (:func:`evaluation_keys`:
-    those of the timestep the metrics log); they are sent to ``log_fn``
-    through :func:`gated_log_callback` (or handed with the policy's
-    evaluation to ``evaluator``: :func:`send_logs`) and ``agent_state.n_logs``
+    On a logging iteration the metrics are metrics_fn(agent_state, aux)
+    (the agent's training metrics, e.g. timestep and losses) updated
+    with evaluate_fn(agent_state, eval_key) and, when given,
+    extra_eval_metrics(agent_state, extra_key) (evaluation_keys:
+    those of the timestep the metrics log); they are sent to log_fn
+    through gated_log_callback (or handed with the policy's
+    evaluation to evaluator: send_logs) and agent_state.n_logs
     is incremented. Otherwise the same structure is returned filled with NaN
-    (``-1`` for integer leaves) and ``n_logs`` is unchanged; always so
-    without ``due``. Without logging (``log`` false) the evaluation is not
+    (-1 for integer leaves) and n_logs is unchanged; always so
+    without due. Without logging (log false) the evaluation is not
     even traced (tracing alone rebuilds the evaluation env) and the metrics
-    are ``None``.
+    are None.
 
-    Returns ``(agent_state, metrics)``.
+    Returns (agent_state, metrics).
     """
     if not log:
         return agent_state, None
@@ -356,8 +356,8 @@ class MetricsAccumulator(Replaceable):
     """Sums of the training-step metrics since the last log, and their count.
 
     The reference logs the mean of each training metric over the updates
-    since its previous log (``embodied.Agg`` in 2411f7d
-    ``embodied/run/train.py:90``, written at ``:114``).
+    since its previous log (embodied.Agg in the paper-era code's
+    embodied/run/train.py:90, written at :114).
     """
 
     total: dict
@@ -386,7 +386,7 @@ class MetricsAccumulator(Replaceable):
         }
 
     def reset_where(self, flag: jax.Array) -> "MetricsAccumulator":
-        """Zeroed where ``flag`` (a log was written), unchanged otherwise."""
+        """Zeroed where flag (a log was written), unchanged otherwise."""
         return jax.tree.map(lambda x: jnp.where(flag, jnp.zeros_like(x), x), self)
 
 
@@ -408,8 +408,8 @@ def eval_norm_info(agent_state: Any, mode: str) -> Optional[Any]:
 
 
 def _metric_value(name: str, value: Any) -> Any:
-    """A logged array is one value: shape ``()``, the shape ``_make_no_op``
-    fills the skipped logging branch with. A wider array raises (at trace
+    """A logged array is one value: shape (), the shape the no-op
+    branch fills the skipped logging branch with. A wider array raises (at trace
     time under jit) instead of being cut to its first element."""
     if not isinstance(value, jax.Array):
         return value
@@ -421,7 +421,7 @@ def _metric_value(name: str, value: Any) -> Any:
 
 
 def flatten_dict(d: Dict[str, Any]) -> Dict[str, Any]:
-    """Name each metric ``key`` or, one level down, ``key/subkey``."""
+    """Name each metric key or, one level down, key/subkey."""
     flat = {}
     for key, val in d.items():
         if isinstance(val, dict):
@@ -434,8 +434,8 @@ def flatten_dict(d: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def aux_metrics(aux: Any) -> Dict[str, Any]:
-    """An update's logged metrics: ``<group>/<metric>`` for each field of its
-    aux's groups, and its ``extensions`` field, the extensions' training
+    """An update's logged metrics: GROUP/METRIC for each field of its
+    aux's groups, and its extensions field, the extensions' training
     metrics, by their own names."""
     groups = dict(to_state_dict(aux))
     extensions = groups.pop("extensions", {})

@@ -1,6 +1,6 @@
 """PreviousReward: the reward paid for the action executed before each observation.
 
-Contract (owner's design, 2026-11-13: Ni et al. 2022's recurrent networks read
+Contract (Ni et al. 2022's recurrent networks read
 the previous reward, as an observation feature beside PreviousAction;
 ajax.extensions.observe.PreviousReward, ajax.controller.previous_reward_input):
 

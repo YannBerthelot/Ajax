@@ -35,8 +35,8 @@ def interval(
     resamples: int = 2000,
     seed: int = 0,
 ) -> tuple[float, tuple[float, float]]:
-    """``statistic`` of ``scores`` (one per seed) and its percentile
-    bootstrap interval: ``resamples`` draws of the seeds with replacement."""
+    """statistic of scores (one per seed) and its percentile
+    bootstrap interval: resamples draws of the seeds with replacement."""
     x = np.asarray(scores, dtype=float)
     draws = x[np.random.default_rng(seed).integers(0, x.size, (resamples, x.size))]
     return float(statistic(x)), _percentiles(statistic(draws), confidence)
@@ -50,7 +50,7 @@ def paired_difference(
     resamples: int = 2000,
     seed: int = 0,
 ) -> tuple[float, tuple[float, float]]:
-    """``statistic(a) - statistic(b)`` and its percentile bootstrap interval,
+    """statistic(a) - statistic(b) and its percentile bootstrap interval,
     where row i of a and of b share seed i: each draw takes whole rows, so
     what a seed gives both arms (its initialisation, its environment's
     randomness) stays out of the interval."""
@@ -79,8 +79,8 @@ def spearman_interval(
     resamples: int = 2000,
     seed: int = 0,
 ) -> tuple[float, tuple[float, float]]:
-    """:func:`spearman` and its percentile bootstrap interval, the pairs
-    ``(a[i], b[i])`` resampled with replacement."""
+    """spearman and its percentile bootstrap interval, the pairs
+    (a[i], b[i]) resampled with replacement."""
     x, y = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     rows = np.random.default_rng(seed).integers(0, x.size, (resamples, x.size))
     boot = np.array([spearman(x[r], y[r]) for r in rows])

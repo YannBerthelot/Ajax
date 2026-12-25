@@ -1,33 +1,33 @@
 """Transition datasets: logged or recorded transitions, kept on disk and
 added to a replay.
 
-A :class:`TransitionDataset` holds whole episodes as flat rows in time
+A TransitionDataset holds whole episodes as flat rows in time
 order, each episode contiguous (the replay agents read single transitions;
-TD-MPC2's offline datasets, :mod:`ajax.agents.TDMPC2.dataset`, hold
-``[N, L, ...]`` episodes for its sequence sampler):
+TD-MPC2's offline datasets, ajax.agents.TDMPC2.dataset, hold
+[N, L, ...] episodes for its sequence sampler):
 
 ================  ==========  ===============================================
 field             shape       content
 ================  ==========  ===============================================
-``obs``           [N, O] f32  the env's own observation (not normalised)
-``action``        [N, A] f32  the action taken, in agent units ([-1, 1])
-``reward``        [N] f32     the env's own reward
-``terminated``    [N] bool    a true terminal (no bootstrap)
-``truncated``     [N] bool    a time limit (bootstrap on ``next_obs``)
-``next_obs``      [N, O] f32  the next observation, the final one at an end
-``is_expert``     [N] bool    whether the expert chose ``action``
-``a_expert``      [N, A] f32  the expert's action at ``obs`` (NaN: unknown)
-``return_to_go``  [N] f32     sum_k gamma^k r_{t+k} to the episode's end
-``episode``       [N] i32     the episode's index
+obs           [N, O] f32  the env's own observation (not normalised)
+action        [N, A] f32  the action taken, in agent units ([-1, 1])
+reward        [N] f32     the env's own reward
+terminated    [N] bool    a true terminal (no bootstrap)
+truncated     [N] bool    a time limit (bootstrap on next_obs)
+next_obs      [N, O] f32  the next observation, the final one at an end
+is_expert     [N] bool    whether the expert chose action
+a_expert      [N, A] f32  the expert's action at obs (NaN: unknown)
+return_to_go  [N] f32     sum_k gamma^k r_{t+k} to the episode's end
+episode       [N] i32     the episode's index
 ================  ==========  ===============================================
 
-``return_to_go`` and ``episode`` follow from the others. ``return_to_go``
+return_to_go and episode follow from the others. return_to_go
 is Cal-QL's Monte-Carlo return (Nakamoto et al. 2023), cut at a time limit.
 
-:func:`record` rolls an expert out, :func:`export` reads a run's replay,
-:func:`fill_replay` adds a dataset to one. :func:`save` and :func:`load`
-follow TD-MPC2's file conventions: an uncompressed ``.npz`` of plain arrays
-and a JSON ``meta`` string, no pickle.
+record rolls an expert out, export reads a run's replay,
+fill_replay adds a dataset to one. save and load
+follow TD-MPC2's file conventions: an uncompressed .npz of plain arrays
+and a JSON meta string, no pickle.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from ajax.buffers.utils import add_rows, row_schema, whole_rows
 from ajax.environments.expert_collection import collect_experience_from_expert_policy
 from ajax.state import EnvironmentConfig
 
-#: Identifies :func:`save`'s file format (bump the version on any change of
+#: Identifies save's file format (bump the version on any change of
 #: the stored fields).
 FORMAT, VERSION = "ajax.transition_dataset", 1
 FIELDS = (
@@ -59,8 +59,8 @@ _FLAGS = ("terminated", "truncated", "is_expert")
 class TransitionDataset:
     """Whole episodes of transitions (the module docstring's schema).
 
-    ``is_expert`` defaults to False and ``a_expert`` to NaN (logged data);
-    ``gamma`` discounts ``return_to_go``; ``env`` names the environment.
+    is_expert defaults to False and a_expert to NaN (logged data);
+    gamma discounts return_to_go; env names the environment.
     """
 
     # Array-likes, kept as numpy arrays of the schema's dtypes.
@@ -111,7 +111,7 @@ class TransitionDataset:
 
 
 def returns_to_go(reward: np.ndarray, ends: np.ndarray, gamma: float) -> np.ndarray:
-    """``sum_k gamma^k reward[t + k]`` to the end of ``t``'s episode."""
+    """sum_k gamma^k reward[t + k] to the end of t's episode."""
     out, running_return = np.zeros_like(reward), 0.0
     for t in range(len(reward) - 1, -1, -1):
         running_return = reward[t] + gamma * running_return * (not ends[t])
@@ -122,9 +122,9 @@ def returns_to_go(reward: np.ndarray, ends: np.ndarray, gamma: float) -> np.ndar
 def _whole_episodes(
     streams: dict, gamma: float, env: str, cut: bool
 ) -> TransitionDataset:
-    """The dataset of per-env streams ``[n_envs, T, ...]`` in time order,
+    """The dataset of per-env streams [n_envs, T, ...] in time order,
     env after env: each env's rows to its last episode end, from its first
-    row or, if ``cut`` (its first episode may lack its start), from the row
+    row or, if cut (its first episode may lack its start), from the row
     after its first episode end."""
     keep = []
     for episode_ends in streams["terminated"] | streams["truncated"]:
@@ -151,7 +151,7 @@ def record(
     gamma: float = 0.99,
     env: str = "env",
 ) -> TransitionDataset:
-    """The whole episodes of ``n_steps`` steps per env of ``expert_policy``
+    """The whole episodes of n_steps steps per env of expert_policy
     (Ajax's expert collector, so its state is kept for a stateful one): the
     actions in agent units, as a replay keeps them. Each env's last
     episode, cut by the end of the recording, is left out."""
@@ -178,12 +178,12 @@ def record(
 def export(
     state: Any, gamma: float = 0.99, env: str = "env", seed_index: Optional[int] = None
 ) -> TransitionDataset:
-    """The whole episodes in a replay agent's replay (``state`` as its
-    ``train`` returned it; ``seed_index`` picks a seed), oldest first, env
+    """The whole episodes in a replay agent's replay (state as its
+    train returned it; seed_index picks a seed), oldest first, env
     after env. A ring that wrapped has lost its oldest episode's start:
     that episode is left out. The observations are the replay's
-    ``raw_obs`` and ``raw_next_obs`` where it keeps them (else, after a
-    termination, ``next_obs`` is the reset observation it stores)."""
+    raw_obs and raw_next_obs where it keeps them (else, after a
+    termination, next_obs is the reset observation it stores)."""
     replay = state.collector_state.buffer_state
     experience = {k: np.asarray(v) for k, v in whole_rows(replay).items()}
     index, full = np.asarray(replay.current_index), np.asarray(replay.is_full)
@@ -220,7 +220,7 @@ def export(
 def _replay_rows(
     data: TransitionDataset, keep_terminal_obs: bool = False
 ) -> dict[str, np.ndarray]:
-    """``data``'s rows in the fields a replay keeps (:func:`init_buffer`)."""
+    """data's rows in the fields a replay keeps (init_buffer)."""
     col = lambda x: np.asarray(x, np.float32)[:, None]  # noqa: E731
     # After a termination collection stores the reset observation
     # (interaction.bootstrap_obs), which ASAC's differential target
@@ -261,22 +261,22 @@ def next_actions(data: TransitionDataset) -> np.ndarray:
 def fill_replay(
     buffer_state: Any, data: TransitionDataset, keep_terminal_obs: bool = False
 ) -> Any:
-    """``buffer_state`` with ``data``'s rows added where adding them one row
+    """buffer_state with data's rows added where adding them one row
     per env at a time, as collection adds its own, would put them: each
-    env's replay row gets a contiguous run of ``data``, so a sequence replay
+    env's replay row gets a contiguous run of data, so a sequence replay
     reads its episodes whole, and its last row is a seam (init_buffer's
     include_seam). A replay already holding rows drops its oldest when full,
     as collection does. After a termination the replay's next observation
-    is the reset one, or with ``keep_terminal_obs`` the terminal one
-    (``EnvironmentConfig.keep_terminal_obs``).
+    is the reset one, or with keep_terminal_obs the terminal one
+    (EnvironmentConfig.keep_terminal_obs).
 
     The rows go in with one call of flashbax's trajectory add (add_rows,
-    which a replay in host memory takes too), the add a replay's ``add``
+    which a replay in host memory takes too), the add a replay's add
     makes one row at a time, given each env's whole run: a loop of one add
     per row cost about 20 us per row on a GPU (20 s for a million rows).
 
-    Raises ``ValueError`` when the replay keeps fields ``data`` does not
-    hold or of another width, when ``data``'s rows do not divide among its
+    Raises ValueError when the replay keeps fields data does not
+    hold or of another width, when data's rows do not divide among its
     envs (flashbax advances every env's row together), or when they
     outnumber its capacity."""
     schema = row_schema(buffer_state)
@@ -309,7 +309,7 @@ def fill_replay(
 
 
 def save(data: TransitionDataset, path: str) -> None:
-    """Write ``data`` to ``path``, through a temporary file renamed, so an
+    """Write data to path, through a temporary file renamed, so an
     interrupted save leaves no partial file there."""
     meta = {"format": FORMAT, "version": VERSION, "gamma": data.gamma, "env": data.env}
     path = os.path.abspath(path)
@@ -321,8 +321,8 @@ def save(data: TransitionDataset, path: str) -> None:
 
 
 def load(path: str) -> TransitionDataset:
-    """The dataset :func:`save` wrote to ``path``; raises ``ValueError`` on
-    another format or version. ``return_to_go`` and ``episode`` are
+    """The dataset save wrote to path; raises ValueError on
+    another format or version. return_to_go and episode are
     recomputed from the rows."""
     with np.load(path, allow_pickle=False) as archive:
         meta = json.loads(str(archive["meta"]))

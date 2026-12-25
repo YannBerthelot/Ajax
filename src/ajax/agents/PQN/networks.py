@@ -68,7 +68,7 @@ class PQNNetwork(nn.Module):
         else:
             features = obs
             # Every Dense starts as in PQN's reference code, flax's Dense
-            # default: mttga/purejaxql @47af6d7 (purejaxql/pqn_gymnax.py:52,
+            # default: mttga/purejaxql (purejaxql/pqn_gymnax.py:52,
             # :56) sets no initializer, so kernels are lecun_normal, biases 0.
             for layer in self.input_architecture:
                 if str(layer).isnumeric():

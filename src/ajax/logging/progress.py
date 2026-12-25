@@ -1,8 +1,8 @@
 """What a train call shows and returns: without a logging configuration of
 its own, a line per evaluation, printed in the training process
-(:class:`ProgressPrinter`), under it a progress bar on a terminal or in a
-notebook (:class:`ProgressBar`), and the evaluations by name
-(:class:`Evaluations`); with one, the line it starts with, saying where it
+(ProgressPrinter), under it a progress bar on a terminal or in a
+notebook (ProgressBar), and the evaluations by name
+(Evaluations); with one, the line it starts with, saying where it
 logs."""
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ DEFAULT_EVALUATIONS = 10
 
 def default_log_frequency(n_timesteps: int, iteration_steps: int = 1) -> int:
     """Environment steps between evaluations for about
-    :data:`DEFAULT_EVALUATIONS` over ``n_timesteps``: a tenth of them,
+    DEFAULT_EVALUATIONS over n_timesteps: a tenth of them,
     rounded up to a whole number of the agent's iterations of
-    ``iteration_steps`` steps, so every evaluation comes after as many
+    iteration_steps steps, so every evaluation comes after as many
     iterations as the last and the run compiles one length of them."""
     tenth = max(1, -(-int(n_timesteps) // DEFAULT_EVALUATIONS))
     return -(-tenth // iteration_steps) * iteration_steps
@@ -59,7 +59,7 @@ class Evaluations(dict):
         return self[TIMESTEP][0]
 
     def layout(self, rows: str = "seed") -> str:
-        """How ``returns`` is laid out, on one line: a row per ``rows``
+        """How returns is laid out, on one line: a row per rows
         (a single seed has a row too), a column per evaluation, with its
         shape."""
         shape = tuple(np.shape(self[RETURN]))
@@ -104,7 +104,7 @@ def describe_duration(seconds: float) -> str:
 
 
 def summary(scores: Sequence[float], unit: str) -> str:
-    """The mean return of ``scores``, with their range when several."""
+    """The mean return of scores, with their range when several."""
     text = f"return {np.mean(scores):.1f}"
     if len(scores) > 1:
         text += (
@@ -134,11 +134,11 @@ def draws_bars() -> bool:
 class ProgressBar:
     """A train call's progress bar (tqdm): the steps trained, their rate and
     the time left. It moves as training goes on
-    (``LoggingConfig.on_progress``: called with each member's fraction done)
+    (LoggingConfig.on_progress: called with each member's fraction done)
     and appears once every member has reported once, so the compilation is
-    not in its rate. ``together``: the members train side by side and the bar
+    not in its rate. together: the members train side by side and the bar
     stands at the slowest one; else in turn (one after another, or in groups),
-    and it counts all their steps. ``make`` builds the tqdm bar."""
+    and it counts all their steps. make builds the tqdm bar."""
 
     def __init__(
         self,
@@ -188,7 +188,7 @@ class ProgressBar:
                 self.bar.update(steps - self.bar.n)
 
     def write(self, line: str) -> None:
-        """Print ``line`` above the bar, which tqdm then draws again."""
+        """Print line above the bar, which tqdm then draws again."""
         bar_class().write(line)
 
     def close(self) -> None:
@@ -202,19 +202,19 @@ class ProgressPrinter:
     evaluation, one at the end. From a run's second evaluation, a line ends
     with the call's time left, at the pace of the last interval between two
     evaluations: the first one's time holds the compilation, and the one
-    after it can hold a second. With a ``bar``, the lines print above it,
+    after it can hold a second. With a bar, the lines print above it,
     and while it is drawn they leave it the time left.
 
     It is called in the training process with each member's metrics at each
-    evaluation (``LoggingConfig.on_evaluation``). The members train
-    ``runs_at_once`` at a time, consecutive members side by side, one set
+    evaluation (LoggingConfig.on_evaluation). The members train
+    runs_at_once at a time, consecutive members side by side, one set
     after another: an evaluation is one line per set, its mean return and
     range, printed once every member of the set has come, and labelled with
-    the set unless it holds every member. ``runs_at_once`` None: every
-    member at once when ``together``, else (a Gymnasium environment) one
-    after another. ``groups``: each member's group (a sweep's
+    the set unless it holds every member. runs_at_once None: every
+    member at once when together, else (a Gymnasium environment) one
+    after another. groups: each member's group (a sweep's
     configuration); a line over more than one group is followed by one per
-    group. ``write`` and ``clock`` are the print and the timer.
+    group. write and clock are the print and the timer.
     """
 
     def __init__(
@@ -254,8 +254,8 @@ class ProgressPrinter:
         )
 
     def time_left(self, step: int, elapsed: float, members: range) -> Optional[float]:
-        """The call's seconds left after the evaluation at ``step`` of the
-        set of ``members``: None on its first evaluation and its last. The
+        """The call's seconds left after the evaluation at step of the
+        set of members: None on its first evaluation and its last. The
         sets still to come add as long each as this one (its first
         evaluation comes one interval after its start)."""
         first = self.first_step.setdefault(members.start, step)
@@ -308,7 +308,7 @@ class ProgressPrinter:
             self.write(f"{'':>14}{group}: {summary(own, 'seeds')}")
 
     def close(self, evaluations: Any = None) -> None:
-        """The last line, with how the returned ``evaluations`` are laid
+        """The last line, with how the returned evaluations are laid
         out: every call prints it, since a single seed has its row too."""
         if self.bar is not None:
             self.bar.close()
@@ -319,14 +319,15 @@ class ProgressPrinter:
 
 
 class ProgressFile:
-    """Writes a run's share done to ``path`` for the job scheduler (labd's
-    ``$LAB_PROGRESS``) as ``{"done": share, "total": 1}``, from a train
-    call's reports (``LoggingConfig.on_progress``). The file is replaced
+    """Writes a run's share done to path for the job scheduler (labd's
+    $LAB_PROGRESS) as {"done": share, "total": 1}, from a train
+    call's reports (LoggingConfig.on_progress). The file is replaced
     whole, never rewritten in place, so a reader never sees half of it.
-    ``members`` side by side (``together``): the share of the slowest one;
-    trained in turn: their mean. ``span``: the run's share at the call's
-    start and end, for a run trained in several calls. A write comes at
-    most every ``every`` seconds of ``clock``, but the one at the call's end.
+    members side by side (together): the share of the slowest one;
+    trained in turn: their mean. span: the run's share at the call's
+    start and end, for a run trained in several calls. Writes come at
+    most once per interval of clock time, the interval being every seconds,
+    apart from the one at the call's end.
     """
 
     def __init__(
@@ -376,9 +377,9 @@ def with_progress_file(
     span: tuple[float, float],
     environ: Mapping[str, str] = os.environ,
 ) -> Any:
-    """``logging_config`` reporting to a :class:`ProgressFile` too, after its
-    own ``on_progress``, when ``environ`` names one (``LAB_PROGRESS``, set by
-    labd); unchanged otherwise. A run of ``logging_config=None`` trains as
+    """logging_config reporting to a ProgressFile too, after its
+    own on_progress, when environ names one (LAB_PROGRESS, set by
+    labd); unchanged otherwise. A run of logging_config=None trains as
     one program, with no reports to write (APG's too)."""
     path = environ.get("LAB_PROGRESS")
     if not path or not isinstance(logging_config, LoggingConfig):
@@ -400,7 +401,7 @@ def run_title(agent_name: str, seeds: Sequence[int], n_timesteps: int) -> str:
 
 
 def logging_destinations(logging_config: LoggingConfig) -> str:
-    """Where ``logging_config``'s runs are logged, in words."""
+    """Where logging_config's runs are logged, in words."""
     destinations = []
     for backend in logging_config.run_backends:
         if isinstance(backend, TensorBoardBackend):
@@ -443,14 +444,14 @@ def run_logging(
     groups: Sequence[str] | None = None,
     runs_at_once: Optional[int] = None,
 ) -> tuple[Any, Any]:
-    """train's ``logging_config`` as the call runs it, and the printer to
+    """train's logging_config as the call runs it, and the printer to
     close at its end (None unless the default prints): a LoggingConfig or
-    None as given; ``"default"`` becomes about ten evaluations
-    (:func:`default_log_frequency`) with a started :class:`ProgressPrinter`,
-    above a :class:`ProgressBar` where one shows (:func:`draws_bars`), and
+    None as given; "default" becomes about ten evaluations
+    (default_log_frequency) with a started ProgressPrinter,
+    above a ProgressBar where one shows (draws_bars), and
     no backend, or None for a call of
-    no step (one that only builds the state). ``groups``: each member's
-    configuration in a sweep, and train's ``runs_at_once``, for the
+    no step (one that only builds the state). groups: each member's
+    configuration in a sweep, and train's runs_at_once, for the
     printer."""
     if not isinstance(logging_config, str):
         frequency = getattr(logging_config, "log_frequency", None)
@@ -503,9 +504,9 @@ def run_logging(
 
 
 def finished(result: Any, printer: Any) -> Any:
-    """train's ``(state, out)`` at its end: the printer closed once every
+    """train's (state, out) at its end: the printer closed once every
     report of the training has come, a dict of evaluations as
-    :class:`Evaluations`."""
+    Evaluations."""
     state, out = result
     if isinstance(out, dict) and not isinstance(out, Evaluations):
         out = Evaluations(out)

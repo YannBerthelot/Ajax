@@ -4,7 +4,7 @@ its networks (ReferenceNetworks).
 
 Contract (ReferenceNetworks' docstring, docs/guide/networks.md "Networks an
 environment declares" and the octax section of docs/guide/environments.md;
-owner, 2026-11-30: octax's games train with octax's own networks by
+octax's games train with octax's own networks by
 default):
 
 - an environment that declares its networks gives an agent the entry of its
@@ -17,7 +17,7 @@ default):
 - an environment that declares none leaves the agent's own CNN: DQN and PQN
   take MinAtar's network below 36 pixels a side and Mnih et al.'s from 36;
 - what the caller passes wins over the declared entry;
-- (owner, 2026-11-30) an environment declares its image too, which an agent
+- an environment declares its image too, which an agent
   left at cnn_image_shape="auto" reads, so an octax id and a MinAtar id
   build their declared CNN with no arguments: MinAtar's network for every
   agent, DQN and PQN at their references' initialisations, the channels

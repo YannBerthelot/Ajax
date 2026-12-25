@@ -105,7 +105,7 @@ def _dies_on_the_poison_pill(log_queue) -> None:
 
 
 def test_a_worker_dying_during_its_stop_ends_the_stop_with_the_missing_logs_warning():
-    """Bug caught (slow tier, 2026-11-30): the stop read the worker's exit
+    """Bug caught (in the slow tier): the stop read the worker's exit
     code once, then waited on the queue for the worker to handle its pill;
     a worker that died in between hung the stop forever."""
     context = multiprocessing.get_context("spawn")

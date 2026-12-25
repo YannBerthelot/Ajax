@@ -3,7 +3,7 @@ al., 2018, Table 1), shared by TD3 and DAgger's OnlineFit, which builds its
 actor with TD3's builder.
 
 state -> Dense -> ReLU -> Dense -> ReLU -> Dense(action_dim) -> tanh, the
-tanh :class:`~ajax.networks.networks.Squashed`'s. No LayerNorm, no log_std
+tanh ajax.networks.networks.Squashed's. No LayerNorm, no log_std
 head. The layers' initialisers come from the network config (TD3 sets
 torch's nn.Linear default, its reference code's).
 """
@@ -42,9 +42,9 @@ from ajax.types import ActivationFunction, InitializationFunction
 
 class DeterministicActor(nn.Module):
     """TD3 deterministic actor: hidden_arch + Dense(action_dim), squashed
-    by :func:`get_initialized_td3_actor_critic`.
+    by get_initialized_td3_actor_critic.
 
-    With ``memory`` set, a memory block sits between the hidden stack and
+    With memory set, a memory block sits between the hidden stack and
     the head (see ajax.networks.memory); the call then takes time-major
     (T, B, obs) plus (hidden_state, done) and returns
     (Deterministic, new_hidden_state).
@@ -135,7 +135,7 @@ class DeterministicActor(nn.Module):
 
 class DeterministicPIDActor(nn.Module):
     """TD3's actor as a PID: the PID output, squashed as
-    :class:`DeterministicActor`'s head is (see :mod:`ajax.modules.pid_actor`)."""
+    DeterministicActor's head is (see ajax.modules.pid_actor)."""
 
     policy: PIDPolicy
     action_dim: int
@@ -161,11 +161,11 @@ def get_initialized_td3_actor_critic(
 ) -> Tuple[LoadedTrainState, LoadedTrainState]:
     """TD3-specific init: deterministic actor + standard MultiCritic ensemble
     (a plain MLP, as Fujimoto's critic -- sfujim/TD3, TD3.py, Critic: Linear
-    -> ReLU -> Linear -> ReLU -> Linear -- unless ``network_config`` opts
-    into the encoder's LayerNorm). A :class:`PIDPolicy` architecture makes
-    the actor a :class:`DeterministicPIDActor`. The critic, the ``tanh``
+    -> ReLU -> Linear -> ReLU -> Linear -- unless network_config opts
+    into the encoder's LayerNorm). A PIDPolicy architecture makes
+    the actor a DeterministicPIDActor. The critic, the tanh
     on the actor and both initialisations are
-    :func:`get_initialized_actor_critic`'s.
+    get_initialized_actor_critic's.
     """
     action_dim = policy_action_dim(env_config)  # gain mode's gains
     actor: nn.Module

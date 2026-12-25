@@ -31,8 +31,8 @@ CRITIC_OUTPUT_BIAS = "model/bias"
 
 def shared_by_members(path: Any) -> bool:
     """Whether the parameter at path is one the members of a
-    :class:`~ajax.networks.networks.MultiCritic` share
-    (``MultiCritic.share_encoder``): outside their vmapped ``ensemble``, in
+    ajax.networks.networks.MultiCritic share
+    (MultiCritic.share_encoder): outside their vmapped ensemble, in
     its encoder, memory block or shortcut. Every other parameter is a
     member's."""
     names = [getattr(key, "key", None) for key in path]
@@ -42,11 +42,11 @@ def shared_by_members(path: Any) -> bool:
 
 
 def clip_by_member_norm(max_norm: float) -> optax.GradientTransformation:
-    """``optax.clip_by_global_norm`` applied to each member of an ensemble on
+    """optax.clip_by_global_norm applied to each member of an ensemble on
     its own: every member leaf's leading axis indexes a member, as a
-    :class:`~ajax.networks.networks.MultiCritic`'s vmapped parameters do.
+    ajax.networks.networks.MultiCritic's vmapped parameters do.
     Each member is its own network in the references, clipped alone (ASAC:
-    BobMak/asac @4b68862, darer/Models.py:299-301). An encoder the members
+    BobMak/asac, darer/Models.py:299-301). An encoder the members
     share is no member's: it is clipped on its own, as one more network."""
 
     def update_fn(updates: optax.Updates, state: optax.EmptyState, params=None):
@@ -128,31 +128,31 @@ def get_adam_tx(
     vector_learning_rate: Optional[float] = None,
     rate_scales: Sequence[tuple[str, float]] = (),
 ) -> GradientTransformationExtraArgs:
-    """Return the optimizer ``optimizer`` names, Adam by default, clipping
-    the gradients' global norm to ``max_grad_norm`` when one is given; with
-    ``per_member``, each ensemble member's norm on its own
-    (:func:`clip_by_member_norm`).
+    """Return the optimizer that the optimizer argument names, Adam by default, clipping
+    the gradients' global norm to max_grad_norm when one is given; with
+    per_member, each ensemble member's norm on its own
+    (clip_by_member_norm).
 
     Unclipped unless max_grad_norm is given; each agent's default is in
-    its docs page (docs/algorithms/<agent>.md).
+    its page under docs/algorithms/, named after the agent.
 
     Args:
         weight_decay: Decoupled weight decay, multiplied by the learning
-            rate (``OptimizerConfig.weight_decay``), between the update rule
-            and the learning rate as ``optax.adamw`` places it; ``0`` leaves
-            it out, so ``"adam"`` is ``optax.adam``.
-        optimizer: The update rule (``OptimizerConfig.optimizer``):
-            ``"adam"``, ``"tf1_adam"`` (:func:`scale_by_tf1_adam`),
-            ``"radam"`` or ``"centered_rmsprop"``.
+            rate (OptimizerConfig.weight_decay), between the update rule
+            and the learning rate as optax.adamw places it; 0 leaves
+            it out, so "adam" is optax.adam.
+        optimizer: The update rule (OptimizerConfig.optimizer):
+            "adam", "tf1_adam" (scale_by_tf1_adam),
+            "radam" or "centered_rmsprop".
         vector_learning_rate: A fixed rate for the parameters of fewer than
             two dimensions (OptimizerConfig.vector_learning_rate); None steps
             them at learning_rate.
         rate_scales: (path suffix, scale) pairs multiplying the rate of the
-            parameters at those paths (:func:`scale_by_path`).
+            parameters at those paths (scale_by_path).
 
     The state holds each of the rule's moments as one vector over every
-    parameter (``optax.flatten``); a checkpoint saved with a moment per
-    array restores into it (:func:`ajax.checkpoint.restore_into`).
+    parameter (optax.flatten); a checkpoint saved with a moment per
+    array restores into it (ajax.checkpoint.restore_into).
     """
     if weight_decay < 0:
         raise ValueError(f"weight_decay must be non-negative, got {weight_decay}")
@@ -226,11 +226,12 @@ def scale_by_path(
 
 
 def kept(transform: Callable, **hyperparameters: Any) -> optax.GradientTransformation:
-    """transform(**hyperparameters), a sweep member's numbers among them
-    (arrays) kept in its state, as data (optax.inject_hyperparams): optax
-    closes over a number, and a state closing over the trace that built it
-    could not step again (learning_rate_scale's reason). The others stay
-    constants of the program, as a separate run's are."""
+    """transform called with the hyperparameters keyword arguments, a sweep
+    member's numbers among them (arrays) kept in its state, as data
+    (optax.inject_hyperparams): optax closes over a number, and a state
+    closing over the trace that built it could not step again
+    (learning_rate_scale's reason). The others stay constants of the
+    program, as a separate run's are."""
     constants = tuple(
         name
         for name, value in hyperparameters.items()
@@ -325,9 +326,9 @@ _ACTIVATIONS: dict[str, ActivationFunction] = {
 def parse_activation(activation: Union[str, ActivationFunction]) -> ActivationFunction:
     """Parse an activation name, or pass an activation callable through.
 
-    ``"silu"`` is ``x * sigmoid(x)`` (DreamerV3's activation, Table 4 of
-    arXiv:2301.04104v2). ``"mish"`` is ``x * tanh(softplus(x))`` (TD-MPC2's
-    activation, Sec. 3.1 of arXiv:2310.16828v2; torch ``nn.Mish``).
+    "silu" is x * sigmoid(x) (DreamerV3's activation, Table 4 of
+    arXiv:2301.04104v2). "mish" is x * tanh(softplus(x)) (TD-MPC2's
+    activation, Sec. 3.1 of arXiv:2310.16828v2; torch nn.Mish).
     """
     if callable(activation):
         return activation
@@ -339,12 +340,12 @@ def parse_activation(activation: Union[str, ActivationFunction]) -> ActivationFu
 
 
 def parse_function_string(s, context=None):
-    """Split ``"name"`` / ``"name(expr)"`` into ``(name, value of expr)``.
+    """Split "name" / "name(expr)" into (name, value of expr).
 
-    A string that does not start with an identifier (a letter or ``_``),
-    such as ``"0.5"`` or ``"-1.0"``, is evaluated as a whole and returned
-    as ``(None, value)``. One that does but is neither form, such as
-    ``"orthogonal(2.0"`` or ``"np.sqrt(2)"``, raises ``ValueError``
+    A string that does not start with an identifier (a letter or an underscore),
+    such as "0.5" or "-1.0", is evaluated as a whole and returned
+    as (None, value). One that does but is neither form, such as
+    "orthogonal(2.0" or "np.sqrt(2)", raises ValueError
     rather than being read as a bare name.
     """
     if context is None:
@@ -375,25 +376,25 @@ def parse_function_string(s, context=None):
 def trunc_normal_fan_in(scale: float = 1.0) -> InitializationFunction:
     """Fan-in truncated normal: DreamerV3's weight initializer.
 
-    DreamerV3 (arXiv:2301.04104v2; ``danijar/dreamerv3@2411f7d``,
-    ``dreamerv3/nets.py:842-848, :870``, fans ``:873-884``; dreamerv3_spec
+    DreamerV3 (arXiv:2301.04104v2; danijar/dreamerv3,
+    dreamerv3/nets.py:842-848, :870, fans :873-884; dreamerv3_spec
     1.5) initialises every Linear, BlockLinear and Conv kernel as::
 
         W = scale * 1.1368 * sqrt(1 / fan_in) * TruncatedNormal(-2, 2)
 
-    with a unit-sigma normal truncated at +-2 and ``scale`` the layer's
-    ``outscale``. This is ``variance_scaling(scale**2, "fan_in",
-    "truncated_normal")``: flax divides by the exact standard deviation of
+    with a unit-sigma normal truncated at +-2 and scale the layer's
+    outscale. This is variance_scaling(scale^2, "fan_in",
+    "truncated_normal"): flax divides by the exact standard deviation of
     the truncated unit normal, 0.87962566, where DreamerV3 multiplies by the
     rounded 1.1368. Drawn with the same key the two kernels differ by the
     constant factor 1.13684723 / 1.1368, a residual relative difference of
-    4.16e-5 (tested; deviation D23 in ``docs/world_models/deviations.md``).
-    Both give ``Std[W] = scale / sqrt(fan_in)``, and flax's
+    4.16e-5 (tested; deviation D23 in docs/world_models/deviations.md).
+    Both give Std[W] = scale / sqrt(fan_in), and flax's
     fan-in matches the reference for every kernel rank >= 2:
-    ``shape[-2] * prod(shape[:-2])``, so a BlockLinear kernel
-    ``(g, I/g, U/g)`` gets the full input width ``I``.
+    shape[-2] * prod(shape[:-2]), so a BlockLinear kernel
+    (g, I/g, U/g) gets the full input width I.
 
-    ``scale = 0`` gives an all-zero kernel (DreamerV3's reward and value
+    scale = 0 gives an all-zero kernel (DreamerV3's reward and value
     heads).
     """
     if scale < 0:
@@ -402,10 +403,10 @@ def trunc_normal_fan_in(scale: float = 1.0) -> InitializationFunction:
 
 
 def uniform_init(bound: float) -> InitializationFunction:
-    """Uniform in ``+-bound`` (flax's ``uniform(scale)`` draws in ``[0,
-    scale)``), named ``"symmetric_uniform"`` below: rlkit's last layers,
-    ``uniform_(-init_w, init_w)`` on the weight and the bias
-    (pomdp-baselines e7c19c3, torchkit/networks.py:66-68)."""
+    """Uniform in +-bound (flax's uniform(scale) draws in [0,
+    scale)), named "symmetric_uniform" below: rlkit's last layers,
+    uniform_(-init_w, init_w) on the weight and the bias
+    (pomdp-baselines, torchkit/networks.py:66-68)."""
 
     def _init(key: jax.Array, shape: tuple, dtype: jnp.dtype) -> jax.Array:
         return jax.random.uniform(
@@ -420,10 +421,10 @@ def uniform_init(bound: float) -> InitializationFunction:
 
 
 # Initializers selectable by name besides the factories of
-# ``flax.linen.initializers``. Each value is a factory: called with no
-# argument for ``"name"``, with the parsed number for ``"name(number)"``.
+# flax.linen.initializers. Each value is a factory: called with no
+# argument for "name", with the parsed number for "name(number)".
 _AJAX_INITIALIZERS: dict[str, Callable[..., InitializationFunction]] = {
-    # flax's ``zeros`` is an initializer, not a factory (``zeros_init`` is).
+    # flax's zeros is an initializer, not a factory (zeros_init is).
     "zeros": lambda: flax_initializers.zeros,
     "trunc_normal_fan_in": trunc_normal_fan_in,
     "symmetric_uniform": uniform_init,
@@ -431,9 +432,9 @@ _AJAX_INITIALIZERS: dict[str, Callable[..., InitializationFunction]] = {
 
 
 def get_initializer(name: str) -> Callable[..., InitializationFunction]:
-    """Factory for the initializer called ``name``.
+    """Factory for the initializer that the name argument names.
 
-    Looks in Ajax's own registry first, then in ``flax.linen.initializers``.
+    Looks in Ajax's own registry first, then in flax.linen.initializers.
     """
     if name in _AJAX_INITIALIZERS:
         return _AJAX_INITIALIZERS[name]
@@ -450,13 +451,13 @@ def parse_initialization(
     initialization: Optional[Union[str, InitializationFunction]],
     default: Optional[InitializationFunction] = None,
 ) -> InitializationFunction:
-    """Parse an initializer string such as ``"orthogonal(1.0)"``, or pass a
-    callable initializer through; ``None`` gives ``default``.
+    """Parse an initializer string such as "orthogonal(1.0)", or pass a
+    callable initializer through; None gives the default argument.
 
-    ``"name"`` calls the factory ``name`` (see :func:`get_initializer`)
-    with no argument and ``"name(expr)"`` with the value of ``expr``. A
-    string that does not start with a name, such as ``"0.5"`` or
-    ``"-1.0"``, gives a constant initializer.
+    "name" calls the factory of that name (see get_initializer)
+    with no argument and "name(expr)" with the value of expr. A
+    string that does not start with a name, such as "0.5" or
+    "-1.0", gives a constant initializer.
     """
     if initialization is None:
         if default is None:
@@ -473,7 +474,7 @@ def parse_initialization(
 
 class Activation(nn.Module):
     """An activation function as a layer with no parameters. A plain function
-    in an ``nn.Sequential`` is invisible to flax's ``capture_intermediates``,
+    in an nn.Sequential is invisible to flax's capture_intermediates,
     which would then see each layer before its nonlinearity only."""
 
     function: ActivationFunction
@@ -489,19 +490,19 @@ def parse_layer(
     dtype: Optional[Any] = None,
     default_kernel_init: Optional[InitializationFunction] = None,
 ) -> Union[nn.Module, ActivationFunction]:
-    """Parse one architecture token: a width such as ``"256"`` gives a Dense
-    layer (:func:`dense`, kernel ``default_kernel_init`` for None, itself
-    ``orthogonal(1.0)`` for None),
-    ``"layernorm"`` a new LayerNorm with its own scale and bias
-    (:func:`layer_norm_from_token`: ``"layernorm(1e-5, two_pass=True)"`` is
-    torch's), ``"sphere"`` the projection of each feature vector on the
-    sphere of radius ``sqrt(width)`` (:func:`ajax.latent.normalisation.sphere`),
-    any other name or a callable an :class:`Activation`
-    (:func:`parse_activation`).
+    """Parse one architecture token: a width such as "256" gives a Dense
+    layer (dense, kernel default_kernel_init for None, itself
+    orthogonal(1.0) for None),
+    "layernorm" a new LayerNorm with its own scale and bias
+    (layer_norm_from_token: "layernorm(1e-5, two_pass=True)" is
+    torch's), "sphere" the projection of each feature vector on the
+    sphere of radius sqrt(width) (ajax.latent.normalisation.sphere),
+    any other name or a callable an Activation
+    (parse_activation).
 
-    ``("256", "layernorm", "relu")`` per hidden layer is RLPD's critic MLP
-    (Ball et al., ICML 2023; ``ikostrikov/rlpd``, ``rlpd/networks/mlp.py``).
-    ``"batchrenorm"`` gives a :class:`BatchRenorm`, whose running statistics
+    ("256", "layernorm", "relu") per hidden layer is RLPD's critic MLP
+    (Ball et al., ICML 2023; ikostrikov/rlpd, rlpd/networks/mlp.py).
+    "batchrenorm" gives a BatchRenorm, whose running statistics
     only an agent training them in its losses may have (CrossQ).
     """
     if str(layer).isnumeric():
@@ -530,13 +531,13 @@ def parse_layer(
 def layer_norm_from_token(token: str, dtype: Optional[Any] = None) -> nn.LayerNorm:
     """The LayerNorm an architecture token names, with its own scale and bias.
 
-    ``"layernorm"`` is flax's (epsilon 1e-6, the one-pass variance ``E[x^2] -
-    E[x]^2``). ``"layernorm(eps)"`` changes the epsilon alone and
-    ``"layernorm(eps, two_pass=True)"`` also computes the variance in two
-    passes, ``E[(x - E[x])^2]``, as torch's LayerNorm does, which keeps it
+    "layernorm" is flax's (epsilon 1e-6, the one-pass variance E[x^2] -
+    E[x]^2). "layernorm(eps)" changes the epsilon alone and
+    "layernorm(eps, two_pass=True)" also computes the variance in two
+    passes, E[(x - E[x])^2], as torch's LayerNorm does, which keeps it
     exact on inputs whose mean is large next to their spread;
-    ``"layernorm(1e-5, two_pass=True)"`` is torch's default LayerNorm.
-    Raises ``ValueError`` on any other argument.
+    "layernorm(1e-5, two_pass=True)" is torch's default LayerNorm.
+    Raises ValueError on any other argument.
     """
     if token.strip() == "layernorm":
         return nn.LayerNorm(dtype=dtype)
@@ -567,14 +568,14 @@ def layer_norm_from_token(token: str, dtype: Optional[Any] = None) -> nn.LayerNo
 
 class BatchRenorm(nn.Module):
     """Batch Renormalization (Ioffe, NeurIPS 2017) as CrossQ's authors run it
-    (adityab/CrossQ@a318a26, ``sbx/sac/policies.py:37-186``): batch norm
-    for its first ``warmup_steps`` training passes, then the batch's
-    statistics corrected towards the running ones by ``r`` and ``d``,
-    clipped to ``r_max`` and ``d_max`` and held constant.
+    (adityab/CrossQ, sbx/sac/policies.py:37-186): batch norm
+    for its first warmup_steps training passes, then the batch's
+    statistics corrected towards the running ones by r and d,
+    clipped to r_max and d_max and held constant.
 
     It trains, normalising by the batch and updating its running statistics,
-    exactly when its ``batch_stats`` collection is mutable (``apply(...,
-    mutable=["batch_stats"])``, as the authors pass ``train=True`` exactly
+    exactly when its batch_stats collection is mutable (apply(...,
+    mutable=["batch_stats"]), as the authors pass train=True exactly
     then); otherwise it normalises by the running statistics. An init traces
     the training branch without updating them.
     """
@@ -627,13 +628,13 @@ def dense(
     name: Optional[str] = None,
     dtype: Optional[Any] = None,
 ) -> nn.Module:
-    """A Dense layer with ``kernel_init`` (``default_kernel_init`` for None)
-    and ``bias_init`` (zeros for None), as :func:`parse_initialization`
-    reads them; ``kernel_init="torch_linear"`` builds a
-    :class:`TorchLinear`, which draws its bias too, and
-    ``kernel_init="rlkit_fanin"`` rlkit's hidden layer (:data:`RLKIT_FANIN`),
-    which sets its bias too. ``dtype``: the compute dtype (None: float32);
-    the parameters stay float32 (``ajax.precision``)."""
+    """A Dense layer with kernel_init (default_kernel_init for None)
+    and bias_init (zeros for None), as parse_initialization
+    reads them; kernel_init="torch_linear" builds a
+    TorchLinear, which draws its bias too, and
+    kernel_init="rlkit_fanin" rlkit's hidden layer (RLKIT_FANIN),
+    which sets its bias too. dtype: the compute dtype (None: float32);
+    the parameters stay float32 (ajax.precision)."""
     if kernel_init in (TORCH_LINEAR, RLKIT_FANIN):
         if bias_init is not None:
             sets = "draws" if kernel_init == TORCH_LINEAR else "sets"
@@ -678,31 +679,31 @@ def parse_architecture(
     default_kernel_init: Optional[InitializationFunction] = None,
 ) -> Sequence[Union[nn.Module, ActivationFunction]]:
     """Parse a list of string/module architecture into a list of jax modules,
-    computing in ``dtype`` (None: float32; :func:`parse_layer`)."""
+    computing in dtype (None: float32; parse_layer)."""
     return [
         parse_layer(layer, kernel_init, bias_init, dtype, default_kernel_init)
         for layer in architecture
     ]
 
 
-#: The kernel-initializer name that builds :class:`TorchLinear` layers.
+#: The kernel-initializer name that builds TorchLinear layers.
 TORCH_LINEAR = "torch_linear"
 #: The kernel-initializer name for rlkit's hidden layers, which Ni et al.'s
-#: recurrent agents keep (pomdp-baselines e7c19c3, torchkit/networks.py:53-
-#: 57): ``fanin_init`` reads ``size[0]`` of torch's (out, in) weight, so the
-#: kernel is uniform in ``+-1 / sqrt(fan_out)``, and every bias is 0.1
-#: (torchkit/pytorch_utils.py:39-48, ``b_init_value=0.1``).
+#: recurrent agents keep (pomdp-baselines, torchkit/networks.py:53-
+#: 57): fanin_init reads size[0] of torch's (out, in) weight, so the
+#: kernel is uniform in +-1 / sqrt(fan_out), and every bias is 0.1
+#: (torchkit/pytorch_utils.py:39-48, b_init_value=0.1).
 RLKIT_FANIN = "rlkit_fanin"
 
 
 class TorchLinear(nn.Module):
-    """A dense layer that starts as torch's ``nn.Linear`` does: its kernel
-    and its bias each uniform in ``±1 / sqrt(fan_in)``.
+    """A dense layer that starts as torch's nn.Linear does: its kernel
+    and its bias each uniform in ±1 / sqrt(fan_in).
 
-    torch 1.5.1 (``torch/nn/modules/linear.py:79-84``, at its ``v1.5.1``
-    tag) draws the weight with ``kaiming_uniform_(a=sqrt(5))``, whose bound
-    ``sqrt(3) * sqrt(2 / (1 + a**2)) / sqrt(fan_in)`` is ``1 / sqrt(fan_in)``
-    (``torch/nn/init.py:61-69, :322-327``), and the bias with the same
+    torch 1.5.1 (torch/nn/modules/linear.py:79-84, at its v1.5.1
+    tag) draws the weight with kaiming_uniform_(a=sqrt(5)), whose bound
+    sqrt(3) * sqrt(2 / (1 + a^2)) / sqrt(fan_in) is 1 / sqrt(fan_in)
+    (torch/nn/init.py:61-69, :322-327), and the bias with the same
     bound. A layer, not an initializer: a flax bias initializer never sees
     the fan-in. Its parameters are a Dense layer's, at the same path.
     """

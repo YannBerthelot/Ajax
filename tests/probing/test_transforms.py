@@ -27,7 +27,7 @@ agent sets a multiplier m = 4^a on k, and the steps pay -(u - 0.4 s)^2 then
 1.5, a = 0.29.
 
 The cells are the agents whose answer here is the greedy one, calibrated on
-2000-16000 steps (2026-10-24). Left out, each for an answer of its own:
+2000-16000 steps. Left out, each for an answer of its own:
 - PPO and APO: an unsquashed Gaussian that keeps its spread within these
   budgets, whose best mean on a clipped box then lies past the bound (PPO
   without a transform does the same);

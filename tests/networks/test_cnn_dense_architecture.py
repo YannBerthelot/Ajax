@@ -1,6 +1,6 @@
 """The layers after a CNN's convolutions (CNNSpec.dense_architecture).
 
-Contract (CNNSpec's docstring; owner, 2026-11-30):
+Contract (CNNSpec's docstring):
 
 - None keeps the projection, feature_dim units and a ReLU (a LayerNorm
   before it with layer_norm), so tokens spelling that out build the same

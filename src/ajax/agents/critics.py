@@ -164,7 +164,7 @@ def make_huber_td_loss(delta: float = 1.0) -> Callable:
 
     Huber loss is quadratic within delta of zero error and linear
     beyond it: its gradient is the TD error clipped to [-delta, delta],
-    the original DQN's clip (google-deepmind/dqn @9d9b1d1
+    the original DQN's clip (google-deepmind/dqn
     NeuralQLearner.lua:224-226, clip_delta=1 in run_gpu:31), DQN's
     default at delta = 1.
     """

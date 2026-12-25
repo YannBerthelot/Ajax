@@ -22,7 +22,7 @@ class RunInfo:
     """What a backend is told when a run opens.
 
     run_id: 8 base-36 characters, unique to the run (W&B's id format).
-    name: the LoggingConfig's run_name and the id, "<run_name>_<run_id>".
+    name: the LoggingConfig's run_name, an underscore, then the id.
     config: the LoggingConfig's config, with the agent's run configuration
         merged in. In the worker, its values that are not JSON (an
         environment object, a function) are their text.
@@ -88,7 +88,7 @@ def _wandb() -> Any:
 
 @dataclasses.dataclass(frozen=True)
 class TensorBoardBackend:
-    """TensorBoard event files, a folder per run: folder/tensorboard/<run_id>/,
+    """TensorBoard event files, a folder per run: folder/tensorboard/RUN_ID/,
     beside the run's config.json (its configuration, seed and id, so runs
     can be found and paired by seed). Metrics that are not one number are
     left out."""

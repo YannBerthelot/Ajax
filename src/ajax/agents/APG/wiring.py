@@ -138,17 +138,22 @@ class APGWiring(GradientClipping, ExpertGuided, OwnIterationAgent):
         n_iterations: int,
         reset_optimizer_on_resume: bool = True,
     ) -> tuple[TrainContext, Optional[Callable[[Any], Any]]]:
-        """The call's optimiser, its learning-rate schedule over the call's
-        updates, and its rebuild on resume (reset_optimizer_on_resume: a
-        call is a curriculum stage).
+        """The call's optimiser, its learning-rate schedule, and whether a
+        resume rebuilds the optimiser.
 
-        The schedule counts the optimiser's steps and lives in its update
-        rule (tx), a static field of the state: the call that builds the
-        optimiser sets it. By default a resume rebuilds it (reset_optimizer),
-        so it spans each call's updates. Kept, the resumed call runs the tx
-        of the state it is given, built by the run's fresh call or a
-        checkpoint's 0-step skeleton; there it spans the run's updates, from
-        0 to the horizon, and a resumed call's value goes unused.
+        The schedule counts the optimiser's steps and lives in the
+        optimiser's update rule (tx), a static field of the state, so the
+        call that builds the optimiser fixes the schedule. Two cases follow:
+
+        - By default (reset_optimizer_on_resume=True, as each call is a
+          curriculum stage), every call rebuilds the optimiser and restarts
+          the schedule over its own updates.
+        - With reset_optimizer_on_resume=False the optimiser is kept, so a
+          resumed call runs the schedule of the state it is given, built by
+          the run's first call or a checkpoint's 0-step skeleton. Given the
+          flag and the run's total_timesteps, that first call spans the
+          schedule over the whole run, and a resumed call's own schedule
+          goes unused.
         """
         per_update = self.count_iteration_steps(context)[0]
         schedule_updates = (
@@ -185,9 +190,14 @@ class APGWiring(GradientClipping, ExpertGuided, OwnIterationAgent):
     def check(self: Any) -> None:
         # Refused at construction, before a train call starts anything (its
         # logging worker).
+        if self.objective not in ("return", "reference_mse"):
+            raise ValueError(
+                f"objective must be 'return' or 'reference_mse', got {self.objective!r}."
+            )
         if self.lr_schedule not in (None, "warmup_cosine"):
             raise ValueError(
-                f"Unknown lr_schedule {self.lr_schedule!r}; use 'warmup_cosine'"
+                "lr_schedule is None (a constant rate) or 'warmup_cosine', got"
+                f" {self.lr_schedule!r}."
             )
         if self.lr_schedule is not None and not isinstance(
             self.learning_rate, (int, float)
@@ -610,7 +620,10 @@ class APGState(BaseAgentState):
 class APGAuxiliaries:
     loss: jax.Array  # objective actually minimised (incl. extension terms)
     matching_loss: jax.Array  # -mean_i sum_k r_k, the closed-loop cost
-    m_rmse: jax.Array  # sqrt(matching_loss / horizon)
+    # sqrt(max(matching_loss, 0) / horizon): the tracking RMSE on a
+    # ModelReferenceWrapper task, a rescaled cost on other tasks, and 0 where
+    # the mean return is positive.
+    m_rmse: jax.Array
     grad_norm: jax.Array  # the gradient's global norm, before clipping
     timestep: Union[int, jax.Array]
     extensions: dict  # the extensions' training metrics

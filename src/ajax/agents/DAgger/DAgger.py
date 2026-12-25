@@ -17,9 +17,9 @@ How the actor fits D is the fit option. IterationFit, the default, is the
 reference code's: at the end of each iteration, behaviour cloning over the
 whole replay for 4 epochs, a Gaussian actor fitted by likelihood with an
 entropy bonus, which acts by sampling. OnlineFit is Ajax's earlier fit, an
-online learner: one gradient step on a replay batch per step, a
-deterministic actor regressed onto the expert's action. The paper's
-guarantee holds for any no-regret online learner (Sec. 4).
+online learner: one gradient step on a replay batch per collection step
+of all envs, a deterministic actor regressed onto the expert's action. The
+paper's guarantee holds for any no-regret online learner (Sec. 4).
 
 What DAgger shares with other agents (its declarations, state and metrics)
 is in wiring.py; docs/algorithms/dagger.md gives each default's source and
@@ -126,7 +126,8 @@ class IterationFit:
 @dataclass(frozen=True)
 class OnlineFit:
     """Ajax's fit before the reference's became the default: one gradient
-    step on a replay batch per step once the replay holds a batch. The actor
+    step on a replay batch per collection step of all envs once the replay
+    holds a batch. The actor
     is deterministic (TD3's, tanh-squashed), fitted by the squared error to
     the expert's action, or categorical for discrete actions, fitted by
     cross-entropy; it acts with its mean or most likely action."""

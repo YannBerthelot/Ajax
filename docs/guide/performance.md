@@ -393,7 +393,7 @@ Environment steps per second per seed, higher is faster, with 10 seeds trained t
 
 The Breakout rows, here and by seeds below, train with MinAtar's network,
 Ajax's default on MinAtar's games, UDRL with 16 environments per seed.
-UDRL's rows came before it took its paper's algorithm in 0.8.0 (#582) and
+UDRL's rows came before it took its paper's algorithm in 0.8.0 and
 have not been timed again.
 
 Each agent has the [benchmark's](../reproduction/benchmark.md) settings,
@@ -687,8 +687,8 @@ Environment steps per second over every seed together, from a stretch of trainin
   earlier on shared cores: they need about 100 GB of memory, more than was
   free while the cores were closed. Each record notes how busy its cores were.
 - **Which Ajax**: most cells were timed again as Ajax's code changed. SAC's
-  are from before two changes that make it about 3 to 4% faster on the GPU
-  (#551, #555). octax's own cells are from before Ajax's last change, as
+  are from before two changes that make it about 3 to 4% faster on the GPU.
+  octax's own cells are from before Ajax's last change, as
   octax's code did not change.
 - **Off by default**: `train(unroll_ticks=True)`, which makes DQN on CartPole
   about 1.2 times as fast

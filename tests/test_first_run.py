@@ -6,8 +6,8 @@ Contract (docs/getting-started/quickstart.md, ``ActorCritic.train``,
     a first line, one line per evaluation and a last line, and returns the
     evaluations, each after a whole number of the agent's iterations; logging_config=None evaluates nothing, prints nothing and
     returns None; a LoggingConfig of the caller's prints one line, when the
-    run starts, saying how often it evaluates and where it logs (owner,
-    2026-11-27: such a run was silent until it returned);
+    run starts, saying how often it evaluates and where it logs (such a run
+    was silent until it returned);
   - from a run's second evaluation, a line ends with the call's time left,
     at the pace of the last interval between two evaluations; members
     trained one after another count the runs still to come;

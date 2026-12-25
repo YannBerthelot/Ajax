@@ -6,8 +6,9 @@ A signal only sets a flag; the training loop, a Python loop over jitted
 chunks (:func:`ajax.perf_utils.build_chunked_train`), reads it after each
 piece. Pieces are cut inside the chunks, the ticks between two evaluations,
 to about :data:`PIECE_SECONDS` of training each, so that a stop and its
-save fit a reboot's grace (about 90 s on bob); the evaluations stay on
-their ticks. A second signal stops at once, as it would without Ajax.
+save fit a reboot's grace (systemd waits 90 s by default); the evaluations
+stay on their ticks. A second signal stops at once, as it would without
+Ajax.
 """
 
 from __future__ import annotations
@@ -24,15 +25,15 @@ import numpy as np
 
 #: The training time a piece aims at: a stop waits for the running piece.
 #: The finest that costs under about 2% of training time against 30 s
-#: pieces, measured on bob's CPU (PPO CartPole, SAC Pendulum, 12-14/16):
-#: 1 s pieces cost 1.2% and 0.5%, 0.2 s ones 4.1% and 3.6%.
+#: pieces (docs/developer/performance.md gives the measurements).
 PIECE_SECONDS = 1.0
 #: The ticks of a piece before its ticks are timed (the first runs compile).
 PROBE_TICKS = 16
 #: train's checkpoint_every by default: the training time between saves.
 SAVE_SECONDS = 900.0
-#: A save slower than this warns: half a reboot's grace (about 90 s on bob).
-#: Measured on bob, 12-14: 4 GB save in 0.9 s, 2.1 s with fsync.
+#: A save slower than this warns: half a reboot's grace (systemd waits 90 s
+#: by default), far above the time a large state takes to save
+#: (docs/developer/performance.md gives a measurement).
 SLOW_SAVE_SECONDS = 45.0
 
 
@@ -132,8 +133,8 @@ class StopRequest:
         # the faster ticks would outlast the grace. And when a piece of the
         # usual length trains in under a quarter of it: a length chosen from
         # a slow timing, or brought by a resumed call, would keep paying each
-        # piece's fixed cost (250 packed SAC Hopper runs, bob, 12-25: 4-tick
-        # pieces for a 1 s target, 0.5 steps/s a run).
+        # piece's fixed cost: 250 SAC Hopper runs packed in one process kept
+        # 4-tick pieces for a 1 s target and trained at 0.5 steps/s a run.
         if length in self._compiled:
             chosen = self._choose(took / length)
             if self.piece is None:

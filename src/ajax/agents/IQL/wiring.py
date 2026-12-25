@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar
 
 import jax
+import numpy as np
 import optax
 from flax import struct
 
@@ -29,11 +30,16 @@ from ajax.agents.families import (
     RewardNormalization,
     TrainContext,
 )
+from ajax.agents.update_steps import reached, reaches_multiple
 from ajax.controller import executed_fn
 from ajax.state import BaseAgentState, LoadedTrainState
 
 #: The reference's initialisation.
 ORTHOGONAL_SQRT2 = "orthogonal(np.sqrt(2))"
+
+
+#: Ticks counted at once by online_actor_steps: about 8 MB per array.
+TICKS_PER_COUNT_CHUNK = 1 << 20
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -112,24 +118,48 @@ class IQLWiring(
 
     def with_decayed_actor_rate(self: Any, context: TrainContext) -> TrainContext:
         """The context whose actor optimiser follows actor_learning_rate_decay:
-        a cosine from actor_learning_rate to 0 over the run's updates: those
-        its extensions' pretrain runs before any env step, then one per
-        timestep offline, one per tick of n_envs online from update_start.
-        The schedule counts the optimiser's steps, so a resumed call of the
-        same run continues it."""
+        a cosine from actor_learning_rate to 0 over the actor's optimiser
+        steps: those its extensions' pretrain runs before any env step, then
+        one per timestep offline, and online_actor_steps online. The
+        schedule counts the optimiser's steps, so a resumed call of the same
+        run continues it."""
         peak = context.actor_optimizer_args.learning_rate
         if self.actor_learning_rate_decay is None or callable(peak):
             return context
         if context.offline:
             updates = context.total_timesteps
         else:
-            online_steps = max(context.total_timesteps - self.update_start(), 0)
-            updates = online_steps // context.env_args.n_envs
+            updates = self.online_actor_steps(
+                context.total_timesteps, context.env_args.n_envs
+            )
         for extension in context.extensions.extensions:
             updates += extension.pretrain_updates()
         schedule = optax.cosine_decay_schedule(float(peak), max(updates, 1))
         actor_args = context.actor_optimizer_args.replace(learning_rate=schedule)
         return dataclasses.replace(context, actor_optimizer_args=actor_args)
+
+    def online_actor_steps(self: Any, total_timesteps: int, n_envs: int) -> int:
+        """The actor's optimiser steps in an online run of total_timesteps:
+        on each tick the off-policy loop updates (from update_start, reaching
+        a multiple of train_frequency), gradient_steps of them, or one under
+        gradient_steps_repeat "critic", once policy_update_due holds. The
+        ticks are counted a chunk at a time so a long run's count stays
+        small in host memory."""
+        ticks = total_timesteps // n_envs
+        actor_ticks = 0
+        for first in range(0, ticks, TICKS_PER_COUNT_CHUNK):
+            last = min(first + TICKS_PER_COUNT_CHUNK, ticks)
+            collected = n_envs * np.arange(first, last)
+            # The update reads the timestep after its tick's collection.
+            after = collected + n_envs
+            updates = np.logical_and(
+                reached(self.update_start(), after),
+                reaches_multiple(self.train_frequency, collected, n_envs),
+            )
+            due = np.logical_and(updates, self.policy_update_due(after))
+            actor_ticks += int(np.sum(np.broadcast_to(due, collected.shape)))
+        per_tick = 1 if self.gradient_steps_repeat == "critic" else self.gradient_steps
+        return per_tick * actor_ticks
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:

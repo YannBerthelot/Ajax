@@ -1,53 +1,53 @@
 """TD-MPC2 world model and policy prior (tdmpc2_spec §1).
 
 The five learned components of TD-MPC2 (Hansen et al., arXiv:2310.16828v2,
-Sec. 3.1, App. H) at the paper-era commit ``nicklashansen/tdmpc2@5f6fade``
-(``tdmpc2/common/world_model.py:16-31``, ``tdmpc2/common/layers.py``), built
-from the shared TD-MPC2 trunk :meth:`ajax.networks.blocks.NormedMLP.tdmpc2`
-(``Linear -> [Dropout] -> LayerNorm(1e-5) -> Mish``, kernels ``N(0, 0.02^2)``),
-:func:`ajax.networks.blocks.linear` and the latent components of
-:mod:`ajax.latent` (the encoder and dynamics are a
-:class:`~ajax.latent.LatentEncoder` and a :class:`~ajax.latent.LatentPredictor`):
+Sec. 3.1, App. H) at the paper-era commit of nicklashansen/tdmpc2
+(tdmpc2/common/world_model.py:16-31, tdmpc2/common/layers.py), built
+from the shared TD-MPC2 trunk ajax.networks.blocks.NormedMLP.tdmpc2
+(Linear -> [Dropout] -> LayerNorm(1e-5) -> Mish, kernels N(0, 0.02^2)),
+ajax.networks.blocks.linear and the latent components of
+ajax.latent (the encoder and dynamics are a LatentEncoder and a
+LatentPredictor of ajax.latent):
 
 =============  ==============================  ================================
 component      input (reference order)         layers
 =============  ==============================  ================================
-encoder h      ``[obs, e]``                    ``max(num_enc_layers - 1, 1)``
-                                               hidden ``enc_dim``, then
-                                               ``Linear -> LN -> SimNorm`` to
-                                               ``latent_dim`` (spec 1.4)
-dynamics d     ``[z, e, a]``                   2 hidden ``mlp_dim``, then
-                                               ``Linear -> LN -> SimNorm`` to
-                                               ``latent_dim`` (spec 1.5)
-reward R       ``[z, e, a]``                   2 hidden, plain ``Linear`` to
-                                               ``num_bins``, zero weight
+encoder h      [obs, e]                        max(num_enc_layers - 1, 1)
+                                               hidden enc_dim, then
+                                               Linear -> LN -> SimNorm to
+                                               latent_dim (spec 1.4)
+dynamics d     [z, e, a]                       2 hidden mlp_dim, then
+                                               Linear -> LN -> SimNorm to
+                                               latent_dim (spec 1.5)
+reward R       [z, e, a]                       2 hidden, plain Linear to
+                                               num_bins, zero weight
                                                (spec 1.6)
-Q ensemble     ``[z, e, a]``                   ``num_q`` independent members:
+Q ensemble     [z, e, a]                       num_q independent members:
                                                2 hidden with dropout after the
-                                               first Linear, plain ``Linear``
-                                               to ``num_bins``, zero weight
+                                               first Linear, plain Linear
+                                               to num_bins, zero weight
                                                (spec 1.10)
-policy prior   ``[z, e]``                      2 hidden, plain ``Linear`` to
-                                               ``2 A`` (mean, raw log-std),
-                                               ``N(0, 0.02^2)``, not zeroed
+policy prior   [z, e]                          2 hidden, plain Linear to
+                                               2 A (mean, raw log-std),
+                                               N(0, 0.02^2), not zeroed
                                                (spec 1.8)
 =============  ==============================  ================================
 
-``e`` is an optional task embedding (multi-task); single-task passes
-``None`` and the inputs are exactly ``obs``, ``[z, a]`` and ``z``. There is no
+e is an optional task embedding (multi-task); single-task passes
+None and the inputs are exactly obs, [z, a] and z. There is no
 embedding table here. Biases are zero and LayerNorm scales one at
-initialisation (``common/init.py:4-17``); target Q is a copy of the online Q
-taken by the caller after initialisation (``world_model.py:31``).
+initialisation (common/init.py:4-17); target Q is a copy of the online Q
+taken by the caller after initialisation (world_model.py:31).
 
 The encoder, dynamics, reward head and Q ensemble form one flax module,
-:class:`WorldModel`, whose parameter tree ``{"encoder", "dynamics", "reward",
-"q"}`` is what the world-model optimizer updates; the policy prior,
-:class:`PolicyPrior`, is a separate module with its own optimizer
-(``tdmpc2.py:21-28``). The Q members are stacked on a leading ``num_q`` axis by
-``nn.vmap`` with split ``params`` and ``dropout`` RNG streams, so each member
-initialises independently (``init.py:12-16`` draws the stacked tensors at
-once) and gets its own dropout mask (``layers.py:16``,
-``torch.vmap(randomness='different')``).
+WorldModel, whose parameter tree {"encoder", "dynamics", "reward",
+"q"} is what the world-model optimizer updates; the policy prior,
+PolicyPrior, is a separate module with its own optimizer
+(tdmpc2.py:21-28). The Q members are stacked on a leading num_q axis by
+nn.vmap with split params and dropout RNG streams, so each member
+initialises independently (init.py:12-16 draws the stacked tensors at
+once) and gets its own dropout mask (layers.py:16,
+torch.vmap(randomness='different')).
 """
 
 from __future__ import annotations
@@ -67,11 +67,11 @@ from ajax.user_warnings import warn_user
 if TYPE_CHECKING:
     from ajax.agents.TDMPC2.state import TDMPC2Config
 
-# TD-MPC2's kernel initializer (``init.py:7``; see NormedMLP.tdmpc2 for why
+# TD-MPC2's kernel initializer (init.py:7; see NormedMLP.tdmpc2 for why
 # torch's absolute-bound trunc_normal_(std=0.02) is an untruncated normal).
 KERNEL_INIT = "normal(0.02)"
 
-# ``common/__init__.py:1-24`` (tdmpc2_spec 1.20, paper Table 9). ``num_q`` is
+# common/__init__.py:1-24 (tdmpc2_spec 1.20, paper Table 9). num_q is
 # the config default 5 where the reference table omits it.
 MODEL_SIZE: dict[int, dict[str, int]] = {
     1: {
@@ -115,13 +115,13 @@ MODEL_SIZE: dict[int, dict[str, int]] = {
 def simnorm_head(
     latent_dim: int, simnorm_dim: int, dtype: Any = None, **module_kwargs: Any
 ) -> NormedMLP:
-    """``NormedLinear(act=SimNorm)``: ``Linear -> LayerNorm(1e-5) -> SimNorm``.
+    """NormedLinear(act=SimNorm): Linear -> LayerNorm(1e-5) -> SimNorm.
 
-    The last layer of the encoder and of the dynamics (``layers.py:85-100,
-    121``; tdmpc2_spec 1.3-1.5): the TD-MPC2 trunk layer of
-    :meth:`ajax.networks.blocks.NormedMLP.tdmpc2` with SimNorm in place of
-    Mish, the ``head`` of a :class:`ajax.latent.LatentEncoder` or
-    :class:`ajax.latent.LatentPredictor`.
+    The last layer of the encoder and of the dynamics (layers.py:85-100,
+    121; tdmpc2_spec 1.3-1.5): the TD-MPC2 trunk layer of
+    ajax.networks.blocks.NormedMLP.tdmpc2 with SimNorm in place of
+    Mish, the head of a LatentEncoder or
+    a LatentPredictor of ajax.latent.
     """
     return NormedMLP(
         layers=1,
@@ -142,8 +142,8 @@ def make_encoder(
     simnorm_dim: int,
     dtype: Any = None,
 ) -> LatentEncoder:
-    """State encoder ``h([obs, e])`` to the latent (``layers.py:142-153``):
-    ``max(num_enc_layers - 1, 1)`` TD-MPC2 hidden layers, then the SimNorm
+    """State encoder h([obs, e]) to the latent (layers.py:142-153):
+    max(num_enc_layers - 1, 1) TD-MPC2 hidden layers, then the SimNorm
     head."""
     hidden = max(num_enc_layers - 1, 1)
     return LatentEncoder(
@@ -155,7 +155,7 @@ def make_encoder(
 def make_dynamics(
     mlp_dim: int, latent_dim: int, simnorm_dim: int, dtype: Any = None
 ) -> LatentPredictor:
-    """Latent dynamics ``d([z, e, a])`` (``world_model.py:25, 104-111``): two
+    """Latent dynamics d([z, e, a]) (world_model.py:25, 104-111): two
     TD-MPC2 hidden layers, then the SimNorm head."""
     return LatentPredictor(
         trunk=NormedMLP.tdmpc2(2, mlp_dim, dtype=dtype),
@@ -164,7 +164,7 @@ def make_dynamics(
 
 
 class RewardHead(nn.Module):
-    """Reward logits ``R([z, e, a])``; zero final weight (``world_model.py:26, 30``)."""
+    """Reward logits R([z, e, a]); zero final weight (world_model.py:26, 30)."""
 
     mlp_dim: int
     num_bins: int
@@ -181,12 +181,12 @@ class RewardHead(nn.Module):
 
 
 class TerminationHead(nn.Module):
-    """Termination logit ``[..., 1]`` of a latent ``z`` (episodic mode).
+    """Termination logit [..., 1] of a latent z (episodic mode).
 
-    The latest code's ``_termination`` (``e9f5932:tdmpc2/common/
-    world_model.py:28, 132-141``, built only when ``episodic``): 2 hidden
-    layers, a plain ``Linear`` to 1 at ``N(0, 0.02^2)`` (``weight_init``,
-    not zeroed). Single task: its input is ``z`` alone.
+    The latest code's termination head (tdmpc2/common/
+    world_model.py:28, 132-141, built only when episodic): 2 hidden
+    layers, a plain Linear to 1 at N(0, 0.02^2) (weight_init,
+    not zeroed). Single task: its input is z alone.
     """
 
     mlp_dim: int
@@ -203,7 +203,7 @@ class TerminationHead(nn.Module):
 class QFunction(nn.Module):
     """One Q member: 2 hidden layers (dropout in the first), zero final weight.
 
-    ``world_model.py:28, 30``, ``layers.py:110-122`` (tdmpc2_spec 1.10).
+    world_model.py:28, 30, layers.py:110-122 (tdmpc2_spec 1.10).
     """
 
     mlp_dim: int
@@ -222,17 +222,17 @@ class QFunction(nn.Module):
 
 
 class QEnsemble(nn.Module):
-    """``num_q`` Q members stacked on a leading axis; logits ``[num_q, ..., num_bins]``.
+    """num_q Q members stacked on a leading axis; logits [num_q, ..., num_bins].
 
-    :func:`ajax.networks.ensembles.stacked` members with the input broadcast,
+    ajax.networks.ensembles.stacked members with the input broadcast,
     each initialised from its own key and with its own dropout mask per call,
     as the reference's
-    ``torch.vmap(..., randomness='different')`` (``layers.py:7-24``).
-    ``deterministic=False`` applies dropout and needs a ``'dropout'`` RNG.
-    At 5f6fade the dropout is active in every pass, eval mode included (see
-    :mod:`ajax.agents.TDMPC2.core`, which passes ``deterministic=False`` with
+    torch.vmap(..., randomness='different') (layers.py:7-24).
+    deterministic=False applies dropout and needs a 'dropout' RNG.
+    At the paper-era commit the dropout is active in every pass, eval mode
+    included (see ajax.agents.TDMPC2.core, which passes deterministic=False with
     a dropout key in the TD target and both losses).
-    Captured intermediates (``capture_intermediates``) are stacked per member
+    Captured intermediates (capture_intermediates) are stacked per member
     like the parameters.
     """
 
@@ -261,11 +261,11 @@ class QEnsemble(nn.Module):
 
 class WorldModel(nn.Module):
     """Encoder, dynamics, reward head and Q ensemble (the world-model optimizer's
-    parameters, ``tdmpc2.py:21-27``), plus the termination head when
-    ``episodic`` (parameters ``termination``; without it the tree is the
-    paper-era one). Apply one component with ``method="encode" | "next" |
-    "reward_logits" | "q_logits" | "termination_logits"``; ``__call__``
-    exists to initialise them all.
+    parameters, tdmpc2.py:21-27), plus the termination head when
+    episodic (parameters termination; without it the tree is the
+    paper-era one). Apply one component with method="encode" | "next" |
+    "reward_logits" | "q_logits" | "termination_logits"; the
+    module's call operator exists to initialise them all.
     """
 
     latent_dim: int
@@ -293,19 +293,19 @@ class WorldModel(nn.Module):
             self.termination = TerminationHead(self.mlp_dim, dtype)
 
     def encode(self, obs: jax.Array, task_emb: Optional[jax.Array] = None) -> jax.Array:
-        """``z = h(obs, e)`` on the latent simplex product (``world_model.py:93-102``)."""
+        """z = h(obs, e) on the latent simplex product (world_model.py:93-102)."""
         return self.encoder(obs, task_emb)
 
     def next(
         self, z: jax.Array, action: jax.Array, task_emb: Optional[jax.Array] = None
     ) -> jax.Array:
-        """``z' = d(z, a, e)`` (``world_model.py:104-111``)."""
+        """z' = d(z, a, e) (world_model.py:104-111)."""
         return self.dynamics(z, action, task_emb)
 
     def reward_logits(
         self, z: jax.Array, action: jax.Array, task_emb: Optional[jax.Array] = None
     ) -> jax.Array:
-        """Two-hot reward logits ``[..., num_bins]`` (``world_model.py:113-120``)."""
+        """Two-hot reward logits [..., num_bins] (world_model.py:113-120)."""
         return self.reward(z, action, task_emb)
 
     def q_logits(
@@ -315,12 +315,12 @@ class WorldModel(nn.Module):
         task_emb: Optional[jax.Array] = None,
         deterministic: bool = True,
     ) -> jax.Array:
-        """All members' logits ``[num_q, ..., num_bins]`` (``world_model.py:161-168``)."""
+        """All members' logits [num_q, ..., num_bins] (world_model.py:161-168)."""
         return self.q(z, action, task_emb, deterministic)
 
     def termination_logits(self, z: jax.Array) -> jax.Array:
-        """Termination logits ``[...]`` of latents ``z [..., L]`` (episodic
-        mode; ``world_model.py:132-141`` with ``unnormalized=True``)."""
+        """Termination logits [...] of latents z [..., L] (episodic
+        mode; world_model.py:132-141 with unnormalized=True)."""
         return self.termination(z)[..., 0]
 
     def __call__(
@@ -335,12 +335,12 @@ class WorldModel(nn.Module):
 
 
 class PolicyPrior(nn.Module):
-    """Policy prior network ``[z, e] -> (mean, raw log-std)``, each ``[..., A]``.
+    """Policy prior network [z, e] -> (mean, raw log-std), each [..., A].
 
-    ``world_model.py:27, 128-132``: the final Linear (``N(0, 0.02^2)``, not
-    zeroed) outputs ``2 A`` values, the first ``A`` the mean. The log-std
+    world_model.py:27, 128-132: the final Linear (N(0, 0.02^2), not
+    zeroed) outputs 2 A values, the first A the mean. The log-std
     squashing, sampling and log-probability are in
-    :func:`ajax.agents.TDMPC2.core.policy_sample`.
+    ajax.agents.TDMPC2.core.policy_sample.
     """
 
     mlp_dim: int
@@ -360,7 +360,7 @@ class PolicyPrior(nn.Module):
 
 
 def make_world_model(config: TDMPC2Config) -> WorldModel:
-    """The :class:`WorldModel` of ``config``'s sizes."""
+    """The WorldModel of config's sizes."""
     return WorldModel(
         latent_dim=config.latent_dim,
         enc_dim=config.enc_dim,
@@ -376,7 +376,7 @@ def make_world_model(config: TDMPC2Config) -> WorldModel:
 
 
 def make_policy_prior(config: TDMPC2Config, action_dim: int) -> PolicyPrior:
-    """The :class:`PolicyPrior` of ``config``'s sizes for ``action_dim`` actions."""
+    """The PolicyPrior of config's sizes for action_dim actions."""
     return PolicyPrior(
         mlp_dim=config.mlp_dim,
         action_dim=action_dim,

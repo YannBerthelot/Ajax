@@ -95,7 +95,7 @@ NI_MEMORY_WIDTH = 128
 NI_WINDOWS, NI_WINDOW_STEPS = 64, 64
 #: Each memory kind's initialisation: Ni et al.'s GRU and LSTM, every weight
 #: orthogonal over the stacked gates and zero biases (recurrent_actor.py:
-#: 67-74); Memory-RL's GPT-2 (owner, 2026-10-17); Mamba's own.
+#: 67-74); Memory-RL's GPT-2; Mamba's own.
 NI_MEMORY_INITS = {
     "gru": "stacked_orthogonal",
     "lstm": "stacked_orthogonal",
@@ -479,9 +479,8 @@ def replayed_window(agent: Any, memory: Optional[MemoryConfig]) -> Optional[int]
 
 
 # ----------------------------------------------------------------------------
-# Networks with memory, run over a replayed window: the actor's
-#
-# distribution and the critics' Q-values.
+# Networks with memory, run over a replayed window: the actor's distribution
+# and the critics' Q-values.
 # ----------------------------------------------------------------------------
 
 
@@ -985,7 +984,6 @@ def policy_and_values_on_minibatch(
 
 # ----------------------------------------------------------------------------
 # Refusals.
-#
 # ----------------------------------------------------------------------------
 
 

@@ -8,11 +8,12 @@ update it. The loop owns everything else, the same for every agent::
                 and one-shot pretraining
     resumed:    state = the checkpointed state
     iterate:    collect one step per env (off-policy) or a rollout (on-policy)
-                if timestep >= learning_starts (on-policy: always):
+                if timestep >= learning_starts and the tick reaches a
+                multiple of update_every (on-policy: always):
                     state, aux = update(state, experience)
                     apply the extensions' post_update
                 else:
-                    aux = the update's metrics, filled with NaN
+                    aux = the last update's metrics (NaN before the first)
                 evaluate and log every log_frequency steps
 
 An off-policy agent that acts, trains and evaluates its own way (the world
@@ -37,8 +38,9 @@ A replay agent given a dataset trains offline instead
 The result is ``train(key, index, initial_state, resume_from_state)``,
 which :meth:`ajax.agents.base.ActorCritic.train` vmaps over seeds. Without a
 logging config it is :func:`ajax.perf_utils.build_resumable_train`'s one
-jitted scan and returns ``(state, None)``, the evaluation not even traced
-(tracing alone rebuilds the evaluation env). With one it evaluates every
+jitted scan and returns (state, None) with the evaluation not even traced
+(tracing alone rebuilds the evaluation env), or in chunks when a stop request
+(train's checkpoint_path) splits it. With one it evaluates every
 ``log_frequency`` steps, whether or not a backend (W&B, TensorBoard) records
 the logs, and returns ``(state, evaluations)``: every logged key's values at
 the evaluations, in order, padded to the most a call makes with -1 (integer
@@ -190,8 +192,8 @@ class Evaluation:
             return None
         if self.steps_before is None:
             return (tick + 1) % self.every == 0
-        reached = self.steps_before(tick + 1) // self.every
-        return self.steps_before(tick) // self.every < reached
+        multiples_after = self.steps_before(tick + 1) // self.every
+        return self.steps_before(tick) // self.every < multiples_after
 
     def ticks(self, ticks: np.ndarray) -> np.ndarray:
         """:meth:`due` over a NumPy array of absolute ticks."""
@@ -269,7 +271,7 @@ def with_horizon(agent_state: Any, env_args: Any, total_steps: int) -> Any:
     """A state whose collector keeps the run's horizon ``total_steps``,
     which a feature reading the training progress needs
     (:func:`ajax.controller.reads_progress`); a resumed run measures its
-    progress against its own call's."""
+    progress against the run's horizon too (TrainLoop.continued)."""
     if env_args is None or not reads_progress(env_args):
         return agent_state
     horizon = jnp.asarray(total_steps, jnp.int32)
@@ -721,7 +723,7 @@ class TrainLoop:
         kept = agent_state.last_update_metrics
 
         # Between two updates an evaluation logs the last one's metrics, as a
-        # skipped actor step does (the owner's rule, run_actor_if): kept on
+        # skipped actor step does (as run_actor_if does): kept on
         # the state, NaN before the first update.
         def update_and_keep() -> tuple[Any, Any]:
             stepped, metrics = do_update(agent_state)
@@ -808,9 +810,9 @@ class TrainLoop:
         (ajax.log.evaluate_and_log), the agent's family's agent_metrics and
         the extensions' eval metrics included; returns the state and the
         metrics (None without logging), only in the last fifth of training
-        when the logging configuration says so. An agent storing normalised observations evaluates with
-        them normalised by its running statistics, unless its own controller
-        says how it acts."""
+        when the logging configuration says so. An agent storing normalised
+        observations evaluates with them normalised by its running
+        statistics, unless its own controller says how it acts."""
         controller = make_run_controller(
             self.env_args, kwargs.get("controller"), self.extensions
         )

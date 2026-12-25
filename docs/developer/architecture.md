@@ -247,7 +247,7 @@ agent at once. The probes check it end to end: a planted fault that runs
 Before `learning_starts`, the off-policy shape acts uniformly at random
 (until `uniform_steps` instead, when an agent's reference acts with its policy
 from the start, as TQC's does) and logs the update's metrics as NaN, which the
-logger drops. The on-policy shape passes `start` to the update so that a
+logger drops. The on-policy shape passes `agent_state_at_rollout_start` to the update so that a
 recurrent agent can replay its rollout from the memory carries it began
 with. PPO's update cuts its rollout by a `MinibatchScheme`
 (`agents/minibatch.py`), which also says where the advantages are computed.
@@ -392,9 +392,12 @@ Three modules share the work:
   (`evaluation_keys`: the evaluation's timestep folded into `eval_rng`'s key
   for the training phase, then split: one key for the episodes, one for the
   extensions' metrics), the same per seed from one run to the next and apart
-  from training. `n_logs` counts the evaluations made: a resumed run carries
-  it on (`shared_counters`), and an agent's own `Evaluation` reads it to know
-  a tick logged.
+  from training. In `evaluate_and_log`, `n_logs` counts the `log_frequency`
+  marks passed, evaluated or not (`evaluate_last_fifth_only` skips the
+  evaluation but still advances the count, which keeps the cadence); in
+  `maybe_eval_and_log` it advances only on an evaluation. A resumed run
+  carries `n_logs` on (`shared_counters`), and an agent's own `Evaluation`
+  reads it to know a tick logged.
 - [`evaluate.py`](../../src/ajax/evaluate.py) runs **the episodes**:
   `num_episode_test` episodes with the deterministic action, acting as the
   agent's `Controller` says (the observation features, residual RL, gain

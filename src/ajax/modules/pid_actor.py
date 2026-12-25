@@ -57,13 +57,13 @@ GAIN_NAMES = ("kp", "ki", "kd")
 
 @dataclass(frozen=True)
 class PIDPolicy:
-    """A PID actor, passed as an agent's ``actor_architecture``.
+    """A PID actor, passed as an agent's actor_architecture.
 
-    n_errors: errors the :class:`PIDTermsInput` tracks (``3 * n_errors``
+    n_errors: errors the PIDTermsInput tracks (3 * n_errors
         observation entries).
-    gains: ``"fixed"`` (learned constants) or ``"observation"`` (an MLP of
-        ``architecture`` predicts them from the observation).
-    architecture: the gain network's hidden layers (``"observation"``
+    gains: "fixed" (learned constants) or "observation" (an MLP of
+        architecture predicts them from the observation).
+    architecture: the gain network's hidden layers ("observation"
         only; empty: gains affine in the observation).
     """
 
@@ -82,8 +82,8 @@ class PIDPolicy:
 
 
 class PIDLaw(nn.Module):
-    """The PID output ``u`` for an observation, shape ``(..., action_dim)``;
-    its terms start at column ``terms_at`` (:func:`ajax.extensions.observe.pid_terms_at`)."""
+    """The PID output u for an observation, shape (..., action_dim);
+    its terms start at column terms_at (ajax.extensions.observe.pid_terms_at)."""
 
     policy: PIDPolicy
     action_dim: int
@@ -104,7 +104,7 @@ class PIDLaw(nn.Module):
             )
 
     def gains(self, obs: jax.Array) -> jax.Array:
-        """Kp, Ki, Kd stacked: ``(..., 3, action_dim, n_errors)``."""
+        """Kp, Ki, Kd stacked: (..., 3, action_dim, n_errors)."""
         if self.policy.gains == "fixed":
             gains = jnp.stack(self.fixed)
             return jnp.broadcast_to(gains, obs.shape[:-1] + gains.shape)
@@ -126,15 +126,15 @@ PID_LOG_STD_INIT = -1.0
 
 class PIDActor(nn.Module):
     """Stochastic PID actor: Normal around the PID output (squashed by
-    :class:`~ajax.networks.networks.Squashed`)."""
+    ajax.networks.networks.Squashed)."""
 
     policy: PIDPolicy
     action_dim: int
     # The PID output through tanh as the Gaussian's mean, the agent's
-    # ``tanh_mean`` (NetworkConfig), as the Actor's mean head.
+    # tanh_mean (NetworkConfig), as the Actor's mean head.
     tanh_mean: bool = False
     log_std_init: float = PID_LOG_STD_INIT
-    # The log-std's (low, high) clip, the agent's ``log_std_bounds``
+    # The log-std's (low, high) clip, the agent's log_std_bounds
     # (NetworkConfig); None: not clipped.
     log_std_bounds: Optional[Tuple[float, float]] = LOG_STD_BOUNDS
     terms_at: int = 0  # PIDLaw's
@@ -173,15 +173,15 @@ def check_pid_actor(continuous: bool, memory: object) -> None:
 
 
 def pid_gains(actor_params) -> dict[str, jax.Array]:
-    """``{"kp", "ki", "kd"}`` of a fixed-gain PID actor, each ``(...,
-    action_dim, n_errors)`` (leading axes, e.g. seeds, kept).
+    """{"kp", "ki", "kd"} of a fixed-gain PID actor, each (...,
+    action_dim, n_errors) (leading axes, e.g. seeds, kept).
 
-    They are normalised gains, from the errors to agent units ``[-1, 1]``:
-    on an env box ``[low, high]`` the env-unit gains are ``(high - low) /
-    2`` times these (the module docstring), equal on a ``[-1, 1]`` box.
+    They are normalised gains, from the errors to agent units [-1, 1]:
+    on an env box [low, high] the env-unit gains are (high - low) /
+    2 times these (the module docstring), equal on a [-1, 1] box.
 
     Observation-conditioned gains depend on the observation: read them
-    with ``PIDActor(policy, action_dim).apply(params, obs, method="gains")``
+    with PIDActor(policy, action_dim).apply(params, obs, method="gains")
     (a squashed actor's parameters are the same).
     """
     law = actor_params["params"]["pid"]

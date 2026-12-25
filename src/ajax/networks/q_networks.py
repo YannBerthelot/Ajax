@@ -2,11 +2,11 @@
 its dueling variant: shared by DQN, PQN (the greedy policy, predict_q,
 q_network_value) and the instrumentation extension (predict_q).
 
-Unlike the SAC/TD3 ``Critic`` (a state-action value ``Q(s, a) -> scalar``
-that takes ``concat(obs, action)`` as input), DQN's network is a
-state-value-vector ``Q(s) -> R^{n_actions}``. The greedy policy is the
+Unlike the SAC/TD3 Critic (a state-action value Q(s, a) -> scalar
+that takes concat(obs, action) as input), DQN's network is a
+state-value-vector Q(s) -> R^{n_actions}. The greedy policy is the
 argmax over that vector; epsilon-greedy exploration is layered on at
-collection time via a custom ``action_pipeline``.
+collection time via a custom action_pipeline.
 """
 
 from collections.abc import Sequence
@@ -42,16 +42,16 @@ from ajax.types import ActivationFunction, InitializationFunction
 class GreedyQPolicy:
     """Distrax-compatible wrapper around a Q-value vector.
 
-    Mirrors TD3's ``Deterministic`` wrapper: it exposes the minimal
+    Mirrors TD3's Deterministic wrapper: it exposes the minimal
     distribution interface the shared eval / interaction code expects
-    (``.mode()``, ``.entropy()``, ``.sample_and_log_prob()``) so DQN can
+    (.mode(), .entropy(), .sample_and_log_prob()) so DQN can
     reuse that infrastructure without branches, while keeping the raw
-    Q-values reachable via ``.q_values`` for the TD loss and the
+    Q-values reachable via .q_values for the TD loss and the
     epsilon-greedy action pipeline.
 
-    The implied policy is greedy: ``mode == sample == argmax_a Q(s, a)``.
+    The implied policy is greedy: mode == sample == argmax_a Q(s, a).
     Exploration is *not* baked in here -- it is applied at collection
-    time by the epsilon-greedy ``action_pipeline``.
+    time by the epsilon-greedy action_pipeline.
     """
 
     def __init__(self, q_values: jax.Array):
@@ -72,7 +72,7 @@ class GreedyQPolicy:
 
     def mean(self) -> jax.Array:
         # No meaningful mean for a discrete greedy policy; eval uses
-        # ``mode`` for discrete action spaces. Kept for interface parity.
+        # mode for discrete action spaces. Kept for interface parity.
         return jnp.argmax(self.q_values, axis=-1)
 
     def sample(self, seed=None, sample_shape=()) -> jax.Array:
@@ -85,7 +85,7 @@ class GreedyQPolicy:
         return action, jnp.zeros(action.shape, dtype=jnp.float32)
 
     def entropy(self) -> jax.Array:
-        """Entropy of ``softmax(Q)`` -- a Boltzmann-policy diagnostic.
+        """Entropy of softmax(Q) -- a Boltzmann-policy diagnostic.
 
         Not used by the algorithm; logged at eval as a cheap proxy for
         how peaked the Q-values are.
@@ -99,9 +99,9 @@ class GreedyQPolicy:
 
 
 def _build_q_encoder(module: nn.Module) -> nn.Module:
-    """Encoder for a Q-network: a `CNNEncoder` over flat image obs when
-    `cnn_image_shape` is set (architecture from `cnn_spec`), else the
-    MLP `Encoder`."""
+    """Encoder for a Q-network: a CNNEncoder over flat image obs when
+    cnn_image_shape is set (architecture from cnn_spec), else the
+    MLP Encoder."""
     if module.cnn_image_shape is not None:
         return CNNEncoder(
             module.cnn_image_shape, module.cnn_extra_obs_dim, module.cnn_spec
@@ -123,7 +123,7 @@ class QNetwork(nn.Module):
     penultimate_normalization: bool = False
     # Opt-in LayerNorm on the encoder's output; Mnih et al.'s network has none.
     encoder_layer_norm: bool = False
-    # Optional CNN encoder for image obs -- see `NetworkConfig.cnn_image_shape`.
+    # Optional CNN encoder for image obs -- see NetworkConfig.cnn_image_shape.
     cnn_image_shape: Optional[Tuple[int, int, int]] = None
     cnn_extra_obs_dim: int = 0
     cnn_spec: Optional[CNNSpec] = None
@@ -152,7 +152,7 @@ class QNetwork(nn.Module):
     def __call__(self, obs: jax.Array) -> GreedyQPolicy:
         features = self.encoder(obs)
         # Penultimate encoder features, exposed for plasticity/conditioning
-        # probes. `sow` is a no-op unless the caller marks "intermediates"
+        # probes. flax's sow is a no-op unless the caller marks "intermediates"
         # mutable, so it costs nothing during training.
         self.sow("intermediates", "encoder_features", features)
         return GreedyQPolicy(self.head(self.head_layers(features)))
@@ -161,13 +161,13 @@ class QNetwork(nn.Module):
 class DuelingQNetwork(QNetwork):
     """Dueling DQN architecture (Wang et al., 2016).
 
-    A shared encoder feeds two heads -- a scalar state-value ``V(s)`` and a
-    per-action advantage ``A(s, a)`` -- recombined as
+    A shared encoder feeds two heads -- a scalar state-value V(s) and a
+    per-action advantage A(s, a) -- recombined as
 
         Q(s, a) = V(s) + A(s, a) - mean_a' A(s, a')
 
     The mean-subtraction fixes the unidentifiability of the V/A split.
-    Select it via ``DQN(..., q_network_cls=DuelingQNetwork)``.
+    Select it via DQN(..., q_network_cls=DuelingQNetwork).
     """
 
     def setup(self):
@@ -197,16 +197,16 @@ def predict_q(
     q_params,
     obs: jax.Array,
 ) -> jax.Array:
-    """Return the raw Q-value vector ``Q(obs)`` of shape ``(..., n_actions)``,
+    """Return the raw Q-value vector Q(obs) of shape (..., n_actions),
     the observations normalised first when the agent normalises them
-    (``q_state.obs_norm_info``)."""
+    (q_state.obs_norm_info)."""
     obs = apply_obs_norm(obs, getattr(q_state, "obs_norm_info", None))
     return q_state.apply_fn(network_variables(q_state, q_params), obs).q_values
 
 
 def q_network_value(agent_state, obs: jax.Array, action: jax.Array) -> jax.Array:
-    """``Q(obs, action)`` of the agent's Q-network (its ``actor_state``): an
-    evaluation's value estimate (:class:`ajax.evaluate.ValueEstimate`)."""
+    """Q(obs, action) of the agent's Q-network (its actor_state): an
+    evaluation's value estimate (ajax.evaluate.ValueEstimate)."""
     q_state = agent_state.actor_state
     q_values = predict_q(q_state, q_state.params, obs)
     index = action.astype(jnp.int32).reshape(*q_values.shape[:-1], 1)
@@ -223,8 +223,8 @@ def get_initialized_q_network(
 ) -> LoadedTrainState:
     """Build the DQN Q-network train state (online params == target params).
 
-    ``q_network_cls`` selects the network module (defaults to
-    :class:`QNetwork`; :class:`DuelingQNetwork`, PQN's network), built with
+    q_network_cls selects the network module (defaults to
+    QNetwork; DuelingQNetwork, PQN's network), built with
     QNetwork's constructor arguments.
     """
     cls = q_network_cls if q_network_cls is not None else QNetwork

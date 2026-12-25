@@ -1523,6 +1523,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ensemble-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensemble options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3256,6 +3267,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ensemble-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensemble options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differences-from-the-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3518,7 +3540,7 @@ agent, with latent predictors in place of the measure loss.</p>
 </tr>
 <tr>
 <td><code>agent.forward(state, obs, actions, z)</code></td>
-<td><code>F(s, a, z)</code> of each member, <code>[n_forward, N, d]</code>; actions in the policy's <code>[-1, 1]</code></td>
+<td><code>F(s, a, z)</code> of each member, <code>[n_forward, N, d]</code>, its prior included (<a href="#ensemble-options">ensemble options</a>); actions in the policy's <code>[-1, 1]</code></td>
 </tr>
 <tr>
 <td><code>agent.task_actions(state, obs, z)</code></td>
@@ -3538,7 +3560,8 @@ agent, with latent predictors in place of the measure loss.</p>
 be states drawn from the training data (ρ): a reward of reaching them, as
 the replay's next observations are. <code>F(s, a, z)ᵀ z_r</code> is then the policy
 <code>π_z</code>'s value for that reward, in the reward's units and counted from the
-next state on; the agent's own estimate takes the members' minimum. For a
+next state on; the agent's own estimate takes the members' minimum (their
+mean under <code>ensemble_target</code> <code>"mean"</code> or <code>"own"</code>). For a
 reward <code>c</code> computed at the data's states (here, how upright the pendulum
 is), a task <code>z</code> and a batch of queries:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">one</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">state</span><span class="p">)</span>
@@ -3589,6 +3612,24 @@ its code's on DeepMind Control (<code>controllable_agent@5a9950b</code>,
 <td><code>2</code></td>
 <td>members of F, sharing its embeddings; the target and the policy take their minimum</td>
 <td>Eqs. 41, 43; <code>fb_modules.py:180-182</code></td>
+</tr>
+<tr>
+<td><code>share_forward_embeddings</code></td>
+<td><code>True</code></td>
+<td>whether F's members share its two embeddings; <code>False</code> makes each member a whole network of its own (<a href="#ensemble-options">ensemble options</a>)</td>
+<td>Ajax's option</td>
+</tr>
+<tr>
+<td><code>ensemble_target</code></td>
+<td><code>"min"</code></td>
+<td>what each member regresses on: the target members' minimum, their mean (<code>"mean"</code>), or its own target network's measure (<code>"own"</code>); the policy maximises the mean unless <code>"min"</code></td>
+<td>Ajax's option</td>
+</tr>
+<tr>
+<td><code>forward_prior_scale</code></td>
+<td><code>0.0</code></td>
+<td>scale of each member's fixed random prior network; 0 is none</td>
+<td>Ajax's option</td>
 </tr>
 <tr>
 <td><code>forward_learning_rate</code>, <code>backward_learning_rate</code>, <code>actor_learning_rate</code></td>
@@ -3675,6 +3716,48 @@ The paper's 10⁶ gradient steps are <code>train_offline</code>'s <code>n_update
 <p>Each evaluation infers its task vector, <code>E[r B]</code> on the sphere, from
 <code>inference_samples</code> replay rows and their rewards
 (<code>ajax.zero_shot.ReplayRewardTask</code>), then acts with the policy's mean.</p>
+<h2 id="ensemble-options">Ensemble options<a class="headerlink" href="#ensemble-options" title="Permanent link">&para;</a></h2>
+<p>By default F's members share its embeddings and regress on one target,
+their minimum, so they stay close to one another. Three options, off by
+default, train them apart, so that their disagreement can be read as a
+doubt about F. The default run is unchanged.</p>
+<ul>
+<li><strong>Separate networks</strong> (<code>share_forward_embeddings=False</code>). Each member is
+  a whole network of F's architecture, its embeddings included, initialised
+  apart from the others.</li>
+<li><strong>The target</strong> (<code>ensemble_target</code>). <code>"min"</code> is the paper's: every member
+  regresses on <code>min_k F⁻_k(s', a', z)ᵀ B⁻(s'_j)</code>. <code>"mean"</code> puts the members'
+  mean in place of the minimum, one target for every member. With <code>"own"</code>,
+  member <code>k</code> regresses on its own target network's measure, <code>F⁻_k(s', a',
+  z)ᵀ B⁻(s'_j)</code>, all at the same <code>a'</code>. Under <code>"mean"</code> and <code>"own"</code> the
+  policy maximises the members' mean <code>F_k(s, a, z)ᵀ z</code> instead of their
+  minimum, as SAC's <code>ensemble_target</code> does.</li>
+<li><strong>Randomized priors</strong> (<code>forward_prior_scale</code>; Osband, Aslanides and
+  Cassirer, NeurIPS 2018). Each member gets a fixed network of F's
+  architecture, initialised apart from F and from the other members'
+  priors. Each output of the member, online, in the target and in
+  <code>agent.forward</code>, is its trained network's plus <code>forward_prior_scale</code>
+  times its prior's. The prior is never trained: no gradient, no optimiser
+  state and no EMA.</li>
+</ul>
+<p>B stays one network shared by every member. FB is identified only up to a
+rotation of its task vectors, so members read against backward maps of
+their own would disagree in different bases. An ensemble of forward maps
+with one backward map is also the design of Armengol Urpí, Vlastelica,
+Martius and Coros (RLJ, RLC 2025), who use the members' disagreement to
+explore. Conservative FB (Jeen, Bewley and Cullen, <em>Zero-Shot Reinforcement
+Learning from Low Quality Data</em>, NeurIPS 2024) makes the values pessimistic
+with a penalty instead; it is not here.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">FB</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">FB</span><span class="p">(</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">n_forward</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">share_forward_embeddings</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">ensemble_target</span><span class="o">=</span><span class="s2">&quot;own&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">forward_prior_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">)</span>
+</code></pre></div>
 <h2 id="differences-from-the-reference">Differences from the reference<a class="headerlink" href="#differences-from-the-reference" title="Permanent link">&para;</a></h2>
 <p>The update follows the paper's Eqs. 41 and 43 and its code's order.
 Where the paper and its code differ:</p>
@@ -3688,6 +3771,8 @@ Where the paper and its code differ:</p>
   code's default configuration has 0.99 (<code>pretrain.py:68</code>) and 5,120
   (<code>fb_ddpg.py:55</code>).</li>
 </ul>
+<p>Ajax's own options, off by default, train F's members apart (<a href="#ensemble-options">ensemble
+options</a>).</p>
 <p>Not here: learning from pixels, goal spaces, the variants of the paper's
 ablations (the auxiliary F loss of Eq. 42, random goal mixtures, a
 Gaussian actor), and Meta Motivo's online training and discriminator. The
@@ -3771,17 +3856,20 @@ everywhere.</p>
 <a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">forward_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;1024&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">),</span>
 <a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;1024&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">),</span>
 <a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">n_forward</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">forward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">backward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.98</span><span class="p">,</span>
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">orthonormality</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">goal_ratio</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">action_noise</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">action_noise_clip</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
-<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">inference_samples</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span>
-<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a><span class="p">)</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">share_forward_embeddings</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">ensemble_target</span><span class="o">=</span><span class="s2">&quot;min&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">forward_prior_scale</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">forward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">backward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.98</span><span class="p">,</span>
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">orthonormality</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">goal_ratio</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    <span class="n">action_noise</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">action_noise_clip</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    <span class="n">inference_samples</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span>
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -3898,11 +3986,73 @@ embeddings.</p>
             <td>
               <div class="doc-md-description">
                 <p>Members of F, which share its embeddings; the target
-measure and the policy's value take their minimum.</p>
+measure and the policy's value take their minimum
+(ensemble_target).</p>
               </div>
             </td>
             <td>
                   <code>2</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>share_forward_embeddings</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether F's members share its two
+embeddings (the paper's); False gives each member a whole
+network of its own, initialised apart. B stays shared. Ajax's
+option.</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ensemble_target</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>What each member of F regresses on: "min", the
+target members' minimum measure (the paper's); "mean", their
+mean, one target for all; "own", member k its own target
+network's measure. The policy maximises the members' minimum
+under "min", their mean otherwise, as SAC's ensemble_target.
+Ajax's option.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;min&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>forward_prior_scale</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Each member of F's randomized prior (Osband,
+Aslanides and Cassirer, NeurIPS 2018): a fixed network of F's
+architecture, each member initialised apart, whose output times
+this scale is added to the member's, online, in the target and
+in the readers alike. Never trained. 0: no prior. Ajax's
+option.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.0</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4091,8 +4241,8 @@ from.</p>
     <div class="doc doc-contents ">
 
         <p>F and B in one train state, each on its own Adam (the critic's
-extension settings reach F's), with their EMA target; and the
-policy.</p>
+extension settings reach F's), with their EMA target and F's prior,
+if it has one; and the policy.</p>
 
 
     </div>
@@ -4156,11 +4306,13 @@ reader over them with jax.vmap).</p>
 
     <div class="doc doc-contents ">
 
-        <p>F(s, a, z) [n_forward, N, d] at observations [N, obs_dim],
-actions [N, action_dim] (the policy's scale, in [-1, 1]) and task
-vectors tasks [N, d]. F(s, a, z)^T z_r is pi_z's value for the
-reward of z_r (:meth:<code>reward_vector</code>), counted from the next state
-on; the agent's own estimate is the members' minimum.</p>
+        <p>F(s, a, z) [n_forward, N, d], each member's, its prior included
+(forward_prior_scale), at observations [N, obs_dim], actions
+[N, action_dim] (the policy's scale, in [-1, 1]) and task vectors
+tasks [N, d]. F(s, a, z)^T z_r is pi_z's value for the reward of
+z_r (:meth:<code>reward_vector</code>), counted from the next state on; the
+agent's own estimate is the members' minimum (their mean unless
+ensemble_target is "min").</p>
 
 
     </div>

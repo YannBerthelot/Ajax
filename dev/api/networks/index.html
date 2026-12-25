@@ -3342,6 +3342,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.values.add_prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add_prior
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.values.get_policy_updating_batch_statistics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4382,6 +4393,17 @@
     <span class="md-ellipsis">
       
         stacked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.ensembles.bootstrap_value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bootstrap_value
       
     </span>
   </a>
@@ -5972,6 +5994,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.values.add_prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add_prior
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.values.get_policy_updating_batch_statistics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7012,6 +7045,17 @@
     <span class="md-ellipsis">
       
         stacked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.ensembles.bootstrap_value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bootstrap_value
       
     </span>
   </a>
@@ -9402,6 +9446,29 @@ and PhiRefresh fit phi</em> on the observations as stored.</p>
 agent's [-1, 1] action, which a critic with <code>action_units</code> reads in its
 units (TD3's, in the env's). <code>quantiles</code>: a distributional critic's
 quantiles (last axis) in place of their mean, the value.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.values.add_prior" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">add_prior</span>
+
+
+<a href="#ajax.networks.values.add_prior" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">add_prior</span><span class="p">(</span><span class="n">train_state</span><span class="p">,</span> <span class="n">apply</span><span class="p">,</span> <span class="n">values</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>values plus the train state's randomized prior: apply, the network's
+pass from its variables, read at the prior's variables, times
+prior_scale (LoadedTrainState.prior_variables); values alone without a
+prior. SAC's critics and FB's forward members add theirs here.</p>
 
 
     </div>
@@ -12546,7 +12613,9 @@ where a module would be constructed (inside <code>setup</code> or an
         <p>Ensembles: independent copies of a network stacked on a leading axis.</p>
 <p>The critics' ensemble (:class:<code>ajax.networks.networks.MultiCritic</code>) and
 TD-MPC2's Q ensemble build their members the same way, with
-:func:<code>stacked</code>; :func:<code>pessimistic_mean</code> reduces an ensemble's outputs.</p>
+:func:<code>stacked</code>; :func:<code>pessimistic_mean</code> reduces an ensemble's outputs, and
+:func:<code>bootstrap_value</code> its target networks' values to what each member
+bootstraps from.</p>
 
 
 
@@ -12598,6 +12667,29 @@ are broadcast to every copy unless <code>in_axes</code> maps one over the copies
 <code>torch.vmap(randomness='different')</code> does; otherwise the copies share
 one. <code>methods</code> are the member's methods mapped over the copies
 (<code>__call__</code> alone when None).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.ensembles.bootstrap_value" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">bootstrap_value</span>
+
+
+<a href="#ajax.networks.ensembles.bootstrap_value" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">bootstrap_value</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">ensemble_target</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The target networks' values, members first, reduced to what the
+members bootstrap from: their minimum ("min"), their mean, one value for
+all ("mean"), or each member's own ("own", the members kept on the
+leading axis).</p>
 
 
     </div>

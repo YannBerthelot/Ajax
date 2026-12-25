@@ -15,11 +15,11 @@ keeps the bias alone. Every alpha > 0 has the same minimiser at any positive
 scale; the scale matters only through the optimiser (Adam's eps, a gradient
 clip shared with the actor), so it is a setting:
 
-* ``"twice"``: 2 L(alpha), what the authors' code trains
+* "twice": 2 L(alpha), what the authors' code trains
   (YannBerthelot/BiVWAC@a4057d69, stable_baselines3/common/bivwac_core.py
   lines 7-11 and 38-40). The mean squared error at alpha = 0.5, the variance
   term at that scale for every alpha, and alpha = 0 allowed.
-* ``"over_alpha"``: L(alpha) / alpha = MSE + (1 - 2 alpha) / alpha * var,
+* "over_alpha": L(alpha) / alpha = MSE + (1 - 2 alpha) / alpha * var,
   the paper's eq. 6. The mean squared error at alpha = 0.5; alpha > 0.
 
 Each critic of an ensemble has its own bias and variance, as in the authors'
@@ -59,9 +59,9 @@ def evarest_objective(
 
 @dataclass(frozen=True)
 class EVarEst(Extension):
-    """The critics regress by EVarEst's loss (:func:`evarest_objective`) in
+    """The critics regress by EVarEst's loss (evarest_objective) in
     place of their mean squared error. On PPO it needs
-    ``clip_value_loss=False``: its clip acts on each squared error."""
+    clip_value_loss=False: its clip acts on each squared error."""
 
     alpha: float = 0.5
     scaling: str = "twice"

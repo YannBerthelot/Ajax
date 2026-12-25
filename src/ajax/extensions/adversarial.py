@@ -1,6 +1,6 @@
-"""Adversarial imitation as a composable :class:`Extension`.
+"""Adversarial imitation as a composable Extension.
 
-* :class:`AdversarialReward` — GAIL's discriminator reward.
+* AdversarialReward — GAIL's discriminator reward.
 """
 
 from __future__ import annotations
@@ -39,23 +39,23 @@ class AdversarialReward(Extension):
     discriminator gives, trained to tell its rollouts from the expert's
     demonstrations. Following HumanCompatibleAI/imitation@e5ef188
     (algorithms/adversarial/gail.py and common.py): each rollout's rewards
-    become ``-log(1 - D(s, a))`` from the current discriminator (``-
-    logsigmoid(-logits)``), then the discriminator takes ``n_updates``
+    become -log(1 - D(s, a)) from the current discriminator (-
+    logsigmoid(-logits)), then the discriminator takes n_updates
     steps of binary cross-entropy, the demonstrations labelled 1, on the
     rollout's rows and as many demonstration rows drawn uniformly. The
     environment's own reward is not used. The discriminator reads the action
-    the env executes, clipped to ``[-1, 1]`` in agent units
-    (:func:`~ajax.environments.utils.agent_action_to_env`), as the reference
-    records it (its ``BufferingWrapper`` sees the action SB3 steps the env
+    the env executes, clipped to [-1, 1] in agent units
+    (ajax.environments.utils.agent_action_to_env), as the reference
+    records it (its BufferingWrapper sees the action SB3 steps the env
     with, clipped to the box). Its 32-32 ReLU network starts as
-    torch's ``nn.Linear`` and steps by torch's Adam (learning rate 1e-3),
-    the reference's ``BasicRewardNet`` and optimiser. Deviations: the
-    discriminator reads ``(s, a)`` unnormalised, without the reference
+    torch's nn.Linear and steps by torch's Adam (learning rate 1e-3),
+    the reference's BasicRewardNet and optimiser. Deviations: the
+    discriminator reads (s, a) unnormalised, without the reference
     examples' running normalisation; its generator batch is the whole rollout, the
-    reference's ``demo_batch_size`` rows of its last one; PPO stands in for
-    the paper's TRPO, as in the reference. Logs ``gail/reward``,
-    ``gail/disc_loss`` and the shares of expert and rollout rows it
-    classifies right, ``gail/expert_acc`` and ``gail/policy_acc``.
+    reference's demo_batch_size rows of its last one; PPO stands in for
+    the paper's TRPO, as in the reference. Logs gail/reward,
+    gail/disc_loss and the shares of expert and rollout rows it
+    classifies right, gail/expert_acc and gail/policy_acc.
     """
 
     demonstrations: TransitionDataset

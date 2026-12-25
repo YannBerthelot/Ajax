@@ -1,16 +1,16 @@
 """What an agent has and what a module needs.
 
 An agent declares the capabilities of its algorithm
-(``ActorCritic.capabilities``); its run adds those its configuration gives
-(``ActorCritic.run_capabilities``) and the modules of its stack those they
+(ActorCritic.capabilities); its run adds those its configuration gives
+(ActorCritic.run_capabilities) and the modules of its stack those they
 provide (MCPretrain's phi*). A module needs the capabilities its phases imply
-(:data:`PHASE_NEEDS`) and those it declares (``Extension.needs``). It runs on
+(PHASE_NEEDS) and those it declares (Extension.needs). It runs on
 an agent whose run has them all, unless the agent's code does not pass them
 on yet: it does not fold the module's phase, bind its context, hold its
 batch keys or store its buffer fields.
 
-A refusal names what is missing: :class:`MissingCapability` when the
-algorithm or the run lacks a capability, :class:`NotWired` when the agent has
+A refusal names what is missing: MissingCapability when the
+algorithm or the run lacks a capability, NotWired when the agent has
 them all and its code does not pass them on yet.
 """
 
@@ -102,7 +102,7 @@ PHASE_NEEDS: Mapping[str, frozenset[str]] = {
 
 class MissingCapability(ValueError):
     """The algorithm or the run lacks capabilities a module needs: per module
-    class name, those it lacks (``missing``)."""
+    class name, those it lacks (missing)."""
 
     def __init__(self, message: str, missing: Mapping[str, frozenset[str]]):
         super().__init__(message)
@@ -111,7 +111,7 @@ class MissingCapability(ValueError):
 
 class NotWired(ValueError):
     """The agent has what a module needs, and its code does not pass it on
-    yet: per module class name, what it does not (``unwired``)."""
+    yet: per module class name, what it does not (unwired)."""
 
     def __init__(self, message: str, unwired: Mapping[str, str]):
         super().__init__(message)
@@ -127,11 +127,11 @@ def run_capabilities(
     learning_starts: int | None = None,
     keeps_rollout: bool = False,
 ) -> frozenset[str]:
-    """A run's capabilities: its ``algorithm``'s, without ``critic_ensemble``
-    when ``num_critics`` (the agent's option, where it has one) is below 2,
+    """A run's capabilities: its algorithm's, without critic_ensemble
+    when num_critics (the agent's option, where it has one) is below 2,
     and those its environment's actions, its expert, its warm-up steps
     (learning_starts, where the agent has one) and its replay or kept
-    rollout (``keeps_rollout``) give."""
+    rollout (keeps_rollout) give."""
     caps = frozenset(algorithm)
     if num_critics is not None and num_critics < 2:
         caps = caps.difference({"critic_ensemble"})
@@ -161,16 +161,16 @@ def check_capabilities(
     batch_keys: Mapping[str, frozenset[str]],
     takes_expert_policy: bool,
 ) -> None:
-    """Raise when a module of ``stack`` cannot run on ``agent_name``, whose
-    run has the capabilities ``has`` and whose code folds ``phases``, binds
-    the ``context`` keys, fills the ``pretrain_context`` fields of its
-    pretraining's ExtensionContext, stores the ``buffer_fields``, passes the
-    ``batch_keys`` (per phase), and which takes an ``expert_policy`` when
-    ``takes_expert_policy``.
+    """Raise when a module of stack cannot run on agent_name, whose
+    run has the capabilities has and whose code folds phases, binds
+    the context keys, fills the pretrain_context fields of its
+    pretraining's ExtensionContext, stores the buffer_fields, passes the
+    batch_keys (per phase), and which takes an expert_policy when
+    takes_expert_policy.
 
-    :class:`MissingCapability` names each module and the capabilities it
+    MissingCapability names each module and the capabilities it
     lacks, with the module's phases that need them; otherwise
-    :class:`NotWired` names what the agent does not pass on.
+    NotWired names what the agent does not pass on.
     """
     has = frozenset(has).union(*(ext.provides for ext in stack))
     phases, context = frozenset(phases), frozenset(context)
@@ -230,10 +230,10 @@ def _meaning(capability: str) -> str:
 
 
 def _needed(capability: str, ext: Any) -> str:
-    """A capability ``ext`` lacks, with its meaning and the phases of
-    ``ext`` that need it (PHASE_NEEDS). A module acting at a phase needs
+    """A capability ext lacks, with its meaning and the phases of
+    ext that need it (PHASE_NEEDS). A module acting at a phase needs
     what the phase does, which it need not declare: an agent folding the
-    phase (PPO folds ``action``) still refuses it, and the refusal says
+    phase (PPO folds action) still refuses it, and the refusal says
     which phase it is."""
     phases = sorted(
         phase

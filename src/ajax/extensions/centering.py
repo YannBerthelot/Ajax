@@ -1,6 +1,6 @@
-"""Centering any discounted agent's values as a composable :class:`Extension`.
+"""Centering any discounted agent's values as a composable Extension.
 
-* :class:`ValueCentering` — its TD target minus an offset learned as the
+* ValueCentering — its TD target minus an offset learned as the
   reward rate (ajax.agents.centering's rules).
 """
 
@@ -56,7 +56,7 @@ class ValueCentering(Extension):
     whose episodes terminate, every step's offset also prices an episode's
     length (a shorter one pays fewer), unless the target goes on through
     terminations (ResetCost, before it in the stack). Logs
-    ``centering/offset``.
+    centering/offset.
     """
 
     rule: CenteringRule = field(default_factory=RVIBatchMean)

@@ -1,6 +1,6 @@
-"""The automatic reset cost as a composable :class:`Extension`.
+"""The automatic reset cost as a composable Extension.
 
-* :class:`ResetCost` — terminations become steps into the reset state,
+* ResetCost — terminations become steps into the reset state,
   charged a cost learned to hold the termination rate at most at a target
   (ajax.agents.reset_cost).
 """
@@ -53,8 +53,8 @@ class ResetCost(ResetCostSettings, Extension):
     at the policy's next action, where the reset critic is scored too. An
     average-reward agent prices terminations itself (ASAC's penalty,
     RVI-SAC's own reset cost): it is not discounted, and this module refuses
-    it. Logs ``reset_cost/cost``, ``reset_cost/rate`` and
-    ``reset_cost/critic_loss``.
+    it. Logs reset_cost/cost, reset_cost/rate and
+    reset_cost/critic_loss.
     """
 
     tau: float = 0.005

@@ -1,6 +1,6 @@
 """The Extension framework — composable research features for any agent.
 
-An :class:`Extension` is a research feature (expert guidance, observation
+An Extension is a research feature (expert guidance, observation
 augmentation, online behavioural cloning, target modifiers, exploration
 schemes, instrumentation, …) that attaches to *any* agent without
 bloating the agent's own file. It implements only the lifecycle *phases*
@@ -11,20 +11,20 @@ Design contract
 ---------------
 * **Static.** Extensions are plain Python objects passed as static
   arguments to the jitted training step, so the fold unrolls at trace
-  time (a Python ``for`` over a fixed tuple — no dynamic dispatch). Every
+  time (a Python for loop over a fixed tuple — no dynamic dispatch). Every
   extension must therefore be *hashable*: the default id-based hash is
-  fine for a one-off instance; a ``@dataclass(frozen=True)`` is preferred
+  fine for a one-off instance; a @dataclass(frozen=True) is preferred
   for instances carrying config, so the JIT cache is reused across
   equivalent runs.
 * **State lives in the pytree.** An extension never stores mutable state
-  on ``self`` — only frozen config. Anything that changes during
-  training is a pytree returned by :meth:`Extension.init_state` and
-  carried in ``BaseAgentState.ext_state`` (one entry per extension; the
-  default ``()`` means stateless, zero overhead).
+  on self — only frozen config. Anything that changes during
+  training is a pytree returned by Extension.init_state and
+  carried in BaseAgentState.ext_state (one entry per extension; the
+  default, an empty tuple, means stateless, zero overhead).
 * **No-op by default.** Every phase method has a default that is the
-  identity / ``0.0`` / ``{}`` / unchanged-state, so an extension is
+  identity / 0.0 / {} / unchanged-state, so an extension is
   exactly as invasive as the phases it overrides, and an empty
-  :class:`ExtensionStack` is genuinely zero-cost.
+  ExtensionStack is genuinely zero-cost.
 * **Keys by name.** In every phase an extension draws on a key of its
   own, derived from its name and occurrence (extension_key_names), so
   adding, removing or moving another extension changes none of its keys.
@@ -38,27 +38,27 @@ Phases
 The phases, their call sites and folds: PHASES below and
 docs/developer/extension-phases.md.
 
-``on_target``, ``critic_loss`` and ``actor_loss`` may return ``(value,
-metrics)`` instead of their value: ``metrics``, a dict of scalars named
-``<extension>/<metric>``, is logged with the update's own metrics (the last
+on_target, critic_loss and actor_loss may return (value,
+metrics) instead of their value: metrics, a dict of scalars named
+EXTENSION/METRIC, is logged with the update's own metrics (the last
 update's, or the mean over the update's epochs and minibatches, as the
 agent logs its own). Two extensions logging one name raise.
-``on_target`` may also return ``(target, metrics, ext_state)``: the
+on_target may also return (target, metrics, ext_state): the
 extension's state after the update's target, which it learns from
 (ValueCentering's offset, ResetCost's reset critic); the others keep theirs.
 
 Phase batches
 -------------
-The ``batch`` dict of a phase holds the keys :data:`COMMON_BATCH_KEYS`
+The batch dict of a phase holds the keys COMMON_BATCH_KEYS
 lists, on every agent that folds it, and those the agent declares in its
-``phase_batch_keys`` (on the shared steps: TARGET_KEYS, CRITIC_LOSS_KEYS
+phase_batch_keys (on the shared steps: TARGET_KEYS, CRITIC_LOSS_KEYS
 and the others in ajax.agents.update_steps). An extension raises on a key
-it needs and does not find, rather than return a no-op. ``gamma`` is
-``None`` for an average-reward agent, ``dones`` is where the target cut the bootstrap and ``targets`` the
-target, held constant; the critic (DQN's and PQN's ``q_state``) and the
-actor come at the differentiated parameters. The replay agents'
-``raw_observations`` is None in a run without an expert, whose replay
-does not keep them. ``a_expert`` is the agent's ``expert_policy``'s action
+it needs and does not find, rather than return a no-op. gamma is
+None for an average-reward agent, dones is where the target cut the
+bootstrap and targets the target, held constant; the critic (DQN's and PQN's
+q_state) and the actor come at the differentiated parameters. The replay
+agents' raw_observations is None in a run without an expert, whose replay
+does not keep them. a_expert is the agent's expert_policy's action
 at each row, stored at collection from the expert's state along the
 trajectory; None without one.
 """
@@ -84,13 +84,13 @@ from ajax.user_warnings import warn_user
 class ExtensionContext:
     """Shared context handed to every extension phase.
 
-    ``step`` and ``rng`` are traced; ``total_steps`` is static so it can
+    step and rng are traced; total_steps is static so it can
     drive Python-level decisions (e.g. schedule lengths) at trace time.
-    The ``pretrain`` phase of a run on ``ajax.agents.loop.TrainLoop`` also
-    gets its static ``env_args`` and, off-policy, its ``update(agent_state,
-    experience) -> (agent_state, aux)`` and replay ``buffer``, so an
+    The pretrain phase of a run on ajax.agents.loop.TrainLoop also
+    gets its static env_args and, off-policy, its update(agent_state,
+    experience) -> (agent_state, aux) and replay buffer, so an
     extension can run the agent's own update; each is None where the run
-    has none. ``seed_index`` (traced) is the seed's place among those trained
+    has none. seed_index (traced) is the seed's place among those trained
     together, for what names a file per seed.
     """
 
@@ -135,9 +135,9 @@ CONTROLLER_PHASES = frozenset(
     {"observe", "choose_warmup_action", "choose_replay_action", "actuate"}
 )
 
-#: The keys of each phase's ``batch`` every agent folding it passes ("Phase
+#: The keys of each phase's batch every agent folding it passes ("Phase
 #: batches" above); an agent declares the others its folds pass in its
-#: ``phase_batch_keys``.
+#: phase_batch_keys.
 COMMON_BATCH_KEYS: dict[str, frozenset[str]] = {
     "on_target": frozenset({"observations", "next_observations", "rewards", "gamma"}),
     "critic_loss": frozenset({"observations", "targets"}),
@@ -159,19 +159,19 @@ def check_extensions(
     takes_expert_policy: bool = False,
     stores_expert_actions: bool = False,
 ) -> None:
-    """Reject the extensions of ``stack`` that cannot run on ``agent_name``,
-    whose run has ``capabilities`` and whose code folds ``phases``, binds the
-    ``context`` keys, fills the ``pretrain_context`` fields, stores the
-    ``buffer_fields`` and passes, per phase, the ``batch_keys`` beyond the
+    """Reject the extensions of stack that cannot run on agent_name,
+    whose run has capabilities and whose code folds phases, binds the
+    context keys, fills the pretrain_context fields, stores the
+    buffer_fields and passes, per phase, the batch_keys beyond the
     common ones
-    (:func:`~ajax.extensions.capabilities.check_capabilities`), or that call
-    a stateful expert without its state (:func:`check_extension_experts`).
+    (ajax.extensions.capabilities.check_capabilities), or that call
+    a stateful expert without its state (check_extension_experts).
 
     Raises a ValueError naming the offending extensions of the first failing
     check (missing capabilities, then unwired phases, then expert state): an
     extension whose phase an agent never folds would otherwise be silently
     ignored. Agents call it
-    at construction (``ActorCritic.__init__``).
+    at construction (the ActorCritic constructor).
     """
     stack = tuple(stack)
     check_capabilities(
@@ -194,8 +194,8 @@ def check_extensions(
 
 
 def holds_expert(agent_expert: Any, stack: Iterable["Extension"]) -> bool:
-    """Whether a run has an expert: the agent's ``expert_policy``, or one an
-    extension holds (its ``expert_fields``). Replay keeps the raw
+    """Whether a run has an expert: the agent's expert_policy, or one an
+    extension holds (its expert_fields). Replay keeps the raw
     observations and the expert flags, which only experts read, for such
     a run (init_buffer's include_raw_obs, include_is_expert)."""
     return agent_expert is not None or any(
@@ -212,14 +212,14 @@ def check_extension_experts(
     stores_expert_actions: bool = False,
 ) -> None:
     """Reject an extension calling a stateful expert (one with
-    ``init_state``, called ``expert(state, obs)``) without its state.
+    init_state, called expert(state, obs)) without its state.
 
-    An extension calls the experts it declares (:meth:`Extension.experts`)
+    An extension calls the experts it declares (Extension.experts)
     on the observations it is given, where no state of the expert exists:
-    a stateful one is allowed only as the agent's ``expert_policy`` of an
+    a stateful one is allowed only as the agent's expert_policy of an
     agent that stores that expert's actions from its state
-    (``stores_expert_actions``), for an extension that reads them
-    (``reads_agent_expert_actions``). Stateless experts are always allowed.
+    (stores_expert_actions), for an extension that reads them
+    (reads_agent_expert_actions). Stateless experts are always allowed.
     """
     for ext in stack:
         for expert in ext.experts():
@@ -267,49 +267,49 @@ class Extension:
     """Base class for a composable research feature.
 
     Subclass and override only the phases the feature touches. Keep
-    subclasses hashable (``@dataclass(frozen=True)`` is the recommended
-    form) and stateless on ``self`` — see the module docstring.
+    subclasses hashable (@dataclass(frozen=True) is the recommended
+    form) and stateless on self — see the module docstring.
     """
 
     #: Human-readable label, used in logs and the applicability check.
     name: str = "extension"
     #: Replay-buffer fields beyond the agent's own that this extension reads
-    #: from the batches it is given (``raw_next_obs``: the environment's own
+    #: from the batches it is given (raw_next_obs: the environment's own
     #: next observation). An agent stores a field only when an extension of
     #: its stack declares it, and rejects one it cannot provide.
     buffer_fields: ClassVar[frozenset[str]] = frozenset()
-    #: The capabilities it needs beyond those its phases imply (:meth:`needs`,
-    #: :mod:`ajax.extensions.capabilities`).
+    #: The capabilities it needs beyond those its phases imply (needs,
+    #: ajax.extensions.capabilities).
     requires: ClassVar[frozenset[str]] = frozenset()
     #: The capabilities it gives the other extensions of its stack (MCPretrain:
-    #: ``phi_star``).
+    #: phi_star).
     provides: ClassVar[frozenset[str]] = frozenset()
     #: The field names a sweep may vary in one program (a sweep names them
-    #: "<class>.<field>", ajax.agents.sweep): numbers its phases read while training, from
-    #: which construction keeps nothing. Each is covered by a test that a
+    #: "<class>.<field>", ajax.agents.sweep): numbers its phases read while
+    #: training, from which construction keeps nothing. Each is covered by a test that a
     #: sweep trains as separate runs of its configurations would. Every field
-    #: annotated as a number is one (``sweep.number_settings``); a subclass
-    #: declares its others and refuses numbers in :attr:`unsweepable`.
+    #: annotated as a number is one (sweep.number_settings); a subclass
+    #: declares its others and refuses numbers in unsweepable.
     sweepable: ClassVar[frozenset[str]] = frozenset()
     #: The numbers a sweep may not vary, each with the reason its refusal
     #: gives.
     unsweepable: ClassVar[Mapping[str, str]] = {}
-    #: The agent-context keys it cannot work without (:meth:`bind_to_agent`).
+    #: The agent-context keys it cannot work without (bind_to_agent).
     context: ClassVar[frozenset[str]] = frozenset()
-    #: The :class:`ExtensionContext` fields its ``pretrain`` reads (``env_args``,
-    #: ``update``, ``buffer``, ``seed_index``), which the agent's loop fills.
+    #: The ExtensionContext fields its pretrain reads (env_args,
+    #: update, buffer, seed_index), which the agent's loop fills.
     pretrain_context: ClassVar[frozenset[str]] = frozenset()
     #: Per phase, the batch keys it reads beyond those every agent folding
-    #: the phase passes (``COMMON_BATCH_KEYS``).
+    #: the phase passes (COMMON_BATCH_KEYS).
     batch_keys: ClassVar[Mapping[str, frozenset[str]]] = {}
     #: Whether the extension reads the agent's stored actions of its expert
     #: when that expert is the agent's (check_extension_experts).
     reads_agent_expert_actions: ClassVar[bool] = False
     #: The fields holding an expert (raw observations in, env-unit actions
-    #: out), which :meth:`ExtensionStack.with_experts` converts.
+    #: out), which ExtensionStack.with_experts converts.
     expert_fields: ClassVar[frozenset[str]] = frozenset()
     #: Whether the extension reads each env's step within its episode
-    #: (``CollectorState.step_in_episode``), which an agent counts only then.
+    #: (CollectorState.step_in_episode), which an agent counts only then.
     reads_step_in_episode: ClassVar[bool] = False
     #: Where the extension's action phase sits relative to the warm-up
     #: (ajax.environments.action_stage.ACTION_SLOTS: "pre_warmup" or
@@ -327,7 +327,7 @@ class Extension:
     #: collector then keeps (max_timesteps).
     reads_progress: ClassVar[bool] = False
     #: Whether the extension reads the agent's last rollout
-    #: (``agent_state.last_rollout``), which an on-policy or incremental
+    #: (agent_state.last_rollout), which an on-policy or incremental
     #: agent then keeps.
     reads_last_rollout: ClassVar[bool] = False
     #: Whether the extension sets a maximum-entropy agent's temperature
@@ -347,7 +347,7 @@ class Extension:
     #: final observations they need (ReplayAgent.replay_final_share's "auto").
     writes_dataset_rows: ClassVar[bool] = False
 
-    #: Whether the observation normaliser covers the columns :meth:`observe`
+    #: Whether the observation normaliser covers the columns observe
     #: appends (an expert's action, already in action units, stays raw).
     observes_normalised: ClassVar[bool] = True
 
@@ -362,21 +362,21 @@ class Extension:
 
     # -- observe: observation features -------------------------------------
     def observation_width(self, env_args: Any) -> int:
-        """The columns :meth:`observe` appends to every observation."""
+        """The columns observe appends to every observation."""
         del env_args
         return 0
 
     def init_observer(self, n_envs: int) -> Any:
-        """Its per-env state at an episode start (``()``: none)."""
+        """Its per-env state at an episode start (an empty tuple: none)."""
         del n_envs
         return ()
 
     def observe(self, inputs: Any, state: Any) -> tuple[jax.Array, Any]:
-        """The ``(n_envs, observation_width)`` columns it appends to the
-        observation ``inputs`` describes (:class:`ajax.controller.ObserveInputs`)
+        """The (n_envs, observation_width) columns it appends to the
+        observation inputs describes (ajax.controller.ObserveInputs)
         and its state after that observation. It runs whenever an
         observation arrives, in collection and evaluation alike, and its
-        columns are stored with the observation (``ajax.controller``). The
+        columns are stored with the observation (ajax.controller). The
         default appends none."""
         return jnp.zeros((*inputs.raw_obs.shape[:-1], 0)), state
 
@@ -385,8 +385,8 @@ class Extension:
         """Return this extension's initial pytree state.
 
         Called once, on fresh initialisation only (skipped on resume).
-        The default ``()`` marks a stateless extension — no pytree
-        overhead in ``BaseAgentState.ext_state``.
+        The default, an empty tuple, marks a stateless extension — no pytree
+        overhead in BaseAgentState.ext_state.
         """
         del agent_state, rng
         return ()
@@ -396,7 +396,7 @@ class Extension:
     ) -> tuple[Any, Any]:
         """One-shot step before the training loop (e.g. MC/BC pre-train).
 
-        Returns the (possibly updated) ``(agent_state, ext_state)``.
+        Returns the (possibly updated) (agent_state, ext_state).
         """
         del context
         return agent_state, ext_state
@@ -421,8 +421,8 @@ class Extension:
         target: jax.Array,
         context: ExtensionContext,
     ) -> Any:
-        """Transform the TD / value target; or return ``(target, metrics)``,
-        or ``(target, metrics, ext_state)`` to update its own state (the
+        """Transform the TD / value target; or return (target, metrics),
+        or (target, metrics, ext_state) to update its own state (the
         module docstring)."""
         del agent_state, ext_state, batch, context
         return target
@@ -431,7 +431,7 @@ class Extension:
         self, agent_state: Any, ext_state: Any, batch: Any, context: ExtensionContext
     ) -> Any:
         """Extra additive critic-loss term (summed across extensions); or
-        ``(term, metrics)``."""
+        (term, metrics)."""
         del agent_state, ext_state, batch, context
         return 0.0
 
@@ -459,7 +459,7 @@ class Extension:
         self, agent_state: Any, ext_state: Any, batch: Any, context: ExtensionContext
     ) -> Any:
         """Extra additive actor-loss term (summed across extensions); or
-        ``(term, metrics)``."""
+        (term, metrics)."""
         del agent_state, ext_state, batch, context
         return 0.0
 
@@ -472,7 +472,7 @@ class Extension:
         rng: jax.Array,
         context: ExtensionContext,
     ) -> jax.Array | None:
-        """Override the collection-time action; ``None`` defers."""
+        """Override the collection-time action; None defers."""
         del agent_state, ext_state, obs, rng, context
         return None
 
@@ -494,17 +494,17 @@ class Extension:
         return None
 
     def transform_action(self, actions: jax.Array, inputs: Any) -> jax.Array:
-        """The executed action from the policy's ``actions`` and the
-        expert's (:class:`ajax.controller.TransformInputs`), before the action
+        """The executed action from the policy's actions and the
+        expert's (ajax.controller.TransformInputs), before the action
         is chosen: the warm-up and the acting modes act on executed actions,
         and the critics score them; the policy's by default."""
         del inputs
         return actions
 
     def actuate(self, actions: jax.Array, inputs: Any) -> tuple[jax.Array, Any]:
-        """The env's action from the chosen ``actions`` (warm-up draws
-        included), executed through the expert of ``inputs``
-        (:class:`ajax.controller.TransformInputs`), and the expert's state
+        """The env's action from the chosen actions (warm-up draws
+        included), executed through the expert of inputs
+        (ajax.controller.TransformInputs), and the expert's state
         after it. The replay stores the chosen actions; the default executes
         them as they are."""
         return actions, inputs.expert_state
@@ -564,20 +564,20 @@ class Extension:
         rewards: jax.Array,
         context: ExtensionContext,
     ) -> tuple[jax.Array, Any, dict]:
-        """Replace a rollout's ``rewards`` before the agent's targets read
-        them. Returns ``(rewards, ext_state, metrics)``."""
+        """Replace a rollout's rewards before the agent's targets read
+        them. Returns (rewards, ext_state, metrics)."""
         del agent_state, batch, context
         return rewards, ext_state, {}
 
     # -- the policy's structure and its exploration noise ---------------
     def network_settings(self) -> dict[str, Any]:
-        """NetworkConfig fields it sets (GSDE's ``state_dependent_noise``);
+        """NetworkConfig fields it sets (GSDE's state_dependent_noise);
         none by default."""
         return {}
 
     def optimizer_settings(self) -> dict[str, dict[str, Any]]:
-        """OptimizerConfig fields it sets, per network: ``{"critic": {"eps":
-        1e-3}}`` gives the critic alone Adam's eps 1e-3, over the agent's
+        """OptimizerConfig fields it sets, per network: {"critic": {"eps":
+        1e-3}} gives the critic alone Adam's eps 1e-3, over the agent's
         reference; none by default."""
         return {}
 
@@ -585,8 +585,8 @@ class Extension:
         self, ext_state: Any, key: jax.Array, context: ExtensionContext
     ) -> jax.Array:
         """The key a collection step's policy sample draws its noise with,
-        from the collector's ``key`` for that step; ``key`` itself by
-        default. ``context.step`` is the collector's timestep."""
+        from the collector's key for that step; key itself by
+        default. context.step is the collector's timestep."""
         del ext_state, context
         return key
 
@@ -594,7 +594,7 @@ class Extension:
     def post_update(
         self, agent_state: Any, ext_state: Any, context: ExtensionContext
     ) -> tuple[Any, Any]:
-        """Hook after the update step. Returns ``(agent_state, ext_state)``."""
+        """Hook after the update step. Returns (agent_state, ext_state)."""
         del context
         return agent_state, ext_state
 
@@ -624,13 +624,13 @@ class Extension:
 
     def needs(self) -> frozenset[str]:
         """The capabilities it needs: those its phases imply and those it
-        ``requires``."""
+        requires."""
         return self.requires.union(
             *(PHASE_NEEDS.get(phase, ()) for phase in self.implemented_phases())
         )
 
     def reads(self) -> Mapping[str, frozenset[str]]:
-        """Per phase, the batch keys it reads (``batch_keys``)."""
+        """Per phase, the batch keys it reads (batch_keys)."""
         return self.batch_keys
 
     def implemented_phases(self) -> frozenset[str]:
@@ -649,14 +649,14 @@ class Extension:
         del stack
 
     def bind_to_agent(self, **agent_context: Any) -> "Extension":
-        """Return ``self``, optionally populating closed-over agent context.
+        """Return self, optionally populating closed-over agent context.
 
         The default is the identity: an extension ignores every kwarg it
         does not need. One that closes over values the agent factory
-        resolves (env_args, buffer, …; e.g. :class:`MCPretrain`,
-        :class:`PhiRefresh`) overrides this to return a new frozen instance
+        resolves (env_args, buffer, …; e.g. MCPretrain,
+        PhiRefresh) overrides this to return a new frozen instance
         with them filled in, so a whole stack binds without per-extension
-        type checks (:meth:`ExtensionStack.bind_to_agent`).
+        type checks (ExtensionStack.bind_to_agent).
         """
         del agent_context
         return self
@@ -664,7 +664,7 @@ class Extension:
 
 def phase_output(out: Any) -> tuple[Any, dict]:
     """A training phase's value and metrics: it returns its value, or
-    ``(value, metrics)`` (the module docstring)."""
+    (value, metrics) (the module docstring)."""
     if isinstance(out, tuple) and len(out) == 2 and isinstance(out[1], dict):
         return out
     return out, {}
@@ -706,7 +706,7 @@ def extension_key_names(extensions: Sequence[Extension]) -> tuple[str, ...]:
 class ExtensionStack:
     """A folded, immutable collection of extensions.
 
-    Holds the static tuple of :class:`Extension` objects and folds them
+    Holds the static tuple of Extension objects and folds them
     through each phase in list order. An empty stack is a true no-op.
     Hashable (so it can be a JIT static argument) iff its extensions are.
     """
@@ -807,8 +807,8 @@ class ExtensionStack:
         self, agent_state: Any, rng: jax.Array, total_steps: int, **run_fields: Any
     ) -> Any:
         """A fresh run's extension setup: every extension's initial state,
-        then its one-shot ``pretrain`` at step 0 (``rng`` split between the
-        two; ``run_fields``: :meth:`apply_pretrain`'s). Skipped on resume, where
+        then its one-shot pretrain at step 0 (rng split between the
+        two; run_fields: apply_pretrain's). Skipped on resume, where
         the state already carries both."""
         if not self.extensions:
             return agent_state
@@ -819,8 +819,8 @@ class ExtensionStack:
         )
 
     def apply_init_states(self, agent_state: Any, rng: jax.Array) -> Any:
-        """``agent_state`` with every extension's initial state (one key
-        each) in its ``ext_state``."""
+        """agent_state with every extension's initial state (one key
+        each) in its ext_state."""
         if not self.extensions:
             return agent_state
         keys = self._keys(rng)
@@ -839,9 +839,9 @@ class ExtensionStack:
         total_steps: int,
         **run_fields: Any,
     ) -> Any:
-        """The one-shot pretrain; returns the updated ``agent_state``.
-        ``run_fields``: the run's :class:`ExtensionContext` fields
-        (``env_args``, ``update``, ``buffer``, ``seed_index``)."""
+        """The one-shot pretrain; returns the updated agent_state.
+        run_fields: the run's ExtensionContext fields
+        (env_args, update, buffer, seed_index)."""
         if not self.extensions:
             return agent_state
         keys, updates_key = self._keys(rng), agent_state.rng
@@ -880,8 +880,8 @@ class ExtensionStack:
         rng: jax.Array,
         total_steps: int,
     ) -> Any:
-        """Every extension's ``post_update``; returns the updated
-        ``agent_state``."""
+        """Every extension's post_update; returns the updated
+        agent_state."""
         if not self.extensions:
             return agent_state
         # On a key lent off the agent's, as the pretraining (apply_pretrain).
@@ -904,7 +904,7 @@ class ExtensionStack:
         rng: jax.Array,
         total_steps: int,
     ) -> tuple[Any, jax.Array, dict]:
-        """Every extension's ``reward``, in list order, each seeing the
+        """Every extension's reward, in list order, each seeing the
         previous rewards; returns the state (the extensions' states
         updated), the rewards and the metrics."""
         if not self.extensions:
@@ -930,7 +930,7 @@ class ExtensionStack:
         rng: jax.Array,
         total_steps: int,
     ) -> tuple[jax.Array, dict, tuple]:
-        """Every extension's ``on_target``; returns the (possibly reshaped)
+        """Every extension's on_target; returns the (possibly reshaped)
         target, the extensions' metrics and their states, those that
         returned one updated."""
         if not self.extensions:
@@ -1047,8 +1047,8 @@ class ExtensionStack:
     def apply_action_noise_key(
         self, agent_state: Any, key: jax.Array, step: Any
     ) -> jax.Array:
-        """key through every extension's ``action_noise_key``, in stack
-        order (``key`` itself without one)."""
+        """The collector's key passed through every extension's
+        action_noise_key, in stack order (the key itself without one)."""
         for i, ext in enumerate(self.extensions):
             if "action_noise_key" in ext.implemented_phases():
                 context = ExtensionContext(step=step, rng=key)
@@ -1074,10 +1074,10 @@ class ExtensionStack:
         return out
 
     def bind_to_agent(self, **agent_context: Any) -> "ExtensionStack":
-        """Return a new stack with every extension bound to ``agent_context``
-        (each :meth:`Extension.bind_to_agent` picks the kwargs it needs);
+        """Return a new stack with every extension bound to agent_context
+        (each Extension.bind_to_agent picks the kwargs it needs);
         each agent factory passes the context it owns. An empty stack
-        returns ``self``.
+        returns self.
         """
         if not self.extensions:
             return self
@@ -1088,10 +1088,10 @@ class ExtensionStack:
         )
 
     def with_experts(self, convert: Callable[[Any], Any]) -> "ExtensionStack":
-        """The stack with ``convert`` applied to every expert its extensions
-        hold (their ``expert_fields``; one still None is left). A
-        ``convert`` memoised by identity keeps one expert one object, which
-        :func:`ajax.extensions.expert.reads_stored_expert_actions` compares."""
+        """The stack with the convert function applied to every expert its
+        extensions hold (their expert_fields; one still None is left). A
+        convert function memoised by identity keeps one expert one object, which
+        ajax.extensions.expert.reads_stored_expert_actions compares."""
 
         def converted(ext: Extension) -> Extension:
             experts = {f: getattr(ext, f) for f in ext.expert_fields}

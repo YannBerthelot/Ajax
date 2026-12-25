@@ -65,14 +65,14 @@ def score_action_pair(
 def lcb_beta(
     step: jax.Array, total_steps: int, init: float, decay_k: float
 ) -> jax.Array:
-    """The LCB pessimism ``init (1 - t / T)^decay_k``, annealed over the
-    run (``t / T`` clipped to [0, 1], ``T`` at least 1)."""
+    """The LCB pessimism, init times (1 - t / T)^decay_k, annealed over the
+    run (t / T clipped to [0, 1], T at least 1)."""
     done = jnp.clip(progress(step, total_steps), 0.0, 1.0)
     return init * jnp.power(1.0 - done, decay_k)
 
 
 def lcb_score(q: jax.Array, beta: jax.Array) -> jax.Array:
-    """``min Q - beta (max Q - min Q)`` over the ensemble axis: the critics'
+    """min Q - beta (max Q - min Q) over the ensemble axis: the critics'
     disagreement as epistemic uncertainty, penalised."""
     q_min, q_max = jnp.min(q, axis=0), jnp.max(q, axis=0)
     return q_min - beta * (q_max - q_min)
@@ -149,12 +149,12 @@ def edge_lcb_scores(
     beta: jax.Array,
     asymmetric: bool = False,
 ) -> Tuple[jax.Array, jax.Array]:
-    """Each candidate's score ``(score_expert, score_policy)``: its
-    :func:`lcb_score`, the critics' disagreement penalising uncertain
+    """Each candidate's score (score_expert, score_policy): its
+    lcb_score, the critics' disagreement penalising uncertain
     (OOD) candidates; the gate then compares the two.
 
-    ``asymmetric`` scores the policy arm optimistically instead (UCB,
-    ``max Q + beta (max Q - min Q)``), so the gate hands control to the
+    asymmetric scores the policy arm optimistically instead (UCB,
+    max Q + beta (max Q - min Q)), so the gate hands control to the
     policy where its critic is uncertain, which is where fresh on-policy
     Bellman anchors help most; the expert arm keeps its LCB, staying
     conservative about following an unreliable expert. Symmetric LCB
@@ -175,7 +175,7 @@ def edge_lcb_argmax_gate(score_expert: jax.Array, score_policy: jax.Array) -> ja
 
     use_expert = score_e > score_p.
 
-    Compared to ``edge_lcb_gate`` (softmax), this collapses the gate to
+    Compared to edge_lcb_gate (softmax), this collapses the gate to
     a hard threshold while preserving the LCB scoring (mu - beta*sigma)
     so the (gating form, scoring rule) ablation can vary one axis at
     a time. EDGEExploration's gate "argmax_lcb" uses this function.
@@ -612,23 +612,23 @@ class GSDEState:
 @dataclass(frozen=True)
 class GSDE(Extension):
     """Generalized State-Dependent Exploration, stable-baselines3 2.9.2's
-    ``use_sde=True`` with ``sde_sample_freq=sample_freq``.
+    use_sde=True with sde_sample_freq=sample_freq.
 
     The actor's Gaussian head becomes gSDE's (network_settings): its noise
-    is ``latent @ W``, ``latent`` its last hidden features, ``W`` a matrix
-    per env with entries ``N(0, exp(log_std)**2)``, ``log_std`` a learned
-    ``(features, actions)`` matrix starting at the agent's log_std_init
-    (:class:`ajax.networks.distributions.StateDependentNormal`). Each env
-    keeps its ``W`` for ``sample_freq`` steps, counted from each rollout's
+    is latent @ W, latent its last hidden features, W a matrix
+    per env with entries N(0, exp(log_std)^2), log_std a learned
+    (features, actions) matrix starting at the agent's log_std_init
+    (ajax.networks.distributions.StateDependentNormal). Each env
+    keeps its W for sample_freq steps, counted from each rollout's
     start, and draws a new one at every rollout's start: SB3 resamples
     when the rollout's step count is a multiple of sde_sample_freq and
     before each rollout (common/on_policy_algorithm.py:189-197). A
-    sample_freq of 0 or less keeps one ``W`` per rollout (SB3's default -1).
+    sample_freq of 0 or less keeps one W per rollout (SB3's default -1).
     The draws are SB3's in distribution, not its numbers.
 
     The policy's log-probability and entropy are those of the Gaussian
-    ``N(mean, latent**2 @ exp(log_std)**2 + 1e-6)``, the deterministic
-    action its mean. An episode's end draws no new ``W``, as in SB3.
+    N(mean, latent^2 @ exp(log_std)^2 + 1e-6), the deterministic
+    action its mean. An episode's end draws no new W, as in SB3.
     """
 
     name: str = "gsde"
@@ -661,7 +661,7 @@ class GSDE(Extension):
     def action_noise_key(
         self, ext_state: GSDEState, key: jax.Array, context: ExtensionContext
     ) -> jax.Array:
-        """One key per period: every step of a period draws the same ``W``."""
+        """One key per period: every step of a period draws the same W."""
         del key
         if self.env_args is None:
             raise ValueError("GSDE acts once bound to its agent (bind_to_agent).")

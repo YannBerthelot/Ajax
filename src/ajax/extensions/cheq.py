@@ -8,7 +8,7 @@ falls as the critics disagree, and the actor and the critics read the weight::
     lambda_{t+1} = lambda_min + clip((u_t - u_max) / (u_min - u_max), 0, 1)
                    * (lambda_max - lambda_min)                           eq. 5
 
-:func:`blend`, :func:`disagreement` and :func:`adapted_weight` are those three.
+blend, disagreement and adapted_weight are those three.
 """
 
 from __future__ import annotations

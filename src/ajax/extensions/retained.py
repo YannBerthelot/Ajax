@@ -2,15 +2,15 @@
 one collection writes (ajax.buffers.utils.TwoBufferState), so no later step
 evicts them.
 
-* :class:`RetainedDemonstrations` -- DDPGfD's demonstrations, kept forever.
-* :class:`RLPD`                   -- RLPD's offline buffer, half of each batch.
+* RetainedDemonstrations -- DDPGfD's demonstrations, kept forever.
+* RLPD                   -- RLPD's offline buffer, half of each batch.
 
 The update ratio, the critics and their architecture stay the agent's own
-(``num_critic_updates``, ``num_critics``, ``critic_architecture``), so these
+(num_critic_updates, num_critics, critic_architecture), so these
 modules run on any backbone. RLPD's original configuration, ten LayerNorm
 critics, a subset of two and 20 critic steps per env step on fresh batches,
-is REDQ's defaults with ``critic_architecture=("256", "layernorm", "relu",
-"256", "layernorm", "relu")`` and ``extensions=(RLPD(...),)``.
+is REDQ's defaults with critic_architecture=("256", "layernorm", "relu",
+"256", "layernorm", "relu") and extensions=(RLPD(...),).
 """
 
 from __future__ import annotations
@@ -37,13 +37,13 @@ class RetainedDemonstrations(Extension):
 
     DDPGfD (Vecerik et al. 2017, sec. 3) "loads the demonstration
     transitions into the replay buffer before the training begins and keeps
-    all transitions forever". The rows are an expert's, ``n_steps`` per env
+    all transitions forever". The rows are an expert's, n_steps per env
     (ExpertPrefill's: with the run's observation features), the agent's or,
-    so that no online step calls one, ``expert``'s; or those of ``dataset``
-    (``n_steps`` 0), whose observations hold no features. They count once in
+    so that no online step calls one, expert's; or those of dataset
+    (n_steps 0), whose observations hold no features. They count once in
     the normalisers, in no timestep, and the replay's capacity leaves them out.
 
-    ``share`` is the part of each batch they fill. None draws each row over
+    share is the part of each batch they fill. None draws each row over
     all the rows held, so they fade as the agent's own rows arrive, as in a
     replay that evicts nothing of theirs. 0.5 is Rainbow-DemoRL's prefill
     (Bhatt et al. 2026), which with CloningPretrain before it in the stack is
@@ -133,10 +133,10 @@ class RLPD(RetainedDemonstrations):
     every batch from it, on critics with LayerNorm.
 
     The logged rows keep their rewards, and the agent's reward normaliser
-    divides them as it divides its own. ``critic_subset`` is their random
+    divides them as it divides its own. critic_subset is their random
     subset Z: each target's bootstrap takes the minimum of that many target
     critics, drawn once per target (Algorithm 1, line 15; None: all of them).
-    ``critic_layer_norm`` refuses critics without LayerNorm; set it to False
+    critic_layer_norm refuses critics without LayerNorm; set it to False
     to run the ablation (their figure 7, value divergence on narrow data).
 
     Departures, all kept for the shared backbone, and all gone on REDQ (the

@@ -1,19 +1,19 @@
-"""One-shot pre-training research features as composable :class:`Extension`s.
+"""One-shot pre-training research features as composable Extensions.
 
 CloningPretrain, MCPretrain and BellmanPretrain run once, before the
-training loop (the ``pretrain`` phase, skipped on resume); PhiRefresh
+training loop (the pretrain phase, skipped on resume); PhiRefresh
 refreshes MCPretrain's critic during training.
 
-* :class:`CloningPretrain`     — behaviour cloning of the actor on an
+* CloningPretrain     — behaviour cloning of the actor on an
   expert's rollouts.
-* :class:`MCPretrain`          — regress a frozen expert critic on
+* MCPretrain          — regress a frozen expert critic on
   Monte-Carlo returns, then (optionally) lightly nudge the online critic
   toward it.
-* :class:`BellmanPretrain`     — Bellman-bootstrapped critic pre-training
+* BellmanPretrain     — Bellman-bootstrapped critic pre-training
   on the expert buffer.
-* :class:`PhiRefresh`          — periodic self-consistent refresh of the
-  frozen expert critic during training (the ``post_update`` phase).
-* :class:`PriorData`           — a transition dataset in the replay, and the
+* PhiRefresh          — periodic self-consistent refresh of the
+  frozen expert critic during training (the post_update phase).
+* PriorData           — a transition dataset in the replay, and the
   agent's own updates on it before acting.
 * ExpertPrefill                — the agent's expert's transitions in the
   replay before training.
@@ -74,7 +74,7 @@ class PretrainLosses:
     """A pretraining fit's first and last loss, kept in its extension's state
     for the evaluations' log. NaN before the fit, when it takes no step, and
     in a run resumed from a checkpoint saved before they were kept
-    (``added_fields``, :func:`ajax.checkpoint.restore_into`)."""
+    (added_fields, ajax.checkpoint.restore_into)."""
 
     first_loss: jax.Array
     last_loss: jax.Array
@@ -90,7 +90,7 @@ class PretrainLosses:
 @struct.dataclass
 class MCPretrainResults(PretrainLosses):
     """MCPretrain's fit: its first and last regression loss, and the mean
-    over the fit's rows of ``φ*``'s value at the expert's action (the
+    over the fit's rows of phi-star's value at the expert's action (the
     smallest of its critics')."""
 
     q_expert_mean: jax.Array
@@ -328,7 +328,7 @@ def refresh_phi_star(
     ext: "PhiRefresh",
 ) -> Any:
     """Periodic self-consistent φ* refresh using expert-flagged buffer transitions.
-    ``ext``'s expert gives the action at s' (extension_expert_actions).
+    ext's expert gives the action at s' (extension_expert_actions).
 
     Target: r + γ * min_k Q_φ*(s′, π*(s′))  — φ* supervises its own bootstraps.
     Non-expert transitions are masked out, so the gradient comes only from
@@ -399,20 +399,20 @@ def refresh_phi_star(
 class CloningPretrain(Extension):
     """Behaviour cloning of the actor on an expert's rollouts, before training.
 
-    Rolls ``expert_policy`` out for ``n_steps`` steps per env, observing as
+    Rolls expert_policy out for n_steps steps per env, observing as
     the agent does, then fits the actor to its actions on observations
     standardised with the dataset's statistics
-    (:func:`ajax.agents.cloning.pre_train`: ``epochs`` passes in batches of
-    ``batch_size``, at the actor's learning rate). The agent's observation
-    statistics start from the dataset's. ``skip_actor`` leaves the actor as
-    initialised; after cloning, ``reset_log_std`` puts its log-std (head
-    or parameter) back at its initial values and ``reset_actor_head`` also
+    (ajax.agents.cloning.pre_train: epochs passes in batches of
+    batch_size, at the actor's learning rate). The agent's observation
+    statistics start from the dataset's. skip_actor leaves the actor as
+    initialised; after cloning, reset_log_std puts its log-std (head
+    or parameter) back at its initial values and reset_actor_head also
     its output head (the mean layer, or a PID actor's gains). Evaluations
     log the mean loss of cloning's first and last epoch
-    (``cloning/first_loss``, ``cloning/last_loss``).
+    (cloning/first_loss, cloning/last_loss).
 
-    The fields after ``reset_actor_head`` are the agent's context, filled by
-    :meth:`bind_to_agent` (the off-policy actor-critics, APO and DAgger do).
+    The fields after reset_actor_head are the agent's context, filled by
+    bind_to_agent (the off-policy actor-critics, APO and DAgger do).
     """
 
     expert_policy: Callable
@@ -434,9 +434,9 @@ class CloningPretrain(Extension):
         return True
 
     def bind_to_agent(self, **agent_context: Any) -> "CloningPretrain":
-        """Copy the agent's ``env_args`` (its observation features
-        included) and ``actor_optimizer_args``. Raises ``ValueError`` when
-        a feature reads the agent's expert and ``expert_policy`` is another
+        """Copy the agent's env_args (its observation features
+        included) and actor_optimizer_args. Raises ValueError when
+        a feature reads the agent's expert and expert_policy is another
         expert, or when another pretrain-phase extension comes before it in
         the stack."""
         optimizer = agent_context.get("actor_optimizer_args")
@@ -472,15 +472,15 @@ class CloningPretrain(Extension):
     def pretrain(
         self, agent_state: Any, ext_state: Any, context: ExtensionContext
     ) -> tuple[Any, PretrainLosses]:
-        """Clone the actor on ``context.rng`` (:meth:`clone`) and keep its losses."""
+        """Clone the actor on context.rng (clone) and keep its losses."""
         del ext_state
         return self.clone(agent_state, context.rng)
 
     def clone(self, agent_state: Any, key: jax.Array) -> tuple[Any, PretrainLosses]:
-        """``agent_state`` with its actor cloned on rollouts drawn with
-        ``key`` and its observation statistics seeded, and the mean loss of
-        cloning's first and last epoch (NaN with ``skip_actor``); raises
-        ``ValueError`` when the agent did not bind its context."""
+        """agent_state with its actor cloned on rollouts drawn with
+        key and its observation statistics seeded, and the mean loss of
+        cloning's first and last epoch (NaN with skip_actor); raises
+        ValueError when the agent did not bind its context."""
         if self.actor_optimizer_args is None:
             raise ValueError(
                 "CloningPretrain needs the agent's env and actor optimizer; the"
@@ -555,23 +555,23 @@ class CloningPretrain(Extension):
 class MCPretrain(Extension):
     """Monte-Carlo critic pre-training.
 
-    Regresses a frozen expert critic ``φ*`` on unbiased MC returns from
-    expert rollouts, persists ``φ*`` + the value range ``v_min/v_max`` on
-    the agent state, and — when ``use_online_light`` is set — applies a
-    weak supervised nudge of the online critic toward ``φ*`` to reduce
+    Regresses a frozen expert critic phi-star on unbiased MC returns from
+    expert rollouts, persists phi-star + the value range v_min/v_max on
+    the agent state, and — when use_online_light is set — applies a
+    weak supervised nudge of the online critic toward phi-star to reduce
     seed-to-seed variance at initialisation.
 
-    Building ``φ*`` needs the agent's env, critic network and optimiser
-    config, ``gamma`` and ``reward_scale``: the fields after the
-    hyperparameters, which the agent fills through :meth:`bind_to_agent`
-    (only SAC does). ``φ*`` trains with that optimiser config as it is, so
-    the agent's ``weight_decay`` (like its gradient clipping and learning-
-    rate schedule) also decays ``φ*`` while it fits the MC returns.
-    ``use_phi_refresh`` keeps ``φ*``'s optimiser state for a
-    :class:`PhiRefresh` in the same stack. Evaluations log the value range
-    (``mc_pretrain/v_min``, ``mc_pretrain/v_max``) and the fit
-    (``mc_pretrain/first_loss``, ``mc_pretrain/last_loss``,
-    ``mc_pretrain/q_expert_mean``: :class:`MCPretrainResults`).
+    Building phi-star needs the agent's env, critic network and optimiser
+    config, gamma and reward_scale: the fields after the
+    hyperparameters, which the agent fills through bind_to_agent
+    (only SAC does). phi-star trains with that optimiser config as it is, so
+    the agent's weight_decay (like its gradient clipping and learning-
+    rate schedule) also decays phi-star while it fits the MC returns.
+    use_phi_refresh keeps phi-star's optimiser state for a
+    PhiRefresh in the same stack. Evaluations log the value range
+    (mc_pretrain/v_min, mc_pretrain/v_max) and the fit
+    (mc_pretrain/first_loss, mc_pretrain/last_loss,
+    mc_pretrain/q_expert_mean: MCPretrainResults).
     """
 
     unsweepable: ClassVar[Mapping[str, str]] = {
@@ -612,11 +612,11 @@ class MCPretrain(Extension):
         return mc_rollout_steps(self.n_mc_steps, self.n_mc_episodes, n_envs)
 
     def bind_to_agent(self, **agent_context: Any) -> "MCPretrain":
-        """Copy the agent's context (``env_args``, ``network_args``,
-        ``critic_optimizer_args``, ``num_critics``, ``gamma``,
-        ``reward_scale``) onto a new instance, and keep
-        ``φ*``'s optimiser when the stack (``extensions``) holds a
-        :class:`PhiRefresh`."""
+        """Copy the agent's context (env_args, network_args,
+        critic_optimizer_args, num_critics, gamma,
+        reward_scale) onto a new instance, and keep
+        phi-star's optimiser when the stack (extensions) holds a
+        PhiRefresh."""
         env_args = agent_context.get("env_args", None)
         if self.env_args is not None or env_args is None:
             return self
@@ -651,13 +651,13 @@ class MCPretrain(Extension):
         ext_state: Any,
         context: ExtensionContext,
     ) -> tuple[Any, MCPretrainResults]:
-        """Build the frozen expert critic ``φ*`` and persist it on ``agent_state``:
+        """Build the frozen expert critic phi-star and persist it on agent_state:
         a fresh critic regressed on unbiased MC returns sets
-        ``expert_critic_params`` / ``expert_v_min`` / ``expert_v_max``,
-        then (``use_online_light``) the online critic is nudged toward it.
+        expert_critic_params / expert_v_min / expert_v_max,
+        then (use_online_light) the online critic is nudged toward it.
         The fit's results are the extension's state.
 
-        Raises ``ValueError`` when the agent did not bind its context.
+        Raises ValueError when the agent did not bind its context.
         """
         del ext_state
         needed = ("env_args", "network_args", "critic_optimizer_args", "gamma")
@@ -760,7 +760,7 @@ def pretrain_critic_bellman(
     update_value_fn: Callable,
     update_target_fn: Callable,
 ):
-    """``n_steps`` Bellman critic updates (the agent's ``update_value_fn``)
+    """n_steps Bellman critic updates (the agent's update_value_fn)
     on replay batches, each followed by a target update at tau 5e-4.
     Returns the agent state and each update's critic loss."""
 
@@ -796,16 +796,16 @@ def pretrain_critic_bellman(
 class BellmanPretrain(Extension):
     """Bellman-bootstrapped critic pre-training.
 
-    ``n_steps`` critic updates on the replay buffer before training, which
+    n_steps critic updates on the replay buffer before training, which
     a seeder fills first (ExpertPrefill or PriorData, which pretrain before
     it). Bootstraps from an untrained critic, so the pre-trained values are
-    biased (:class:`MCPretrain` regresses unbiased returns instead); kept
+    biased (MCPretrain regresses unbiased returns instead); kept
     for ablation parity.
     Evaluations log the critic loss of its first and last update
-    (``bellman_pretrain/first_loss``, ``bellman_pretrain/last_loss``).
+    (bellman_pretrain/first_loss, bellman_pretrain/last_loss).
 
-    The fields after ``n_steps`` are the agent's context, filled by
-    :meth:`bind_to_agent`: a replay agent with a discounted Q critic and
+    The fields after n_steps are the agent's context, filled by
+    bind_to_agent: a replay agent with a discounted Q critic and
     target critics gives its critic step
     (ajax.agents.families.ReplayAgent.extension_values). It needs the
     target critics, which each step's Polyak update moves.
@@ -835,8 +835,8 @@ class BellmanPretrain(Extension):
     )
 
     def bind_to_agent(self, **agent_context: Any) -> "BellmanPretrain":
-        """Copy the agent's buffer, ``gamma``, ``reward_scale``, ``recurrent``
-        and critic updates (``update_value_fn``, ``update_target_fn``). It
+        """Copy the agent's buffer, gamma, reward_scale, recurrent
+        and critic updates (update_value_fn, update_target_fn). It
         requires a seeded replay: without a seeder the replay is empty when
         it runs."""
         if self.update_value_fn is not None or "update_value_fn" not in agent_context:
@@ -858,7 +858,7 @@ class BellmanPretrain(Extension):
     def pretrain(
         self, agent_state: Any, ext_state: Any, context: ExtensionContext
     ) -> tuple[Any, PretrainLosses]:
-        """Pre-train the critic and keep its losses; raises ``ValueError``
+        """Pre-train the critic and keep its losses; raises ValueError
         when unbound."""
         del ext_state, context
         if self.update_value_fn is None:
@@ -896,15 +896,15 @@ class BellmanPretrain(Extension):
 class PhiRefresh(Extension):
     """Periodic self-consistent refresh of the frozen expert critic.
 
-    Every ``interval`` steps, run ``steps`` self-consistent Bellman
-    updates on expert-flagged buffer transitions, keeping ``φ*`` aligned
+    Every interval steps, run steps self-consistent Bellman
+    updates on expert-flagged buffer transitions, keeping phi-star aligned
     with the live data distribution.
-    Requires :class:`MCPretrain` (which creates the refreshable ``φ*``;
+    Requires MCPretrain (which creates the refreshable phi-star;
     refused without it).
 
-    ``buffer``, ``gamma`` and ``reward_scale`` come from the agent through
-    :meth:`bind_to_agent` (only SAC binds them); unbound, ``post_update``
-    raises ``ValueError``.
+    buffer, gamma and reward_scale come from the agent through
+    bind_to_agent (only SAC binds them); unbound, post_update
+    raises ValueError.
     """
 
     expert_policy: Callable
@@ -930,8 +930,8 @@ class PhiRefresh(Extension):
         return True
 
     def bind_to_agent(self, **agent_context: Any) -> "PhiRefresh":
-        """Copy the agent's ``buffer``, ``gamma`` and ``reward_scale``, and
-        whether its expert is the agent's (:func:`reads_stored_expert_actions`)."""
+        """Copy the agent's buffer, gamma and reward_scale, and
+        whether its expert is the agent's (reads_stored_expert_actions)."""
         buffer = agent_context.get("buffer", None)
         gamma = agent_context.get("gamma", None)
         reward_scale = agent_context.get("reward_scale", None)

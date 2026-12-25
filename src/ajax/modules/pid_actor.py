@@ -13,9 +13,9 @@ of gains:
 * gains="fixed": the gains are the actor's parameters, a linear map
   with no bias and no hidden layer, so the trained policy deploys as a
   plain (saturated) PID with the gains pid_gains reads off it, in
-  normalised units (below) (Lawrence et al. 2022, "Deep reinforcement
+  normalised units (below) (Lawrence et al., "Deep reinforcement
   learning with shallow controllers: an experimental application to PID
-  tuning", cited from memory, unverified).
+  tuning", Control Engineering Practice 121, 105046, 2022).
 * gains="observation": an MLP predicts the gains from the observation
   (gain scheduling); with a constant network it is the fixed policy.
 

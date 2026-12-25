@@ -133,11 +133,8 @@ def get_adam_tx(
     ``per_member``, each ensemble member's norm on its own
     (:func:`clip_by_member_norm`).
 
-    Unclipped by default. Global-norm clipping is a PPO-family convention
-    (PPO passes ``max_grad_norm=0.5``; APO clips both its networks'
-    gradients at once, ``APO.minibatch_step``); the off-policy agents
-    and the supervised ones run plain Adam, as in their reference
-    implementations.
+    Unclipped unless max_grad_norm is given; each agent's default is in
+    its docs page (docs/algorithms/<agent>.md).
 
     Args:
         weight_decay: Decoupled weight decay, multiplied by the learning

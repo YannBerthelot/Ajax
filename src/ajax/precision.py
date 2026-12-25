@@ -15,6 +15,11 @@ stays float32. This is the policy of DreamerV3's original code
 ``compute_dtype: bfloat16``, ``param_dtype: float32``); every other agent's
 original computes in float32, so bfloat16 changes their numbers.
 
+Which layers compute in bfloat16 depends on the agent: the shared networks'
+MLP observation encoders, PQN's and APG's hidden layers, TD-MPC2's world
+model and policy prior, and DreamerV3's whole model; heads, memory cells and
+image encoders stay float32 (docs/guide/performance.md, bfloat16 section).
+
 bfloat16 matrix products run on tensor cores from NVIDIA compute capability
 8.0 (Ampere) on, and on TPUs. Older GPUs (Turing 7.5, Pascal 6.1) and CPUs
 have no bfloat16 arithmetic: XLA computes it in float32 and converts around

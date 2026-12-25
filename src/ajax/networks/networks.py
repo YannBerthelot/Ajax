@@ -44,8 +44,6 @@ from ajax.networks.utils import (
 
 # Re-exported: these lived here before ajax.networks.values.
 from ajax.networks.values import (  # noqa: F401
-    _apply_critic_action_units,
-    _apply_critic_obs_norm,
     action_value_input,
     get_policy_updating_batch_statistics,
     in_critic_units,

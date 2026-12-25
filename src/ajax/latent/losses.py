@@ -86,8 +86,12 @@ def orthonormality_loss(features: jax.Array) -> tuple[jax.Array, jax.Array, jax.
         diagonal     = -mean_i C_ii
         loss         = off_diagonal + diagonal
 
-    Its minimum over a batch of ``B <= d`` features is reached at mutually
-    orthogonal rows (forward-backward representations, Touati and Ollivier,
+    Up to the constant d/2 and the factor 1/2, the loss is the sample form of
+    |E[f f^T] - I|^2: the loss pushes the features' second moment towards the
+    identity. For features of fixed norm, such as features on the sphere, the
+    diagonal term is constant and the minimum over B <= d features is at
+    mutually orthogonal rows (forward-backward representations, Touati and
+    Ollivier,
     NeurIPS 2021; TD-JEPA's ``L_REG``, arXiv 2510.00739 Alg. 1;
     ``td_jepa@840a745``, ``agents/td_jepa/agent.py:265-270``).
     """

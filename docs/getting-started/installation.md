@@ -48,8 +48,7 @@ pip install "ajax-rl[cuda]"   # or, in a checkout: uv sync --extra cuda
 
 From the CUDA 12.9 runtime on, XLA records each step of a rollout as one
 CUDA graph. pip installs the newest runtime, and `uv.lock` holds 12.9. On
-the 12.6 runtime, the on-policy agents trained 8-19% slower on an L40S,
-from PQN to PPO ([the performance report](../../PERFORMANCE_REPORT.md)).
+the 12.6 runtime, the on-policy agents trained slower ([the performance report](../../PERFORMANCE_REPORT.md)).
 
 To keep a run on the CPU of a machine with a GPU, set `JAX_PLATFORMS=cpu`;
 `CUDA_VISIBLE_DEVICES=""` hides the GPU from CUDA as well:

@@ -67,10 +67,11 @@ end. Gymnasium's MuJoCo tasks also run in JAX, with the `gymnasium-mjx`
 extra: `SAC("mujoco:HalfCheetah-v5")`
 ([Environments](https://yannberthelot.github.io/Ajax/latest/guide/environments/#gymnasiums-mujoco-tasks-in-jax)).
 On an NVIDIA GPU, `mujoco:` and Playground tasks step MuJoCo Warp by
-default, which trained about five times faster than MJX's pure-JAX physics
-on an L40S; to keep pure JAX, build the environment with
-`build_env_from_id(env_id, n_envs=..., physics="jax")` and pass it to the
-agent with the same `n_envs`
+default, which is faster than MJX's pure-JAX physics on NVIDIA GPUs
+(measured figures are in the performance guide); to keep pure JAX, build the
+environment with `from ajax.environments.create import build_env_from_id` and
+`env, _ = build_env_from_id(env_id, n_envs=4, physics="jax")`, then pass it
+to the agent with the same count: `SAC(env, n_envs=4)`
 ([MuJoCo Warp on a GPU](https://yannberthelot.github.io/Ajax/latest/guide/environments/#mujoco-warp-on-a-gpu)).
 Any [Gymnasium](https://gymnasium.farama.org) environment runs too, with
 `PPO("gymnasium:CartPole-v1")`; it steps in Python, so training is slower
@@ -210,7 +211,7 @@ each method's paper and the agents that take it.
 <td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/differentiable-simulation/"><b>Differentiable simulation</b></a><br/>APG back-propagates the return through gymnax dynamics</td>
 </tr>
 <tr>
-<td valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/environments/"><b>Environments</b></a><br/>gymnax, Brax and MuJoCo Playground by id, many copies at once</td>
+<td valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/environments/"><b>Environments</b></a><br/>gymnax, Brax, MuJoCo Playground, Gymnasium's MuJoCo tasks, octax and any Gymnasium environment by id, many copies at once</td>
 <td valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/networks/"><b>Networks and the PID policy</b></a><br/>A CNN encoder; a PID controller as the actor</td>
 <td valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/logging/"><b>Logging</b></a><br/>Every evaluation as arrays; Weights &amp; Biases or TensorBoard</td>
 </tr>

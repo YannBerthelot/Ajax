@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -2356,6 +2356,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stopping-and-saving-a-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stopping and saving a run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#other-measurement-tools" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3207,6 +3218,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stopping-and-saving-a-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stopping and saving a run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#other-measurement-tools" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3403,6 +3425,15 @@ delta where it is known. <a href="https://github.com/YannBerthelot/Ajax/blob/mai
 the running log of optimisation attempts, the reverted ones included, with
 the tricks worth reusing. A new baseline replaces <code>agent_baseline.jsonl</code> and
 gets its own section, saying how it breaks with the one before.</p>
+<h2 id="stopping-and-saving-a-run">Stopping and saving a run<a class="headerlink" href="#stopping-and-saving-a-run" title="Permanent link">&para;</a></h2>
+<p>A run given <code>checkpoint_path</code> trains in pieces of about one second, so
+that a signal can stop it and save it before a reboot ends the process
+(<code>ajax/interrupt.py</code>). Each piece adds a fixed cost. Against 30-second
+pieces, on a server CPU, 1-second pieces cost 1.2% of training time on PPO
+CartPole and 0.5% on SAC Pendulum, and 0.2-second pieces cost 4.1% and
+3.6%: one second is the finest piece that stays under about 2%. On the
+same machine a 4 GB state saved in 0.9 s, or 2.1 s with fsync, well under
+the 45 s past which a save warns.</p>
 <h2 id="other-measurement-tools">Other measurement tools<a class="headerlink" href="#other-measurement-tools" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

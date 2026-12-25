@@ -1387,7 +1387,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3639,12 +3639,13 @@ or its most likely action. Adam keeps its state from one fit to the next.
 The network starts as the reference's (SB3's <code>ActorCriticPolicy</code>): hidden
 layers orthogonal with gain √2, the output layer with gain 0.01.</p>
 <p><code>fit=OnlineFit()</code> is an online learner instead. Once the replay holds a
-batch, each step makes one gradient step on a replay batch. The policy is
-deterministic, tanh-bounded for continuous actions, and acts with that
-action. The loss is the squared error between the policy's action and the
-expert's (both in <code>[-1, 1]</code>), or the cross-entropy of the expert's action
-for discrete actions. The paper's analysis holds for any no-regret online
-learner (Sec. 4), and an online fit costs one step per environment step,
+batch, each collection step (one step of all <code>n_envs</code> environments) makes
+one gradient step on a replay batch. The policy is deterministic,
+tanh-bounded for continuous actions, and acts with that action. The loss is
+the squared error between the policy's action and the expert's (both in
+<code>[-1, 1]</code>), or the cross-entropy of the expert's action for discrete actions.
+The paper's analysis holds for any no-regret online learner (Sec. 4), and an
+online fit costs one gradient step per collection step of all environments,
 where each <code>IterationFit</code> fit costs more as the replay grows.</p>
 <p>The default <code>beta</code> schedule is the reference code's. The paper prefers its
 parameter-free <code>beta_i = I(i = 1)</code>, which it reports "often performs best

@@ -1387,7 +1387,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3592,9 +3592,10 @@ its observations and never its rewards, so it has no
 <li><strong>TD-error scale.</strong> The critic minimises the squared TD error divided by
   <code>sqrt(max(var(r) + E[G^2] var(gamma), 1e-4))</code>, where <code>r</code> is the
   entropy-regularised reward, <code>gamma</code> the per-step discount (zero at a
-  termination) and <code>G</code> the returns of the episodes that terminated, as
-  the authors' <code>TDErrorScaler</code> does. The scale is 1 while that variance is
-  at most 0.01 and no episode has terminated; on a task without
+  termination) and <code>G</code> the soft return accumulated since the last
+  termination (it spans time-limited episodes, as the authors' <code>self.G</code>
+  does); this is the authors' <code>TDErrorScaler</code>. The scale is 1 while that
+  variance is at most 0.01 and no episode has terminated; on a task without
   terminations it follows the reward's variance alone. The statistics are
   updated after every step, warm-up included, and shared by all the
   environments.</li>

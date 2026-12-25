@@ -1387,7 +1387,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -4006,7 +4006,8 @@ discount of its own episode length. Training does no planning, and
 <code>n_timesteps</code> counts updates. Build the dataset from single-task runs with
 <code>export_episodes</code> (one run's replay), <code>concatenate_episodes</code> (several seeds of
 a task) and <code>pool_tasks</code>; <code>save_dataset</code> and <code>load_dataset</code> store it as an
-<code>.npz</code> file.</p>
+<code>.npz</code> file. <code>export_episodes</code> takes fixed-length (<code>episodic=False</code>) runs
+only.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># doc: skip (about five minutes on a CPU; tests/agents/TDMPC2/test_TDMPC2MultiTask.py covers this path)</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">TDMPC2</span><span class="p">,</span> <span class="n">TDMPC2MultiTask</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.agents.TDMPC2.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">export_episodes</span><span class="p">,</span> <span class="n">pool_tasks</span>
@@ -4041,7 +4042,7 @@ runs, not the paper's mt30 and mt80 data, so they validate the mechanisms
 rather than the paper's numbers (T17).</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <p>On a CPU, with <code>model_size=1</code> and every other setting at the paper's
-default, two seeds: Pendulum reaches -143 and -124 after 6,000 steps (a
+default, two seeds (a first check, not a benchmark): Pendulum reaches -143 and -124 after 6,000 steps (a
 random policy scores about -1,200), and Playground's CartpoleBalance
 (action repeat 2) reaches 810 and 854 after 10,000 steps, still improving
 (<a href="https://github.com/YannBerthelot/Ajax/blob/main/PERFORMANCE_REPORT.md">PERFORMANCE_REPORT.md</a>).
@@ -4130,6 +4131,9 @@ setup builds model_config (TDMPC2Config) from them.</p>
 <p>Continuous actions only. The env must be fixed-length and
 non-terminating (all DMC tasks): a termination raises ValueError after
 train, since the paper-era agent bootstraps through every episode end.
+Pass episodic=True to train on terminating tasks, for example
+TDMPC2.preset("MuJoCo", "mujoco:Hopper-v5", episodic=True); see
+docs/algorithms/tdmpc2.md (deviation T10).
 Observations and rewards are the env's raw values, as in the reference.
 The replay keeps min(buffer_size, total) env steps, total being the
 run's when a train call ends; every call sizes it again, so a run
@@ -4298,6 +4302,22 @@ fills the widths left None.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>dropout</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Dropout rate in each Q member's first layer.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.01</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>horizon</code>
             </td>
             <td>
@@ -4330,6 +4350,54 @@ fills the widths left None.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>consistency_coef</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Weight of the latent-consistency loss.</p>
+              </div>
+            </td>
+            <td>
+                  <code>20.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>reward_coef</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Weight of the reward loss.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>value_coef</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Weight of the value loss.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>learning_rate</code>
             </td>
             <td>
@@ -4358,6 +4426,22 @@ fills the widths left None.</p>
             </td>
             <td>
                   <code>0.3</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>grad_clip_norm</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Global gradient-norm clip of each update.</p>
+              </div>
+            </td>
+            <td>
+                  <code>20.0</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4406,6 +4490,54 @@ fills the widths left None.</p>
             </td>
             <td>
                   <code>0.0001</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>log_std_min</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Lower bound of the policy prior's log standard deviation.</p>
+              </div>
+            </td>
+            <td>
+                  <code>-10.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>log_std_max</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Upper bound of the policy prior's log standard deviation.</p>
+              </div>
+            </td>
+            <td>
+                  <code>2.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>batch_size</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Sub-trajectories of horizon + 1 rows per update.</p>
+              </div>
+            </td>
+            <td>
+                  <code>256</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4472,6 +4604,54 @@ T the episode length in agent steps.</p>
             </td>
             <td>
                   <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>discount_denom</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Divisor of T in the derived gamma (see gamma).</p>
+              </div>
+            </td>
+            <td>
+                  <code>5</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>discount_min</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Lower clip of the derived gamma.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.95</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>discount_max</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Upper clip of the derived gamma.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0.995</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -5284,6 +5464,16 @@ least the run length.</p>
                 <p>on a missing or extraneous <code>seed_index</code>, when no
 episode is complete, or when episodes were evicted (unless
 <code>allow_evicted</code>).</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>on an episodic=True run.</p>
               </div>
             </td>
           </tr>

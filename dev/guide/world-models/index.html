@@ -1522,7 +1522,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3333,11 +3333,15 @@ tasks, with a learned task embedding; it does not plan while training.</p>
 </ul>
 <p>What both share:</p>
 <ul>
-<li><strong>Flat observation vectors only, raw.</strong> Do not normalise observations or
-  rewards: the agents scale them themselves, as their papers do.</li>
+<li><strong>Vector observations, raw.</strong> TD-MPC2 takes flat (rank 1) vectors;
+  DreamerV3 also takes rank 2 observations, which it flattens. Images are
+  not supported yet. Do not normalise observations or rewards: the agents
+  scale them themselves, as their papers do.</li>
 <li><strong>gymnax, Brax and MuJoCo Playground environments</strong>, with actions in
   <code>[-1, 1]</code> mapped onto the environment's bounds, as in every Ajax agent
-  (<a href="../environments/#actions">Actions</a>).</li>
+  (<a href="../environments/#actions">Actions</a>). DreamerV3's page also lists
+  Gymnasium environments (<code>"gymnasium:"</code>); each algorithm page lists what
+  its agent takes.</li>
 <li><strong>Their papers' DeepMind Control protocol</strong>: <code>action_repeat=2</code> and
   <code>episode_length=1000</code> simulator steps.</li>
 <li><strong>Fresh episodes at each evaluation</strong>, as every agent
@@ -3373,11 +3377,9 @@ DreamerV3 run below took about five minutes and the TD-MPC2 run about two
 hyperparameter, and the multi-task pipeline (single-task runs, then
 <code>export_episodes</code> and <code>pool_tasks</code>, then <code>TDMPC2MultiTask</code>).</p>
 <h2 id="cost">Cost<a class="headerlink" href="#cost" title="Permanent link">&para;</a></h2>
-<p>Both are much heavier than the model-free agents. In the CPU learning
-checks recorded in <a href="https://github.com/YannBerthelot/Ajax/blob/main/PERFORMANCE_REPORT.md">PERFORMANCE_REPORT.md</a>, on a
-busy shared machine, TD-MPC2 at <code>model_size=1</code> took 45 minutes for 6,000
-Pendulum steps over two seeds, and DreamerV3 at <code>"1m"</code> 68 minutes for 20,000
-Pendulum rows. Plan on a GPU for anything beyond a check.</p>
+<p>Both are much heavier than the model-free agents, and both are slow on a
+CPU: plan on a GPU for anything beyond a smoke run. The CPU learning checks
+are recorded in <a href="https://github.com/YannBerthelot/Ajax/blob/main/PERFORMANCE_REPORT.md">PERFORMANCE_REPORT.md</a>.</p>
 <p>Memory grows with the replay, and seeds trained together multiply it:</p>
 <ul>
 <li><strong>DreamerV3</strong> stores about 8 KB per row at <code>"12m"</code> on a 24-dimensional
@@ -3407,7 +3409,7 @@ departs from the reference is listed, with its impact, in the
   transcriptions of the reference functions, and with fixtures recorded by
   running the pinned reference code itself.</li>
 <li><strong>End to end, DreamerV3.</strong> The reference code and Ajax were run on the same
-  CartPole protocol in three pre-registered rounds; the training statistics
+  CartPole protocol; the training statistics
   of the two agree within their seed ranges in most measurement windows
   (<a href="https://github.com/YannBerthelot/Ajax/blob/main/docs/world_models/reference_comparison/README.md">reference comparison</a>).</li>
 <li><strong>Against the published curves.</strong> The GPU validation's scripts, reference

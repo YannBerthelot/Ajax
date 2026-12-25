@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -8508,10 +8508,10 @@ squash or an expert. Stored on <code>env_args</code>.</p>
         <p>Absolute index of the first scan iteration when resuming.</p>
 <p><code>train</code> feeds it to the inner train function so a resumed run
 sees absolute iteration indices (see <code>build_resumable_train</code>).
-The default 0 restarts the indices at every <code>train</code> call (every
-existing agent; APG's per-stage cadence relies on it). Agents whose
-schedules are functions of the absolute tick override this to
-return their tick counter -- a host-side int, equal across seeds.</p>
+The default 0 restarts the indices at every train call; APG's
+per-stage cadence relies on this. Agents whose schedules follow the
+absolute tick (OwnReplayAgent) return their tick counter, a
+host-side int equal across seeds.</p>
 
 
     </div>
@@ -8532,8 +8532,7 @@ return their tick counter -- a host-side int, equal across seeds.</p>
     <div class="doc doc-contents ">
 
         <p>:meth:<code>resume_iteration_offset</code> as the train function's keyword.
-Only passed when non-zero: the default (0) keeps the call -- and the
-train functions that predate the offset -- unchanged.</p>
+Only passed when non-zero, so the default call is unchanged.</p>
 
 
     </div>
@@ -8604,9 +8603,9 @@ learning rates; ajax.agents.sweep). An extension's fields are set
 on a copy of it, in a stack of the member's own.</p>
 <p>The copy is not constructed again: a sweepable field is one no
 construction check reads, and a traced value could not be checked.
-Its fields are set past the rule that fixes them once built, which
-keeps what trains what the run config logs: a sweep logs each
-member's values in its own run config.</p>
+The fields are set with object.<strong>setattr</strong> because a built agent's
+fields are frozen; the run config still logs what trains, since
+each member logs its own values.</p>
 
 
     </div>
@@ -9010,10 +9009,9 @@ every run at once. Takes no <code>devices</code>.</p>
                 <p>for an agent updating every few steps (DQN's
 <code>train_frequency</code>), the steps between two updates are
 compiled one after another instead of as a loop: on a GPU
-they then run in one CUDA graph, about 1.2 times as fast
-for DQN on CartPole, but each call compiles longer (about
-16 s on an L40S). For long runs on a GPU; nothing changes
-on a CPU or on other agents.</p>
+they then run in one CUDA graph, faster per step but longer
+to compile (measurements in the performance guide). For long
+runs on a GPU; nothing changes on a CPU or on other agents.</p>
               </div>
             </td>
             <td>
@@ -9166,7 +9164,9 @@ arguments to <code>path</code>, for :meth:<code>load</code> to build both again
 this class. <code>arguments</code>: the constructor arguments the file could
 not store (objects: a prebuilt environment, extensions, an expert
 policy), passed again, and any to replace
-(:func:<code>ajax.checkpoint.load</code>).</p>
+(:func:<code>ajax.checkpoint.load</code>). train_options: train's options that
+shape the state or the update rule (APG's total_timesteps), passed
+to the 0-step train the restore runs (load_checkpoint).</p>
 
 
     </div>
@@ -9330,8 +9330,7 @@ configs it may override, the extensions bound to them, the horizon) is
 passed explicitly to init and update, where SB3 keeps it as attributes
 of the agent and PureJaxRL in closures inside its make_train. One agent
 then trains any number of runs, and a test calls init or update alone
-on agent.make_context(total_timesteps) (CLAUDE.md rule 7: passed in, never
-global).</p>
+on agent.make_context(total_timesteps) (passed in, never global).</p>
 
 
 
@@ -12107,8 +12106,8 @@ A copy, as before_env_steps's.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The agent as a tick's gradient steps before its last update it
-under gradient_steps_repeat "critic": policy_update_due and
+        <p>The agent as it runs the gradient steps of a tick before the
+last one under gradient_steps_repeat "critic": policy_update_due and
 temperature_update_due are the Python False, so its update steps
 the critics alone and keeps no actor step (one computed for the
 temperature, as SAC's, is dropped). A copy, as before_env_steps's.</p>
@@ -12472,10 +12471,10 @@ each env more steps than a window.</p>
 NI_LAYOUT, NI_MEMORY_WIDTH, NI_MEMORY_INITS, ni_initialisation, which
 the agent's actor_critic_args takes). They read the previous action and
 the previous reward, so a run with memory observes both: PreviousAction
-and PreviousReward join its extensions where it has none of them (owner,
-2026-11-13: on by default, as Ni et al.'s networks read them). The
-family names neither: reference_features and reference_layout do, and a
-subclass overrides the two together.</p>
+and PreviousReward join its extensions where it has none of them (on by
+default, as Ni et al.'s networks read them). The family names neither:
+reference_features and reference_layout do, and a subclass overrides
+the two together.</p>
 <p>Its batch_size counts rows without memory, windows with it; None is
 256 rows (each agent's reference's) or Ni et al.'s 64 windows. The
 window defaults are theirs too: 64 trained steps from a zero memory, no
@@ -13236,9 +13235,9 @@ refuses it).</p>
 
         <p>An agent whose iteration is its own (TrainLoop.train): it acts and
 learns its way, then the loop evaluates on its cadence, logs and
-resumes. UDRL collects a segment and fits its replay of segments
-(Schmidhuber, 2019); APG takes a gradient step through a differentiable
-rollout.</p>
+resumes. UDRL collects n_steps per env and fits its replay of the best
+whole episodes (Srivastava et al., 2019); APG takes a gradient step
+through a differentiable rollout.</p>
 <p>An agent writes init, iterate (applying the extensions' post_update
 where its order puts it), report (the training metrics an evaluation
 logs), evaluation_metrics and count_iteration_steps. It may take options per train
@@ -13894,9 +13893,11 @@ continues instead of restarting.</p>
     <div class="doc doc-contents ">
 
         <p>ActorCritic.train, then check_run at the tick the call ended at:
-a run this agent's mode cannot learn is refused once trained (T10).
-ActorCritic.train does not check, so a caller can still read what
-such a run learned, as the TD-MPC2 chain probe does.</p>
+a run this agent's mode cannot learn is refused once trained (for
+TD-MPC2, a paper-era run whose env terminated, or an episodic run
+that never updated). ActorCritic.train does not check, so a caller
+can still read what such a run learned, as
+tests/probing/world_models/test_tdmpc2_chain.py does.</p>
 
 
     </div>

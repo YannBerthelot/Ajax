@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -5114,11 +5114,12 @@ update it. The loop owns everything else, the same for every agent::</p>
             and one-shot pretraining
 resumed:    state = the checkpointed state
 iterate:    collect one step per env (off-policy) or a rollout (on-policy)
-            if timestep &gt;= learning_starts (on-policy: always):
+            if timestep &gt;= learning_starts and the tick reaches a
+            multiple of update_every (on-policy: always):
                 state, aux = update(state, experience)
                 apply the extensions&#39; post_update
             else:
-                aux = the update&#39;s metrics, filled with NaN
+                aux = the last update&#39;s metrics (NaN before the first)
             evaluate and log every log_frequency steps
 </code></pre></div>
 <p>An off-policy agent that acts, trains and evaluates its own way (the world
@@ -5141,8 +5142,9 @@ iterate:    state, aux = update(state, None)   # no environment step
 <p>The result is <code>train(key, index, initial_state, resume_from_state)</code>,
 which :meth:<code>ajax.agents.base.ActorCritic.train</code> vmaps over seeds. Without a
 logging config it is :func:<code>ajax.perf_utils.build_resumable_train</code>'s one
-jitted scan and returns <code>(state, None)</code>, the evaluation not even traced
-(tracing alone rebuilds the evaluation env). With one it evaluates every
+jitted scan and returns (state, None) with the evaluation not even traced
+(tracing alone rebuilds the evaluation env), or in chunks when a stop request
+(train's checkpoint_path) splits it. With one it evaluates every
 <code>log_frequency</code> steps, whether or not a backend (W&amp;B, TensorBoard) records
 the logs, and returns <code>(state, evaluations)</code>: every logged key's values at
 the evaluations, in order, padded to the most a call makes with -1 (integer
@@ -5802,9 +5804,9 @@ largest count, each seed's state frozen after its own.</p>
 (ajax.log.evaluate_and_log), the agent's family's agent_metrics and
 the extensions' eval metrics included; returns the state and the
 metrics (None without logging), only in the last fifth of training
-when the logging configuration says so. An agent storing normalised observations evaluates with
-them normalised by its running statistics, unless its own controller
-says how it acts.</p>
+when the logging configuration says so. An agent storing normalised
+observations evaluates with them normalised by its running
+statistics, unless its own controller says how it acts.</p>
 
 
     </div>
@@ -6195,7 +6197,7 @@ update. A state that has the slot keeps it.</p>
         <p>A state whose collector keeps the run's horizon <code>total_steps</code>,
 which a feature reading the training progress needs
 (:func:<code>ajax.controller.reads_progress</code>); a resumed run measures its
-progress against its own call's.</p>
+progress against the run's horizon too (TrainLoop.continued).</p>
 
 
     </div>
@@ -6354,8 +6356,7 @@ ticks to gate their updates.</p>
 critic_value_readers; actor_step; apply_gradients_clipped_together for two
 networks clipped together), the extensions' target and post-update phases,
 the gates (run_if, run_actor_if) and keys (derive_extensions_key) around
-them, which ajax.agents.loop re-exports, and the target critics' Polyak
-update (update_target_networks).</p>
+them, and the target critics' Polyak update (update_target_networks).</p>
 
 
 
@@ -6568,7 +6569,7 @@ condition holds (a policy delay, policy_update_start). Skipped,
 agent_state is unchanged and the metrics are those of the actor's last
 step that ran, which the state keeps (last_actor_metrics, whose slot
 the training loop gives it): a skipped update logs the last real step,
-not NaN or zeros (owner, 2026-10-24), and NaN, which the logger drops,
+not NaN or zeros, so curves show no gaps, and NaN, which the logger drops,
 before the first. Without a gate (condition the Python True) update
 runs as it is, its metrics kept only with keep: an agent that keeps
 them (keeps_actor_metrics) and whose gate is open at every update
@@ -6627,7 +6628,7 @@ logs the loss's value puts it in aux.</p>
 when a convolution in them runs per seed (min_multiply_adds a call,
 ajax.networks.convolution): batched, every layer's outputs would be
 stacked and split again for the next layer. On octax's network (one
-L40S, 2026-12-02) that took PPO at 50 seeds from 79k to 97k env steps/s
+L40S) that took PPO at 50 seeds from 79k to 97k env steps/s
 and PQN from 96k to 120k. Other gradients stay batched: one seed at a
 time, MinAtar's small network ran 29% (PPO) to 56% (PQN) slower.</p>
 
@@ -6965,10 +6966,11 @@ float32's range would give inf / inf, NaN.</p>
 
     <div class="doc doc-contents ">
 
-        <p>One Adam step of each network, their gradients first clipped together
-to one global norm (clip_global_norm), as ppo2's single optimiser and
-APO's reference code clip every parameter's gradient at once. Adam works
-per coordinate, so the two Adams act as one over the whole model.</p>
+        <p>One step of each network's optimiser, their gradients first clipped
+together to one global norm (clip_global_norm), as ppo2's single
+optimiser and APO's reference code clip every parameter's gradient at
+once. With Adam (PPO, APO), which works per coordinate, the two
+optimisers act as one over the whole model.</p>
 <p>Returns the stepped actor and critic, then each one's gradient norm
 before the clip.</p>
 
@@ -7836,11 +7838,10 @@ then <code>end</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Linear warmup to <code>peak_value</code> then cosine decay to <code>end_value</code>.</p>
-<p>An optax step schedule (<code>step -&gt; learning_rate</code>) usable as
-<code>OptimizerConfig.learning_rate</code>. The warmup-cosine profile is the
-one the in-context controller reference code trains with (Busetto et
-al. 2024, GPT-style: 5k warmup steps, decay to <code>peak / 10</code>).</p>
+        <p>Linear warmup from peak_value * init_value_fraction to peak_value,
+then cosine decay to peak_value * end_value_fraction.</p>
+<p>An optax step schedule (step -&gt; learning_rate) usable as
+OptimizerConfig.learning_rate.</p>
 <p><code>warmup_steps=0</code> gives pure cosine decay from <code>peak_value</code>.</p>
 
 

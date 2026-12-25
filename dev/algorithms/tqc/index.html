@@ -1594,7 +1594,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3905,8 +3905,9 @@ targets, and the temperature.</p>
     <div class="doc doc-contents ">
 
         <p>One update on a replay batch: the critics' step and the target
-update, then the actor's and the temperature's steps, each kept from
-its start.</p>
+update, then the actor's and the temperature's steps. The actor's step
+applies only from policy_update_start on, the temperature's only from
+alpha_update_start on.</p>
 <p>The actor step reads the critics from before their step, as the
 authors' code builds its actor loss before the critics' optimizer
 steps. Their code differentiates that loss after the step, and its

@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3976,6 +3976,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.pretrain.MCPretrain.rollout_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rollout_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.pretrain.MCPretrain.bind_to_agent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4109,6 +4120,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.pretrain.mc_rollout_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mc_rollout_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.pretrain.pretrain_critic_mc" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4146,17 +4168,6 @@
     <span class="md-ellipsis">
       
         pretrain_critic_bellman
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.extensions.pretrain.collect_and_store_expert_transitions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        collect_and_store_expert_transitions
       
     </span>
   </a>
@@ -7941,6 +7952,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.pretrain.MCPretrain.rollout_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rollout_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.pretrain.MCPretrain.bind_to_agent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8074,6 +8096,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.pretrain.mc_rollout_steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mc_rollout_steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.pretrain.pretrain_critic_mc" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8111,17 +8144,6 @@
     <span class="md-ellipsis">
       
         pretrain_critic_bellman
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ajax.extensions.pretrain.collect_and_store_expert_transitions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        collect_and_store_expert_transitions
       
     </span>
   </a>
@@ -10358,46 +10380,13 @@ phase, in list order.</p>
   own, derived from its name and occurrence (extension_key_names), so
   adding, removing or moving another extension changes none of its keys.
   Where its pretrain or post_update runs the agent's own steps, the stack
-  lends it a key off the agent's and takes the agent's back after.</li>
+  lends it a key off the agent's and takes the agent's back after. The
+  exception is action_noise_key, which receives the collector's step key,
+  so that the policy's sample stays the agent's.</li>
 </ul>
 <h4 id="ajax.extensions.base--phases">Phases<a class="headerlink" href="#ajax.extensions.base--phases" title="Permanent link">&para;</a></h4>
-<p><code>init_state</code>   build the extension's pytree state (once, on fresh init)
-<code>pretrain</code>     one-shot, before the training loop (MC/BC pre-training)
-<code>reward</code>       replace a rollout's rewards before the agent's targets read
-                 them (PPO)
-<code>on_target</code>    transform the TD / value target
-<code>critic_loss</code>  extra additive critic-loss term (summed over extensions)
-<code>critic_objective</code> the critics' regression loss in place of the agent's
-                 mean squared error (one extension of a stack at most), at
-                 its state as the previous update left it
-<code>actor_loss</code>   extra additive actor-loss term (summed over extensions)
-<code>action</code>       override the collection-time action (<code>None</code> = defer;
-                 the last non-None proposal in the stack wins)
-<code>eval_action</code>  override the evaluation-time action (same rule)
-<code>transform_action</code> make the executed action a function of the policy's
-                 and the expert's (residual RL), in collection, the
-                 losses and evaluation; the replay stores the executed one
-<code>actuate</code>      execute the chosen action through the expert (gain mode:
-                 it sets the expert's gains); the replay stores the chosen
-<code>post_update</code>  hook after the update step (φ-refresh, schedules, …)
-<code>eval_metrics</code> extra metrics, merged into the eval log
-<code>observe</code>      columns appended to every observation (an expert's action,
-                 the training progress), stored with it
-<code>choose_warmup_action</code> the actions of a warm-up step (ExpertWarmup's
-                 expert mix), uniform by default
-<code>choose_replay_action</code> the action a replay row stores (StorePolicyAction:
-                 the policy's), the executed one by default
-<code>track_memory</code> the agent's expert's memory after a step that executed
-                 another's action (BumplessTracking); its own step by default
-<code>network_settings</code> NetworkConfig fields it sets, read when the agent is
-                 built and when a train call binds the stack (GSDE's actor
-                 head); none by default
-<code>optimizer_settings</code> OptimizerConfig fields it sets per network ("actor",
-                 "critic"), read as <code>network_settings</code> is (a critic-only
-                 Adam eps, a rate_scales path); none by default
-<code>action_noise_key</code> the key a collection step's policy sample draws its
-                 noise with (GSDE: one key per exploration period); the
-                 collector's own by default</p>
+<p>The phases, their call sites and folds: PHASES below and
+docs/developer/extension-phases.md.</p>
 <p><code>on_target</code>, <code>critic_loss</code> and <code>actor_loss</code> may return <code>(value,
 metrics)</code> instead of their value: <code>metrics</code>, a dict of scalars named
 <code>&lt;extension&gt;/&lt;metric&gt;</code>, is logged with the update's own metrics (the last
@@ -10409,10 +10398,10 @@ extension's state after the update's target, which it learns from
 <h4 id="ajax.extensions.base--phase-batches">Phase batches<a class="headerlink" href="#ajax.extensions.base--phase-batches" title="Permanent link">&para;</a></h4>
 <p>The <code>batch</code> dict of a phase holds the keys :data:<code>COMMON_BATCH_KEYS</code>
 lists, on every agent that folds it, and those the agent declares in its
-<code>phase_batch_keys</code> (on the shared steps: their sets in
-<code>ajax.agents.loop</code>, <code>TARGET_KEYS</code> and the others). An extension raises
-on a key it needs and does not find, rather than return a no-op. <code>gamma</code> is <code>None</code> for an average-reward
-agent, <code>dones</code> is where the target cut the bootstrap and <code>targets</code> the
+<code>phase_batch_keys</code> (on the shared steps: TARGET_KEYS, CRITIC_LOSS_KEYS
+and the others in ajax.agents.update_steps). An extension raises on a key
+it needs and does not find, rather than return a no-op. <code>gamma</code> is
+<code>None</code> for an average-reward agent, <code>dones</code> is where the target cut the bootstrap and <code>targets</code> the
 target, held constant; the critic (DQN's and PQN's <code>q_state</code>) and the
 actor come at the differentiated parameters. The replay agents'
 <code>raw_observations</code> is None in a run without an expert, whose replay
@@ -11779,8 +11768,10 @@ whose run has <code>capabilities</code> and whose code folds <code>phases</code>
 common ones
 (:func:<code>~ajax.extensions.capabilities.check_capabilities</code>), or that call
 a stateful expert without its state (:func:<code>check_extension_experts</code>).</p>
-<p>Raises a <code>ValueError</code> naming every offending extension: one whose phase
-an agent never folds would otherwise be silently ignored. Agents call it
+<p>Raises a ValueError naming the offending extensions of the first failing
+check (missing capabilities, then unwired phases, then expert state): an
+extension whose phase an agent never folds would otherwise be silently
+ignored. Agents call it
 at construction (<code>ActorCritic.__init__</code>).</p>
 
 
@@ -11934,13 +11925,14 @@ their own.</p>
 <li>:class:<code>ImitationLoss</code>         — plain BC loss term towards the expert.</li>
 <li>:class:<code>ResidualPolicy</code>        — execute <code>clip(a_expert + scale·a_pi)</code>.</li>
 <li>:class:<code>ExpertGains</code>           — the action sets the expert's gains (gain mode).</li>
-<li>ExpertWarmup                  — the expert acts on a share of the warm-up steps.</li>
+<li>:class:<code>ExpertWarmup</code>          — the expert acts on a share of the warm-up steps.</li>
+<li>:class:<code>StorePolicyAction</code>     — the replay stores the policy's action, not the executed one.</li>
 <li>:class:<code>JSRLCurriculum</code>        — jump-start RL: the expert rolls in, the learner takes over.</li>
 <li>:class:<code>ExpertValueMetrics</code>    — the critic at the expert's actions, logged.</li>
 </ul>
 <p>Each extension carries only frozen config on <code>self</code>; the maths are the
-functions below. The expert is SAC's <code>expert_policy</code>: OnlineBC,
-ResidualPolicy and JSRLCurriculum read the expert action SAC computes.
+functions below. The expert is the agent's expert_policy: OnlineBC,
+ResidualPolicy and JSRLCurriculum read the expert action the agent computes.
 ImitationLoss holds its own expert, and reads the actions the agent stored
 when that expert is the agent's.</p>
 
@@ -11991,15 +11983,14 @@ when that expert is the agent's.</p>
 <p>A <code>bc_coef · w(s) · ||μ_θ(s) - a_expert||²</code> penalty
 (:func:<code>compute_online_bc_loss</code>) that decays to zero once the training
 fraction exceeds <code>critic_warmup_frac</code>. It reads the actor's mean
-action (<code>pi_mean</code>), the expert's action (<code>a_expert</code>, which SAC puts
+action (<code>pi_mean</code>), the expert's action (<code>a_expert</code>, which the agent puts
 in its actor-loss batch) and the observations from the batch, and the
 frozen expert critic phi<em> with its value range
 (<code>expert_critic_params</code>, <code>expert_v_min</code>, <code>expert_v_max</code>) and the
 critic phi</em> is applied with from the agent's state, which
 :class:<code>MCPretrain</code> fits (refused without it). The expert's action is
 the agent's <code>expert_policy</code>'s, so an agent without one refuses it
-(<code>requires</code> <code>agent_expert</code>); it raises on a batch without <code>a_expert</code> (an
-agent other than SAC). Until phi* exists the term is 0.</p>
+(<code>requires</code> <code>agent_expert</code>). Until phi* exists the term is 0.</p>
 
 
 
@@ -13107,7 +13098,8 @@ given, without a state (a stateful one is refused at construction,
 
         <p>The extension's expert's actions at raw_observations (a replayed
 batch's s', or the step collection acts on): the stored ones
-(reads_stored_expert_actions), else its call on the raw observations.</p>
+(reads_stored_expert_actions) where the batch has them, else its call
+on the raw observations.</p>
 
 
     </div>
@@ -13691,6 +13683,27 @@ rate schedule) also decays <code>φ*</code> while it fits the MC returns.
 <div class="doc doc-object doc-function">
 
 
+<h4 id="ajax.extensions.pretrain.MCPretrain.rollout_steps" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">rollout_steps</span>
+
+
+<a href="#ajax.extensions.pretrain.MCPretrain.rollout_steps" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">rollout_steps</span><span class="p">(</span><span class="n">n_envs</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The steps each of n_envs environments takes in the pretraining
+rollout (mc_rollout_steps).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="ajax.extensions.pretrain.MCPretrain.bind_to_agent" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">bind_to_agent</span>
 
@@ -14122,6 +14135,28 @@ DQN take it, every other agent refuses it when built.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.extensions.pretrain.mc_rollout_steps" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">mc_rollout_steps</span>
+
+
+<a href="#ajax.extensions.pretrain.mc_rollout_steps" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">mc_rollout_steps</span><span class="p">(</span><span class="n">n_mc_steps</span><span class="p">,</span> <span class="n">n_mc_episodes</span><span class="p">,</span> <span class="n">n_envs</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The steps each of n_envs environments takes in the Monte Carlo
+pretraining rollout, so that the envs together collect about
+n_mc_steps * n_mc_episodes transitions (at least one step each).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.extensions.pretrain.pretrain_critic_mc" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">pretrain_critic_mc</span>
 
@@ -14236,7 +14271,9 @@ Target network stays random and untouched.</p>
 <code>ext</code>'s expert gives the action at s' (extension_expert_actions).</p>
 <p>Target: r + γ * min_k Q_φ<em>(s′, π</em>(s′))  — φ* supervises its own bootstraps.
 Non-expert transitions are masked out, so the gradient comes only from
-(s, a_expert, r, s') rows where EDGE fired the expert action.</p>
+rows the replay flags is_expert (ExpertWarmup, ExpertPrefill, EDGE,
+JSRLCurriculum, ValueBox). A batch without such rows still applies the
+optimiser's weight decay, when the optimiser has one.</p>
 
 
     </div>
@@ -14268,34 +14305,6 @@ Non-expert transitions are masked out, so the gradient comes only from
         <p><code>n_steps</code> Bellman critic updates (the agent's <code>update_value_fn</code>)
 on replay batches, each followed by a target update at tau 5e-4.
 Returns the agent state and each update's critic loss.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="ajax.extensions.pretrain.collect_and_store_expert_transitions" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">collect_and_store_expert_transitions</span>
-
-
-<a href="#ajax.extensions.pretrain.collect_and_store_expert_transitions" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">collect_and_store_expert_transitions</span><span class="p">(</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">expert_policy</span><span class="p">,</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">env_args</span><span class="p">,</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">buffer</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">buffer_state</span><span class="p">,</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">rng</span><span class="p">,</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">n_steps</span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Collect n_steps expert steps per env (collect_prefill_transitions)
-and store them in the replay (store_expert_transitions).</p>
 
 
     </div>
@@ -16321,8 +16330,9 @@ lambda_{t+1} = lambda_min + clip((u_t - u_max) / (u_min - u_max), 0, 1)
 
 
 
-        <p>The weight's column on every observation, the blend executed, the RL
-action stored.</p>
+        <p>CHEQ appends its weight lambda_t to each observation, executes the
+blend of the expert's and the actor's actions, and stores the actor's
+action in the replay.</p>
 <p>The agent's expert is the control prior. Each observation carries lambda_t,
 raw, so the actor and the critics read it. A row stores the RL action a_RL,
 the uniform draw in the warm-up and the actor's sample after, and its next
@@ -16820,8 +16830,9 @@ anti-windup holds its integrator (four_tank's, while its pumps saturate).</p>
 with probability epsilon and the actor's mean otherwise; then the agent's
 own action. A uniform warm-up keeps its actions. The replay stores the
 action taken.</p>
-<p>The observation statistics hold where pretraining left them through those
-steps, to the one row each step counts before it acts. Frozen weights alone
+<p>The observation statistics stay where pretraining left them through those
+steps, including the row each step adds to them before it acts. Frozen
+weights alone
 are no frozen policy: the random actions reach states the clone's rollouts
 did not, and those rows would move the statistics the weights read.</p>
 
@@ -17381,7 +17392,7 @@ obs_value_index. What it follows is the actuator's report, the env's
 info["applied_action"], or the commanded action where the env gives none or
 no env is stepped (a deployed policy). A step the expert chose itself stays
 its own, its anti-windup with it, whatever the actuator made of it: that is
-the expert the study scores, and its discrepancy is not a takeover.</p>
+the expert being scored, and its discrepancy is not a takeover.</p>
 
 
 
@@ -17584,7 +17595,8 @@ from the collection's.</p>
 <p>gate selects the substitution rule (see the module docstring). The
 other fields:</p>
 <ul>
-<li>decay_frac: the value-gap gates decay to 0 over this fraction.</li>
+<li>decay_frac: the fixed and value-gap gates fade to 0 over this fraction
+  of the run; 0 keeps them on throughout.</li>
 <li>tau: the Boltzmann temperature on the value gap.</li>
 <li>fixed_prob: the substitution probability of the fixed gate.</li>
 <li>lcb_beta_init, lcb_beta_decay_k: the LCB pessimism schedule.</li>
@@ -18287,7 +18299,7 @@ expert's tube.</p>
 <p>Compared to <code>edge_lcb_gate</code> (softmax), this collapses the gate to
 a hard threshold while preserving the LCB scoring (mu - beta*sigma)
 so the (gating form, scoring rule) ablation can vary one axis at
-a time. Used by the <code>argmax_lcb</code> corner of the 2x2.</p>
+a time. EDGEExploration's gate "argmax_lcb" uses this function.</p>
 
 
     </div>
@@ -18373,9 +18385,8 @@ drawn on rng.</p>
 <p>Treat each candidate's Q as Gaussian(mu, (temperature * sigma)^2),
 draw one sample per side, pick whichever is larger. Equivalent to
 p(use_expert) = Phi((mu_e - mu_p) / (T * sqrt(sigma_e^2 + sigma_p^2)))
-in expectation, but stochastic per-step (which is what we want for
-exploration: the gate itself injects noise rather than deferring to a
-fixed rule).</p>
+in expectation, but stochastic per step: the gate itself injects
+exploration noise rather than deferring to a fixed rule.</p>
 <p>Symmetric: high uncertainty on either side widens the gate, never
 biasing it. Confident estimates dominate. With both sigmas → 0 we
 recover deterministic argmax.</p>
@@ -18384,8 +18395,9 @@ the Thompson outcome. Required when the expert dominates by many
 sigmas (Phi -&gt; 1 -&gt; Thompson never picks the policy -&gt; the critic
 never sees policy actions in its updates -&gt; Q for policy actions
 stays stale -&gt; the gate can never flip even if the policy improves).
-Set carefully on brittle envs: too high crashes the agent, too low
-starves the policy of evaluation data. ~0.001-0.05 is a sane range.</p>
+A higher floor hands more steps to the policy, and a brittle env may
+not survive those steps; a lower floor gives the critic fewer policy
+actions to evaluate.</p>
 
 
     </div>

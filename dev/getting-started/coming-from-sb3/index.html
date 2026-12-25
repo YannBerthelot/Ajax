@@ -1511,7 +1511,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3231,7 +3231,10 @@ images reach an MLP.</p>
 <p>Ajax implements each algorithm as its paper or its authors' code does, and
 keeps their defaults, which each <a href="../../algorithms/">algorithm page</a>
 cites. SB3 sets some of its own (here those of its 2.9.0 constructors), so
-the same call does not train the same thing in both libraries.</p>
+the same call does not train the same thing in both libraries. Below, ppo2
+is OpenAI Baselines' PPO, the code behind PPO's MuJoCo and Atari results,
+and CleanRL is the single-file implementation whose settings Ajax's DQN
+follows.</p>
 <table>
 <thead>
 <tr>
@@ -3340,7 +3343,7 @@ run split over several calls.</p>
 </tr>
 <tr>
 <td><code>learning_rate=3e-4</code></td>
-<td><code>actor_learning_rate=3e-4, critic_learning_rate=3e-4</code>, one per network, and <code>alpha_learning_rate</code> for SAC's temperature; DQN, PQN and CrossQ take one <code>learning_rate</code></td>
+<td><code>actor_learning_rate=3e-4, critic_learning_rate=3e-4</code>, one per network, and <code>alpha_learning_rate</code> for SAC's temperature; some agents differ: see <a href="../../guide/training/">Training an agent</a></td>
 <td><a href="../../algorithms/">Algorithms</a></td>
 </tr>
 <tr>

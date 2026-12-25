@@ -1387,7 +1387,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3906,12 +3906,6 @@ Adam and squared loss; on image observations (cnn_image_shape), Mnih et
 al.'s optimiser and Huber loss (optimizer_settings, default_td_loss),
 which the reference runs on Atari, where rewards are clipped to
 [-1, 1]: on CartPole's unclipped rewards that loss does not learn.</p>
-<p>Ajax counts the steps collected, CleanRL numbers them from 0
-(global_step): an update and a refresh of Ajax's at its 10,500th step
-are CleanRL's at global_step 10,500, its 10,501st. Ajax also updates
-and refreshes at step 10,000, where CleanRL waits for global_step &gt;
-learning_starts: learning_starts counts the steps collected before the
-first update (ReplayAgent).</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3982,8 +3976,9 @@ first update (ReplayAgent).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The target's refresh rate: 1 every target_update_interval
-updates is the hard refresh, below 1 every update a Polyak one.</p>
+                <p>The target's refresh rate, applied every
+target_update_interval updates: 1 is the hard copy; a Polyak
+average takes tau &lt; 1 and target_update_interval=1.</p>
               </div>
             </td>
             <td>
@@ -3999,11 +3994,9 @@ updates is the hard refresh, below 1 every update a Polyak one.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Updates between the target's refreshes.
-CleanRL refreshes every 500 env steps, after that step's
-update, so every 50 updates at train_frequency 10. The interval
-counts updates so that it keeps its meaning where no env step
-is taken (train_offline, a pretraining's updates).</p>
+                <p>Updates between the target's refreshes;
+counts updates, so it keeps its meaning offline and in
+pretraining.</p>
               </div>
             </td>
             <td>

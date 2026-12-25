@@ -1594,7 +1594,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3988,12 +3988,14 @@ targets, and the temperature.</p>
 
         <p>num_critic_updates critic and target steps, each on a fresh replay
 batch, then one actor step and one temperature step on the last
-batch (Chen et al., 2021, Algorithm 1), each kept from its start.</p>
+batch (Chen et al., 2021, Algorithm 1). The actor's step applies only
+from policy_update_start on, the temperature's only from
+alpha_update_start on.</p>
 <p>The actor step reads the critics from before the last critic step,
 as REDQ's official code, which computes the actor loss before the
-critics' optimizers step; Algorithm 1 reads them after. The critic and actor steps read
-read_temperature's temperature; the temperature step updates the
-learned one.</p>
+critics' optimizers step; Algorithm 1 reads them after. The critic
+and actor steps read read_temperature's temperature; the temperature
+step updates the learned one.</p>
 
 
     </div>

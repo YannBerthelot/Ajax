@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -6834,7 +6834,8 @@ pinned memory over PCIe, the same operations on the same values, so the
 stored rows are bitwise those of a device ring, and the device holds only
 the working set. Every op picks
 its side from the ring's own memory space, so a state restored onto the
-device still runs. DreamerV3's stored latents (<code>replay_on_host</code>) use these.</p>
+device still runs. The replay agents' replay_on_host rings (ajax.buffers.utils)
+and DreamerV3's stored latents use these.</p>
 
 
 
@@ -8000,7 +8001,9 @@ observation[t + 1])</code>, as ExORL's own loader and TD-JEPA's read it
 <p>The files sit in <code>&lt;domain&gt;/&lt;algorithm&gt;/buffer</code> once <code>rnd.zip</code> (say) is
 extracted. :func:<code>load</code> reads the first <code>n_episodes</code> in file-name order:
 TD-JEPA reads the first 5,000 of a directory listing, whose order is the
-file system's, so a run comparing the two gives both the same files.
+file system's and can differ from name order; a comparison with TD-JEPA's
+code should give both the same files, for example by sorting the listing on
+TD-JEPA's side too.
 :func:<code>relabel</code> computes a task's rewards from the recorded <code>physics</code>, for
 :func:<code>load</code> to train on that task (<code>ajax.environments.dmc</code>'s tasks).</p>
 

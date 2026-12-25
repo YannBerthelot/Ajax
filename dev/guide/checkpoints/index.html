@@ -1511,7 +1511,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3262,8 +3262,9 @@ the agent again:</p>
 <li><strong>What the file stores.</strong> The state, which <code>load_checkpoint</code> and
   <code>restore_into</code> read too, and the arguments that are plain values: ids,
   numbers, strings, architectures, a memory configuration.</li>
-<li><strong>What you pass again.</strong> An argument that is an object (a prebuilt
-  environment, extensions, an expert policy) is not stored: <code>load</code> refuses,
+<li><strong>What you pass again.</strong> An argument that is an object or a function (a
+  prebuilt environment, extensions, an expert policy, a learning-rate
+  schedule, a custom initialiser or loss) is not stored: <code>load</code> refuses,
   naming it, until you pass it again, as in
   <code>ajax.load(path, extensions=(...,))</code>. Any other argument given to <code>load</code>
   replaces the stored one.</li>
@@ -3340,7 +3341,7 @@ Logging backends file the resumed part under new run ids.</p>
 </tr>
 <tr>
 <td><code>checkpoint_exists(path)</code></td>
-<td>whether <code>path</code> holds a checkpoint</td>
+<td>whether a file exists at <code>path</code></td>
 </tr>
 </tbody>
 </table>
@@ -3476,6 +3477,26 @@ match bit for bit; those two PPO runs have not been repeated. On a GPU,
 <li>A state saved before a field that the new layout leaves empty existed:
   the field is restored empty. A missing field that holds data is a
   mismatch and still raises.</li>
+<li>A state saved before its class gained a field it lists in
+  <code>added_fields</code>: the field comes back as NaN, or -1 in an integer
+  field, since the run that saved the state never computed it.</li>
+<li>An APG state saved before its transformer memory cached keys and
+  values: its actor carry holds only the zero carry that rollouts start
+  from, so the agent's own carry replaces it.</li>
+<li>A replay saved with another observation rounding than the agent's
+  (<code>replay_obs_decimals</code>, <code>replay_obs_float16</code>, <code>replay_obs_clip</code>) is
+  refused; <code>restore_into(skeleton, path, replay_rounding_change=True)</code>
+  converts its observations to the agent's rounding.</li>
+<li>A transformer or mamba memory saved before the memory cores ended
+  with a final LayerNorm (<code>ln_f</code>) is refused; it restores into an agent
+  built with <code>memory=MemoryConfig(..., final_norm=False)</code>. An APG
+  Controller's parameters also map onto the new network with
+  <code>ajax.agents.APG.networks.controller_params_with_final_norm</code>, which
+  maps the parameters only, so the optimiser restarts.</li>
+<li>A PPO state whose actor computes its log-std from the observation (a
+  Dense head), PPO's default before it learned one log-std per action
+  dimension, is refused; it restores into an agent built with
+  <code>log_std_state_independent=False</code> and <code>log_std_init=-1.0</code>.</li>
 <li>An on-policy agent's state saved while its observation statistics
   lived in the environment's normaliser: they move to the collector (a
   gymnax run's statistics, one set per copy, merged into one), and a
@@ -3496,6 +3517,13 @@ match bit for bit; those two PPO runs have not been repeated. On a GPU,
   (checkpoint format 2): its collector's key restarts from one derived
   from the updates' key, since the one it held was an ancestor of the
   updates' key and would hand out keys they had already drawn.</li>
+<li>A state saved before environment resets were keyed by episode
+  (checkpoint format 3) holds no episode counters and is refused for an
+  agent whose environments key their resets: it restores into one built
+  with episode keys off (<code>build_env_from_id(env_id, ...,
+  episode_keys=False)</code>, or
+  <code>ajax.environments.create.with_episode_keys(env, on=False)</code> for an
+  environment you built).</li>
 </ul>
 </details>
 

@@ -1600,7 +1600,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3396,7 +3396,9 @@ hyperparameters, then <code>extensions=()</code>:</p>
 <p>The defaults are each paper's or its reference implementation's; the
 <a href="../../algorithms/">algorithm pages</a> list them and every deviation.
 Most agents take the arguments below. Some take one <code>learning_rate</code> instead
-of two (CrossQ, APG, DQN, PQN and the world models); DQN and PQN take one
+of two (CrossQ, APG, DQN, PQN and the world models); UDRL and DAgger take
+<code>actor_learning_rate</code> only; IQL adds <code>value_learning_rate</code>; FB and TD-JEPA
+take one rate per network (see their algorithm pages). DQN and PQN take one
 <code>architecture</code> for their Q-network, and CrossQ an <code>actor_width</code> and a
 <code>critic_width</code>.</p>
 <table>
@@ -3996,7 +3998,7 @@ else). APG returns its per-update metrics instead
 </tr>
 <tr>
 <td><code>n_logs</code></td>
-<td>the number of evaluations so far</td>
+<td>the number of <code>log_frequency</code> marks passed, evaluated or not (<code>evaluate_last_fifth_only</code> skips the evaluation but still advances it, which keeps the cadence)</td>
 </tr>
 <tr>
 <td><code>ext_state</code></td>
@@ -4142,13 +4144,16 @@ loop does the rest the same way for every agent:</p>
 <p>Collection, the <code>learning_starts</code> gate, the extensions, evaluation, logging
 and resuming then behave the same for every agent, and an extension written
 for one works on the others. The world models plug their planner or latent
-policy into the same loop, and UDRL its own iteration; APG and the offline
-TDMPC2MultiTask reuse the loop's pieces (the fresh state, the extensions,
-the evaluation) rather than the loop itself.</p>
-<p>The whole loop is one <code>jax.lax.scan</code> inside one <code>jax.jit</code>, vmapped over the
-seeds. Python runs once, to build the program; the CPU or GPU then runs the
-entire training, handing only the logs back to the
-<a href="../logging/#the-logging-worker">logging worker</a>.
+policy into the same loop, and UDRL and APG their own iteration
+(<code>TrainLoop.train</code>); only the offline TDMPC2MultiTask reuses the loop's
+pieces (the fresh state, the extensions, the evaluation) rather than the
+loop itself.</p>
+<p>A run without logging is one <code>jax.lax.scan</code> inside one <code>jax.jit</code>, vmapped
+over the seeds: Python runs once, to build the program, and the CPU or GPU
+then runs the entire training. A logging run trains in chunks, each a
+jitted scan, with an evaluation program between them that hands the logs to
+the <a href="../logging/#the-logging-worker">logging worker</a>
+(<a href="../../developer/architecture/">Architecture</a> gives the details).
 <a href="../../developer/architecture/">Architecture</a> describes the loop for
 contributors.</p>
 

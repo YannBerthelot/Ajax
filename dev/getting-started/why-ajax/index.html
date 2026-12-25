@@ -1539,7 +1539,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3527,7 +3527,8 @@ and steps its environments from Python.</p>
   focused on bug fixes and maintenance, with documentation, high code
   coverage and type hints, and its RL Baselines3 Zoo adds tuned
   hyperparameters, pre-trained agents and training scripts (<a href="https://github.com/DLR-RM/stable-baselines3">README</a>).
-  Ajax is younger, with no zoo or pre-trained agents.</li>
+  Ajax is younger, with no pre-trained agents; presets (<code>Agent.preset(task, env_id)</code>)
+  give the settings an agent's reference code tunes for a task.</li>
 <li><strong>Your observations are dictionaries.</strong> SB3 supports single-level <code>Dict</code>
   observation spaces (<a href="https://stable-baselines3.readthedocs.io/en/master/guide/algos.html">algorithms</a>); Ajax's networks read one
   flat vector, and flatten an image into one

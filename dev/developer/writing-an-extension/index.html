@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3580,7 +3580,7 @@ context it binds, its batches and replay fields;
 </tr>
 <tr>
 <td><code>pretrain_context</code> (class attribute)</td>
-<td>the <code>ExtensionContext</code> fields its <code>pretrain</code> reads (<code>env_args</code>, <code>update</code>, <code>buffer</code>)</td>
+<td>the <code>ExtensionContext</code> fields its <code>pretrain</code> reads (<code>env_args</code>, <code>update</code>, <code>buffer</code>, <code>seed_index</code>)</td>
 <td>refuses it when its loop does not fill one: its <code>pretrain_context</code> (<code>NotWired</code>)</td>
 </tr>
 <tr>
@@ -3761,7 +3761,9 @@ in the other phases. Adding, removing or moving another extension leaves an
 extension's keys as they were, and two extensions of one class get keys of
 their own. A <code>pretrain</code> or <code>post_update</code> running the agent's own steps,
 which draw on <code>agent_state.rng</code>, gets a key the stack lends off the agent's
-and hands back after, so no extension moves the agent's streams. For
+and hands back after, so no extension moves the agent's streams. The
+exception is <code>action_noise_key</code>, which receives the collector's step key, so
+that the policy's sample stays the agent's. For
 several draws in one phase, derive each key by a registered name
 (<code>ajax.random_keys.derive_key</code>) or by its index in a loop (<code>fold_index</code>),
 rather than split one key in a count an option can change.</p>

@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3795,6 +3795,22 @@ PyPI as <code>ajax-rl</code>.</p>
   trained in 4-tick pieces or shorter, each paying a piece's fixed cost: 0.5
   steps/s a run. A piece is now timed once its work is done, and grows back
   when it trains in under a quarter of its target.</li>
+<li><strong>Docs, docstrings and errors brought in line with the code.</strong> A review
+  of the whole library rewrote the docs, docstrings and comments that had
+  drifted from what the code does, and dropped one-machine timings from the
+  README and the installation page. No training numbers change.</li>
+<li>Clearer errors: an unknown Gymnasium MuJoCo id suggests its <code>mujoco:</code>
+    form; <code>ajax.compare.estimate</code> and the manifold embeddings name the
+    extra they need; DreamerV3 says it does not encode images yet; TD-MPC2
+    points terminating tasks at <code>episodic=True</code>; APG's <code>lr_schedule</code> error
+    names both accepted values.</li>
+<li>Three user-facing warnings now point at the caller's line.</li>
+<li>MC and Bellman pretraining no longer print debug lines during training.</li>
+<li>Removed <code>ajax.extensions.pretrain.collect_and_store_expert_transitions</code>,
+    which nothing called: call <code>collect_prefill_transitions</code>, then
+    <code>store_expert_transitions</code>.</li>
+<li>Removed the alias <code>sg</code> (for <code>jax.lax.stop_gradient</code>) from DreamerV3's
+    learner and world model modules.</li>
 </ul>
 <h2 id="090">0.9.0<a class="headerlink" href="#090" title="Permanent link">&para;</a></h2>
 <p>2026-12-19. What a user of 0.8.0 meets:</p>

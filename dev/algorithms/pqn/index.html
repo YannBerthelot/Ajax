@@ -1387,7 +1387,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3454,7 +3454,7 @@ configuration is a <a href="#presets">preset</a>.</p>
 <tr>
 <td><code>learning_rate_decay</code></td>
 <td><code>"linear"</code></td>
-<td>decay the rate linearly to ~0 over the run's gradient steps, as every purejaxql configuration does; <code>None</code> keeps it constant</td>
+<td>decay the rate linearly to ~0 over the run's gradient steps, as purejaxql's MinAtar and CartPole configurations do; <code>None</code> keeps it constant</td>
 </tr>
 <tr>
 <td><code>architecture</code></td>
@@ -3613,7 +3613,7 @@ its MinAtar configuration is the defaults.</p>
 </tr>
 <tr>
 <td>The rate decayed linearly to <code>1e-20</code> over the run's gradient steps (<code>LR_LINEAR_DECAY</code>)</td>
-<td><code>pqn_minatar.py:140-147</code>; every PQN configuration sets it</td>
+<td><code>pqn_minatar.py:140-147</code>; set in <code>pqn_minatar.yaml</code> and <code>pqn_cartpole.yaml</code>; <code>pqn_atari.yaml</code> sets it <code>False</code></td>
 </tr>
 <tr>
 <td>RAdam (epsilon <code>1e-8</code>) after a global gradient clip of 10 (<code>MAX_GRAD_NORM</code>)</td>
@@ -3820,7 +3820,8 @@ observations, which that config does not cover, the network is the
             <td>
               <div class="doc-md-description">
                 <p>"linear" makes the rate fall linearly to 1e-20
-over the run's gradient steps, as every reference config does;
+over the run's gradient steps, as the reference's MinAtar and
+CartPole configs do (its Atari config keeps the rate constant);
 None keeps it constant. A schedule given as learning_rate runs
 as given.</p>
               </div>

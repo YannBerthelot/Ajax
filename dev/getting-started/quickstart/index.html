@@ -1511,7 +1511,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3333,8 +3333,9 @@ calls, asked for with the <code>gymnasium:</code> prefix:</p>
 train one after another, and some features refuse it. Use it when your task
 has no JAX version: building one warns that it steps in Python and names the
 closest JAX tasks. <a href="../../guide/environments/#gymnasium-environments">Gymnasium environments</a>
-says what changes, and Gymnasium's MuJoCo tasks need the <code>gymnasium</code> extra
-(<a href="../installation/#extras">Installation</a>).</p>
+says what changes, and Gymnasium's MuJoCo tasks stepped in Python (<code>"gymnasium:HalfCheetah-v5"</code>)
+need the <code>gymnasium</code> extra; their JAX versions (<code>"mujoco:HalfCheetah-v5"</code>)
+need <code>gymnasium-mjx</code> (<a href="../installation/#extras">Installation</a>).</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <p><a href="../why-ajax/">Why Ajax</a> shows what else Ajax offers, and when another
 library fits better. If you know Stable-Baselines3,

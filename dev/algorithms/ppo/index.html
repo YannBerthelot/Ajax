@@ -1387,7 +1387,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3661,7 +3661,12 @@ is <code>inf</code>. <code>share_encoder</code>, <code>log_std_state_independent
 build the networks, so each value takes its own <code>train</code> call.</p>
 <p><code>squash</code>, <code>mean_kernel_init</code>, <code>num_resets_per_eval</code> and <code>num_evals</code>
 reproduce choices of Brax's PPO. They are off by default, as is
-<code>encoder_layer_norm</code> (a LayerNorm on the encoder's output).</p>
+<code>encoder_layer_norm</code> (a LayerNorm on the encoder's output).
+<code>num_evals</code> only spaces the forced resets: the run is cut into
+<code>num_evals - 1</code> equal parts, as Brax cuts training between its evaluations,
+and each part gets <code>num_resets_per_eval</code> resets of every environment. It does
+not set how many evaluations run (<code>LoggingConfig.log_frequency</code> does), and it
+has no effect while <code>num_resets_per_eval</code> is 0.</p>
 <h2 id="presets">Presets<a class="headerlink" href="#presets" title="Permanent link">&para;</a></h2>
 <p><code>PPO.preset("Atari", env_id)</code> takes ppo2's Atari configuration
 (<code>ppo2/defaults.py:15-22</code>; <a href="../../guide/training/#presets">Presets</a>): 8

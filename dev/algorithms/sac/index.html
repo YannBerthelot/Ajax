@@ -1622,7 +1622,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3434,8 +3434,8 @@ at <code>a1253bc</code>.</p>
 <h2 id="when-to-use-it">When to use it<a class="headerlink" href="#when-to-use-it" title="Permanent link">&para;</a></h2>
 <p>SAC is the default agent for continuous actions when environment steps are
 costly: it learns off-policy from a replay buffer and reuses each
-transition many times. It also runs more expert-guidance modules than any
-other agent. With many cheap parallel environments, <a href="../ppo/">PPO</a> learns
+transition many times. It also runs the expert-guidance extensions
+(<a href="../../guide/expert-guidance/">Expert guidance</a>). With many cheap parallel environments, <a href="../ppo/">PPO</a> learns
 from fresh rollouts instead; for a deterministic policy, see <a href="../td3/">TD3</a>.</p>
 <table>
 <thead>
@@ -4151,8 +4151,9 @@ targets, and the temperature.</p>
     <div class="doc doc-contents ">
 
         <p>num_critic_updates critic steps on one replay batch, then the
-actor's and the temperature's steps on it, each kept from its start,
-then the target critics' Polyak update.</p>
+actor's and the temperature's steps on it, then the target critics'
+Polyak update. The actor's step applies only from policy_update_start
+on, the temperature's only from alpha_update_start on.</p>
 
 
     </div>

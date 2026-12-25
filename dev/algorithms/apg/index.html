@@ -1387,7 +1387,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3509,7 +3509,7 @@ transition gradients and the reference-tracking wrapper.</p>
 </tr>
 <tr>
 <td>Resume and checkpoints</td>
-<td>yes; a run split by a checkpoint equals the run left whole</td>
+<td>yes; a resume restarts the optimiser by default (each call is a curriculum stage), and with <code>reset_optimizer_on_resume=False</code> a run split by a checkpoint equals the run left whole (<a href="../../guide/checkpoints/#things-to-know">Checkpoints</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -3532,7 +3532,9 @@ expose its gradients raises instead of training on zero gradients.</p>
 <p><code>train</code> returns <code>(state, aux)</code> whatever the logging. <code>aux</code> holds every
 update's <code>loss</code>, <code>matching_loss</code> (minus the mean closed-loop return),
 <code>m_rmse</code>, <code>grad_norm</code> (the gradient's global norm, before clipping) and
-<code>timestep</code>. With a <code>logging_config</code>, every <code>log_frequency</code> steps it also
+<code>timestep</code>. <code>m_rmse</code> is <code>sqrt(max(matching_loss, 0) / horizon)</code>: on a
+<code>ModelReferenceWrapper</code> task it is the tracking RMSE, on other tasks a
+rescaled cost, and it reads 0 where the mean return is positive. With a <code>logging_config</code>, every <code>log_frequency</code> steps it also
 evaluates the controller on <code>num_episode_test</code> systems, drawn afresh at
 each evaluation, and sends <code>Eval/episodic mean reward</code> and <code>Eval/m_rmse</code> to
 the logging backend. <code>aux.evaluations</code> then holds what each update logged,
@@ -3931,11 +3933,12 @@ module's program).</p>
 warmup_steps updates, then cosine decay to learning_rate *
 lr_end_fraction at the call's last update, for the parameters of
 two or more dimensions; the others keep learning_rate, as in the
-reference (see contextual_controller). When train keeps the
-optimiser (reset_optimizer_on_resume=False), a resumed call runs
-the schedule of the call that built it, the run's first or a
-checkpoint's skeleton: given that flag, that call decays to the
-run's last update, at its total_timesteps.</p>
+reference (see contextual_controller). By default each train
+call restarts the schedule over its own updates. With
+reset_optimizer_on_resume=False the optimiser is kept, and the
+first call (or the checkpoint skeleton's call) builds the
+schedule: pass that call reset_optimizer_on_resume=False and the
+run's total_timesteps, and the schedule spans the whole run.</p>
               </div>
             </td>
             <td>

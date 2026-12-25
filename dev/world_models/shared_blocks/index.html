@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -4818,7 +4818,7 @@
 <p>It also flags <strong>false friends</strong>: blocks that look shared but differ in a way that matters.</p>
 <p><strong>Status: the pre-implementation spec (M0), kept as the design record.</strong> The code follows <code>DESIGN.md</code> §3 (what was built, and where), §4.2-4.3 and <code>deviations.md</code>, which win where they differ from this file. The departures:
 - <strong>Names and layout:</strong> no <code>src/ajax/blocks/</code> package and none of the proposed <code>TwoHotSpec</code>, <code>twohot_*</code>, <code>PercentileScaleConfig</code> or <code>mppi_plan</code> APIs. The shared blocks are <code>ajax.distributional</code> (<code>symlog</code>, <code>symexp</code>, <code>TwoHot</code>), <code>ajax.normalizers</code> (<code>ReturnNormalizer</code>, <code>RunningScale</code>) and <code>ajax.networks.blocks</code> (<code>linear</code>, <code>NormedMLP</code>); the rest is agent-local.
-- <strong>B4:</strong> <code>NormedMLP(layers, units, act, norm, norm_eps, kernel_init, dropout)</code> has no output layer (compose it with <code>linear</code>) and no <code>dtype</code> (Ajax computes in f32, D4).
+- <strong>B4:</strong> <code>NormedMLP(layers, units, act, norm, norm_eps, kernel_init, dropout)</code> has no output layer (compose it with <code>linear</code>) and an optional compute <code>dtype</code> (parameters stay float32, D4).
 - <strong>B5:</strong> DreamerV3's initialiser is flax <code>variance_scaling</code> (<code>trunc_normal_fan_in</code>), not the literal 1.1368, so its draws match the reference's to 4.16e-5 relative, not exactly (D23); TD-MPC2's is the <code>"normal(0.02)"</code> initializer.
 - <strong>B1 test 4 and B9's dropout rows</strong> were wrong about the references: see the notes there.
 - <strong>B13, B14, B19:</strong> the planner (<code>agents/TDMPC2/planner.py</code>) takes its random draws as an explicit <code>PlanNoise</code> (<code>draw_plan_noise</code>), scans over the iterations and unrolls the H-step rollouts in Python, and draws the elite with <code>sample_elite</code>, the paper-era inverse CDF of one uniform (<code>np.random.choice</code>), not <code>jax.random.categorical</code> (<code>DESIGN.md</code> §4.3, <code>deviations.md</code> §2). There is no shared rollout helper: DreamerV3's observe and imagine steps are their own scans.</p>

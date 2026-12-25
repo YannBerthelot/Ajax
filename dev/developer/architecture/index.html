@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3622,7 +3622,7 @@ agent at once. The probes check it end to end: a planted fault that runs
 <p>Before <code>learning_starts</code>, the off-policy shape acts uniformly at random
 (until <code>uniform_steps</code> instead, when an agent's reference acts with its policy
 from the start, as TQC's does) and logs the update's metrics as NaN, which the
-logger drops. The on-policy shape passes <code>start</code> to the update so that a
+logger drops. The on-policy shape passes <code>agent_state_at_rollout_start</code> to the update so that a
 recurrent agent can replay its rollout from the memory carries it began
 with. PPO's update cuts its rollout by a <code>MinibatchScheme</code>
 (<code>agents/minibatch.py</code>), which also says where the advantages are computed.</p>
@@ -3823,9 +3823,12 @@ extension never shares randomness with the agent's own draws.</p>
   (<code>evaluation_keys</code>: the evaluation's timestep folded into <code>eval_rng</code>'s key
   for the training phase, then split: one key for the episodes, one for the
   extensions' metrics), the same per seed from one run to the next and apart
-  from training. <code>n_logs</code> counts the evaluations made: a resumed run carries
-  it on (<code>shared_counters</code>), and an agent's own <code>Evaluation</code> reads it to know
-  a tick logged.</li>
+  from training. In <code>evaluate_and_log</code>, <code>n_logs</code> counts the <code>log_frequency</code>
+  marks passed, evaluated or not (<code>evaluate_last_fifth_only</code> skips the
+  evaluation but still advances the count, which keeps the cadence); in
+  <code>maybe_eval_and_log</code> it advances only on an evaluation. A resumed run
+  carries <code>n_logs</code> on (<code>shared_counters</code>), and an agent's own <code>Evaluation</code>
+  reads it to know a tick logged.</li>
 <li><a href="https://github.com/YannBerthelot/Ajax/blob/main/src/ajax/evaluate.py"><code>evaluate.py</code></a> runs <strong>the episodes</strong>:
   <code>num_episode_test</code> episodes with the deterministic action, acting as the
   agent's <code>Controller</code> says (the observation features, residual RL, gain

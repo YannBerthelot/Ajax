@@ -1385,7 +1385,7 @@
   <span class="md-ellipsis">
     
   
-    TDJEPA
+    TD-JEPA
   
 
     
@@ -3381,6 +3381,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ajax.checkpoint.checkpoint_exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        checkpoint_exists
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4309,6 +4320,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ajax.checkpoint.checkpoint_exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        checkpoint_exists
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4871,15 +4893,18 @@ and each run (one per seed) logs them to the backends.</p>
 <details class="backends" open>
   <summary>the LoggingBackend objects every run logs to, such as</summary>
   <p>TensorBoardBackend(folder) and WandbBackend(project, group), or one
-of your own (see LoggingBackend); backends=() logs nowhere, and train
-still returns the evaluations. Not given, use_wandb (on unless set
-False) and use_tensorboard (off unless set True) name them, as
-before; given, setting either flag as well is refused.</p>
+of your own (see LoggingBackend). When backends is not given and
+neither flag below is set, each run writes TensorBoard files to
+folder/tensorboard/<run_id>/. Pass backends=() to keep the
+evaluations in memory only: train still returns them. The deprecated
+flags use_wandb (on unless set False, once either flag is set) and
+use_tensorboard (off unless set True) still name backends; with
+backends given, setting either flag is refused.</p>
 </details>        <p>config: stored with each run, with the agent's run configuration merged in.
 project_name, group_name: the W&amp;B project and group of use_wandb.
 run_name: the prefix of each run's name, "<run_name>_<run_id>".
 log_frequency: environment steps between evaluations.
-folder: where use_tensorboard writes, folder/tensorboard/<run_id>/ (the
+folder: where TensorBoard writes, folder/tensorboard/<run_id>/ (the
     working directory when None).
 evaluate_last_fifth_only: evaluate only in the last fifth of training,
     for hyperparameter searches that read the final scores; with
@@ -5541,16 +5566,17 @@ reward in the agent's units, normalised as in training: the units of
 its targets.</p>
 <p>Returns the mean return, entropy, average reward (<code>avg_reward_mode</code>),
 value bias (<code>value_estimate</code>), episode length and expert's return,
-each NaN without what it needs. The average reward is APO's reference's
-(:func:<code>_reward_rate</code>), on 10 envs of 1,000 steps whatever
-<code>num_episodes</code> is: these envs when there are 10, at no step more past
-their time limit, 10 more otherwise. The value bias is the mean over the
-evaluated steps of the critic's estimate (:class:<code>ValueEstimate</code>) minus
-the discounted return realised from the step, in the critic's units:
-the rewards normalised as in training (:func:<code>normalised_reward</code>) and
-scaled. A recurrent critic's memory is not run here: NaN then. A
-controller with choosers (step_environment) adds a seventh: the share of
-the evaluated steps they handed the expert.</p>
+each NaN without what it needs. The average reward follows APO's
+reference (_reward_rate) and always uses 10 envs for 1,000 steps each,
+whatever num_episodes is. With num_episodes=10 it reuses the evaluated
+envs, and steps them on past the evaluation when their time limit is
+shorter than 1,000 steps; otherwise it starts 10 new envs. The value
+bias is the mean over the evaluated steps of the critic's estimate
+(:class:<code>ValueEstimate</code>) minus the discounted return realised from the
+step, in the critic's units: the rewards normalised as in training
+(:func:<code>normalised_reward</code>) and scaled. A recurrent critic's memory is
+not run here: NaN then. A controller with choosers (step_environment)
+adds a seventh: the share of the evaluated steps they handed the expert.</p>
 
 
     </div>
@@ -5958,11 +5984,12 @@ and other leaves) while discarding non-data fields such as optax
 Those closures are rebuilt at load time by re-initializing a skeleton
 state from the same agent config; the loaded data is then grafted onto
 the skeleton via <code>flax.serialization.from_state_dict</code>.</p>
-<p>Typical resume flow (<code>resume</code> in tests/probing/runs.py runs it):
-    skeleton = agent.train(seed=seeds, n_timesteps=0)       # init only
+<p>Typical resume flow (docs/guide/checkpoints.md, Saving by hand; resume in
+tests/probing/runs.py runs it):
+    skeleton, _ = agent.train(seed=seeds, n_timesteps=0)       # init only
     if checkpoint_exists(path):
         skeleton = restore_into(skeleton, path)
-    final = agent.train(..., initial_state=skeleton, ...)
+    final, _ = agent.train(..., initial_state=skeleton, ...)
     save_checkpoint(final, path)</p>
 <p>load_checkpoint(agent, path) builds that skeleton itself, for as many seeds
 as the file holds. agent.save(state, path) also writes the agent's class and
@@ -6002,8 +6029,10 @@ its plain constructor arguments, from which load(path) builds the agent.</p>
     <div class="doc doc-contents ">
 
         <p>What agent.save records of <code>agent</code>: each constructor argument as
-the agent was given it (its run config), when it is plain; the others
-(a prebuilt environment, extensions, an expert policy) by name only.</p>
+the agent was given it (its run config), when it is plain. An argument
+that is an object or a function (a prebuilt environment, extensions, an
+expert policy, a learning-rate schedule, a custom initialiser or loss)
+is not stored: it is recorded by name only, to be passed again.</p>
 
 
     </div>
@@ -6127,14 +6156,36 @@ them, so the loaded state resumes as the run would have gone on.</p>
 <code>(agent, state)</code>.</p>
 <p>The agent is built from the recorded arguments, then the state is
 restored into it (:func:<code>load_checkpoint</code>, given <code>train_options</code>).
-<code>arguments</code> are constructor arguments: those the file could not store
-(objects: a prebuilt environment, extensions, an expert policy) must be
-passed again, and any other given here replaces the recorded one.
+<code>arguments</code> are constructor arguments. An argument that is an object
+or a function (a prebuilt environment, extensions, an expert policy, a
+learning-rate schedule, a custom initialiser or loss) is not stored, so
+it must be passed again; any other given here replaces the recorded one.
 <code>agent_class</code>: the class to build, which must be the one saved
 (<code>PPO.load(path)</code>); None: the class of that name exported by <code>ajax</code>.</p>
 <p>Raises <code>ValueError</code> on a file <code>save_checkpoint</code> wrote without an
 agent, on another class's file, and on an argument to pass again that
 is missing.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.checkpoint.checkpoint_exists" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">checkpoint_exists</span>
+
+
+<a href="#ajax.checkpoint.checkpoint_exists" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">checkpoint_exists</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether a file exists at path; its contents are checked only when it
+is restored.</p>
 
 
     </div>
@@ -6168,8 +6219,9 @@ and a later call resumes it (docs/guide/checkpoints.md).</p>
 chunks (:func:<code>ajax.perf_utils.build_chunked_train</code>), reads it after each
 piece. Pieces are cut inside the chunks, the ticks between two evaluations,
 to about :data:<code>PIECE_SECONDS</code> of training each, so that a stop and its
-save fit a reboot's grace (about 90 s on bob); the evaluations stay on
-their ticks. A second signal stops at once, as it would without Ajax.</p>
+save fit a reboot's grace (systemd waits 90 s by default); the evaluations
+stay on their ticks. A second signal stops at once, as it would without
+Ajax.</p>
 
 
 

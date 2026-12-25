@@ -183,8 +183,18 @@ def save_checkpoint(state: Any, path: str, agent: Any = None, call: Any = None) 
 
 
 def read_call(path: str) -> Any:
-    """The interrupted call's record save_checkpoint stored at path."""
+    """The interrupted call's record save_checkpoint stored at path.
+
+    Raises ValueError on a file that holds no interrupted call, such as one
+    agent.save wrote."""
     saved = _read(os.path.abspath(path))
+    if not isinstance(saved, dict) or CALL_KEY not in saved:
+        raise ValueError(
+            f"{path} holds no interrupted train call (agent.save or"
+            " save_checkpoint wrote it): load it with ajax.load or"
+            " load_checkpoint and pass the state as initial_state, or give"
+            " checkpoint_path a new file."
+        )
     return saved[CALL_KEY]
 
 

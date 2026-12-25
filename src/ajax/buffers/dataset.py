@@ -42,7 +42,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from ajax.buffers.utils import add_rows, row_schema, whole_rows
-from ajax.environments.interaction import collect_experience_from_expert_policy
+from ajax.environments.expert_collection import collect_experience_from_expert_policy
 from ajax.state import EnvironmentConfig
 
 #: Identifies :func:`save`'s file format (bump the version on any change of
@@ -78,26 +78,32 @@ class TransitionDataset:
     episode: np.ndarray = dataclasses.field(init=False)
 
     def __post_init__(self) -> None:
-        n, set_ = len(self.reward), object.__setattr__  # frozen
+        n, set_attribute = len(self.reward), object.__setattr__  # frozen
         defaults = {
             "is_expert": np.zeros(n),
             "a_expert": np.full(np.shape(self.action), np.nan),
         }
-        for f in FIELDS[:8]:
-            x = defaults[f] if getattr(self, f) is None else getattr(self, f)
-            set_(self, f, np.asarray(x, bool if f in _FLAGS else np.float32))
-            if len(getattr(self, f)) != n:
-                raise ValueError(f"{f} has {len(getattr(self, f))} rows, reward {n}")
-        o, a = self.obs.shape, self.action.shape
-        if self.next_obs.shape != o or self.a_expert.shape != a:
+        for field_name in FIELDS[:8]:
+            given = getattr(self, field_name)
+            values = defaults[field_name] if given is None else given
+            dtype = bool if field_name in _FLAGS else np.float32
+            set_attribute(self, field_name, np.asarray(values, dtype))
+            rows = len(getattr(self, field_name))
+            if rows != n:
+                raise ValueError(f"{field_name} has {rows} rows, reward {n}")
+        obs_shape, action_shape = self.obs.shape, self.action.shape
+        if self.next_obs.shape != obs_shape or self.a_expert.shape != action_shape:
             raise ValueError(
-                f"next_obs, a_expert must be shaped as obs {o}, action {a}"
+                f"next_obs, a_expert must be shaped as obs {obs_shape},"
+                f" action {action_shape}"
             )
         ends = self.terminated | self.truncated
         if n == 0 or not ends[-1]:
             raise ValueError("a dataset holds whole episodes: its last row ends one")
-        set_(self, "return_to_go", returns_to_go(self.reward, ends, self.gamma))
-        set_(self, "episode", np.cumsum(np.r_[0, ends[:-1]]).astype(np.int32))
+        set_attribute(
+            self, "return_to_go", returns_to_go(self.reward, ends, self.gamma)
+        )
+        set_attribute(self, "episode", np.cumsum(np.r_[0, ends[:-1]]).astype(np.int32))
 
     @property
     def n_episodes(self) -> int:
@@ -106,10 +112,10 @@ class TransitionDataset:
 
 def returns_to_go(reward: np.ndarray, ends: np.ndarray, gamma: float) -> np.ndarray:
     """``sum_k gamma^k reward[t + k]`` to the end of ``t``'s episode."""
-    out, g = np.zeros_like(reward), 0.0
+    out, running_return = np.zeros_like(reward), 0.0
     for t in range(len(reward) - 1, -1, -1):
-        g = reward[t] + gamma * g * (not ends[t])
-        out[t] = g
+        running_return = reward[t] + gamma * running_return * (not ends[t])
+        out[t] = running_return
     return out
 
 
@@ -121,9 +127,13 @@ def _whole_episodes(
     row or, if ``cut`` (its first episode may lack its start), from the row
     after its first episode end."""
     keep = []
-    for e in streams["terminated"] | streams["truncated"]:
-        (at,) = np.nonzero(e)
-        keep.append(slice(at[0] + 1 if cut else 0, at[-1] + 1) if len(at) else slice(0))
+    for episode_ends in streams["terminated"] | streams["truncated"]:
+        (end_rows,) = np.nonzero(episode_ends)
+        keep.append(
+            slice(end_rows[0] + 1 if cut else 0, end_rows[-1] + 1)
+            if len(end_rows)
+            else slice(0)
+        )
     rows = {
         f: np.concatenate([r[s] for r, s in zip(x, keep, strict=True)])
         for f, x in streams.items()
@@ -175,28 +185,32 @@ def export(
     ``raw_obs`` and ``raw_next_obs`` where it keeps them (else, after a
     termination, ``next_obs`` is the reset observation it stores)."""
     replay = state.collector_state.buffer_state
-    exp = {k: np.asarray(v) for k, v in whole_rows(replay).items()}
+    experience = {k: np.asarray(v) for k, v in whole_rows(replay).items()}
     index, full = np.asarray(replay.current_index), np.asarray(replay.is_full)
     if (index.ndim == 1) != (seed_index is not None):
         raise ValueError("pass seed_index exactly when the state has a seed axis")
     if seed_index is not None:
-        exp = {k: v[seed_index] for k, v in exp.items()}
+        experience = {k: v[seed_index] for k, v in experience.items()}
         index, full = index[seed_index], full[seed_index]
     rows, wrapped = int(index), bool(full)
     order = (
-        np.roll(np.arange(exp["obs"].shape[1]), -rows) if wrapped else np.arange(rows)
+        np.roll(np.arange(experience["obs"].shape[1]), -rows)
+        if wrapped
+        else np.arange(rows)
     )
-    flag = lambda k: exp[k][..., 0] > 0  # noqa: E731
-    no_expert = np.zeros(exp["reward"].shape[:-1], bool)
+    flag = lambda k: experience[k][..., 0] > 0  # noqa: E731
+    no_expert = np.zeros(experience["reward"].shape[:-1], bool)
     streams = {
-        "obs": exp.get("raw_obs", exp["obs"]),
-        "action": exp["action"],
-        "reward": exp["reward"][..., 0],
+        "obs": experience.get("raw_obs", experience["obs"]),
+        "action": experience["action"],
+        "reward": experience["reward"][..., 0],
         "terminated": flag("terminated"),
         "truncated": flag("truncated"),
-        "next_obs": exp.get("raw_next_obs", exp["next_obs"]),
-        "is_expert": flag("is_expert") if "is_expert" in exp else no_expert,
-        "a_expert": exp.get("a_expert", np.full_like(exp["action"], np.nan)),
+        "next_obs": experience.get("raw_next_obs", experience["next_obs"]),
+        "is_expert": flag("is_expert") if "is_expert" in experience else no_expert,
+        "a_expert": experience.get(
+            "a_expert", np.full_like(experience["action"], np.nan)
+        ),
     }
     return _whole_episodes(
         {f: x[:, order] for f, x in streams.items()}, gamma, env, wrapped
@@ -310,11 +324,11 @@ def load(path: str) -> TransitionDataset:
     """The dataset :func:`save` wrote to ``path``; raises ``ValueError`` on
     another format or version. ``return_to_go`` and ``episode`` are
     recomputed from the rows."""
-    with np.load(path, allow_pickle=False) as d:
-        meta = json.loads(str(d["meta"]))
+    with np.load(path, allow_pickle=False) as archive:
+        meta = json.loads(str(archive["meta"]))
         if (meta.get("format"), meta.get("version")) != (FORMAT, VERSION):
             raise ValueError(f"{path} is not a {FORMAT} v{VERSION} file")
-        rows = {k: d[k] for k in FIELDS[:8]}
+        rows = {k: archive[k] for k in FIELDS[:8]}
     return TransitionDataset(**rows, gamma=float(meta["gamma"]), env=str(meta["env"]))
 
 

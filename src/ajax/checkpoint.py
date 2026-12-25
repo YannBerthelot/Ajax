@@ -7,11 +7,12 @@ Those closures are rebuilt at load time by re-initializing a skeleton
 state from the same agent config; the loaded data is then grafted onto
 the skeleton via ``flax.serialization.from_state_dict``.
 
-Typical resume flow (``resume`` in tests/probing/runs.py runs it):
-    skeleton = agent.train(seed=seeds, n_timesteps=0)       # init only
+Typical resume flow (docs/guide/checkpoints.md, Saving by hand; resume in
+tests/probing/runs.py runs it):
+    skeleton, _ = agent.train(seed=seeds, n_timesteps=0)       # init only
     if checkpoint_exists(path):
         skeleton = restore_into(skeleton, path)
-    final = agent.train(..., initial_state=skeleton, ...)
+    final, _ = agent.train(..., initial_state=skeleton, ...)
     save_checkpoint(final, path)
 
 load_checkpoint(agent, path) builds that skeleton itself, for as many seeds
@@ -143,8 +144,10 @@ def _plain(value: Any) -> bool:
 
 def agent_record(agent: Any) -> dict:
     """What agent.save records of ``agent``: each constructor argument as
-    the agent was given it (its run config), when it is plain; the others
-    (a prebuilt environment, extensions, an expert policy) by name only."""
+    the agent was given it (its run config), when it is plain. An argument
+    that is an object or a function (a prebuilt environment, extensions, an
+    expert policy, a learning-rate schedule, a custom initialiser or loss)
+    is not stored: it is recorded by name only, to be passed again."""
     arguments, to_pass_again = {}, []
     for name in inspect.signature(type(agent)).parameters:
         value = agent.config.get(name, agent)  # agent: absent from the config
@@ -253,29 +256,37 @@ def load_checkpoint(agent: Any, path: str, **train_options: Any) -> Any:
     call: a run whose options shape its update rule (APG's learning-rate
     schedule over total_timesteps, its optimiser kept on resume) passes
     them, so the loaded state resumes as the run would have gone on."""
-    seeds = list(range(_saved_seeds(path)))
-    skeleton, _ = agent.train(seed=seeds, n_timesteps=0, **train_options)
-    return restore_into(skeleton, path)
+    _, rng_shape = _saved_header(path)
+    return _load_checkpoint(agent, path, rng_shape, **train_options)
 
 
-def _saved_seeds(path: str) -> int:
-    """How many seeds the state saved at path holds. A function of its own
-    so that what it reads is freed before the restore reads the file again:
-    a file of one pickle stream is read whole."""
-    saved = _read(os.path.abspath(path))
-    if not isinstance(saved, dict) or "rng" not in saved:
+def _load_checkpoint(
+    agent: Any, path: str, rng_shape: tuple | None, **train_options: Any
+) -> Any:
+    """load_checkpoint, given the shape of the saved keys that _saved_header
+    read from path (None: the file holds no agent state at its top), so that
+    load, which reads that header already, does not read the file again."""
+    if rng_shape is None:
         raise ValueError(
             f"{path} holds no agent state at its top (save_checkpoint(state,"
             " path) writes one): restore it with restore_into(skeleton, path)."
         )
-    return int(np.shape(saved["rng"])[0])
+    seeds = list(range(int(rng_shape[0])))
+    skeleton, _ = agent.train(seed=seeds, n_timesteps=0, **train_options)
+    return restore_into(skeleton, path)
 
 
-def _saved_agent(path: str) -> Any:
-    """The agent record saved at path (agent_record), or None; read in a
-    function of its own for the reason _saved_seeds gives."""
+def _saved_header(path: str) -> tuple[Any, tuple | None]:
+    """The agent record saved at path (agent_record), or None, and the shape
+    of the saved state's keys, whose first axis counts its seeds, or None
+    when the file holds no agent state at its top. A function of its own so
+    that what it reads is freed before the restore reads the file again: a
+    file of one pickle stream is read whole."""
     saved = _read(os.path.abspath(path))
-    return saved.get(AGENT_KEY) if isinstance(saved, dict) else None
+    if not isinstance(saved, dict):
+        return None, None
+    rng_shape = np.shape(saved["rng"]) if "rng" in saved else None
+    return saved.get(AGENT_KEY), rng_shape
 
 
 def load(
@@ -289,9 +300,10 @@ def load(
 
     The agent is built from the recorded arguments, then the state is
     restored into it (:func:`load_checkpoint`, given ``train_options``).
-    ``arguments`` are constructor arguments: those the file could not store
-    (objects: a prebuilt environment, extensions, an expert policy) must be
-    passed again, and any other given here replaces the recorded one.
+    ``arguments`` are constructor arguments. An argument that is an object
+    or a function (a prebuilt environment, extensions, an expert policy, a
+    learning-rate schedule, a custom initialiser or loss) is not stored, so
+    it must be passed again; any other given here replaces the recorded one.
     ``agent_class``: the class to build, which must be the one saved
     (``PPO.load(path)``); None: the class of that name exported by ``ajax``.
 
@@ -299,7 +311,7 @@ def load(
     agent, on another class's file, and on an argument to pass again that
     is missing.
     """
-    record = _saved_agent(path)
+    record, rng_shape = _saved_header(path)
     if record is None:
         raise ValueError(
             f"{path} records no agent (agent.save(state, path) writes one):"
@@ -326,7 +338,7 @@ def load(
             f" load(path, {missing[0]}=...)."
         )
     agent = agent_class(**{**record["arguments"], **arguments})
-    return agent, load_checkpoint(agent, path, **(train_options or {}))
+    return agent, _load_checkpoint(agent, path, rng_shape, **(train_options or {}))
 
 
 def _with_collection_stream(state: Any) -> Any:
@@ -937,7 +949,7 @@ def _with_agent_obs_stats(skeleton: Any, state_dict: Any) -> Any:
     statistics lived in its env's normaliser (before 2026-10-23) those
     statistics in its collector, where they live now: a gymnax env's sets,
     one per env, merged into one (the parallel variance of Chan, Golub and
-    LeVeque, 1979, cited from memory), a brax batch's rows, all the same,
+    LeVeque, 1979, Stanford report STAN-CS-79-773), a brax batch's rows, all the same,
     read once. The env state keeps its reward statistics, and a brax one
     its raw observation (its info's, else un-normalised from the saved
     statistics). The saved last observation stays as the env normalised
@@ -1071,4 +1083,6 @@ def _holds_key(state_dict: Any, name: str) -> bool:
 
 
 def checkpoint_exists(path: str) -> bool:
+    """Whether a file exists at path; its contents are checked only when it
+    is restored."""
     return os.path.isfile(os.path.abspath(path))

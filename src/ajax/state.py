@@ -268,7 +268,7 @@ class LoadedTrainState(TrainState):
     # static (start, stop) ranges. A replayed window starting from a zero
     # memory zeroes them at its first row, which then reads as an episode's
     # first, as Ni et al.'s windows start with a[0] = r[0] = 0
-    # (pomdp-baselines e7c19c3, policy_rnn.py:247-257).
+    # (pomdp-baselines, policy_rnn.py:247-257).
     previous_step_columns: tuple = struct.field(pytree_node=False, default=())
     # The network's running statistics (its BatchRenorm layers'
     # ``batch_stats`` collection), apart from the trained ``params``: the
@@ -537,7 +537,7 @@ class NetworkConfig(Replaceable):
         pytree_node=False, default=(0, 0)
     )
     # The input embedding's and the shortcuts' kernel init, as
-    # encoder_kernel_init is read; None: the encoder's.
+    # encoder_kernel_init is read; None: flax's lecun_normal with zero biases.
     embedding_kernel_init: Optional[str] = flax.struct.field(
         pytree_node=False, default=None
     )
@@ -561,10 +561,10 @@ class OptimizerConfig(Replaceable):
     max_grad_norm: Optional[float] = None
     beta_1: float = 0.9
     beta_2: float = 0.999
-    # Adam's epsilon for numerical stability. Default 1e-5, Ajax's own;
-    # brax/torch/optax default is 1e-8 and is the standard for PPO (Ajax
-    # PPO's ``adam_eps`` defaults to it). Larger eps makes Adam less
-    # aggressive on small gradients (e.g. log_std), slowing exploration
+    # Adam's epsilon for numerical stability. Default 1e-5, the value PPO's
+    # reference code (baselines, CleanRL) uses and Ajax PPO's adam_eps
+    # defaults to; optax and torch default to 1e-8. A larger eps makes Adam
+    # less aggressive on small gradients (e.g. log_std), slowing exploration
     # adaptation.
     eps: float = 1e-5
     # Decoupled weight decay (AdamW, Loshchilov & Hutter 2019), as optax.adamw

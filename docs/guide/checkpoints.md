@@ -53,8 +53,9 @@ state, _ = agent.train(seed=[0, 1], n_timesteps=2_048, initial_state=state)
 - **What the file stores.** The state, which `load_checkpoint` and
   `restore_into` read too, and the arguments that are plain values: ids,
   numbers, strings, architectures, a memory configuration.
-- **What you pass again.** An argument that is an object (a prebuilt
-  environment, extensions, an expert policy) is not stored: `load` refuses,
+- **What you pass again.** An argument that is an object or a function (a
+  prebuilt environment, extensions, an expert policy, a learning-rate
+  schedule, a custom initialiser or loss) is not stored: `load` refuses,
   naming it, until you pass it again, as in
   `ajax.load(path, extensions=(...,))`. Any other argument given to `load`
   replaces the stored one.
@@ -121,7 +122,7 @@ Logging backends file the resumed part under new run ids.
 | `save_checkpoint(state, path)` | writes the state's arrays and counters to `path`, atomically: a crash mid-write leaves the previous file intact |
 | `load_checkpoint(agent, path, **train_options)` | loads `path` into `agent`, an agent built with the same arguments: `restore_into` on a 0-step `train` call of as many seeds as the file holds, given `train_options` |
 | `restore_into(skeleton, path)` | loads `path` into `skeleton`, a fresh state of the same agent |
-| `checkpoint_exists(path)` | whether `path` holds a checkpoint |
+| `checkpoint_exists(path)` | whether a file exists at `path` |
 
 A checkpoint stores data only. The optimisers' update rules and the
 networks' functions are code, not data: they come from the skeleton, the
@@ -246,6 +247,26 @@ match bit for bit; those two PPO runs have not been repeated. On a GPU,
     - A state saved before a field that the new layout leaves empty existed:
       the field is restored empty. A missing field that holds data is a
       mismatch and still raises.
+    - A state saved before its class gained a field it lists in
+      `added_fields`: the field comes back as NaN, or -1 in an integer
+      field, since the run that saved the state never computed it.
+    - An APG state saved before its transformer memory cached keys and
+      values: its actor carry holds only the zero carry that rollouts start
+      from, so the agent's own carry replaces it.
+    - A replay saved with another observation rounding than the agent's
+      (`replay_obs_decimals`, `replay_obs_float16`, `replay_obs_clip`) is
+      refused; `restore_into(skeleton, path, replay_rounding_change=True)`
+      converts its observations to the agent's rounding.
+    - A transformer or mamba memory saved before the memory cores ended
+      with a final LayerNorm (`ln_f`) is refused; it restores into an agent
+      built with `memory=MemoryConfig(..., final_norm=False)`. An APG
+      Controller's parameters also map onto the new network with
+      `ajax.agents.APG.networks.controller_params_with_final_norm`, which
+      maps the parameters only, so the optimiser restarts.
+    - A PPO state whose actor computes its log-std from the observation (a
+      Dense head), PPO's default before it learned one log-std per action
+      dimension, is refused; it restores into an agent built with
+      `log_std_state_independent=False` and `log_std_init=-1.0`.
     - An on-policy agent's state saved while its observation statistics
       lived in the environment's normaliser: they move to the collector (a
       gymnax run's statistics, one set per copy, merged into one), and a
@@ -266,3 +287,10 @@ match bit for bit; those two PPO runs have not been repeated. On a GPU,
       (checkpoint format 2): its collector's key restarts from one derived
       from the updates' key, since the one it held was an ancestor of the
       updates' key and would hand out keys they had already drawn.
+    - A state saved before environment resets were keyed by episode
+      (checkpoint format 3) holds no episode counters and is refused for an
+      agent whose environments key their resets: it restores into one built
+      with episode keys off (`build_env_from_id(env_id, ...,
+      episode_keys=False)`, or
+      `ajax.environments.create.with_episode_keys(env, on=False)` for an
+      environment you built).

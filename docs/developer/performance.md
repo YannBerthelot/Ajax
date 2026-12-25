@@ -148,6 +148,17 @@ the running log of optimisation attempts, the reverted ones included, with
 the tricks worth reusing. A new baseline replaces `agent_baseline.jsonl` and
 gets its own section, saying how it breaks with the one before.
 
+## Stopping and saving a run
+
+A run given `checkpoint_path` trains in pieces of about one second, so
+that a signal can stop it and save it before a reboot ends the process
+(`ajax/interrupt.py`). Each piece adds a fixed cost. Against 30-second
+pieces, on a server CPU, 1-second pieces cost 1.2% of training time on PPO
+CartPole and 0.5% on SAC Pendulum, and 0.2-second pieces cost 4.1% and
+3.6%: one second is the finest piece that stays under about 2%. On the
+same machine a 4 GB state saved in 0.9 s, or 2.1 s with fsync, well under
+the 45 s past which a save warns.
+
 ## Other measurement tools
 
 | Script | What it measures |

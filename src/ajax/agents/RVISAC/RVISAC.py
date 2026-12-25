@@ -21,7 +21,7 @@ batch, in the order of the authors' code::
     actor <- argmin E[alpha log pi(a | s) - min_i Q_i(s, a)]
                                   update_actor, compute_soft_policy_loss (SAC's)
     alpha <- argmin alpha sg(-log pi(a | s) - H_target)
-                                     compute_alpha_temperature_loss (CrossQ's)
+                                 compute_alpha_temperature_loss (the authors')
     c <- max(0, c after an Adam step down -c (xi_reset - eps))  step_reset_cost
     Q_target, Q_reset_target <- tau Q + (1 - tau) Q_target
 

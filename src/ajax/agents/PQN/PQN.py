@@ -73,7 +73,8 @@ class PQN(PQNWiring):
     Args:
         learning_rate: The one Q-network's learning rate.
         learning_rate_decay: "linear" makes the rate fall linearly to 1e-20
-            over the run's gradient steps, as every reference config does;
+            over the run's gradient steps, as the reference's MinAtar and
+            CartPole configs do (its Atari config keeps the rate constant);
             None keeps it constant. A schedule given as learning_rate runs
             as given.
         architecture: The one Q-network's hidden layers.

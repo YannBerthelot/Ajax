@@ -17,8 +17,8 @@ at `a1253bc`.
 
 SAC is the default agent for continuous actions when environment steps are
 costly: it learns off-policy from a replay buffer and reuses each
-transition many times. It also runs more expert-guidance modules than any
-other agent. With many cheap parallel environments, [PPO](ppo.md) learns
+transition many times. It also runs the expert-guidance extensions
+([Expert guidance](../guide/expert-guidance.md)). With many cheap parallel environments, [PPO](ppo.md) learns
 from fresh rollouts instead; for a deterministic policy, see [TD3](td3.md).
 
 | Feature | SAC |

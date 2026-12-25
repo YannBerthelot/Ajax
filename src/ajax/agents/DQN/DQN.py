@@ -1,5 +1,6 @@
-"""Deep Q-Network (Mnih et al., 2015), as its reference code,
-google-deepmind/dqn, runs it, for discrete action spaces.
+"""Deep Q-Network (Mnih et al., 2015) for discrete action spaces, with
+CleanRL's dqn.py configuration on vector observations and Mnih et al.'s
+(google-deepmind/dqn) on images.
 
 One iteration on the replay family's loop (ReplayAgent): each env takes an
 epsilon-greedy step on the greedy Q-network (DQN.choose_behaviour), uniform
@@ -9,13 +10,14 @@ below::
 
     y = scale r + gamma (1 - d) max_a' Q_target(s', a')        compute_dqn_td_target
         Double DQN: Q_target(s', argmax_a' Q(s', a'))    compute_double_dqn_td_target
-    one centred-RMSProp step of Q down Huber_1(Q(s, a) - y)
+    one optimiser step of Q down the TD loss (Adam + squared error on vectors,
+    centred RMSProp + Huber_1 on images)
                                          (critics.q_gradient_step, DQN.update_q_network)
     every target_update_interval-th update:
         Q_target <- tau Q + (1 - tau) Q_target
 
 A hard refresh is tau=1 every target_update_interval updates (the
-paper's), a Polyak one tau<1 every update. The Q-network lives in
+paper's); a Polyak average is tau<1 with target_update_interval=1. The Q-network lives in
 agent_state.actor_state, which the shared evaluation reads (the greedy
 policy, argmax_a Q); critic_state mirrors it at init and is never stepped.
 
@@ -76,24 +78,16 @@ class DQN(DQNWiring):
     which the reference runs on Atari, where rewards are clipped to
     [-1, 1]: on CartPole's unclipped rewards that loss does not learn.
 
-    Ajax counts the steps collected, CleanRL numbers them from 0
-    (global_step): an update and a refresh of Ajax's at its 10,500th step
-    are CleanRL's at global_step 10,500, its 10,501st. Ajax also updates
-    and refreshes at step 10,000, where CleanRL waits for global_step >
-    learning_starts: learning_starts counts the steps collected before the
-    first update (ReplayAgent).
-
     Args:
         learning_rate: The one Q-network's learning rate.
         architecture: The one Q-network's hidden layers.
         train_frequency: Env steps between updating ticks.
-        tau: The target's refresh rate: 1 every target_update_interval
-            updates is the hard refresh, below 1 every update a Polyak one.
-        target_update_interval: Updates between the target's refreshes.
-            CleanRL refreshes every 500 env steps, after that step's
-            update, so every 50 updates at train_frequency 10. The interval
-            counts updates so that it keeps its meaning where no env step
-            is taken (train_offline, a pretraining's updates).
+        tau: The target's refresh rate, applied every
+            target_update_interval updates: 1 is the hard copy; a Polyak
+            average takes tau < 1 and target_update_interval=1.
+        target_update_interval: Updates between the target's refreshes;
+            counts updates, so it keeps its meaning offline and in
+            pretraining.
         reward_scale: Multiplies the rewards in the target.
         n_gradient_steps: The updates per updating tick, once
             learning_starts is reached.

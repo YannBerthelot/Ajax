@@ -35,6 +35,12 @@ PyPI as `ajax-rl`.
   Hopper runs on Warp: 15 min) trained one tick and saved, over and over.
   The timer now starts after a call's first piece, and that piece no longer
   sets the piece length.
+- **Fixed: a resumed packed run saving after one piece.** A packed run
+  resuming from a save traces its training once without running it, to
+  find the leaves its seeds share. That trace carried the call's stop, which
+  started its save timer there, so every resumed call saved after its first
+  real piece: 250 packed SAC Hopper runs saving hourly trained one tick an
+  hour. The trace now runs without the stop.
 - **Fixed: packed runs saving checkpoints trained in tiny pieces.** Packed
   runs train under `jax.vmap`, where waiting on a value returns at once, so
   `train(checkpoint_path=...)` timed each piece by its dispatch and picked

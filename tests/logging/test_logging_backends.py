@@ -63,10 +63,10 @@ class RecordingBackend:
         self._write("close")
 
 
-def train_sac(backends: tuple) -> tuple[dict, list[str]]:
+def train_sac(backends: tuple, run_name: str | None = "run") -> tuple[dict, list[str]]:
     """A tiny two-seed SAC run logging to backends: its evaluations and run ids."""
     make, n_timesteps, every = AGENTS["SAC"]
-    logging = LoggingConfig(run_name="run", log_frequency=every, backends=backends)
+    logging = LoggingConfig(run_name=run_name, log_frequency=every, backends=backends)
     run_ids: list[str] = []
     _, evaluations = make().train(
         seed=SEEDS,
@@ -134,6 +134,15 @@ def test_a_custom_backend_receives_every_evaluation_of_each_run(
         got = [as_seen(c) for c in calls if c.get("run_id") == run_id]
         assert got == expected
     assert not os.path.exists(wandb_calls)  # W&B was not named
+
+
+def test_a_run_without_a_run_name_is_named_by_its_id_alone(tmp_path: Any) -> None:
+    """Bug: with run_name left at None, each run was named "None_<run id>"."""
+    path = str(tmp_path / "calls.jsonl")
+    _, run_ids = train_sac((RecordingBackend(path),), run_name=None)
+
+    opened = [c for c in fake_wandb.read_calls(path) if c["call"] == "open"]
+    assert sorted(c["name"] for c in opened) == sorted(run_ids)
 
 
 def test_a_backend_the_worker_cannot_read_stops_neither_the_others_nor_train(

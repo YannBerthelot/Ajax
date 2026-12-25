@@ -44,12 +44,11 @@ def warmup_cosine_schedule(
     end_value_fraction: float = 0.1,
     init_value_fraction: float = 0.0,
 ) -> Callable[[int], float]:
-    """Linear warmup to ``peak_value`` then cosine decay to ``end_value``.
+    """Linear warmup from peak_value * init_value_fraction to peak_value,
+    then cosine decay to peak_value * end_value_fraction.
 
-    An optax step schedule (``step -> learning_rate``) usable as
-    ``OptimizerConfig.learning_rate``. The warmup-cosine profile is the
-    one the in-context controller reference code trains with (Busetto et
-    al. 2024, GPT-style: 5k warmup steps, decay to ``peak / 10``).
+    An optax step schedule (step -> learning_rate) usable as
+    OptimizerConfig.learning_rate.
 
     ``warmup_steps=0`` gives pure cosine decay from ``peak_value``.
     """

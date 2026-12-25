@@ -50,6 +50,9 @@ class PIDHeadConfig:
     use_p: bool = True
     use_i: bool = True
     use_d: bool = True
+    # Identity at initialisation (K_P=1, K_I=K_D=0): the reference's all-ones
+    # gains trained worse under a tanh-bounded action; docs/algorithms/apg.md
+    # gives the runs.
     kp_init: float = 1.0
     ki_init: float = 0.0
     kd_init: float = 0.0

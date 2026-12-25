@@ -107,6 +107,11 @@ build the networks, so each value takes its own `train` call.
 `squash`, `mean_kernel_init`, `num_resets_per_eval` and `num_evals`
 reproduce choices of Brax's PPO. They are off by default, as is
 `encoder_layer_norm` (a LayerNorm on the encoder's output).
+`num_evals` only spaces the forced resets: the run is cut into
+`num_evals - 1` equal parts, as Brax cuts training between its evaluations,
+and each part gets `num_resets_per_eval` resets of every environment. It does
+not set how many evaluations run (`LoggingConfig.log_frequency` does), and it
+has no effect while `num_resets_per_eval` is 0.
 
 ## Presets
 

@@ -59,6 +59,12 @@ class PPOWiring(
     #: Playground envs already start every episode from a fresh state unless
     #: built with fresh_reset=False.
     num_resets_per_eval: int = 0
+    #: brax's num_evals, read only to space the forced resets above: the run
+    #: is cut into num_evals - 1 equal parts, as brax cuts training between
+    #: its evaluations, and each part gets num_resets_per_eval resets. The
+    #: field does not set how many evaluations run (LoggingConfig's
+    #: log_frequency does), and it has no effect while num_resets_per_eval
+    #: is 0.
     num_evals: int = 1
 
     # -- Declarations: what the framework and the extensions read ------------

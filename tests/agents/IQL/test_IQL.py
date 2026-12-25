@@ -151,8 +151,8 @@ def test_the_online_cosine_reaches_zero_at_the_actors_last_optimiser_step(
     horizon of one step per tick froze the actor halfway under
     gradient_steps=2 and never neared 0 under train_frequency=4 or a late
     policy_update_start; under learning_starts it missed the update of the
-    tick that reaches learning_starts. The run's own Adam counter gives the steps taken,
-    N: the rate is still positive at step N - 1 and 0 at step N."""
+    tick that reaches learning_starts. The run's own Adam counter gives the
+    steps taken, N: the rate is still positive at step N - 1 and 0 at step N."""
     agent = IQL(
         "Pendulum-v1", batch_size=8, actor_architecture=("8", "relu"), **options
     )
@@ -163,6 +163,7 @@ def test_the_online_cosine_reaches_zero_at_the_actors_last_optimiser_step(
     steps = int(np.max([np.max(count) for _, count in counts]))
     context = agent.make_context(16)[1]
     rate = agent.with_decayed_actor_rate(context).actor_optimizer_args.learning_rate
+    assert callable(rate)
     assert float(rate(steps - 1)) > 0.0
     assert float(rate(steps)) == pytest.approx(0.0, abs=1e-12)
 

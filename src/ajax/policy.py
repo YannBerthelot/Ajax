@@ -33,8 +33,8 @@ from ajax.utils import REWARD_CLIP, online_normalize
 
 
 def normalised_reward(x: jax.Array, norm_info: Optional[Any]) -> jax.Array:
-    """``x``, a reward in the env's units, in the agent's: divided by the
-    scale the training env's reward normaliser holds (``norm_info.reward``,
+    """x, a reward in the env's units, in the agent's: divided by the
+    scale the training env's reward normaliser holds (norm_info.reward,
     frozen) and clipped, as collection does each reward; unchanged without
     one."""
     stats = getattr(norm_info, "reward", None)
@@ -60,8 +60,8 @@ def get_deterministic_action_and_entropy_fn(actor_state, recurrent, continuous):
 
     In recurrent mode the hidden state is an explicit input/output so the
     eval loop can thread it through its carry (the live carry on
-    ``actor_state`` belongs to the training envs and has the wrong batch
-    size here). Non-recurrent mode passes ``hidden`` through untouched.
+    actor_state belongs to the training envs and has the wrong batch
+    size here). Non-recurrent mode passes hidden through untouched.
     """
 
     def fn(

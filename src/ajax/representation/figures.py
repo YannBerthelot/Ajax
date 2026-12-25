@@ -1,4 +1,4 @@
-"""A run's figures, drawn with matplotlib (the ``manifolds`` extra)."""
+"""A run's figures, drawn with matplotlib (the manifolds extra)."""
 
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def manifold_figure(
 ) -> None:
     """One layer's states through training, on an Aligned UMAP: the whole run
     coloured by probe, by value, where the agent has a critic, and by
-    ``colourings`` (per state, name to values), then six of its probes."""
+    colourings (per state, name to values), then six of its probes."""
     activations = run_data.load_layer(directory, layer, seed)
     steps = run_data.load_steps(directory, seed)
     values = run_data.load_values(directory, seed)
@@ -229,7 +229,7 @@ def weights_figure(
 
 
 def plot_across_seeds(axis: Any, steps: Any, seeds: np.ndarray, colour: str) -> None:
-    """Each seed thin, their mean thick; ``seeds`` is ``(n_seeds, n_points)``."""
+    """Each seed thin, their mean thick; seeds is (n_seeds, n_points)."""
     axis.plot(np.transpose(steps), seeds.T, color=colour, linewidth=1, alpha=0.3)
     mean_steps = steps if np.ndim(steps) == 1 else steps[0]
     # Masked rather than nanmean: the first probe's CKA is NaN on every seed.
@@ -240,7 +240,7 @@ def plot_across_seeds(axis: Any, steps: Any, seeds: np.ndarray, colour: str) -> 
 def metrics_figure(directory: str | os.PathLike, path: Path) -> None:
     """Every layer's metrics against env steps, one panel per metric and
     layer. The return above, when the run kept its evaluations
-    (:func:`ajax.representation.run_data.save_evaluations`), on an axis of
+    (ajax.representation.run_data.save_evaluations), on an axis of
     its own: two scales on one axis would make their crossings look like a
     fact."""
     from matplotlib.ticker import FuncFormatter, MaxNLocator

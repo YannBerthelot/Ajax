@@ -1,11 +1,11 @@
 """Checkpoint save/restore for Ajax agents.
 
-Serializes the pytree *data* of a ``BaseAgentState`` (arrays, counters,
+Serializes the pytree *data* of a BaseAgentState (arrays, counters,
 and other leaves) while discarding non-data fields such as optax
-``GradientTransformation`` closures and flax ``apply_fn`` callables.
+GradientTransformation closures and flax apply_fn callables.
 Those closures are rebuilt at load time by re-initializing a skeleton
 state from the same agent config; the loaded data is then grafted onto
-the skeleton via ``flax.serialization.from_state_dict``.
+the skeleton via flax.serialization.from_state_dict.
 
 Typical resume flow (docs/guide/checkpoints.md, Saving by hand; resume in
 tests/probing/runs.py runs it):
@@ -143,7 +143,7 @@ def _plain(value: Any) -> bool:
 
 
 def agent_record(agent: Any) -> dict:
-    """What agent.save records of ``agent``: each constructor argument as
+    """What agent.save records of agent: each constructor argument as
     the agent was given it (its run config), when it is plain. An argument
     that is an object or a function (a prebuilt environment, extensions, an
     expert policy, a learning-rate schedule, a custom initialiser or loss)
@@ -165,10 +165,10 @@ def agent_record(agent: Any) -> dict:
 
 
 def save_checkpoint(state: Any, path: str, agent: Any = None, call: Any = None) -> None:
-    """Save the pytree data of ``state`` to ``path``. Atomic write. With
-    ``agent``, its record too (:func:`agent_record`), which :func:`load`
-    builds the agent from; with ``call``, an interrupted call's record
-    (:func:`read_call`)."""
+    """Save the pytree data of state to path. Atomic write. With
+    agent, its record too (agent_record), which load
+    builds the agent from; with call, an interrupted call's record
+    (read_call)."""
     path = os.path.abspath(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     host_state = _to_host_numpy(state)
@@ -189,11 +189,11 @@ def read_call(path: str) -> Any:
 
 
 def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False) -> Any:
-    """Load ``path`` and graft its data onto ``skeleton``.
+    """Load path and graft its data onto skeleton.
 
-    ``skeleton`` is a freshly-initialized agent state with the same
+    skeleton is a freshly-initialized agent state with the same
     structure as the saved one. The optimizer transformations and apply
-    functions come from ``skeleton``; only the pytree data (params,
+    functions come from skeleton; only the pytree data (params,
     optimizer mu/nu/count, buffer arrays, rngs, counters) is replaced.
     A replay restores only into the observation rounding it was saved with
     (ReplayAgent.replay_obs_decimals), so that runs storing rounded and
@@ -295,19 +295,20 @@ def load(
     train_options: Any = None,
     **arguments: Any,
 ) -> tuple[Any, Any]:
-    """The agent and the state that ``agent.save(state, path)`` wrote, as
-    ``(agent, state)``.
+    """The agent and the state that agent.save(state, path) wrote, as
+    (agent, state).
 
     The agent is built from the recorded arguments, then the state is
-    restored into it (:func:`load_checkpoint`, given ``train_options``).
-    ``arguments`` are constructor arguments. An argument that is an object
-    or a function (a prebuilt environment, extensions, an expert policy, a
-    learning-rate schedule, a custom initialiser or loss) is not stored, so
-    it must be passed again; any other given here replaces the recorded one.
-    ``agent_class``: the class to build, which must be the one saved
-    (``PPO.load(path)``); None: the class of that name exported by ``ajax``.
+    restored into it (load_checkpoint, given train_options).
+    The keyword arguments (arguments) are constructor arguments. An argument
+    that is an object or a function (a prebuilt environment, extensions, an
+    expert policy, a learning-rate schedule, a custom initialiser or loss) is
+    not stored, so it must be passed again; any other given here replaces the
+    recorded one.
+    agent_class: the class to build, which must be the one saved
+    (PPO.load(path)); None: the class of that name exported by ajax.
 
-    Raises ``ValueError`` on a file ``save_checkpoint`` wrote without an
+    Raises ValueError on a file save_checkpoint wrote without an
     agent, on another class's file, and on an argument to pass again that
     is missing.
     """
@@ -397,8 +398,8 @@ _REPLAY_SUCCESSORS = {"next_obs": "obs", "raw_next_obs": "raw_obs"}
 
 
 def _with_replay_next_obs(skeleton: Any, state_dict: Any) -> Any:
-    """Give a replay buffer saved before it stored ``next_obs`` (or
-    ``raw_next_obs``) that field, rebuilt as each row's successor: the
+    """Give a replay buffer saved before it stored next_obs (or
+    raw_next_obs) that field, rebuilt as each row's successor: the
     observation its replay read then (the reset one, not the final one, at
     a time limit).
 
@@ -430,7 +431,7 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
     (ajax.buffers.successors): its boolean observations packed 8 cells to a
     byte where the skeleton packs them, and, where the skeleton stores each
     observation once, the rows saved with their next_obs (or, from before
-    that, without it: each row's successor, as ``_with_replay_next_obs``)
+    that, without it: each row's successor, as the next-observation shim does)
     with the next observations that are not the next row's kept as final
     observations, oldest first, the newest pending. The rows read back the
     same observations.
@@ -625,7 +626,7 @@ def _saved_obs_normalised(saved_agent: dict) -> bool:
 
 def _with_new_empty_fields(skeleton: Any, saved: Any) -> Any:
     """Give a checkpoint saved before a field was added the fields its
-    skeleton holds empty, at any depth: None, as ``Transition.raw_next_obs``
+    skeleton holds empty, at any depth: None, as Transition.raw_next_obs
     in every rollout the collector and the last-rollout placeholder hold,
     or a mapping holding nothing, as the entry in ext_state of a stateless
     extension appended to a stack the checkpoint was saved without (SAC's
@@ -634,8 +635,8 @@ def _with_new_empty_fields(skeleton: Any, saved: Any) -> Any:
     mismatched checkpoint still fails. The count of non-finite steps comes
     from the skeleton too, at 0: the run that saved it never counted.
 
-    Expand-then-contract shim (CLAUDE.md, refactoring rule 10), as
-    ``_with_replay_next_obs``.
+    Expand-then-contract shim (CLAUDE.md, refactoring rule 10), as the
+    next-observation replay shim.
     """
     if not isinstance(skeleton, dict) or not isinstance(saved, dict):
         return saved
@@ -664,13 +665,13 @@ def _took_a_joint_clip(skeleton: Any) -> bool:
 
 def _without_removed_fields(skeleton: Any, saved: Any) -> Any:
     """Drop the saved fields a state class deleted and lists in its
-    ``removed_fields`` (a ``ClassVar[frozenset[str]]``), at any depth, so a
+    removed_fields (a ClassVar[frozenset[str]]), at any depth, so a
     checkpoint saved with them restores. Flax refuses a field its class
     lacks; a field the class does not list still fails, so a checkpoint of
     another agent or layout stays a mismatch.
 
     Expand-then-contract shim (CLAUDE.md, refactoring rule 10): a class
-    drops a name from ``removed_fields`` once no checkpoint holding that
+    drops a name from removed_fields once no checkpoint holding that
     field remains.
     """
     if not isinstance(saved, dict):
@@ -686,7 +687,7 @@ def _without_removed_fields(skeleton: Any, saved: Any) -> Any:
 
 def _with_added_fields(skeleton: Any, saved: Any) -> Any:
     """Give a checkpoint saved before a state class gained the fields it
-    lists in ``added_fields`` (a ``ClassVar[frozenset[str]]``) those fields,
+    lists in added_fields (a ClassVar[frozenset[str]]) those fields,
     at any depth, in the skeleton's structure, as NaN (-1 in integer
     leaves, as ajax.log.unevaluated): the run that saved it never computed
     them. A field the skeleton holds as None stays for
@@ -694,7 +695,7 @@ def _with_added_fields(skeleton: Any, saved: Any) -> Any:
     fails, so a checkpoint of another agent or layout stays a mismatch.
 
     Expand-then-contract shim (CLAUDE.md, refactoring rule 10): a class
-    drops a name from ``added_fields`` once no checkpoint without that
+    drops a name from added_fields once no checkpoint without that
     field remains.
     """
     if not isinstance(saved, dict):
@@ -719,14 +720,14 @@ def _never_computed(leaf: Any) -> np.ndarray:
 
 
 def _children(node: Any) -> Iterator[tuple[str, Any]]:
-    """``node``'s children by their keys in its state dict: jax's key paths
+    """node's children by their keys in its state dict: jax's key paths
     name a class's or NamedTuple's field, a dict's key and a list's or
     tuple's index as flax's state dict does."""
     children, _ = jax.tree_util.tree_flatten_with_path(
         node, is_leaf=lambda child: child is not node
     )
     for path, child in children:
-        if path:  # empty when ``node`` is itself a leaf
+        if path:  # empty when node is itself a leaf
             yield jax.tree_util.keystr(path, simple=True), child
 
 
@@ -755,7 +756,7 @@ def _with_flat_moments(skeleton: Any, saved: Any) -> Any:
 
 
 def _joined_moments(skeleton: Any, saved: Any, params: Any) -> Any:
-    """``saved`` with every moment held per array where ``skeleton`` holds
+    """saved with every moment held per array where skeleton holds
     one vector joined into that vector (_with_flat_moments)."""
     if isinstance(skeleton, dict) and isinstance(saved, dict):
         return {
@@ -825,9 +826,9 @@ def _without_own_gradient_clip(skeleton: Any, saved: Any) -> Any:
 
 
 def _behind_a_clip(new: Any, old: Any, params: Any = None) -> bool:
-    """Whether ``old`` is ``new``'s layout chained after a clip's empty
-    state; a moment held per array in ``old`` stands for one vector in
-    ``new`` when it nests the keys of ``params`` (_with_flat_moments)."""
+    """Whether old is new's layout chained after a clip's empty
+    state; a moment held per array in old stands for one vector in
+    new when it nests the keys of params (_with_flat_moments)."""
     if not isinstance(old, dict) or old.keys() != {"0", "1"}:
         return False
     empty = isinstance(old["0"], dict) and not old["0"]
@@ -835,8 +836,8 @@ def _behind_a_clip(new: Any, old: Any, params: Any = None) -> bool:
 
 
 def _same_keys(new: Any, old: Any, params: Any = None) -> bool:
-    """Whether two state dicts nest the same keys, a leaf of ``new``
-    matching a dict of ``old`` nesting the keys of ``params``, when given."""
+    """Whether two state dicts nest the same keys, a leaf of new
+    matching a dict of old nesting the keys of params, when given."""
     if params is not None and not isinstance(new, dict) and isinstance(old, dict):
         return _same_keys(params, old)
     if not isinstance(new, dict) or not isinstance(old, dict):
@@ -848,14 +849,14 @@ def _same_keys(new: Any, old: Any, params: Any = None) -> bool:
 
 def _check_memory_final_norm(skeleton: Any, saved: Any) -> None:
     """Refuse, saying how to restore it, a checkpoint whose transformer or
-    mamba memory core lacks the final LayerNorm (``ln_f``) of the network
+    mamba memory core lacks the final LayerNorm (ln_f) of the network
     restoring it, or has one that network lacks: flax reports a missing key
     without its cause and drops an extra one silently, and the norm with it.
-    A checkpoint saved before the cores ended with ``ln_f`` restores into
-    the network it was trained with (``final_norm=False``).
+    A checkpoint saved before the cores ended with ln_f restores into
+    the network it was trained with (final_norm=False).
 
     Expand-then-contract (CLAUDE.md, refactoring rule 10): delete this
-    check with ``MemoryConfig.final_norm`` once no such checkpoint remains.
+    check with MemoryConfig.final_norm once no such checkpoint remains.
     """
     if not isinstance(skeleton, dict) or not isinstance(saved, dict):
         return
@@ -887,14 +888,14 @@ def _with_carry_template(skeleton: Any, saved: Any) -> Any:
     skeleton's: an APG checkpoint saved before its transformer memory cached
     keys and values held each layer's inputs and validity flags, where the
     skeleton holds keys, values and flags. A state class whose actor carry
-    is only the zero carry its rollouts start from (``actor_carry_is_template``,
-    a ``ClassVar[bool]``: APG) has nothing in it to restore, so the
+    is only the zero carry its rollouts start from (actor_carry_is_template,
+    a ClassVar[bool]: APG) has nothing in it to restore, so the
     skeleton's template is the right one; any other actor carry is live
     state and still has to match.
 
     Expand-then-contract shim (CLAUDE.md, refactoring rule 10): delete it
-    once no APG checkpoint with a transformer memory saved before
-    2026-11-12 remains.
+    once no APG checkpoint saved with the older transformer memory
+    layout remains.
     """
     if not getattr(skeleton, "actor_carry_is_template", False):
         return saved
@@ -910,8 +911,8 @@ def _with_carry_template(skeleton: Any, saved: Any) -> Any:
 def _check_log_std_head(skeleton: Any, saved: Any) -> None:
     """Refuse, saying how to restore it, a checkpoint whose actor has the
     other log-std head than the network restoring it: a Dense layer over the
-    features (``log_std``) or one parameter per action dimension
-    (``log_std_param``). flax reports the missing head without its cause and
+    features (log_std) or one parameter per action dimension
+    (log_std_param). flax reports the missing head without its cause and
     drops the extra one silently. PPO's checkpoints saved before it learned
     the parameter, as its reference code does, hold the Dense head.
 
@@ -946,7 +947,7 @@ def _check_log_std_head(skeleton: Any, saved: Any) -> None:
 
 def _with_agent_obs_stats(skeleton: Any, state_dict: Any) -> Any:
     """Give an on-policy agent's checkpoint saved while its observation
-    statistics lived in its env's normaliser (before 2026-10-23) those
+    statistics lived in its env's normaliser (an earlier layout) those
     statistics in its collector, where they live now: a gymnax env's sets,
     one per env, merged into one (the parallel variance of Chan, Golub and
     LeVeque, 1979, Stanford report STAN-CS-79-773), a brax batch's rows, all the same,
@@ -955,8 +956,8 @@ def _with_agent_obs_stats(skeleton: Any, state_dict: Any) -> Any:
     statistics). The saved last observation stays as the env normalised
     it: one step acts on it.
 
-    Expand-then-contract shim (CLAUDE.md, refactoring rule 10), as
-    ``_with_replay_next_obs``.
+    Expand-then-contract shim (CLAUDE.md, refactoring rule 10), as the
+    next-observation replay shim.
     """
     from ajax.utils import online_denormalize
     from ajax.wrappers import RAW_OBS_KEY

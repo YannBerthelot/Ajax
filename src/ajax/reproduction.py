@@ -1,9 +1,9 @@
 """The reference comparisons' published data (docs/reproduction/index.md).
 
 Every run of the reproduction protocol, Ajax's and the reference
-implementations', as tables: ``runs`` has one row per seed and evaluation,
-``batches`` each batch's speed and manifest, ``summary`` each comparison's
-verdict. Needs the ``reproduction`` extra (``pip install "ajax-rl[reproduction]"``).
+implementations', as tables: runs has one row per seed and evaluation,
+batches each batch's speed and manifest, summary each comparison's
+verdict. Needs the reproduction extra (pip install "ajax-rl[reproduction]").
 """
 
 import pathlib
@@ -13,12 +13,12 @@ TABLES = ("runs", "batches", "summary")
 
 
 def load(table: str, source: str, revision: Optional[str] = None) -> Any:
-    """One table as a pandas ``DataFrame``.
+    """One table as a pandas DataFrame.
 
     Args:
         table: "runs", "batches" or "summary".
         source: a Hugging Face dataset repository, or a local directory
-            holding one (``refcmp_publish.py dataset`` writes it).
+            holding one (refcmp_publish.py dataset writes it).
         revision: the dataset's commit, branch or tag; the latest when None.
     """
     import pandas as pd

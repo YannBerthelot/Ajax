@@ -44,7 +44,7 @@ class TwoBufferState(ReplayState):
     """A replay's ring, which collection writes and evicts from, beside a ring
     of rows that stay for the whole run (RLPD's offline buffer, DDPGfD's
     demonstrations). The readers of a replay see the first ring; sampling
-    reads both (:func:`sample_two_buffers`).
+    reads both (sample_two_buffers).
 
     Attributes:
         retained: The ring of kept rows, with the first ring's fields.
@@ -106,7 +106,7 @@ def whole_rows(buffer_state: Any) -> dict:
 
 def row_schema(buffer_state: Any) -> dict:
     """The fields a replay's writers give each row, by a value of their shape
-    and dtype: its ring's, with ``next_obs`` where the ring takes it from
+    and dtype: its ring's, with next_obs where the ring takes it from
     the next row and observations unpacked where it packs them
     (ajax.buffers.successors)."""
     experience: dict = dict(buffer_state.experience)
@@ -190,8 +190,8 @@ def n_step_rows(
     state and action, the discounted sum of the rewards from there, and the
     state n steps ahead or at the episode's end, whichever comes first, as the
     row's next state and flags. A seam ends a window as an episode's end does.
-    ``bootstrap_discount`` is gamma to the power of the steps summed, which the
-    target's bootstrap takes in place of gamma. With ``reward_stats``, a
+    bootstrap_discount is gamma to the power of the steps summed, which the
+    target's bootstrap takes in place of gamma. With reward_stats, a
     reward normaliser's statistics, each reward is divided by them and
     clipped before the sum, as collection clips each one (SB3's
     NStepReplayBuffer normalises its rewards before summing them)."""
@@ -312,8 +312,8 @@ def get_buffer(
     n_step: int = 1,
     gamma: float = 1.0,
 ):
-    """Replay buffer factory: a trajectory buffer of ``buffer_size // n_envs``
-    rows per env, whose ``add`` takes the single-step (n_envs, ...)
+    """Replay buffer factory: a trajectory buffer of buffer_size // n_envs
+    rows per env, whose add takes the single-step (n_envs, ...)
     transitions the collector writes. A run's state may hold fewer, the rows
     it writes (init_buffer's rows_per_env): add and sample read the ring's
     length from the state.
@@ -321,15 +321,15 @@ def get_buffer(
     sequence_length=None (default) samples rows alone, uniformly over every
     stored one: a row holds its next observation, so it needs no successor
     (flashbax's flat buffer samples a row with its successor, which leaves
-    each env's newest row out). When set (recurrent agents), ``sample``
+    each env's newest row out). When set (recurrent agents), sample
     yields contiguous per-env sequences of that length, shaped
     (batch_size, sequence_length, ...). Rows alone, a TwoBufferState also
-    draws from its retained ring (:func:`sample_two_buffers`); no window
+    draws from its retained ring (sample_two_buffers); no window
     reads one, as a run with memory refuses the extensions that write it.
     Rows alone also hold their REPLAY_SLOT, a retained row's below 0.
 
     n_step above 1 samples rows as well, each one n_step steps long
-    (:func:`n_step_rows`, at gamma), both rings' alike: a window never crosses
+    (n_step_rows, at gamma), both rings' alike: a window never crosses
     a ring's write position, so a ring needs n_step rows per env first.
     """
     from flashbax.utils import add_dim_to_args
@@ -630,26 +630,26 @@ def init_buffer(
     """
     Initialize the flashbax buffer state with correctly shaped dummy transitions.
 
-    Observations are flat (``build_env_from_id`` flattens gymnax ones).
+    Observations are flat (build_env_from_id flattens gymnax ones).
 
     The observations are as wide as the agent's, their features
-    (``env_args.observers``) included, in stored_observation_dtype: bool for
+    (env_args.observers) included, in stored_observation_dtype: bool for
     a boolean space, which sampling reads back as float32.
     include_raw_obs, include_raw_next_obs: also keep the environment's own
-      observation, ``raw_obs``, and next observation (the final one where
-      an episode ended), ``raw_next_obs``, for an expert to read.
-    include_is_expert: also keep whether an expert acted, ``is_expert``.
+      observation, raw_obs, and next observation (the final one where
+      an episode ended), raw_next_obs, for an expert to read.
+    include_is_expert: also keep whether an expert acted, is_expert.
     include_return_to_go: also keep a dataset row's return to its episode's
-      end, ``return_to_go`` (a collected row's is -inf: unknown).
+      end, return_to_go (a collected row's is -inf: unknown).
     include_next_action: also keep a dataset row's next action, its
-      episode's next row's, ``next_action`` (NaN where unknown).
+      episode's next row's, next_action (NaN where unknown).
     include_policy_action: also keep the action the policy chose,
-      ``policy_action``, where it differs from the executed one (a residual
+      policy_action, where it differs from the executed one (a residual
       policy's, for an actor fitting its own actions: IQL's).
-    include_seam: also keep ``seam``, set on a row the next one written does
+    include_seam: also keep seam, set on a row the next one written does
       not follow in time: the last row a prefill or a dataset writes, which
       the first step collected comes after. For a replay reading a row's
-      successors (:func:`n_step_rows`).
+      successors (n_step_rows).
     include_behaviour: the BEHAVIOUR_FIELDS to keep, the distribution each
       row's action was drawn from.
     rows_per_env: the ring's length, the rows a run writes to it
@@ -766,7 +766,7 @@ def init_buffer(
 
 class ReplayBatch(NamedTuple):
     """One replay sample: its rows' fields, the optional ones None where
-    the buffer does not store them (:func:`init_buffer`)."""
+    the buffer does not store them (init_buffer)."""
 
     obs: jax.Array
     terminated: jax.Array
@@ -813,7 +813,7 @@ def mean_of_written_rows(buffer_state: Any, field: str) -> jax.Array:
 
 
 def normalized_rewards(reward: jax.Array, stats: NormalizationInfo) -> jax.Array:
-    """The env's own ``reward`` divided by a reward normaliser's statistics,
+    """The env's own reward divided by a reward normaliser's statistics,
     which it leaves as they are, and clipped as collection clips it; while
     they are empty (no step yet), the reward as it is."""
     normed = online_normalize(
@@ -837,8 +837,8 @@ def get_batch_from_buffer(
     reward_stats: Optional[NormalizationInfo] = None,
 ) -> ReplayBatch:
     """A replay batch. The replay keeps the env's own rewards; with
-    ``reward_stats``, a reward normaliser's current statistics
-    (:func:`ajax.environments.interaction.reward_statistics`), they come
+    reward_stats, a reward normaliser's current statistics
+    (ajax.environments.interaction.reward_statistics), they come
     divided by them, as SB3's replay buffer does under VecNormalize."""
     if reward_stats is None:
         return as_replay_batch(buffer.sample(buffer_state, key).experience)
@@ -887,7 +887,7 @@ def get_sequence_batch_from_buffer(
     key,
 ):
     """Sample contiguous sequences from a trajectory buffer (see
-    ``get_buffer(sequence_length=...)``) and return them time-major.
+    get_buffer(sequence_length=...)) and return them time-major.
 
     Returns a dict of arrays shaped (sequence_length, batch_size, ...),
     ready for the recurrent (scan-based) network path.

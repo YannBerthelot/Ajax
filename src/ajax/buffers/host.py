@@ -44,7 +44,7 @@ def host_zeros(shape: tuple[int, ...], dtype: jnp.dtype) -> jax.Array:
 
 
 def host_gather(ring: jax.Array, rows: jax.Array) -> jax.Array:
-    """Rows ``rows`` of a host ring flattened to ``[n_envs * C, ...]``, on the
+    """The given rows of a host ring flattened to [n_envs * C, ...], on the
     device. jnp.take would build its index checks on the device, and a
     gather's operands must share one memory space."""
     flat = ring.reshape(-1, *ring.shape[2:])

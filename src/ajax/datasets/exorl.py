@@ -18,7 +18,9 @@ observation[t + 1])``, as ExORL's own loader and TD-JEPA's read it
 The files sit in ``<domain>/<algorithm>/buffer`` once ``rnd.zip`` (say) is
 extracted. :func:`load` reads the first ``n_episodes`` in file-name order:
 TD-JEPA reads the first 5,000 of a directory listing, whose order is the
-file system's, so a run comparing the two gives both the same files.
+file system's and can differ from name order; a comparison with TD-JEPA's
+code should give both the same files, for example by sorting the listing on
+TD-JEPA's side too.
 :func:`relabel` computes a task's rewards from the recorded ``physics``, for
 :func:`load` to train on that task (``ajax.environments.dmc``'s tasks).
 """

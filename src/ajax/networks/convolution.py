@@ -1,17 +1,17 @@
 """A convolution that stays dense when seeds train together.
 
-Ajax trains seeds together with ``jax.vmap``, each seed with its own
+Ajax trains seeds together with jax.vmap, each seed with its own
 parameters, even a single seed. Batched over a kernel as well as over images,
 JAX makes a convolution grouped: one call with the seeds' channels side by
-side (``feature_group_count`` = seeds). cuDNN runs those slowly: octax's
+side (feature_group_count = seeds). cuDNN runs those slowly: octax's
 network, forward and backward, took 4.4 times as long per frame with 2 to 50
 seeds grouped as with one dense convolution per seed (one L40S).
 
-From ``MIN_MULTIPLY_ADDS`` per seed and call, a convolution batched over its
+From MIN_MULTIPLY_ADDS per seed and call, a convolution batched over its
 kernel here runs one dense convolution per seed, unrolled (a loop would wait
 on the host at every seed), with the same values and gradients. Below it,
 where one grouped call costs less than many small ones (MinAtar's network),
-it is ``jax.lax.conv_general_dilated`` itself.
+it is jax.lax.conv_general_dilated itself.
 
 Per-seed convolutions still hand their outputs back stacked, and the next
 layer splits them again: a copy of every activation, forward and backward,
@@ -51,7 +51,7 @@ def per_seed_convolution(
     precision: Any = None,
     min_multiply_adds: int = MIN_MULTIPLY_ADDS,
 ) -> jax.Array:
-    """``jax.lax.conv_general_dilated``, taking flax's ``nn.Conv`` arguments."""
+    """jax.lax.conv_general_dilated, taking flax's nn.Conv arguments."""
     if not isinstance(padding, str):
         padding = tuple((low, high) for low, high in padding)
     plain, convolution = _convolution(

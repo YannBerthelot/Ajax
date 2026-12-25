@@ -1,37 +1,38 @@
 """Pluggable memory (recurrent) modules for actor/critic networks.
 
 Every memory architecture unifies behind one interface, operating on
-time-major sequences ``(T, B, features)`` with per-step reset flags
-``(T, B)``:
+time-major sequences (T, B, features) with per-step reset flags
+(T, B):
 
-- ``init_carry(config, rng, batch_size) -> carry`` returns the recurrent
+- init_carry(config, rng, batch_size) -> carry returns the recurrent
   state as a pytree (always a tuple with one entry per layer).
-- ``__call__(carry, x, resets) -> (new_carry, y)`` runs the cell over the
-  whole sequence, isolating episodes wherever ``resets[t]`` is set, and
-  returns the final carry plus the per-step outputs ``(T, B, hidden)``.
+- The call method, taking carry, x and resets and returning new_carry and y,
+  runs the cell over the whole sequence, isolating episodes wherever
+  resets[t] is set, and returns the final carry plus the per-step outputs
+  (T, B, hidden).
 
 Step-wise inference (collection, evaluation) is the same code path with
-``T=1``, so training and acting can never diverge. The step-vs-sequence
-equivalence tests in ``tests/networks/test_memory.py`` are the acceptance
+T=1, so training and acting can never diverge. The step-vs-sequence
+equivalence tests in tests/networks/test_memory.py are the acceptance
 harness for every kind.
 
 Carries are zero at initialization for every supported kind; callers rely
-on this to build fresh carries with ``zeros_carry_like`` (e.g. at eval
+on this to build fresh carries with zeros_carry_like (e.g. at eval
 time or for replayed sequences).
 
 Kinds and their compute/memory profile:
 
-- ``"gru"`` / ``"lstm"``: ``nn.scan`` over the classic cells — sequential
+- "gru" / "lstm": nn.scan over the classic cells — sequential
   in T, carry is O(hidden) per env.
-- ``"transformer"``: sliding-window causal self-attention. Training runs
+- "transformer": sliding-window causal self-attention. Training runs
   FULL PARALLEL attention over the chunk (no scan) with an episode-segment
-  mask; acting keeps a rolling cache of the last ``window - 1`` embeddings
+  mask; acting keeps a rolling cache of the last window - 1 embeddings
   per layer, so per-step memory is O(window * hidden) and constant in
-  episode length. With ``cache_keys_values`` the cache holds each layer's
+  episode length. With cache_keys_values the cache holds each layer's
   keys and values instead, for a carry that never outlives its parameters
-  (see :class:`MemoryCell`).
-- ``"mamba"``: selective state-space (S6-style) block. Training runs a
-  parallel ``associative_scan`` over T; the carry is the SSM state plus a
+  (see MemoryCell).
+- "mamba": selective state-space (S6-style) block. Training runs a
+  parallel associative_scan over T; the carry is the SSM state plus a
   small causal-conv tail — RNN-sized memory with transformer-like training
   parallelism.
 
@@ -74,7 +75,7 @@ class MemoryConfig:
     """Single-hyperparameter surface for adding memory to any network.
 
     Frozen (hashable) so it can be a Flax module field and a jit-static
-    argument. ``kind`` selects the architecture; everything else has a
+    argument. kind selects the architecture; everything else has a
     sane default. Kind-specific knobs are ignored by the other kinds.
     """
 
@@ -181,9 +182,9 @@ def parse_memory_config(
 def with_default_init(
     memory: Optional[MemoryConfig], inits: Mapping[str, str]
 ) -> Optional[MemoryConfig]:
-    """``memory`` with ``init`` set to ``inits[memory.kind]`` when unset: an
-    agent's reference initialisation, which an explicit ``init`` overrides.
-    A kind ``inits`` does not name keeps flax's."""
+    """memory with init set to inits[memory.kind] when unset: an
+    agent's reference initialisation, which an explicit init overrides.
+    A kind that inits does not name keeps flax's."""
     return with_reference_defaults(memory, inits)
 
 
@@ -192,9 +193,9 @@ def with_reference_defaults(
     inits: Mapping[str, str],
     hidden_size: Optional[int] = None,
 ) -> Optional[MemoryConfig]:
-    """``memory`` with an agent's reference settings where it leaves them
-    unset: ``init`` from ``inits[memory.kind]`` (a kind ``inits`` does not
-    name keeps flax's) and ``hidden_size``."""
+    """memory with an agent's reference settings where it leaves them
+    unset: init from inits[memory.kind] (a kind that inits does
+    not name keeps flax's) and hidden_size."""
     if memory is None:
         return memory
     if memory.init is None and memory.kind in inits:
@@ -210,9 +211,9 @@ def init_carry(
     batch_size: int,
     cache_keys_values: bool = False,
 ) -> Carry:
-    """Fresh (all-zero) carry for ``config``: a tuple with one entry per
+    """Fresh (all-zero) carry for config: a tuple with one entry per
     layer. Shapes are derived from the config alone — no params needed.
-    ``cache_keys_values``: a transformer's carry for a MemoryCell caching
+    cache_keys_values: a transformer's carry for a MemoryCell caching
     keys and values (see MemoryCell)."""
     B, H = batch_size, config.width
     if cache_keys_values and config.kind != "transformer":
@@ -255,11 +256,11 @@ def init_carry(
 
 
 def zeros_carry_like(carry: Carry, batch_size: int, batch_axis: int = 0) -> Carry:
-    """Fresh carry with the batch dimension resized to ``batch_size``.
+    """Fresh carry with the batch dimension resized to batch_size.
 
     Valid because every supported cell initializes its carry to zeros.
-    ``batch_axis`` is 0 for a single network's carry and 1 for an
-    ensemble's stacked carry (leading ``(num_critics,)`` axis).
+    batch_axis is 0 for a single network's carry and 1 for an
+    ensemble's stacked carry (leading (num_critics,) axis).
     """
 
     def zeros(leaf):
@@ -271,13 +272,13 @@ def zeros_carry_like(carry: Carry, batch_size: int, batch_axis: int = 0) -> Carr
 
 
 def flatten_carry(carry: Carry) -> jax.Array:
-    """Pack a carry pytree into one ``(batch, D)`` float array.
+    """Pack a carry pytree into one (batch, D) float array.
 
     Used to write per-step actor carries into the replay buffer
     (R2D2-style stored-state replay): flashbax schemas hold flat arrays,
     not pytrees. Every leaf keeps its leading batch axis; the trailing
-    dims are flattened and concatenated in ``jax.tree`` leaf order.
-    Reversible via :func:`unflatten_carry` given any same-structure
+    dims are flattened and concatenated in jax.tree leaf order.
+    Reversible via unflatten_carry given any same-structure
     template. Bool leaves (e.g. the transformer cache's validity flags)
     are cast to float and recovered by dtype from the template.
     """
@@ -290,11 +291,11 @@ def flatten_carry(carry: Carry) -> jax.Array:
 
 
 def unflatten_carry(flat: jax.Array, template: Carry) -> Carry:
-    """Inverse of :func:`flatten_carry`.
+    """Inverse of flatten_carry.
 
-    ``template`` supplies the pytree structure, per-leaf trailing shapes
-    and dtypes (e.g. from :func:`zeros_carry_like` with the right batch
-    size); ``flat`` is ``(batch, D)`` with the same leaf order.
+    template supplies the pytree structure, per-leaf trailing shapes
+    and dtypes (e.g. from zeros_carry_like with the right batch
+    size); flat is (batch, D) with the same leaf order.
     """
     leaves, treedef = jax.tree.flatten(template)
     batch = flat.shape[0]
@@ -308,15 +309,15 @@ def unflatten_carry(flat: jax.Array, template: Carry) -> Carry:
 
 
 def flat_carry_dim(config: MemoryConfig) -> int:
-    """Width D of :func:`flatten_carry`'s output for ``config`` (per env)."""
+    """Width D of flatten_carry's output for config (per env)."""
     carry = init_carry(config, jax.random.PRNGKey(0), 1)
     return int(flatten_carry(carry).shape[-1])
 
 
 def tree_where_reset(resets: jax.Array, fresh: Any, tree: Any) -> Any:
-    """``tree`` with ``fresh`` in every batch entry where ``resets`` is set:
+    """tree with fresh in every batch entry where resets is set:
     a recurrent carry, or a stateful expert's state, restarting with its
-    episode. ``resets`` has shape (B,) (or (B, 1)); every leaf leads with
+    episode. resets has shape (B,) (or (B, 1)); every leaf leads with
     the batch axis."""
     resets = resets.reshape((resets.shape[0],)).astype(bool)
 
@@ -328,13 +329,13 @@ def tree_where_reset(resets: jax.Array, fresh: Any, tree: Any) -> Any:
 
 
 def gate_block_orthogonal(n_gates: int) -> nn.initializers.Initializer:
-    """One gate's kernel as torch's ``nn.init.orthogonal_`` leaves it on a
-    GRU's or LSTM's stacked ``(n_gates * H, fan_in)`` weight: a ``(fan_in,
-    H)`` block of a random orthogonal ``(fan_in, n_gates * H)`` matrix, of
+    """One gate's kernel as torch's orthogonal initializer leaves it on a
+    GRU's or LSTM's stacked (n_gates * H, fan_in) weight: a (fan_in,
+    H) block of a random orthogonal (fan_in, n_gates * H) matrix, of
     std 1/sqrt(max(n_gates * H, fan_in)). Ni et al. start every GRU and LSTM
-    weight so, with zero biases (pomdp-baselines @e7c19c3
+    weight so, with zero biases (pomdp-baselines
     policies/models/recurrent_actor.py:70-74, recurrent_critic.py:64-68;
-    Memory-RL @c9b8b39 policies/seq_models/rnn_vanilla.py:23-31), where
+    Memory-RL policies/seq_models/rnn_vanilla.py:23-31), where
     flax's per-gate kernels have std 1/sqrt(fan_in) (lecun_normal) and
     1/sqrt(H) (orthogonal). Each gate draws its own matrix, so the gates
     are independent, where torch's are jointly orthogonal."""
@@ -349,11 +350,10 @@ def gate_block_orthogonal(n_gates: int) -> nn.initializers.Initializer:
 
 def _dense_init(config: MemoryConfig, residual: bool = False) -> Any:
     """A transformer Dense layer's kernel init. "gpt2": normal(0.02) on every
-    layer, as Memory-RL's GPT-2 (@c9b8b39
-    policies/seq_models/trajectory_gpt2.py:378-389, transformers'
-    _init_weights). "nanogpt": the same with the ``residual`` projections
+    layer, as Memory-RL's GPT-2 (policies/seq_models/trajectory_gpt2.py:378-389,
+    transformers' _init_weights). "nanogpt": the same with the residual projections
     (attn_out, mlp_down) at 0.02/sqrt(2 num_layers), GPT-2's scaling as
-    in-context-controller @7eb094c has it (transformer_onestep.py:162-166,
+    in-context-controller has it (transformer_onestep.py:162-166,
     :189-195). "flax": nn.Dense's default."""
     if config.init == "nanogpt" and residual:
         return nn.initializers.normal(0.02 / sqrt(2 * config.num_layers))
@@ -365,7 +365,7 @@ def _dense_init(config: MemoryConfig, residual: bool = False) -> Any:
 def _dt_bias_init(config: MemoryConfig) -> Any:
     """Mamba's step-size bias. "mamba": softplus(bias) = dt, log-uniform in
     [1e-3, 0.1] per channel, as Mamba's mamba_simple.py draws it (copied in
-    decision-mamba @35f9944 gym/models/layers.py:88-92, :148-153; the
+    decision-mamba gym/models/layers.py:88-92, :148-153; the
     original is not on disk; its 1e-4 floor never binds at these bounds).
     Its dt_proj kernel bound, dt_rank^-0.5, is a low-rank projection's,
     which this dt_proj is not, so the kernel keeps lecun_normal. "flax": a
@@ -387,7 +387,7 @@ def _segment_ids(resets: jax.Array) -> jax.Array:
 
 
 class _RecurrentCore(nn.Module):
-    """GRU/LSTM: reset-aware ``nn.scan`` over the classic cells."""
+    """GRU/LSTM: reset-aware nn.scan over the classic cells."""
 
     config: MemoryConfig
 
@@ -427,25 +427,25 @@ class _RecurrentCore(nn.Module):
 class _TransformerCore(nn.Module):
     """Sliding-window causal self-attention: a pre-LN transformer.
 
-    As GPT-2 (openai/gpt-2, ``src/model.py``) and Xiong et al. 2020
+    As GPT-2 (openai/gpt-2, src/model.py) and Xiong et al. 2020
     (arXiv:2002.04745, Pre-LN): a LayerNorm on each sublayer's input, plain
-    residual adds, and a final LayerNorm (``ln_f``) on the output, which
+    residual adds, and a final LayerNorm (ln_f) on the output, which
     keeps the stream's scale, growing with depth, out of the heads. GTrXL
     (Parisotto et al. 2020, arXiv:1910.06764) instead gates its residuals
     and describes no final norm; this core does not gate. By default its
     LayerNorms keep flax's epsilon, 1e-6, where the references use 1e-5, and
-    its MLP is 2x wide where GPT-2's is 4x; ``layer_norm_epsilon`` and
-    ``mlp_ratio`` take the references' values. Busetto et al.'s contextual
-    controller (buswayne/in-context-controller at 7eb094ce17), which
-    ``APG.contextual_controller`` builds on this core with ``bias=False``,
+    its MLP is 2x wide where GPT-2's is 4x; layer_norm_epsilon and
+    mlp_ratio take the references' values. Busetto et al.'s contextual
+    controller (buswayne/in-context-controller), which
+    APG.contextual_controller builds on this core with bias=False,
     leaves the bias out of its attention and MLP layers and its LayerNorms,
-    ``ln_f`` included: ``transformer_onestep.py:33`` normalises with epsilon
-    1e-5, ``:44-46`` and ``:93-95`` build its Linears with
-    ``bias=config.bias``, ``:156`` builds ``ln_f`` the same way, and
-    ``train_onestep_lin_CL.py:103`` defaults ``--bias`` to False.
+    ln_f included: transformer_onestep.py:33 normalises with epsilon
+    1e-5, :44-46 and :93-95 build its Linears with
+    bias=config.bias, :156 builds ln_f the same way, and
+    train_onestep_lin_CL.py:103 defaults --bias to False.
 
-    Per layer the carry holds the last ``window - 1`` layer INPUTS and
-    their validity flags (with ``cache_keys_values``, their keys and values
+    Per layer the carry holds the last window - 1 layer INPUTS and
+    their validity flags (with cache_keys_values, their keys and values
     instead; see MemoryCell); a step attends to itself plus up to window-1
     predecessors from the same episode. Sequence mode concatenates the
     cache in front of the chunk and runs one parallel attention with a
@@ -575,18 +575,18 @@ class _MambaCore(nn.Module):
 
     Per layer: LN → in-projection to (u, gate) → reset-aware causal
     depthwise conv → input-dependent (Δ, B, C) selective SSM evaluated
-    with ``jax.lax.associative_scan`` over time → gate → out-projection,
+    with jax.lax.associative_scan over time → gate → out-projection,
     with a residual connection. Resets zero the state-transition Ā at
     episode starts, which cuts both the carried state and all cross-episode
     history in one place — valid for the scan and the step path alike.
 
-    The stack is Mamba's ``MixerModel`` (state-spaces/mamba,
-    ``mamba_ssm/models/mixer_seq_simple.py``, ``modules/block.py``): pre-norm
+    The stack is Mamba's MixerModel (state-spaces/mamba,
+    mamba_ssm/models/mixer_seq_simple.py, modules/block.py): pre-norm
     blocks with plain residual adds, the gate inside the mixer, and a final
-    norm (its ``norm_f``, here ``ln_f``) after the last residual add. Every
-    norm is a LayerNorm, MixerModel's default (``rms_norm=False``); its
-    ``MambaConfig`` and released checkpoints use RMSNorm. The LayerNorms
-    take ``layer_norm_epsilon``, flax's 1e-6 by default, where Mamba uses
+    norm (its norm_f, here ln_f) after the last residual add. Every
+    norm is a LayerNorm, MixerModel's default (rms_norm=False); its
+    MambaConfig and released checkpoints use RMSNorm. The LayerNorms
+    take layer_norm_epsilon, flax's 1e-6 by default, where Mamba uses
     1e-5.
     """
 
@@ -708,12 +708,12 @@ _CORE_CLASSES = {
 
 class MemoryCell(nn.Module):
     """Reset-aware memory block; dispatches to the core selected by
-    ``config.kind``. See the module docstring for the interface contract.
+    config.kind. See the module docstring for the interface contract.
 
-    ``cache_keys_values`` (transformer only, off by default): the carry
+    cache_keys_values (transformer only, off by default): the carry
     holds each layer's keys and values instead of its inputs, so a step
     normalises and projects its own rows rather than the whole window again
-    (build its carry with ``init_carry(..., cache_keys_values=True)``). The
+    (build its carry with init_carry(..., cache_keys_values=True)). The
     outputs and gradients are the same, to rounding, when the carry was
     built under the parameters that read it: a closed-loop rollout
     differentiated end to end from a fresh carry (APG), or acting with fixed

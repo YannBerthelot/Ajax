@@ -24,9 +24,9 @@ def shared_encoder_params(critic_params: Any) -> FrozenDict:
 def use_critic_encoder(
     actor_state: LoadedTrainState, critic_params: Any
 ) -> LoadedTrainState:
-    """``actor_state`` reading the encoder in ``critic_params``, for an actor
+    """actor_state reading the encoder in critic_params, for an actor
     sharing the critic's encoder; an actor with its own is returned as is. A
-    loss differentiated with respect to ``critic_params`` then trains the
+    loss differentiated with respect to critic_params then trains the
     encoder through the actor too."""
     if actor_state.shared_params is None:
         return actor_state
@@ -34,7 +34,7 @@ def use_critic_encoder(
 
 
 def mirror_shared_encoder(agent_state: Any) -> Any:
-    """``agent_state`` with its actor's copy of the shared encoder taken from
+    """agent_state with its actor's copy of the shared encoder taken from
     the critic as it is now: the training loop calls it after anything that
     steps the critic (each update, the extensions' pretraining), so acting
     and evaluating read the current encoder. Unchanged without one."""
@@ -48,7 +48,7 @@ def mirror_shared_encoder(agent_state: Any) -> Any:
 
 
 def take_actor_encoder(agent_state: Any) -> Any:
-    """``agent_state`` with the critic's shared encoder replaced by the
+    """agent_state with the critic's shared encoder replaced by the
     actor's copy, after something trained the encoder through the actor
     alone (cloning pretraining); the target critic's too, which starts as
     the critic. Unchanged without a shared encoder."""
@@ -71,7 +71,7 @@ def take_actor_encoder(agent_state: Any) -> Any:
 def _borrow_encoder(
     actor_state: LoadedTrainState, encoder: FrozenDict
 ) -> LoadedTrainState:
-    """``actor_state`` without its own encoder, reading ``encoder`` instead:
+    """actor_state without its own encoder, reading encoder instead:
     its parameters, and its optimiser's state, rebuilt on what it still
     owns (its heads)."""
     own = {

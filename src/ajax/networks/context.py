@@ -31,7 +31,7 @@ class ContextLayer(nn.Module):
     - bilinear: y = f(W o + b), W = U c + p reshaped to (o's width, units),
       b = V c + q.
 
-    f is ``activation``; None leaves it out, as an output layer has none.
+    f is activation; None leaves it out, as an output layer has none.
     """
 
     kind: str

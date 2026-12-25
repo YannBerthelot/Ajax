@@ -1595,7 +1595,12 @@ class ActorCritic:
         given = options["initial_state"]
         if isinstance(given, tuple) and len(given) == 2:
             given = given[0]
-        start = 0 if given is None else int(shared_counters(given).get("timestep", 0))
+        per_seed = self.per_seed_update_counts
+        start = (
+            0
+            if given is None
+            else int(shared_counters(given, per_seed).get("timestep", 0))
+        )
         end = start + options["n_timesteps"]
         horizon = run_horizon(start, options["n_timesteps"], options["total_timesteps"])
         call = {
@@ -1630,7 +1635,7 @@ class ActorCritic:
             while True:
                 state = options["initial_state"]
                 if state is not None and not isinstance(state, tuple):
-                    timestep = int(shared_counters(state)["timestep"])
+                    timestep = int(shared_counters(state, per_seed)["timestep"])
                     options.update(n_timesteps=end - timestep, total_timesteps=horizon)
                 self.stops_on = stop
                 try:

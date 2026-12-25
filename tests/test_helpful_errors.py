@@ -622,3 +622,17 @@ def test_a_call_reaching_the_first_update_does_not_warn_of_it():
             seed=0, n_timesteps=64, logging_config=None
         )
     assert not [w for w in caught if "first update" in str(w.message)]
+
+
+def test_checkpoint_path_on_a_saved_agent_names_load_and_initial_state(
+    trained, tmp_path
+):
+    """Catches a raw KeyError when checkpoint_path names a file agent.save
+    wrote: such a file holds a state, not an interrupted train call."""
+    agent, state = trained
+    path = str(tmp_path / "agent.pkl")
+    agent.save(state, path)
+    with pytest.raises(ValueError, match="no interrupted train call") as refused:
+        agent.train(seed=[0, 1], n_timesteps=64, checkpoint_path=path)
+    assert "ajax.load" in str(refused.value)
+    assert "initial_state" in str(refused.value)

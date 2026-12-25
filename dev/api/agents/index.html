@@ -8336,9 +8336,9 @@ rate for the critic's optimizer, or its schedule.</p>
             <td>
               <div class="doc-md-description">
                 <p>decoupled weight decay of the actor's and
-the critic's optimizers (<code>OptimizerConfig.weight_decay</code>):
+the critic's optimizers (OptimizerConfig.weight_decay):
 on top of the Adam step, each step multiplies their
-parameters by <code>1 - lr * weight_decay</code>. It reaches the
+parameters by 1 - lr * weight_decay. It reaches the
 networks only: a scalar dual variable (SAC's temperature)
 keeps its own plain Adam. 0 keeps plain Adam.</p>
               </div>
@@ -8380,7 +8380,7 @@ None keeps the networks feedforward.</p>
               <div class="doc-md-description">
                 <p>divide the rewards the agent learns
 from by the running standard deviation of the discounted
-return and clip them to +-10, as SB3's <code>VecNormalize</code>
+return and clip them to +-10, as SB3's VecNormalize
 does (logged returns stay in the env's units).</p>
               </div>
             </td>
@@ -8398,8 +8398,8 @@ does (logged returns stay in the env's units).</p>
             <td>
               <div class="doc-md-description">
                 <p>with
-<code>normalize_rewards</code>, that return's discount: the agent's
-<code>gamma</code> if None (0.99 for an agent without one), 0 for
+normalize_rewards, that return's discount: the agent's
+gamma if None (0.99 for an agent without one), 0 for
 the single-step reward's standard deviation.</p>
               </div>
             </td>
@@ -8417,8 +8417,8 @@ the single-step reward's standard deviation.</p>
             <td>
               <div class="doc-md-description">
                 <p>simulator steps per agent step on brax /
-playground envs (<code>episode_length</code> then counts simulator
-steps); stored on <code>env_args</code>. gymnax envs and prebuilt
+playground envs (episode_length then counts simulator
+steps); stored on env_args. gymnax envs and prebuilt
 envs support only 1.</p>
               </div>
             </td>
@@ -8436,11 +8436,11 @@ envs support only 1.</p>
             <td>
               <div class="doc-md-description">
                 <p>the units of a continuous action. "unit"
-(the default): <code>[-1, 1]</code>, clipped there and mapped
+(the default): [-1, 1], clipped there and mapped
 affinely onto the env's box. "env": the env's own, only
 clipped to its box, as stable-baselines3 steps an
 unsquashed Gaussian policy; for an on-policy agent without
-squash or an expert. Stored on <code>env_args</code>.</p>
+squash or an expert. Stored on env_args.</p>
               </div>
             </td>
             <td>
@@ -8485,7 +8485,7 @@ squash or an expert. Stored on <code>env_args</code>.</p>
     <div class="doc doc-contents ">
 
         <p>The capabilities of this run
-(:func:<code>~ajax.extensions.capabilities.run_capabilities</code>).</p>
+(ajax.extensions.capabilities.run_capabilities).</p>
 
 
     </div>
@@ -8506,8 +8506,8 @@ squash or an expert. Stored on <code>env_args</code>.</p>
     <div class="doc doc-contents ">
 
         <p>Absolute index of the first scan iteration when resuming.</p>
-<p><code>train</code> feeds it to the inner train function so a resumed run
-sees absolute iteration indices (see <code>build_resumable_train</code>).
+<p>train feeds it to the inner train function so a resumed run
+sees absolute iteration indices (see build_resumable_train).
 The default 0 restarts the indices at every train call; APG's
 per-stage cadence relies on this. Agents whose schedules follow the
 absolute tick (OwnReplayAgent) return their tick counter, a
@@ -8531,7 +8531,7 @@ host-side int equal across seeds.</p>
 
     <div class="doc doc-contents ">
 
-        <p>:meth:<code>resume_iteration_offset</code> as the train function's keyword.
+        <p>resume_iteration_offset as the train function's keyword.
 Only passed when non-zero, so the default call is unchanged.</p>
 
 
@@ -8574,9 +8574,9 @@ replay, which grows to the uninterrupted run's.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The fields this agent's sweep may vary: :attr:<code>sweepable</code>, less
+        <p>The fields this agent's sweep may vary: the sweepable attribute, less
 those this configuration captures when built, and its extensions'
-(<code>"MEW.speed"</code>, :func:<code>~ajax.agents.sweep.extension_fields</code>).</p>
+("MEW.speed", ajax.agents.sweep.extension_fields).</p>
 
 
     </div>
@@ -8603,8 +8603,8 @@ learning rates; ajax.agents.sweep). An extension's fields are set
 on a copy of it, in a stack of the member's own.</p>
 <p>The copy is not constructed again: a sweepable field is one no
 construction check reads, and a traced value could not be checked.
-The fields are set with object.<strong>setattr</strong> because a built agent's
-fields are frozen; the run config still logs what trains, since
+The fields are set with the base object's attribute setter because a built
+agent's fields are frozen; the run config still logs what trains, since
 each member logs its own values.</p>
 
 
@@ -8625,10 +8625,10 @@ each member logs its own values.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Set this call's compute dtype from train's <code>precision</code> (None:
-:attr:<code>default_precision</code>) on <code>devices</code>, record it in the run
-config, and return it: <code>"float32"</code> or <code>"bfloat16"</code>
-(:func:<code>ajax.precision.resolve_precision</code>).</p>
+        <p>Set this call's compute dtype from train's precision (None:
+default_precision) on devices, record it in the run
+config, and return it: "float32" or "bfloat16"
+(ajax.precision.resolve_precision).</p>
 
 
     </div>
@@ -8655,9 +8655,9 @@ config, and return it: <code>"float32"</code> or <code>"bfloat16"</code>
     <div class="doc doc-contents ">
 
         <p>This call's devices: those given, else every CPU device of a CPU
-run that JAX shows as several (:func:<code>cpu_devices_to_split</code>), else
+run that JAX shows as several (cpu_devices_to_split), else
 None. Members that share JAX's one CPU device hear how to split them
-(:func:<code>cpu_split_hint</code>), once per line that calls train. The run
+(cpu_split_hint), once per line that calls train. The run
 config records how many devices train the members.</p>
 
 
@@ -8678,8 +8678,8 @@ config records how many devices train the members.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Build the networks of the next call to compute in <code>dtype</code>: the
-shared networks read it from :attr:<code>network_args</code>; an agent with
+        <p>Build the networks of the next call to compute in dtype: the
+shared networks read it from network_args; an agent with
 networks of its own overrides this.</p>
 
 
@@ -8700,8 +8700,8 @@ networks of its own overrides this.</p>
 
     <div class="doc doc-contents ">
 
-        <p>:attr:<code>make_train</code> with the agent's own arguments
-(:attr:<code>train_kwargs</code>) and its extensions; :meth:<code>train</code> passes the
+        <p>make_train with the agent's own arguments
+(train_kwargs) and its extensions; train passes the
 rest.</p>
 
 
@@ -8759,7 +8759,7 @@ run can evaluate: one step in each env.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Train the agent, every seed at once (or <code>runs_at_once</code> at a time).</p>
+        <p>Train the agent, every seed at once (or runs_at_once at a time).</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -8835,12 +8835,12 @@ least one, and warns when it is not a whole number of them.</p>
             <td>
               <div class="doc-md-description">
                 <p>the evaluation and logging
-(<code>ajax.logging.LoggingConfig</code>): the policy is evaluated
-every <code>log_frequency</code> steps on <code>num_episode_test</code>
+(ajax.logging.LoggingConfig): the policy is evaluated
+every log_frequency steps on num_episode_test
 episodes, each run logs to the config's backends, and
-<code>out</code> holds the evaluations. Not given (<code>"default"</code>):
+the returned out holds the evaluations. Not given ("default"):
 about ten evaluations over the call, a printed line for
-each, no backend. <code>None</code>: no evaluation, no log and
+each, no backend. None: no evaluation, no log and
 nothing printed.</p>
               </div>
             </td>
@@ -8859,7 +8859,7 @@ nothing printed.</p>
               <div class="doc-md-description">
                 <p>Called once before training with the runs'
 identifiers, one per member, in order (an empty list
-without a <code>logging_config</code>): the ids its backends file
+without a logging_config): the ids its backends file
 each run under.</p>
               </div>
             </td>
@@ -8876,7 +8876,7 @@ each run under.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>a state (or <code>(state, out)</code>) <code>train</code> returned,
+                <p>a state (or (state, out)) train returned,
 to resume from: the run continues from its timestep.</p>
               </div>
             </td>
@@ -8895,8 +8895,8 @@ to resume from: the run continues from its timestep.</p>
               <div class="doc-md-description">
                 <p>the whole run's horizon, which every schedule
 (training fraction, extensions, exploration, the logging's
-end) runs over; <code>None</code>: this call's end, its start (0, or
-the resumed timestep) plus <code>n_timesteps</code>. Pass the same
+end) runs over; None: this call's end, its start (0, or
+the resumed timestep) plus n_timesteps. Pass the same
 horizon to every call of a run split into calls of whole
 iterations to follow the schedules of one call and end
 where it ends.</p>
@@ -8916,11 +8916,11 @@ where it ends.</p>
             <td>
               <div class="doc-md-description">
                 <p>hyperparameter configurations trained with every seed,
-all in this one program (<code>ajax.agents.sweep</code>): a dict of
+all in this one program (ajax.agents.sweep): a dict of
 value lists, whose grid is trained, or a list of
 configurations, over the agent's sweepable fields
-(:meth:<code>sweepable_fields</code>), its extensions' named
-<code>"&lt;class&gt;.&lt;field&gt;"</code> (<code>{"MEW.speed": [1e-6, 1e-4]}</code>). A
+(sweepable_fields), its extensions' named
+"CLASS.FIELD" ({"MEW.speed": [1e-6, 1e-4]}). A
 sweep resumes with the same seed and sweep.</p>
               </div>
             </td>
@@ -8937,17 +8937,17 @@ sweep resumes with the same seed and sweep.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>JAX devices (<code>jax.devices()</code>) to split the members
+                <p>JAX devices (jax.devices()) to split the members
 over, each training a slice of them at the same time; the
 results come back on the first. A member trains as it does
-on one device, but for rounding. <code>None</code>: the default
+on one device, but for rounding. None: the default
 device trains them all, except on a CPU that JAX shows as
-several devices (<code>JAX_NUM_CPU_DEVICES</code>, set before JAX
+several devices (JAX_NUM_CPU_DEVICES, set before JAX
 starts): several members then split over all of them, but
-for a Gymnasium environment, an <code>evaluation_device</code> or
-<code>runs_at_once</code>.
+for a Gymnasium environment, an evaluation_device or
+runs_at_once.
 The run config records how many devices trained
-(<code>devices</code>).</p>
+(devices).</p>
               </div>
             </td>
             <td>
@@ -8963,13 +8963,13 @@ The run config records how many devices trained
             </td>
             <td>
               <div class="doc-md-description">
-                <p>what the networks compute in (<code>ajax.precision</code>):
-<code>"float32"</code>; <code>"bfloat16"</code>, mixed precision (parameters,
+                <p>what the networks compute in (ajax.precision):
+"float32"; "bfloat16", mixed precision (parameters,
 optimiser, heads, losses and targets stay float32); or
-<code>"auto"</code>, bfloat16 where every device has bfloat16 units
+"auto", bfloat16 where every device has bfloat16 units
 (NVIDIA compute capability 8.0 or more, TPU), else float32.
-<code>None</code>: the agent's original code's precision
-(:attr:<code>default_precision</code>). The run config records the
+None: the agent's original code's precision
+(default_precision). The run config records the
 result; a run may resume in another precision.</p>
               </div>
             </td>
@@ -8989,8 +8989,8 @@ result; a run may resume in another precision.</p>
                 <p>the runs (the members) train in consecutive
 groups of this many, one group after another, each as it
 would with all of them at once, but for rounding: on a GPU,
-a group can fit a cache that all the runs overflow. <code>None</code>:
-every run at once. Takes no <code>devices</code>.</p>
+a group can fit a cache that all the runs overflow. None:
+every run at once. Takes no devices option.</p>
               </div>
             </td>
             <td>
@@ -9007,7 +9007,7 @@ every run at once. Takes no <code>devices</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p>for an agent updating every few steps (DQN's
-<code>train_frequency</code>), the steps between two updates are
+train_frequency), the steps between two updates are
 compiled one after another instead of as a loop: on a GPU
 they then run in one CUDA graph, faster per step but longer
 to compile (measurements in the performance guide). For long
@@ -9028,16 +9028,16 @@ runs on a GPU; nothing changes on a CPU or on other agents.</p>
             <td>
               <div class="doc-md-description">
                 <p>a file the run saves itself to, over the one
-file, every <code>checkpoint_every</code> seconds of training and on
+file, every checkpoint_every seconds of training and on
 SIGINT or SIGTERM (Ctrl-C, a job stopped, a reboot), each at
-the end of a piece of ticks (<code>ajax.interrupt</code>). After a
+the end of a piece of ticks (ajax.interrupt). After a
 save that came due training goes on; after a signal it
-raises <code>ajax.interrupt.TrainingInterrupted</code>. The same call
+raises ajax.interrupt.TrainingInterrupted. The same call
 made again resumes from the file, returns what the call
 would have returned uninterrupted (but for float32
 rounding) and removes the file. A second signal stops at
-once, saving nothing. Takes no <code>runs_at_once</code>,
-<code>devices</code> or Gymnasium environment
+once, saving nothing. Takes no runs_at_once,
+devices or Gymnasium environment
 (docs/guide/checkpoints.md).</p>
               </div>
             </td>
@@ -9055,7 +9055,7 @@ once, saving nothing. Takes no <code>runs_at_once</code>,
             <td>
               <div class="doc-md-description">
                 <p>seconds of training between two saves to
-<code>checkpoint_path</code> (15 minutes).</p>
+checkpoint_path (15 minutes).</p>
               </div>
             </td>
             <td>
@@ -9064,13 +9064,13 @@ once, saving nothing. Takes no <code>runs_at_once</code>,
           </tr>
       </tbody>
     </table>
-        <p>Returns <code>(state, out)</code>, each leaf with a leading axis over the
+        <p>Returns (state, out), each leaf with a leading axis over the
 members: the seeds, or the sweep's configurations, each over the
-seeds, as :attr:<code>members</code> lists them. On the
-shared loop (<code>ajax.agents.loop</code>) <code>out</code> is <code>None</code> with
-<code>logging_config=None</code>, else the evaluations
-(<code>ajax.logging.progress.Evaluations</code>: the dict of every logged
-name, with <code>returns</code> and <code>timesteps</code>).</p>
+seeds, as the members attribute lists them. On the
+shared loop (ajax.agents.loop) out is None with
+logging_config=None, else the evaluations
+(ajax.logging.progress.Evaluations: the dict of every logged
+name, with returns and timesteps).</p>
 
 
     </div>
@@ -9090,8 +9090,8 @@ name, with <code>returns</code> and <code>timesteps</code>).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The last train call's <code>values</code>, a row per member (such as
-<code>evaluations.returns</code>), as <code>(configuration, rows)</code> pairs in the
+        <p>The last train call's values, a row per member (such as
+evaluations.returns), as (configuration, rows) pairs in the
 sweep's order, each configuration's rows one per seed.</p>
 
 
@@ -9134,9 +9134,9 @@ environment, an extension) shows as its class.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Write <code>state</code> and this agent's class and plain constructor
-arguments to <code>path</code>, for :meth:<code>load</code> to build both again
-(<code>ajax.checkpoint</code>).</p>
+        <p>Write state and this agent's class and plain constructor
+arguments to path, for the load method to build both again
+(ajax.checkpoint).</p>
 
 
     </div>
@@ -9160,11 +9160,11 @@ arguments to <code>path</code>, for :meth:<code>load</code> to build both again
 
     <div class="doc doc-contents ">
 
-        <p><code>(agent, state)</code> from a file :meth:<code>save</code> wrote for an agent of
-this class. <code>arguments</code>: the constructor arguments the file could
+        <p>(agent, state) from a file the save method wrote for an agent of
+this class. arguments: the constructor arguments the file could
 not store (objects: a prebuilt environment, extensions, an expert
 policy), passed again, and any to replace
-(:func:<code>ajax.checkpoint.load</code>). train_options: train's options that
+(ajax.checkpoint.load). train_options: train's options that
 shape the state or the update rule (APG's total_timesteps), passed
 to the 0-step train the restore runs (load_checkpoint).</p>
 
@@ -9195,15 +9195,15 @@ to the 0-step train the restore runs (load_checkpoint).</p>
     <div class="doc doc-contents ">
 
         <p>Train on a transition dataset alone, with no environment step.</p>
-<p><code>n_updates</code> of the agent's own update on a replay holding
-<code>dataset</code>'s rows (:meth:<code>ajax.agents.loop.TrainLoop.offline</code>),
-evaluating every <code>logging_config.log_frequency</code> updates. Returns
-<code>(state, out)</code> as :meth:<code>train</code> does, with the state's timestep
-and evaluation count back at 0, so that <code>train(initial_state=state,
-...)</code> fine-tunes online from it, its replay keeping the dataset's
-rows (with <code>learning_starts=0</code>, from the first step). <code>precision</code>
-is :meth:<code>train</code>'s.</p>
-<p>Raises <code>ValueError</code> on an agent without a transition replay.</p>
+<p>n_updates of the agent's own update on a replay holding
+dataset's rows (ajax.agents.loop.TrainLoop.offline),
+evaluating every logging_config.log_frequency updates. Returns
+(state, out) as train does, with the state's timestep
+and evaluation count back at 0, so that train(initial_state=state,
+...) fine-tunes online from it, its replay keeping the dataset's
+rows (with learning_starts=0, from the first step). precision
+is train's.</p>
+<p>Raises ValueError on an agent without a transition replay.</p>
 
 
     </div>
@@ -10267,7 +10267,7 @@ encoder's output.</p>
             <td>
               <div class="doc-md-description">
                 <p>The encoder's layers (CNNSpec); None: the network the
-environment declares for the agent (its <code>reference_networks</code>,
+environment declares for the agent (its reference_networks,
 as octax's games do), else the agent's own default.</p>
               </div>
             </td>
@@ -10357,9 +10357,9 @@ output layers; a Q-network's, between its encoder and its Q-values.</p>
             <td>
               <div class="doc-md-description">
                 <p>Those layers, written as an architecture is
-(<code>("256", "relu")</code>); <code>()</code> reads the trunk's features
+(("256", "relu")); () reads the trunk's features
 linearly. None: the network the environment declares for the
-agent (<code>reference_networks</code>), else the agent's reference.</p>
+agent (reference_networks), else the agent's reference.</p>
               </div>
             </td>
             <td>
@@ -10376,8 +10376,8 @@ agent (<code>reference_networks</code>), else the agent's reference.</p>
             <td>
               <div class="doc-md-description">
                 <p>Their kernel initializer, named as the other
-<code>*_kernel_init</code> are. None: as head_architecture's default,
-else the encoder's.</p>
+kernel initializer settings (the arguments ending in kernel_init)
+are. None: as head_architecture's default, else the encoder's.</p>
               </div>
             </td>
             <td>
@@ -10513,9 +10513,9 @@ network has its own. None: what the agent's reference code does
 
         <p>Whether the agent's reference code gives the actor and the critic
 one encoder, for the networks this agent builds. The model-free
-references keep them apart (sfujim/TD3@34770cc TD3.py:81, :85;
-xtma/rlpyt@e28bb20 models/pg/mujoco_ff_model.py:34-55; Ni et al.
-2022's recurrent ones, twni2016/pomdp-baselines@e7c19c3
+references keep them apart (sfujim/TD3 TD3.py:81, :85;
+xtma/rlpyt models/pg/mujoco_ff_model.py:34-55; Ni et al.
+2022's recurrent ones, twni2016/pomdp-baselines
 policies/learner.py:213); an agent whose reference shares overrides
 this, citing it.</p>
 
@@ -11129,8 +11129,8 @@ the expert_policy field holds the one passed in.</p>
     <div class="doc doc-contents ">
 
         <p>The agent with the settings its reference tunes for the task
-<code>name</code>, from its module's PRESETS table (ajax.agents.presets), the
-<code>overrides</code> given winning over them. Its run config records the
+name, from its module's PRESETS table (ajax.agents.presets), the
+overrides given winning over them. Its run config records the
 name under "preset".</p>
 
 
@@ -11435,10 +11435,10 @@ agent's evaluation acts (ajax.policy.Policy).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The return of <code>episodes</code> fresh episodes of each member's trained
-policy: a row per member of agent_state (train's state, or its
+        <p>The returns of fresh episodes (their number is episodes) of each
+member's trained policy: a row per member of agent_state (train's state, or its
 (state, out)), a column per episode. The policy acts as
-agent.policy does, exactly as the agent's evaluation acts; <code>seed</code>
+agent.policy does, exactly as the agent's evaluation acts; the argument seed
 draws the episodes' starts. On a Gymnasium environment the episodes
 step in Python, a member after another. Its mean over a row is that
 member's score::</p>
@@ -11472,16 +11472,16 @@ agent.evaluate(state).mean(axis=1)
     <div class="doc doc-contents ">
 
         <p>Saves one fresh episode of seed seed_index's trained policy as an
-animation at <code>path</code>, and returns the path. The policy acts as in
-agent.evaluate; <code>seed</code> draws the episode's start, and
-<code>max_steps</code> cuts a long episode short. The file is a <code>.gif</code>, or
-an <code>.html</code> page on Brax (ajax.render.animation_suffix)::</p>
+animation at path, and returns the path. The policy acts as in
+agent.evaluate; the argument seed draws the episode's start, and
+max_steps cuts a long episode short. The file is a .gif, or
+an .html page on Brax (ajax.render.animation_suffix)::</p>
 <div class="highlight"><pre><span></span><code>state, _ = agent.train(seed=0, n_timesteps=50_000)
 agent.render(state, &quot;cartpole.gif&quot;)
 </code></pre></div>
-<p><code>draw</code> draws an environment Ajax has no drawing for, such as one
+<p>The argument draw draws an environment Ajax has no drawing for, such as one
 of your own: a function from one environment state (its own
-fields, without a leading axis) to a <code>(height, width, 3)</code>
+fields, without a leading axis) to a (height, width, 3)
 picture, 8-bit or floats in [0, 1]. Given, it is what draws.</p>
 
 
@@ -11913,7 +11913,7 @@ A checkpoint restores only into the mode it was saved in
               <div class="doc-md-description">
                 <p>The same exploratory option, storing float
 observations as float16: the same memory, with a step relative
-to the value (2**-11 of it) instead of a fixed one, so it keeps
+to the value (2^-11 of it) instead of a fixed one, so it keeps
 observations int16 cannot hold at a useful step (Humanoid's
 contact forces, in the thousands). Not with replay_obs_decimals.</p>
               </div>
@@ -11932,7 +11932,7 @@ contact forces, in the thousands). Not with replay_obs_decimals.</p>
             <td>
               <div class="doc-md-description">
                 <p>The bound observations are clamped to before
-they are stored in 16 bits (clip * 10**decimals within int16);
+they are stored in 16 bits (clip * 10^decimals within int16);
 None: 127 when rounding, float16's largest (65504) as float16.
 The train call warns, by dimension, when it clamped any.</p>
               </div>
@@ -13984,7 +13984,7 @@ evaluating every log_frequency timesteps. It takes no dataset
 
     <div class="doc doc-contents ">
 
-        <p><code>method</code> saying so when the state it is given was trained by another
+        <p>method saying so when the state it is given was trained by another
 agent or on another environment: its networks then meet inputs of
 another shape, which flax reports as a parameter of the wrong shape
 without naming the state.</p>
@@ -14086,9 +14086,9 @@ program. See <a href="../../guide/training/#presets">Presets</a> and
 
         <p>Per-task presets: the settings an agent's reference code tunes for one
 task, kept apart from the agent's defaults, which are its reference's general
-config. An agent's module keeps them in a <code>PRESETS</code> table, task name to
-:class:<code>Preset</code>, and <code>Agent.preset(name, env_id, **overrides)</code>
-(:meth:<code>ajax.agents.families.DeclaredAgent.preset</code>) builds the agent from
+config. An agent's module keeps them in a PRESETS table, task name to
+Preset, and the preset method of the agent class
+(ajax.agents.families.DeclaredAgent.preset) builds the agent from
 one.</p>
 <p>A task goes by the name its reference gives it ("Hopper", "AntMaze",
 "Atari"), not by an env id: one task has ids in gymnasium, brax and
@@ -14261,27 +14261,27 @@ has none: a subclass defined elsewhere tunes other things.</p>
     <div class="doc doc-contents first">
 
         <p>A sweep: hyperparameter configurations trained with every seed, all in
-one compiled program (<code>ActorCritic.train</code>'s <code>sweep</code>).</p>
+one compiled program (ActorCritic.train's sweep).</p>
 <p>The seeds already train as one program, vmapped over their keys. A sweep
 puts its configurations on the same axis: each member, one configuration
 with one seed, builds its agent with the configuration's values while the
-program is traced (<code>ActorCritic.member</code>), so they are numbers the
+program is traced (ActorCritic.member), so they are numbers the
 program reads, one per member, instead of constants compiled into it.
-Members run configuration-major: member <code>k * n_seeds + s</code> is
-configuration <code>k</code> with seed <code>s</code>, and draws the keys a run of that
-configuration with seed <code>s</code> draws.</p>
-<p>Only an agent's sweepable fields (<code>ActorCritic.sweepable</code>) vary: numbers
+Members run configuration-major: member k * n_seeds + s is
+configuration k with seed s, and draws the keys a run of that
+configuration with seed s draws.</p>
+<p>Only an agent's sweepable fields (ActorCritic.sweepable) vary: numbers
 its training reads as numbers. Every setting annotated as a number
-(:data:<code>NUMBERS</code>) is one unless its class refuses it with a reason
-(<code>unsweepable</code>). A setting that sets a shape, a loop's length or which code
+(NUMBERS) is one unless its class refuses it with a reason
+(unsweepable). A setting that sets a shape, a loop's length or which code
 is built needs a program of its own: one train call per value. An on/off
 setting can vary too when its two levels compute arrays of the same shapes:
-the program computes both and each member reads its own (<code>switch</code>); its
-class declares it. An extension's sweepable fields (<code>Extension.sweepable</code>)
+the program computes both and each member reads its own (switch); its
+class declares it. An extension's sweepable fields (Extension.sweepable)
 vary the same way, named by the extension's class and the field:
-<code>"MEW.speed"</code>.</p>
+"MEW.speed".</p>
 <p>Before training, a sweep's members are traced, not compiled
-(:func:<code>traced_refusals</code>): a swept field must trace as a number, reach what
+(traced_refusals): a swept field must trace as a number, reach what
 the members train, and leave nothing of the agent's own value in their
 program. That catches a value construction keeps, in configurations no
 declaration foresaw (an n-step replay summing rewards with the built gamma).</p>
@@ -14320,8 +14320,8 @@ declaration foresaw (an n-step replay summing rewards with the built gamma).</p>
     <div class="doc doc-contents ">
 
         <p>The constructor settings cls and its bases annotate as numbers
-(:data:<code>NUMBERS</code>). Read from the annotations: while cls is created
-(<code>__init_subclass__</code>), @dataclass has not yet made fields of its own.</p>
+(NUMBERS). Read from the annotations: while cls is created
+(in the class-creation hook), @dataclass has not yet made fields of its own.</p>
 
 
     </div>
@@ -14342,7 +14342,7 @@ declaration foresaw (an n-step replay summing rewards with the built gamma).</p>
     <div class="doc doc-contents ">
 
         <p>The sweep's configurations in order: a dict's grid (its last field
-varying fastest, as <code>itertools.product</code>) or the list given; none
+varying fastest, as itertools.product) or the list given; none
 without a sweep.</p>
 
 
@@ -14408,7 +14408,7 @@ program, which computes both.</p>
     <div class="doc doc-contents ">
 
         <p>The extensions' fields a sweep may vary, by their names in a sweep
-(<code>"MEW.speed"</code>), each with its extension's place in the stack. A
+("MEW.speed"), each with its extension's place in the stack. A
 class twice in the stack has none: the name could not say which.</p>
 
 
@@ -14453,7 +14453,7 @@ checks, which could not read them.</p>
     <div class="doc doc-contents ">
 
         <p>Refuse the fields outside the agent's sweepable ones, naming them,
-with the agent's own reason (<code>ActorCritic.unsweepable</code>) where it
+with the agent's own reason (ActorCritic.unsweepable) where it
 gives one.</p>
 
 
@@ -14474,7 +14474,7 @@ gives one.</p>
 
     <div class="doc doc-contents ">
 
-        <p>A member's seed and values, as <code>ActorCritic.members</code> lists them.</p>
+        <p>A member's seed and values, as ActorCritic.members lists them.</p>
 
 
     </div>
@@ -14514,9 +14514,9 @@ gives one.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>values</code>, a row per member, as <code>(configuration, rows)</code> pairs in
-the sweep's order: each configuration's rows, one per seed. <code>members</code>
-is <code>ActorCritic.members</code>; without a sweep there is one pair, of an
+        <p>values, a row per member, as (configuration, rows) pairs in
+the sweep's order: each configuration's rows, one per seed. members
+is ActorCritic.members; without a sweep there is one pair, of an
 empty configuration.</p>
 
 
@@ -14603,9 +14603,9 @@ plain parameters, literals and output shapes, and its constants.</p>
 
         <p>The swept fields a sweep cannot vary in one program, each with why,
 found by tracing members, not compiling them.</p>
-<p><code>program(names)</code> traces a member with those fields as inputs.
-<code>program_built_with(changes, names)</code> traces the same member of the
-agent built with <code>changes</code>, the values in <code>built_with</code> other than the
+<p>program(names) traces a member with those fields as inputs.
+program_built_with(changes, names) traces the same member of the
+agent built with changes, the values in built_with other than the
 agent's own
 (fields whose program differs with the built value by design, a
 normaliser built on, are left out of it). A field is refused when:</p>
@@ -14958,8 +14958,8 @@ once, its state an argument of the program, not a constant in it.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>x</code>, a reward in the env's units, in the agent's: divided by the
-scale the training env's reward normaliser holds (<code>norm_info.reward</code>,
+        <p>x, a reward in the env's units, in the agent's: divided by the
+scale the training env's reward normaliser holds (norm_info.reward,
 frozen) and clipped, as collection does each reward; unchanged without
 one.</p>
 
@@ -15007,8 +15007,8 @@ as it stands (None where it keeps no horizon).</p>
         <p>Return a function mapping (obs, done, hidden) → (action, entropy, hidden).</p>
 <p>In recurrent mode the hidden state is an explicit input/output so the
 eval loop can thread it through its carry (the live carry on
-<code>actor_state</code> belongs to the training envs and has the wrong batch
-size here). Non-recurrent mode passes <code>hidden</code> through untouched.</p>
+actor_state belongs to the training envs and has the wrong batch
+size here). Non-recurrent mode passes hidden through untouched.</p>
 
 
     </div>
@@ -15141,8 +15141,8 @@ An extension author meets it in
 <p>The controller is everything a policy does when it acts, the part that would
 ship with it: its features, normaliser, expert, carry, choice of action and
 action transforms.
-A step acts on an :class:<code>ActingState</code>. Collection builds it from the
-collector and the actor (:func:<code>acting_state</code>), and evaluation from its own
+A step acts on an ActingState. Collection builds it from the
+collector and the actor (acting_state), and evaluation from its own
 rollout, so the action pipelines read one state whichever runs them.</p>
 
 
@@ -15288,15 +15288,15 @@ rows, passes the stored action alone.</p>
 
 
         <p>What an observation feature reads, per env: the env's own observation
-the features are for (<code>raw_obs</code>, before any normalisation), the agent's
+the features are for (raw_obs, before any normalisation), the agent's
 tracked expert (in agent units; None without one) and the state its call
 there starts from, the collector's timestep (None in evaluation, which
-passes its frozen <code>progress</code>), the run's horizon (None where the
+passes its frozen progress), the run's horizon (None where the
 collector keeps none), in evaluation the training progress it holds,
 whether the features' gradient flows back to what they read (APG's
 differentiable rollout; elsewhere they are held constant), the action
-executed just before the observation (:func:<code>previous_action_input</code>) and
-the reward the environment paid for it (:func:<code>previous_reward_input</code>),
+executed just before the observation (previous_action_input) and
+the reward the environment paid for it (previous_reward_input),
 each None unless a feature reads it.</p>
 
 
@@ -15349,9 +15349,9 @@ each None unless a feature reads it.</p>
 
 
         <p>The columns of an observation with features: the env's own
-(<code>env_width</code>), then each feature's in <code>columns</code> order, <code>(name,
-width, normalised)</code>: the normalised ones first, then the raw ones, so
-the normaliser's statistics cover the leading <code>normalised_width</code>.</p>
+(env_width), then each feature's in columns order, (name,
+width, normalised): the normalised ones first, then the raw ones, so
+the normaliser's statistics cover the leading normalised_width.</p>
 
 
 
@@ -15387,7 +15387,7 @@ the normaliser's statistics cover the leading <code>normalised_width</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The columns of the feature <code>name</code>.</p>
+        <p>The columns of the feature name.</p>
 
 
     </div>
@@ -15536,12 +15536,12 @@ stored at s and s'; without one, the policy's own (leave_unchanged).</p>
 
         <p>How an agent acts beyond its actor's forward pass, which evaluation
 runs (collection still runs the agent's pipeline): its observation
-features (<code>observers</code>, :attr:<code>EnvironmentConfig.observers</code>), the
-observation normalised (<code>normalize_obs</code>: an agent storing its
+features (observers, EnvironmentConfig.observers), the
+observation normalised (normalize_obs: an agent storing its
 observations normalised, which collection stores so already; the leading
-<code>raw_columns</code> stay raw), and the executed action made from the actor's
-by <code>transforms</code> (:attr:<code>EnvironmentConfig.transforms</code>): residual RL's
-<code>transform_action</code>, or gain mode's <code>actuate</code>, where the actor's action
+raw_columns stay raw), and the executed action made from the actor's
+by transforms (EnvironmentConfig.transforms): residual RL's
+transform_action, or gain mode's actuate, where the actor's action
 sets the expert's gains and the expert acts. The default executes the
 actor's action on its observation. The expert is the caller's, in agent
 units. Hashable: a static argument.</p>
@@ -15606,7 +15606,7 @@ themselves.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The actor's input: <code>acting</code>'s observation, its features
+        <p>The actor's input: acting's observation, its features
 included, normalised with its statistics where the agent stores its
 observations so.</p>
 
@@ -15628,7 +15628,7 @@ observations so.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The executed action from the actor's <code>actions</code>, and the
+        <p>The executed action from the actor's actions, and the
 expert's state after the step: the transforms' (the expert called
 for them, its action 0 without one; gain mode's actuation steps the
 expert itself), else the actor's own. The expert is called every
@@ -15682,7 +15682,7 @@ features or a chooser; otherwise its state is left as it is.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The extensions of <code>stack</code> that append observation features, in
+        <p>The extensions of stack that append observation features, in
 column order: those the normaliser covers first, then the raw ones, each
 in stack order.</p>
 
@@ -15704,8 +15704,8 @@ in stack order.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The layout of an env's <code>env_width</code> columns followed by
-<code>observers</code>' (:func:<code>observers_of</code>).</p>
+        <p>The layout of an env's env_width columns followed by
+observers' (observers_of).</p>
 
 
     </div>
@@ -15768,7 +15768,7 @@ where an episode starts (started) and continuing in the others.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>observers</code>' columns at the observation <code>inputs</code> describes, in
+        <p>observers' columns at the observation inputs describes, in
 column order, and their states after it.</p>
 
 
@@ -15789,8 +15789,8 @@ column order, and their states after it.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>raw_obs</code> with <code>observers</code>' columns appended, and their states
-after this observation; without observers, <code>raw_obs</code> itself.</p>
+        <p>raw_obs with observers' columns appended, and their states
+after this observation; without observers, raw_obs itself.</p>
 
 
     </div>
@@ -15831,8 +15831,8 @@ applied (BumplessTracking), or None.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The extensions of <code>stack</code> that transform the action (residual RL's
-<code>transform_action</code>, gain mode's <code>actuate</code>).</p>
+        <p>The extensions of stack that transform the action (residual RL's
+transform_action, gain mode's actuate).</p>
 
 
     </div>
@@ -15962,9 +15962,9 @@ took it.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The actions the critics score: the policy's <code>actions</code> through the
-run's <code>transform_action</code> (residual RL), from the expert's actions
-<code>a_expert</code> at the same rows; the policy's own without one. Gain mode
+        <p>The actions the critics score: the policy's actions through the
+run's transform_action (residual RL), from the expert's actions
+a_expert at the same rows; the policy's own without one. Gain mode
 stores the policy's actions, so its critics score them as they are.</p>
 
 
@@ -16007,8 +16007,8 @@ residual itself, which the replay then stores as the action
 
     <div class="doc doc-contents ">
 
-        <p><code>(actions, a_expert) -&gt; actions</code> the critics score, where the run has
-a residual policy they score through (:func:<code>executed_actions</code>); None
+        <p>(actions, a_expert) -&gt; actions the critics score, where the run has
+a residual policy they score through (executed_actions); None
 otherwise, so the learner traces nothing extra.</p>
 
 
@@ -16072,7 +16072,7 @@ executed_fn's map (None without a residual policy).</p>
     <div class="doc doc-contents ">
 
         <p>The dimension of the actions the policy chooses: gain mode's, the
-expert's learnable gains (<code>env_args.policy_action_dim</code>), else the
+expert's learnable gains (env_args.policy_action_dim), else the
 env's.</p>
 
 
@@ -16094,7 +16094,7 @@ env's.</p>
     <div class="doc doc-contents ">
 
         <p>The critic's map of its action input to the env's units
-(:func:<code>ajax.environments.utils.critic_action_units</code>); none under gain
+(ajax.environments.utils.critic_action_units); none under gain
 mode, whose critics read the gains.</p>
 
 
@@ -16115,8 +16115,8 @@ mode, whose critics read the gains.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Whether a feature of <code>env_args.observers</code> reads the training
-progress, whose horizon the collector then keeps (<code>max_timesteps</code>).</p>
+        <p>Whether a feature of env_args.observers reads the training
+progress, whose horizon the collector then keeps (max_timesteps).</p>
 
 
     </div>
@@ -16136,8 +16136,8 @@ progress, whose horizon the collector then keeps (<code>max_timesteps</code>).</
 
     <div class="doc doc-contents ">
 
-        <p>Whether a feature among <code>observers</code> reads the action executed
-before each observation (<code>ObserveInputs.previous_action</code>).</p>
+        <p>Whether a feature among observers reads the action executed
+before each observation (ObserveInputs.previous_action).</p>
 
 
     </div>
@@ -16159,12 +16159,12 @@ before each observation (<code>ObserveInputs.previous_action</code>).</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>ObserveInputs.previous_action</code>: <code>action</code>, the action the envs
+        <p>ObserveInputs.previous_action: action, the action the envs
 executed, in agent units, as an observation's columns: a continuous
 action clipped to [-1, 1], as the environment and the replay take it,
 a discrete action one-hot over the env's action count. Zeros where no
-action was executed yet (<code>action</code> None: a reset). None, and nothing
-computed, unless a feature among <code>observers</code> reads it.</p>
+action was executed yet (action None: a reset). None, and nothing
+computed, unless a feature among observers reads it.</p>
 
 
     </div>
@@ -16184,8 +16184,8 @@ computed, unless a feature among <code>observers</code> reads it.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Whether a feature among <code>observers</code> reads the reward paid for the
-action executed before each observation (<code>ObserveInputs.previous_reward</code>).</p>
+        <p>Whether a feature among observers reads the reward paid for the
+action executed before each observation (ObserveInputs.previous_reward).</p>
 
 
     </div>
@@ -16205,11 +16205,11 @@ action executed before each observation (<code>ObserveInputs.previous_reward</co
 
     <div class="doc doc-contents ">
 
-        <p><code>ObserveInputs.previous_reward</code>: <code>reward</code>, what the environment paid
+        <p>ObserveInputs.previous_reward: reward, what the environment paid
 for the action executed before the observation, as one column, raw as
 the environment pays it. Zeros where no action was executed yet
-(<code>reward</code> None: a reset). None, and nothing computed, unless a feature
-among <code>observers</code> reads it.</p>
+(reward None: a reset). None, and nothing computed, unless a feature
+among observers reads it.</p>
 
 
     </div>
@@ -16229,7 +16229,7 @@ among <code>observers</code> reads it.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Whether a feature of <code>env_args.observers</code> reads the agent's expert.</p>
+        <p>Whether a feature of env_args.observers reads the agent's expert.</p>
 
 
     </div>
@@ -16249,8 +16249,8 @@ among <code>observers</code> reads it.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The columns <code>env_args.observers</code> append (those the normaliser
-covers with <code>normalised</code> True, the raw ones with False).</p>
+        <p>The columns env_args.observers append (those the normaliser
+covers with normalised True, the raw ones with False).</p>
 
 
     </div>
@@ -16270,8 +16270,8 @@ covers with <code>normalised</code> True, the raw ones with False).</p>
 
     <div class="doc doc-contents ">
 
-        <p>A stateful expert's state as one <code>(n_envs, D)</code> array
-(:func:<code>~ajax.networks.memory.flatten_carry</code>): the Markov component an
+        <p>A stateful expert's state as one (n_envs, D) array
+(ajax.networks.memory.flatten_carry): the Markov component an
 observation augmented with it carries (a PID's integrator). None for a
 stateless expert (no state, or an empty one).</p>
 
@@ -16293,8 +16293,8 @@ stateless expert (no state, or an empty one).</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>(action, state)</code>: a stateful expert (one with <code>init_state</code>)
-called as <code>expert(state, obs)</code>, a stateless one as <code>expert(obs)</code>,
+        <p>(action, state): a stateful expert (one with init_state)
+called as expert(state, obs), a stateless one as expert(obs),
 its state kept.</p>
 
 

@@ -4362,9 +4362,9 @@ evaluation logs it.</p>
 
     <div class="doc doc-contents first">
 
-        <p>Train <code>stages</code> in order, each resumed from the previous one.</p>
-<p>Returns one <code>(agent_state, aux)</code> pair per stage (what <code>train</code>
-returns). <code>reset_optimizer</code> re-initialises the optimizer and its
+        <p>Train stages in order, each resumed from the previous one.</p>
+<p>Returns one (agent_state, aux) pair per stage (what train
+returns). reset_optimizer re-initialises the optimizer and its
 learning-rate schedule at every stage boundary.</p>
 
 
@@ -4402,7 +4402,7 @@ learning-rate schedule at every stage boundary.</p>
 
 
         <p>Hyper-parameters of the controller's PID output layer (the fields of
-:class:<code>~ajax.modules.pid_head.PIDOutputHead</code> but its width).</p>
+ajax.modules.pid_head.PIDOutputHead but its width).</p>
 
 
 
@@ -4450,9 +4450,9 @@ learning-rate schedule at every stage boundary.</p>
 
 
 
-        <p>The controller of the module docstring. With <code>cache_keys_values</code>, a
+        <p>The controller of the module docstring. With cache_keys_values, a
 transformer memory caches each layer's keys and values instead of its
-inputs (<code>MemoryCell</code>): the same outputs and gradients, to rounding,
+inputs (MemoryCell): the same outputs and gradients, to rounding,
 for a carry that starts fresh under the parameters that read it, as
 APG's rollouts and acting do; other memory kinds ignore it.</p>
 
@@ -4500,16 +4500,16 @@ APG's rollouts and acting do; other memory kinds ignore it.</p>
 
         <p>A Controller's parameters saved before its transformer or mamba
 memory ended with a final LayerNorm, mapped onto the network built now.</p>
-<p>The Controller then applied its own LayerNorm (<code>norm</code>) to the memory's
+<p>The Controller then applied its own LayerNorm (norm) to the memory's
 output, before the output layer; it now leaves that to the core's final
-LayerNorm (<code>ln_f</code>). Both are the same LayerNorm at the same place, so
-moving <code>norm</code> to <code>memory_cell/core/ln_f</code> keeps the outputs identical.
-<code>params</code> is the variables dict as saved (<code>{"params": ...}</code>),
-<code>memory</code> the new network's config. Only the parameters map: an
+LayerNorm (ln_f). Both are the same LayerNorm at the same place, so
+moving norm to memory_cell/core/ln_f keeps the outputs identical.
+params is the variables dict as saved ({"params": ...}),
+memory the new network's config. Only the parameters map: an
 optimizer state saved with them keeps the old tree, so a resumed
 training state must restart its optimizer.</p>
 <p>Expand-then-contract (CLAUDE.md, refactoring rule 10): goes with
-<code>MemoryConfig.final_norm</code>.</p>
+MemoryConfig.final_norm.</p>
 
 
     </div>

@@ -2367,6 +2367,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#measured-timings-the-test-helpers-cite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measured timings the test helpers cite
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-ci-splits-the-suite" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3390,6 +3401,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#measured-timings-the-test-helpers-cite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measured timings the test helpers cite
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-ci-splits-the-suite" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3980,6 +4002,21 @@ reached a study before a test:</p>
 </table>
 <p>An xfail names a bug that is not fixed yet. Its fix shows as an XPASS in the
 summary (<code>-rxX</code>): the fix's pull request then removes the mark.</p>
+<h2 id="measured-timings-the-test-helpers-cite">Measured timings the test helpers cite<a class="headerlink" href="#measured-timings-the-test-helpers-cite" title="Permanent link">&para;</a></h2>
+<p>Figures behind comments in <code>tests/</code>, measured in late 2026:</p>
+<ul>
+<li><code>tests/conftest.py</code>, <code>xdist_group</code>: on bob, the nine costliest files that
+  share a run took 285 s grouped on one worker and 369 s spread over four.</li>
+<li><code>tests/conftest.py</code>, the compiled-program release between files: at the
+  dependency floors (JAX 0.10) the three workers of the compatibility job's
+  shard 4 reached 18.7 GB and the 16 GB runner died twice; with the release
+  they held 14.1 GB over the same tests in no more time.</li>
+<li><code>tests/shards.py</code>, <code>assign_groups</code>: a shard holding one test of a probe
+  case trains it again, which cost 1,075 s of the 6,726 s of probe training in one
+  measured run.</li>
+<li><code>tests/test_worker_memory.py</code>: the worker memory growth of the second item,
+  seen in the compatibility job's shard 4.</li>
+</ul>
 <h2 id="how-ci-splits-the-suite">How CI splits the suite<a class="headerlink" href="#how-ci-splits-the-suite" title="Permanent link">&para;</a></h2>
 <p>The tests come in two tiers. The <em>fast tier</em> is the tests not marked slow,
 which every pull request must pass. A fast test may train, but for at most 128

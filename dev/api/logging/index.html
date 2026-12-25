@@ -4549,7 +4549,7 @@ serves every run of a train call (one run per seed).</p>
 
         <p>What a backend is told when a run opens.</p>
 <p>run_id: 8 base-36 characters, unique to the run (W&amp;B's id format).
-name: the LoggingConfig's run_name and the id, "<run_name>_<run_id>".
+name: the LoggingConfig's run_name, an underscore, then the id.
 config: the LoggingConfig's config, with the agent's run configuration
     merged in. In the worker, its values that are not JSON (an
     environment object, a function) are their text.
@@ -4735,7 +4735,7 @@ are left out.</p>
 
 
 
-        <p>TensorBoard event files, a folder per run: folder/tensorboard/<run_id>/,
+        <p>TensorBoard event files, a folder per run: folder/tensorboard/RUN_ID/,
 beside the run's config.json (its configuration, seed and id, so runs
 can be found and paired by seed). Metrics that are not one number are
 left out.</p>
@@ -4895,16 +4895,17 @@ and each run (one per seed) logs them to the backends.</p>
   <p>TensorBoardBackend(folder) and WandbBackend(project, group), or one
 of your own (see LoggingBackend). When backends is not given and
 neither flag below is set, each run writes TensorBoard files to
-folder/tensorboard/<run_id>/. Pass backends=() to keep the
+folder/tensorboard/RUN_ID/. Pass backends=() to keep the
 evaluations in memory only: train still returns them. The deprecated
 flags use_wandb (on unless set False, once either flag is set) and
 use_tensorboard (off unless set True) still name backends; with
 backends given, setting either flag is refused.</p>
 </details>        <p>config: stored with each run, with the agent's run configuration merged in.
 project_name, group_name: the W&amp;B project and group of use_wandb.
-run_name: the prefix of each run's name, "<run_name>_<run_id>".
+run_name: the prefix of each run's name: a run's name is
+    the run_name, an underscore, then the run id.
 log_frequency: environment steps between evaluations.
-folder: where TensorBoard writes, folder/tensorboard/<run_id>/ (the
+folder: where TensorBoard writes, folder/tensorboard/RUN_ID/ (the
     working directory when None).
 evaluate_last_fifth_only: evaluate only in the last fifth of training,
     for hyperparameter searches that read the final scores; with
@@ -4966,7 +4967,7 @@ on_progress: a function called in the training process as training goes
     <div class="doc doc-contents ">
 
         <p>The backends every run logs to: backends, else those the flags
-name, else TensorBoard's (folder/tensorboard/<run_id>/).</p>
+name, else TensorBoard's (folder/tensorboard/RUN_ID/).</p>
 
     </div>
 
@@ -5046,7 +5047,7 @@ several agents' runs.</p>
 
     <div class="doc doc-contents ">
 
-        <p>A fresh run id in W&amp;B's format (<code>wandb.sdk.lib.runid.generate_id</code>:
+        <p>A fresh run id in W&amp;B's format (wandb.sdk.lib.runid.generate_id:
 8 random base-36 digits), without importing wandb.</p>
 
 
@@ -5137,9 +5138,9 @@ to empty never ended.</p>
         <p>Register a run with the logging config's backends: each backend's start,
 if it has one, runs here, before training (W&amp;B creates the run, so it
 appears in the W&amp;B UI immediately); the worker then opens the run.</p>
-<p>When <code>run_seed</code> is given (one call per seed), it is recorded alongside the
+<p>When run_seed is given (one call per seed), it is recorded alongside the
 config so every run is reproducible and can be paired across conditions by
-seed (see the per-run <code>config.json</code> written for TensorBoard runs).</p>
+seed (see the per-run config.json written for TensorBoard runs).</p>
 
 
     </div>
@@ -5180,7 +5181,7 @@ seed (see the per-run <code>config.json</code> written for TensorBoard runs).</p
     <div class="doc doc-contents ">
 
         <p>Iterate raw record data from a TFRecord-style TensorBoard event file.
-(Each record = <code>[length][crc_len][data][crc_data]</code>)</p>
+(Each record is a length, its checksum, the data, then the data's checksum.)</p>
 
 
     </div>
@@ -5267,13 +5268,13 @@ using only tensorboardX (no TensorFlow, no tensorboard).</p>
 
 
 
-        <p>An agent's critic, read for the value bias :func:<code>evaluate</code> returns:
-<code>value(agent_state, obs, action)</code> is its estimate (one per env) of the
-return from <code>obs</code> taking <code>action</code>, of the rewards times
-<code>reward_scale</code> discounted by <code>gamma</code>, as its targets are.</p>
-<p>The value function is part of the evaluation's program; <code>gamma</code> and
-<code>reward_scale</code> are its arguments, since a sweep member's are traced
-numbers (<code>ActorCritic.train</code>'s <code>sweep</code>).</p>
+        <p>An agent's critic, read for the value bias evaluate returns:
+value(agent_state, obs, action) is its estimate (one per env) of the
+return from obs taking action, of the rewards times
+reward_scale discounted by gamma, as its targets are.</p>
+<p>The value function is part of the evaluation's program; gamma and
+reward_scale are its arguments, since a sweep member's are traced
+numbers (ActorCritic.train's sweep).</p>
 
 
 
@@ -5373,7 +5374,7 @@ count is unknown, not zero.</p>
         <p>The physics engine the evaluation of env's task steps: the training
 env's, but MJX's pure-JAX physics in place of MuJoCo Warp on a device
 that is not a GPU (an asynchronous evaluator on the CPU,
-<code>LoggingConfig.evaluation_device</code>), where Warp cannot run. Both step
+LoggingConfig.evaluation_device), where Warp cannot run. Both step
 the same model; tasks with contacts drift apart over an episode.</p>
 
 
@@ -5403,21 +5404,21 @@ the same model; tasks with contacts drift apart over an episode.</p>
     <div class="doc doc-contents ">
 
         <p>The training env's stack, rebuilt for evaluation (gymnax or brax).</p>
-<p>Ajax's own layers come off (:func:<code>~ajax.environments.create.strip_ajax_wrappers</code>)
+<p>Ajax's own layers come off (ajax.environments.create.strip_ajax_wrappers)
 and go back on as training composed them
-(:func:<code>~ajax.environments.create.add_ajax_wrappers</code>): the clip to a
+(ajax.environments.create.add_ajax_wrappers): the clip to a
 continuous action space's bounds, the observation normaliser frozen at
-<code>norm_info</code> (<code>None</code>: no normaliser) and applied to the observations
+norm_info (None: no normaliser) and applied to the observations
 only where training applied it, rewards never normalised. The task
 under them -- the user's wrappers, the flattening -- is kept as trained
 on (gymnax).</p>
-<p>brax / playground tasks are rebuilt from their id with <code>num_episodes</code>
+<p>brax / playground tasks are rebuilt from their id with num_episodes
 parallel envs, and the wrappers over the stack the builder returned go
 back over the rebuilt one (_rebuild_for_evaluation, on the physics of
-evaluation_physics). <code>episode_length</code> (simulator steps) and
-<code>action_repeat</code> are the training env's; the defaults are <code>None</code> -&gt;
+evaluation_physics). episode_length (simulator steps) and
+action_repeat are the training env's; the defaults are None -&gt;
 the env's native episode length, falling back to 1000, and repeat 1.
-gymnax envs do not support <code>action_repeat &gt; 1</code>.</p>
+gymnax envs do not support action_repeat &gt; 1.</p>
 
 
     </div>
@@ -5450,20 +5451,20 @@ gymnax envs do not support <code>action_repeat &gt; 1</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Return a pure function stepping the evaluation (an :class:<code>_EvalCarry</code>).</p>
+        <p>Return a pure function stepping the evaluation (carrying an eval carry).</p>
 <p>Each step acts as the evaluated policy acts (ajax.policy.make_act: the
 controller, the actor, the expert in agent units and the choosers, on
 keys derived from the carry's), then steps the env on the executed
-action mapped onto its bounds (:func:<code>agent_action_to_env</code>), as in
+action mapped onto its bounds (agent_action_to_env), as in
 collection. The expert's state is tracked statefully, as collection
 tracks it, and restarts with each episode.</p>
 <p>value_estimate: the critic's estimate at the actor's input and the
 action collection stores, each step: the executed action in agent units,
 the actor's (the gains') under gain mode.</p>
-<p>command: a command-conditioned actor's (see :func:<code>evaluate</code>): the
-actor reads <code>command.actor_input(obs, c)</code>, and each step's reward, in
-the agent's units (<code>norm_info</code>, :func:<code>normalised_reward</code>), and end
-update <code>c</code>.</p>
+<p>command: a command-conditioned actor's (see evaluate): the
+actor reads command.actor_input(obs, c), and each step's reward, in
+the agent's units (norm_info, normalised_reward), and end
+update c.</p>
 
 
     </div>
@@ -5486,11 +5487,11 @@ update <code>c</code>.</p>
     <div class="doc doc-contents ">
 
         <p>Step function for the expert's own rollout, called as the agent's
-rollout calls it (:func:<code>step_environment</code>): a stateful expert (one with
-<code>init_state</code>) as <code>expert_policy(state, obs) -&gt; (action, state)</code>, a
-stateless one as <code>expert_policy(obs) -&gt; action</code>, in agent units and
+rollout calls it (step_environment): a stateful expert (one with
+init_state) as expert_policy(state, obs) -&gt; (action, state), a
+stateless one as expert_policy(obs) -&gt; action, in agent units and
 mapped onto the env's bounds. A discrete expert's action index comes as
-an <code>(n, 1)</code> column, as a replay keeps it; the env takes <code>(n,)</code>.</p>
+an (n, 1) column, as a replay keeps it; the env takes (n,).</p>
 
 
     </div>
@@ -5511,9 +5512,10 @@ an <code>(n, 1)</code> column, as a replay keeps it; the env takes <code>(n,)</c
     <div class="doc doc-contents ">
 
         <p>An upper bound on an episode's length, from the env's time limit.</p>
-<p>Gymnax envs expose <code>max_steps_in_episode</code> via env_params; brax/playground
-envs expose <code>episode_length</code> through the EpisodeWrapper (propagated by
-<strong>getattr</strong> through outer wrappers). That length counts simulator steps;
+<p>Gymnax envs expose max_steps_in_episode via env_params; brax/playground
+envs expose episode_length through the EpisodeWrapper (propagated through
+outer wrappers by their attribute-lookup hook). That length counts
+simulator steps;
 with an action repeat an episode lasts ceil(episode_length / repeat)
 env.step calls (the length itself when the repeat is 1).</p>
 
@@ -5552,29 +5554,29 @@ env.step calls (the length itself when the repeat is 1).</p>
 
     <div class="doc doc-contents ">
 
-        <p>Evaluate the actor's deterministic policy on <code>num_episodes</code>
-episodes; with <code>expert_policy</code> (the training expert, which builds the
-actor's input) the expert's return too, that of <code>eval_expert_policy</code>
+        <p>Evaluate the actor's deterministic policy on num_episodes
+episodes; with expert_policy (the training expert, which builds the
+actor's input) the expert's return too, that of eval_expert_policy
 when given, on the same episodes (the same reset and key). The experts
 speak env units: they are read in agent units here
-(:class:<code>ExpertInAgentUnits</code>; an agent's are already).</p>
-<p><code>command</code> evaluates a command-conditioned actor (UDRL's desired
-return and horizon): <code>command.initial(agent_state, num_episodes)</code> is
-each episode's first command, the actor reads <code>command.actor_input(obs,
-c)</code>, and <code>command.update(c, reward, done)</code> follows each step, the
+(ExpertInAgentUnits; an agent's are already).</p>
+<p>command evaluates a command-conditioned actor (UDRL's desired
+return and horizon): command.initial(agent_state, num_episodes) is
+each episode's first command, the actor reads command.actor_input(obs,
+c), and command.update(c, reward, done) follows each step, the
 reward in the agent's units, normalised as in training: the units of
 its targets.</p>
-<p>Returns the mean return, entropy, average reward (<code>avg_reward_mode</code>),
-value bias (<code>value_estimate</code>), episode length and expert's return,
+<p>Returns the mean return, entropy, average reward (avg_reward_mode),
+value bias (value_estimate), episode length and expert's return,
 each NaN without what it needs. The average reward follows APO's
 reference (_reward_rate) and always uses 10 envs for 1,000 steps each,
 whatever num_episodes is. With num_episodes=10 it reuses the evaluated
 envs, and steps them on past the evaluation when their time limit is
 shorter than 1,000 steps; otherwise it starts 10 new envs. The value
 bias is the mean over the evaluated steps of the critic's estimate
-(:class:<code>ValueEstimate</code>) minus the discounted return realised from the
+(ValueEstimate) minus the discounted return realised from the
 step, in the critic's units: the rewards normalised as in training
-(:func:<code>normalised_reward</code>) and scaled. A recurrent critic's memory is
+(normalised_reward) and scaled. A recurrent critic's memory is
 not run here: NaN then. A controller with choosers (step_environment)
 adds a seventh: the share of the evaluated steps they handed the expert.</p>
 
@@ -5607,13 +5609,13 @@ adds a seventh: the share of the evaluated steps they handed the expert.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The record of each of <code>num_episodes</code> episodes, one per env, of the
-policy :func:<code>evaluate</code> runs on <code>rng</code>. A diverged episode, whose
+        <p>The record of each of num_episodes episodes, one per env, of the
+policy evaluate runs on rng. A diverged episode, whose
 rewards went NaN, costs inf: what the policy did, where a NaN cost means
 a broken measurement.</p>
-<p>The env's draws come from <code>rng</code> alone: the rollout splits its own key
+<p>The env's draws come from rng alone: the rollout splits its own key
 before it acts, and an action's draws derive from that key by name
-(:func:<code>ajax.policy.make_act</code>), so a policy sampling its action moves
+(ajax.policy.make_act), so a policy sampling its action moves
 none of them.</p>
 
 
@@ -5636,9 +5638,9 @@ none of them.</p>
 
     <div class="doc doc-contents ">
 
-        <p>:func:<code>policy_episodes</code> of the expert alone, on the same reset and the
-same steps for the same <code>rng</code>; it speaks env units
-(:class:<code>ExpertInAgentUnits</code>). Its NaN costs stay NaN: a reference that
+        <p>policy_episodes of the expert alone, on the same reset and the
+same steps for the same rng; it speaks env units
+(ExpertInAgentUnits). Its NaN costs stay NaN: a reference that
 diverged is a broken baseline, which the score refuses.</p>
 
 
@@ -5666,33 +5668,33 @@ diverged is a broken baseline, which the score refuses.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Mean return and mean length of one episode in each of <code>num_episodes</code> envs.</p>
+        <p>Mean return and mean length of one episode in each of num_episodes envs.</p>
 <p>The evaluation protocol of the agents that own their collection (the
 world-model agents, DESIGN §5.4), for a <em>stateful</em> policy with the row
-collector's protocol <code>policy_fn(carry, obs, is_first, key) -&gt; (action,
-carry, extras)</code> (extras ignored):</p>
+collector's protocol policy_fn(carry, obs, is_first, key) -&gt; (action,
+carry, extras) (extras ignored):</p>
 <ul>
-<li>the env is rebuilt through :func:<code>setup_environment</code> with
-  <code>num_episodes</code> parallel envs and the <em>training</em> <code>action_repeat</code>
+<li>the env is rebuilt through setup_environment with
+  num_episodes parallel envs and the <em>training</em> action_repeat
   and episode length; actions go through
-  :func:<code>ajax.environments.utils.agent_action_to_env</code>, as in the row
+  ajax.environments.utils.agent_action_to_env, as in the row
   collector, so train and eval act on the env identically (the env's
   clip to its bounds is then a no-op);</li>
-<li>the envs are reset with <code>key</code> (the same reset-key derivation as
-  :func:<code>evaluate</code>, so both see the same initial states for one key);</li>
-<li>the policy starts from <code>init_carry_fn(num_episodes)</code> (a zero carry)
-  with <code>is_first</code> set on the first step only;</li>
+<li>the envs are reset with key (the same reset-key derivation as
+  evaluate, so both see the same initial states for one key);</li>
+<li>the policy starts from init_carry_fn(num_episodes) (a zero carry)
+  with is_first set on the first step only;</li>
 <li>every env runs exactly one episode: a scan over the episode length in
-  agent steps (:func:<code>ajax.environments.utils.agent_episode_length</code>)
+  agent steps (ajax.environments.utils.agent_episode_length)
   with rewards and lengths masked after each env's first done;</li>
 <li>every observation carries its features (env_args.observers) at the
   progress the collector of agent_state holds, frozen as evaluate holds it.</li>
 </ul>
 <p>Preconditions (they raise): the training env does not normalise
 observations or rewards (the rebuild is the raw env, see
-:func:<code>ajax.environments.row_collector.check_unnormalized_env</code>), and
-<code>env_params</code> describes one system (per-env, batched params cannot be
-rebuilt with <code>num_episodes</code> envs; evaluate a nominal system instead).</p>
+ajax.environments.row_collector.check_unnormalized_env), and
+env_params describes one system (per-env, batched params cannot be
+rebuilt with num_episodes envs; evaluate a nominal system instead).</p>
 
 
     </div>
@@ -5714,15 +5716,15 @@ rebuilt with <code>num_episodes</code> envs; evaluate a nominal system instead).
 
     <div class="doc doc-contents ">
 
-        <p>One episode under a trained policy's <code>parts</code>, kept step by step for
-drawing: the env it ran on (:func:<code>policy_returns</code>' rebuilt one, a
+        <p>One episode under a trained policy's parts, kept step by step for
+drawing: the env it ran on (policy_returns' rebuilt one, a
 single copy), that env's state at the reset and after every step but
 the one ending the episode (whose state is already the next episode's),
 each with its leading axis of one env, and every step's reward. It
-stops at the episode's end, or after <code>max_steps</code> steps. The steps run
+stops at the episode's end, or after max_steps steps. The steps run
 one by one from Python, each compiled: the states are kept, which a
 compiled loop would have to hold for the longest episode possible.
-<code>snapshot(env, state)</code> replaces each kept state by what it returns,
+snapshot(env, state) replaces each kept state by what it returns,
 taken when the env stands there: a Gymnasium env's state lives in its
 simulator, which the next step moves.</p>
 
@@ -5744,13 +5746,13 @@ simulator, which the next step moves.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The return and the length of one episode in each of <code>num_episodes</code>
-envs, under a trained policy's <code>parts</code> (<code>ajax.policy.PolicyParts</code>,
-from <code>agent.policy_parts()</code> on one seed's state): what
-<code>agent.evaluate</code> runs.</p>
+        <p>The return and the length of one episode in each of num_episodes
+envs, under a trained policy's parts (ajax.policy.PolicyParts,
+from agent.policy_parts() on one seed's state): what
+agent.evaluate runs.</p>
 <p>The env is rebuilt raw (no normalisation: the parts normalise as the
 agent does) with the training action repeat and episode length, and
-reset from <code>key</code>. The parts act in the env's units from the env's own
+reset from key. The parts act in the env's units from the env's own
 observations, starting an episode on the first step; every env runs one
 episode, its rewards and steps counted until its first end.</p>
 
@@ -5782,13 +5784,13 @@ episode, its rewards and steps counted until its first end.</p>
     <div class="doc doc-contents first">
 
         <p>Evaluation in a thread of its own, on a device of its own, while training
-goes on: <code>LoggingConfig(evaluation_device=...)</code>.</p>
+goes on: LoggingConfig(evaluation_device=...).</p>
 <p>A logged run evaluates between chunks of training
-(:func:<code>ajax.perf_utils.build_chunked_train</code>). With an evaluation device, the
+(ajax.perf_utils.build_chunked_train). With an evaluation device, the
 evaluation program still computes what it reads of training (the update's
 metrics, the extensions' metrics, the evaluation count) and hands the host
 the rest: the state without its replay, the key of its timestep
-(:func:<code>ajax.log.evaluation_keys</code>) and those metrics. Training continues at
+(ajax.log.evaluation_keys) and those metrics. Training continues at
 once. A thread scores every seed's policy of that timestep together on the
 device, then sends each seed's row to the logging worker under its own
 timestep. The train call waits for the last one and writes the scores into
@@ -5796,7 +5798,7 @@ the rows it returns. They are the inline evaluation's: the same policy at the
 same step, on the same keys, up to floating-point rounding.</p>
 <p>On a GPU, two programs of one process run one after the other, so the device
 is another GPU or the CPU. On the CPU, a MuJoCo Warp run is evaluated on MJX's
-pure-JAX physics (:func:<code>ajax.evaluate.evaluation_physics</code>).</p>
+pure-JAX physics (ajax.evaluate.evaluation_physics).</p>
 
 
 
@@ -5833,9 +5835,9 @@ pure-JAX physics (:func:<code>ajax.evaluate.evaluation_physics</code>).</p>
 
 
 
-        <p>Scores the evaluations of one train call of <code>n_seeds</code> seeds on
-<code>device</code>, in a thread, and logs each seed's row through <code>log_fn(row,
-seed index)</code>. An evaluation is scored once every seed's has come.</p>
+        <p>Scores the evaluations of one train call of n_seeds seeds on
+device, in a thread, and logs each seed's row through log_fn(row,
+seed index). An evaluation is scored once every seed's has come.</p>
 
 
 
@@ -5873,11 +5875,11 @@ seed index)</code>. An evaluation is scored once every seed's has come.</p>
 
     <div class="doc doc-contents ">
 
-        <p>In the evaluation program, in place of logging <code>metrics</code>: when
-<code>flag</code> is set, hand the host what <code>scores(agent_state, key,
-*also)</code> reads, and the metrics to log with its scores. Under the
-seed vmap the seeds share one call to the host, which hands over each
-seed's (:func:<code>ajax.perf_utils.callback_per_member</code>).</p>
+        <p>In the evaluation program, in place of logging metrics: when
+flag is set, hand the host what the scores function reads (it takes the
+agent state, a key and any extra arguments), and the metrics to log with
+its scores. Under the seed vmap the seeds share one call to the host,
+which hands over each seed's (ajax.perf_utils.callback_per_member).</p>
 
 
     </div>
@@ -5918,8 +5920,8 @@ seed's (:func:<code>ajax.perf_utils.callback_per_member</code>).</p>
     <div class="doc doc-contents ">
 
         <p>Wait for every evaluation handed over (after the programs that
-hand them over have run: :func:<code>jax.effects_barrier</code>), then return
-their scores, each <code>(seeds, evaluations)</code>, and start afresh.</p>
+hand them over have run: jax.effects_barrier), then return
+their scores, each (seeds, evaluations), and start afresh.</p>
 
 
     </div>
@@ -5948,7 +5950,7 @@ their scores, each <code>(seeds, evaluations)</code>, and start afresh.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>agent_state</code> with its replay and stored rollouts set to <code>None</code>, on
+        <p>agent_state with its replay and stored rollouts set to None, on
 the state and on its collector: an evaluation reading one fails as it
 traces instead of scoring on a stand-in.</p>
 
@@ -5978,12 +5980,12 @@ traces instead of scoring on a stand-in.</p>
     <div class="doc doc-contents first">
 
         <p>Checkpoint save/restore for Ajax agents.</p>
-<p>Serializes the pytree <em>data</em> of a <code>BaseAgentState</code> (arrays, counters,
+<p>Serializes the pytree <em>data</em> of a BaseAgentState (arrays, counters,
 and other leaves) while discarding non-data fields such as optax
-<code>GradientTransformation</code> closures and flax <code>apply_fn</code> callables.
+GradientTransformation closures and flax apply_fn callables.
 Those closures are rebuilt at load time by re-initializing a skeleton
 state from the same agent config; the loaded data is then grafted onto
-the skeleton via <code>flax.serialization.from_state_dict</code>.</p>
+the skeleton via flax.serialization.from_state_dict.</p>
 <p>Typical resume flow (docs/guide/checkpoints.md, Saving by hand; resume in
 tests/probing/runs.py runs it):
     skeleton, _ = agent.train(seed=seeds, n_timesteps=0)       # init only
@@ -6028,7 +6030,7 @@ its plain constructor arguments, from which load(path) builds the agent.</p>
 
     <div class="doc doc-contents ">
 
-        <p>What agent.save records of <code>agent</code>: each constructor argument as
+        <p>What agent.save records of agent: each constructor argument as
 the agent was given it (its run config), when it is plain. An argument
 that is an object or a function (a prebuilt environment, extensions, an
 expert policy, a learning-rate schedule, a custom initialiser or loss)
@@ -6052,10 +6054,10 @@ is not stored: it is recorded by name only, to be passed again.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Save the pytree data of <code>state</code> to <code>path</code>. Atomic write. With
-<code>agent</code>, its record too (:func:<code>agent_record</code>), which :func:<code>load</code>
-builds the agent from; with <code>call</code>, an interrupted call's record
-(:func:<code>read_call</code>).</p>
+        <p>Save the pytree data of state to path. Atomic write. With
+agent, its record too (agent_record), which load
+builds the agent from; with call, an interrupted call's record
+(read_call).</p>
 
 
     </div>
@@ -6095,10 +6097,10 @@ builds the agent from; with <code>call</code>, an interrupted call's record
 
     <div class="doc doc-contents ">
 
-        <p>Load <code>path</code> and graft its data onto <code>skeleton</code>.</p>
-<p><code>skeleton</code> is a freshly-initialized agent state with the same
+        <p>Load path and graft its data onto skeleton.</p>
+<p>skeleton is a freshly-initialized agent state with the same
 structure as the saved one. The optimizer transformations and apply
-functions come from <code>skeleton</code>; only the pytree data (params,
+functions come from skeleton; only the pytree data (params,
 optimizer mu/nu/count, buffer arrays, rngs, counters) is replaced.
 A replay restores only into the observation rounding it was saved with
 (ReplayAgent.replay_obs_decimals), so that runs storing rounded and
@@ -6152,17 +6154,18 @@ them, so the loaded state resumes as the run would have gone on.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The agent and the state that <code>agent.save(state, path)</code> wrote, as
-<code>(agent, state)</code>.</p>
+        <p>The agent and the state that agent.save(state, path) wrote, as
+(agent, state).</p>
 <p>The agent is built from the recorded arguments, then the state is
-restored into it (:func:<code>load_checkpoint</code>, given <code>train_options</code>).
-<code>arguments</code> are constructor arguments. An argument that is an object
-or a function (a prebuilt environment, extensions, an expert policy, a
-learning-rate schedule, a custom initialiser or loss) is not stored, so
-it must be passed again; any other given here replaces the recorded one.
-<code>agent_class</code>: the class to build, which must be the one saved
-(<code>PPO.load(path)</code>); None: the class of that name exported by <code>ajax</code>.</p>
-<p>Raises <code>ValueError</code> on a file <code>save_checkpoint</code> wrote without an
+restored into it (load_checkpoint, given train_options).
+The keyword arguments (arguments) are constructor arguments. An argument
+that is an object or a function (a prebuilt environment, extensions, an
+expert policy, a learning-rate schedule, a custom initialiser or loss) is
+not stored, so it must be passed again; any other given here replaces the
+recorded one.
+agent_class: the class to build, which must be the one saved
+(PPO.load(path)); None: the class of that name exported by ajax.</p>
+<p>Raises ValueError on a file save_checkpoint wrote without an
 agent, on another class's file, and on an argument to pass again that
 is missing.</p>
 
@@ -6213,12 +6216,12 @@ is restored.</p>
     <div class="doc doc-contents first">
 
         <p>Stopping a training run on SIGINT or SIGTERM, between two compiled
-pieces of its ticks, so that <code>train(..., checkpoint_path=path)</code> saves it
+pieces of its ticks, so that train(..., checkpoint_path=path) saves it
 and a later call resumes it (docs/guide/checkpoints.md).</p>
 <p>A signal only sets a flag; the training loop, a Python loop over jitted
-chunks (:func:<code>ajax.perf_utils.build_chunked_train</code>), reads it after each
+chunks (ajax.perf_utils.build_chunked_train), reads it after each
 piece. Pieces are cut inside the chunks, the ticks between two evaluations,
-to about :data:<code>PIECE_SECONDS</code> of training each, so that a stop and its
+to about PIECE_SECONDS of training each, so that a stop and its
 save fit a reboot's grace (systemd waits 90 s by default); the evaluations
 stay on their ticks. A second signal stops at once, as it would without
 Ajax.</p>
@@ -6260,8 +6263,8 @@ Ajax.</p>
 
 
 
-        <p>Raised by <code>train(..., checkpoint_path=path)</code> once a signal stopped it
-and its state is saved at <code>path</code>: the same call resumes it. A
+        <p>Raised by train(..., checkpoint_path=path) once a signal stopped it
+and its state is saved at path: the same call resumes it. A
 KeyboardInterrupt, so a script stops instead of taking the half run for
 its result.</p>
 
@@ -6316,15 +6319,16 @@ its result.</p>
 
 
         <p>When a training loop stops, and the pieces it trains in.</p>
-<p>The loop stops after a piece once a signal came (<code>signum</code>) or once
-<code>save_every</code> seconds of training passed since the last save
-(:meth:<code>saved</code>), counted from the end of the call's first piece: each
+<p>The loop stops after a piece once a signal came (signum) or once
+save_every seconds of training passed since the last save
+(saved), counted from the end of the call's first piece: each
 call compiles anew, for minutes when many runs are packed, and a timer
-counting that compile would save after every piece. <code>stopped_at</code> is then the last tick trained (None: it
-trained the whole call). <code>piece</code> is the piece length in ticks: chosen
-once, then kept, by the resumed calls too (stored with the state), so
-every piece of a chunk of the usual length is one program; chosen again
-only when a piece trains in over twice its target or under a quarter.</p>
+counting that compile would save after every piece. stopped_at is then the
+last tick trained (None: it trained the whole call). piece is the piece
+length in ticks: chosen once, then kept, by the resumed calls too (stored
+with the state), so every piece of a chunk of the usual length is one
+program; chosen again only when a piece trains in over twice its target or
+under a quarter.</p>
 
 
 
@@ -6360,7 +6364,7 @@ only when a piece trains in over twice its target or under a quarter.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The call's chunk lengths, from tick <code>first</code>: the piece divides
+        <p>The call's chunk lengths, from tick first: the piece divides
 the usual one.</p>
 
 
@@ -6381,10 +6385,10 @@ the usual one.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Ticks <code>first</code> to <code>last</code> as consecutive <code>(begin, end)</code> pieces:
-:data:<code>PROBE_TICKS</code> ticks until a piece of a length already compiled
-is timed, then pieces of :attr:<code>piece</code> ticks, the last shorter;
-timed again from :attr:<code>updates_from</code> on, the warmup's ticks being
+        <p>Ticks first to last as consecutive (begin, end) pieces:
+PROBE_TICKS ticks until a piece of a length already compiled
+is timed, then pieces of piece ticks, the last shorter;
+timed again from updates_from on, the warmup's ticks being
 faster.</p>
 
 
@@ -6425,7 +6429,7 @@ faster.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Wait for the piece of <code>length</code> ticks begun last to train, time
+        <p>Wait for the piece of length ticks begun last to train, time
 it (the first run of a length compiles: untimed), and whether to stop
 after it.</p>
 
@@ -6477,7 +6481,7 @@ next call's first piece.</p>
 
     <div class="doc doc-contents ">
 
-        <p>SIGINT and SIGTERM set <code>request.signum</code>; a second one restores the
+        <p>SIGINT and SIGTERM set request.signum; a second one restores the
 handlers there were and delivers itself to them, stopping at once. Those
 handlers come back on leaving. Outside the main thread, where Python
 takes no handler, nothing is installed.</p>
@@ -6500,9 +6504,9 @@ takes no handler, nothing is installed.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The evaluations of an interrupted call (<code>saved</code>, a row per member
+        <p>The evaluations of an interrupted call (saved, a row per member
 and a column per evaluation, its last columns unfilled) followed by those
-of the call resuming it (<code>new</code>), in <code>saved</code>'s columns: the
+of the call resuming it (new), in saved's columns: the
 evaluations of the call had it not stopped.</p>
 
 

@@ -5200,7 +5200,7 @@ Published datasets, such as ExORL's, load into transition datasets
         <p>A replay's ring, which collection writes and evicts from, beside a ring
 of rows that stay for the whole run (RLPD's offline buffer, DDPGfD's
 demonstrations). The readers of a replay see the first ring; sampling
-reads both (:func:<code>sample_two_buffers</code>).</p>
+reads both (sample_two_buffers).</p>
 
 
 <p><span class="doc-section-title">Attributes:</span></p>
@@ -5287,7 +5287,7 @@ alike, so the share falls as the first ring fills.</p>
 
 
         <p>One replay sample: its rows' fields, the optional ones None where
-the buffer does not store them (:func:<code>init_buffer</code>).</p>
+the buffer does not store them (init_buffer).</p>
 
 
 
@@ -5398,7 +5398,7 @@ the ring as a replay storing next_obs whole holds it. Host-side.</p>
     <div class="doc doc-contents ">
 
         <p>The fields a replay's writers give each row, by a value of their shape
-and dtype: its ring's, with <code>next_obs</code> where the ring takes it from
+and dtype: its ring's, with next_obs where the ring takes it from
 the next row and observations unpacked where it packs them
 (ajax.buffers.successors).</p>
 
@@ -5467,8 +5467,8 @@ retained ring's share of the rows held.</p>
 state and action, the discounted sum of the rewards from there, and the
 state n steps ahead or at the episode's end, whichever comes first, as the
 row's next state and flags. A seam ends a window as an episode's end does.
-<code>bootstrap_discount</code> is gamma to the power of the steps summed, which the
-target's bootstrap takes in place of gamma. With <code>reward_stats</code>, a
+bootstrap_discount is gamma to the power of the steps summed, which the
+target's bootstrap takes in place of gamma. With reward_stats, a
 reward normaliser's statistics, each reward is divided by them and
 clipped before the sum, as collection clips each one (SB3's
 NStepReplayBuffer normalises its rewards before summing them).</p>
@@ -5608,22 +5608,22 @@ them: building the whole ring's at every sample costs time with its length.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Replay buffer factory: a trajectory buffer of <code>buffer_size // n_envs</code>
-rows per env, whose <code>add</code> takes the single-step (n_envs, ...)
+        <p>Replay buffer factory: a trajectory buffer of buffer_size // n_envs
+rows per env, whose add takes the single-step (n_envs, ...)
 transitions the collector writes. A run's state may hold fewer, the rows
 it writes (init_buffer's rows_per_env): add and sample read the ring's
 length from the state.</p>
 <p>sequence_length=None (default) samples rows alone, uniformly over every
 stored one: a row holds its next observation, so it needs no successor
 (flashbax's flat buffer samples a row with its successor, which leaves
-each env's newest row out). When set (recurrent agents), <code>sample</code>
+each env's newest row out). When set (recurrent agents), sample
 yields contiguous per-env sequences of that length, shaped
 (batch_size, sequence_length, ...). Rows alone, a TwoBufferState also
-draws from its retained ring (:func:<code>sample_two_buffers</code>); no window
+draws from its retained ring (sample_two_buffers); no window
 reads one, as a run with memory refuses the extensions that write it.
 Rows alone also hold their REPLAY_SLOT, a retained row's below 0.</p>
 <p>n_step above 1 samples rows as well, each one n_step steps long
-(:func:<code>n_step_rows</code>, at gamma), both rings' alike: a window never crosses
+(n_step_rows, at gamma), both rings' alike: a window never crosses
 a ring's write position, so a ring needs n_step rows per env first.</p>
 
 
@@ -5852,25 +5852,25 @@ is on the device under a type that says host (ajax.buffers.host.rows_of).</p>
     <div class="doc doc-contents ">
 
         <p>Initialize the flashbax buffer state with correctly shaped dummy transitions.</p>
-<p>Observations are flat (<code>build_env_from_id</code> flattens gymnax ones).</p>
+<p>Observations are flat (build_env_from_id flattens gymnax ones).</p>
 <p>The observations are as wide as the agent's, their features
-(<code>env_args.observers</code>) included, in stored_observation_dtype: bool for
+(env_args.observers) included, in stored_observation_dtype: bool for
 a boolean space, which sampling reads back as float32.
 include_raw_obs, include_raw_next_obs: also keep the environment's own
-  observation, <code>raw_obs</code>, and next observation (the final one where
-  an episode ended), <code>raw_next_obs</code>, for an expert to read.
-include_is_expert: also keep whether an expert acted, <code>is_expert</code>.
+  observation, raw_obs, and next observation (the final one where
+  an episode ended), raw_next_obs, for an expert to read.
+include_is_expert: also keep whether an expert acted, is_expert.
 include_return_to_go: also keep a dataset row's return to its episode's
-  end, <code>return_to_go</code> (a collected row's is -inf: unknown).
+  end, return_to_go (a collected row's is -inf: unknown).
 include_next_action: also keep a dataset row's next action, its
-  episode's next row's, <code>next_action</code> (NaN where unknown).
+  episode's next row's, next_action (NaN where unknown).
 include_policy_action: also keep the action the policy chose,
-  <code>policy_action</code>, where it differs from the executed one (a residual
+  policy_action, where it differs from the executed one (a residual
   policy's, for an actor fitting its own actions: IQL's).
-include_seam: also keep <code>seam</code>, set on a row the next one written does
+include_seam: also keep seam, set on a row the next one written does
   not follow in time: the last row a prefill or a dataset writes, which
   the first step collected comes after. For a replay reading a row's
-  successors (:func:<code>n_step_rows</code>).
+  successors (n_step_rows).
 include_behaviour: the BEHAVIOUR_FIELDS to keep, the distribution each
   row's action was drawn from.
 rows_per_env: the ring's length, the rows a run writes to it
@@ -5929,7 +5929,7 @@ share of the rows where it is set. 0 before any row is written.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The env's own <code>reward</code> divided by a reward normaliser's statistics,
+        <p>The env's own reward divided by a reward normaliser's statistics,
 which it leaves as they are, and clipped as collection clips it; while
 they are empty (no step yet), the reward as it is.</p>
 
@@ -5954,8 +5954,8 @@ they are empty (no step yet), the reward as it is.</p>
     <div class="doc doc-contents ">
 
         <p>A replay batch. The replay keeps the env's own rewards; with
-<code>reward_stats</code>, a reward normaliser's current statistics
-(:func:<code>ajax.environments.interaction.reward_statistics</code>), they come
+reward_stats, a reward normaliser's current statistics
+(ajax.environments.interaction.reward_statistics), they come
 divided by them, as SB3's replay buffer does under VecNormalize.</p>
 
 
@@ -5999,7 +5999,7 @@ passes over the whole replay); their rewards as get_batch_from_buffer's.</p>
     <div class="doc doc-contents ">
 
         <p>Sample contiguous sequences from a trajectory buffer (see
-<code>get_buffer(sequence_length=...)</code>) and return them time-major.</p>
+get_buffer(sequence_length=...)) and return them time-major.</p>
 <p>Returns a dict of arrays shaped (sequence_length, batch_size, ...),
 ready for the recurrent (scan-based) network path.</p>
 
@@ -6032,20 +6032,20 @@ ready for the recurrent (scan-based) network path.</p>
 <p>A row's next observation is, almost always, the observation of the row its
 env writes next: only where the two differ (an episode cut by a time limit,
 whose row keeps the final observation; a dataset's terminal row; the seam
-after a prefill) must the row keep its own. So the ring keeps <code>obs</code> alone
-and, per row, <code>final_slot</code>: 0 where the next observation is the following
+after a prefill) must the row keep its own. So the ring keeps obs alone
+and, per row, final_slot: 0 where the next observation is the following
 row's, else 1 + its place in a small ring of final observations per env
-(:class:<code>FinalObservations</code>). The newest row's next observation, whose
-successor is not written yet, waits in <code>pending</code>. Reading a row rebuilds
-its <code>next_obs</code> from those, the same values the row was given: batches are
-those of a replay storing <code>next_obs</code> whole.</p>
+(FinalObservations). The newest row's next observation, whose
+successor is not written yet, waits in pending. Reading a row rebuilds
+its next_obs from those, the same values the row was given: batches are
+those of a replay storing next_obs whole.</p>
 <p>Which rows need their own is found when the next row is written, by
 comparing its observation with the pending one bit for bit, so every writer
 (collection, a prefill, a dataset) is served alike. The final observations
-kept per env are bounded (<code>final_share</code> of the ring's rows): a run whose
+kept per env are bounded (final_share of the ring's rows): a run whose
 rows need more would read wrong next observations, so the replay counts it
-(<code>overflow</code>) and the train call refuses its result
-(:func:<code>check_final_observations</code>).</p>
+(overflow) and the train call refuses its result
+(check_final_observations).</p>
 
 
 
@@ -6148,7 +6148,7 @@ rows need more would read wrong next observations, so the replay counts it
             <td>
               <div class="doc-md-description">
                 <p>whether a final observation was overwritten while its row
-was still in the replay (:func:<code>check_final_observations</code>).</p>
+was still in the replay (check_final_observations).</p>
               </div>
             </td>
           </tr>
@@ -6276,12 +6276,13 @@ tell (a last byte's padding bits are zeros, as cells may be).</p>
 
 
 
-        <p>A ring keeping float observations rounded to <code>decimals</code> places,
+        <p>A ring keeping float observations rounded to a number of decimal places,
 after a clamp to [-clip, clip], as int16 fixed point (the value times
-10<strong>decimals): half float32's bytes, read back as float32 (Grossman and
-Plancher, "Just Round", ICRA 2023, its SAC setting by default). decimals
+10 to the power of decimals): half float32's bytes, read back as float32
+(Grossman and Plancher, "Just Round", ICRA 2023, its SAC setting by
+default). decimals
 None keeps them as float16 instead: the same bytes, a step relative to
-the value (2</strong>-11 of it) rather than fixed, for observations too large
+the value (2^-11 of it) rather than fixed, for observations too large
 for int16's range at a useful step (Humanoid's contact forces, in the
 thousands). The stored values are not the env's: an exploratory option,
 which confirmatory runs leave off.</p>
@@ -6305,7 +6306,7 @@ which confirmatory runs leave off.</p>
             <td>
               <div class="doc-md-description">
                 <p>[dim] the values the clamp changed so far, per dimension,
-counted on each written row's <code>obs</code>.</p>
+counted on each written row's obs.</p>
               </div>
             </td>
           </tr>
@@ -6379,7 +6380,7 @@ counted on each written row's <code>obs</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p>the final observations of a ring storing each observation
-once (None: its rows keep <code>next_obs</code> whole).</p>
+once (None: its rows keep next_obs whole).</p>
               </div>
             </td>
           </tr>
@@ -6933,7 +6934,7 @@ the host and hides it.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Rows <code>rows</code> of a host ring flattened to <code>[n_envs * C, ...]</code>, on the
+        <p>The given rows of a host ring flattened to [n_envs * C, ...], on the
 device. jnp.take would build its index checks on the device, and a
 gather's operands must share one memory space.</p>
 
@@ -6985,30 +6986,30 @@ host ring, its indices and values moved beside it.</p>
 
         <p>Transition datasets: logged or recorded transitions, kept on disk and
 added to a replay.</p>
-<p>A :class:<code>TransitionDataset</code> holds whole episodes as flat rows in time
+<p>A TransitionDataset holds whole episodes as flat rows in time
 order, each episode contiguous (the replay agents read single transitions;
-TD-MPC2's offline datasets, :mod:<code>ajax.agents.TDMPC2.dataset</code>, hold
-<code>[N, L, ...]</code> episodes for its sequence sampler):</p>
+TD-MPC2's offline datasets, ajax.agents.TDMPC2.dataset, hold
+[N, L, ...] episodes for its sequence sampler):</p>
 <p>================  ==========  ===============================================
 field             shape       content
 ================  ==========  ===============================================
-<code>obs</code>           [N, O] f32  the env's own observation (not normalised)
-<code>action</code>        [N, A] f32  the action taken, in agent units ([-1, 1])
-<code>reward</code>        [N] f32     the env's own reward
-<code>terminated</code>    [N] bool    a true terminal (no bootstrap)
-<code>truncated</code>     [N] bool    a time limit (bootstrap on <code>next_obs</code>)
-<code>next_obs</code>      [N, O] f32  the next observation, the final one at an end
-<code>is_expert</code>     [N] bool    whether the expert chose <code>action</code>
-<code>a_expert</code>      [N, A] f32  the expert's action at <code>obs</code> (NaN: unknown)
-<code>return_to_go</code>  [N] f32     sum_k gamma^k r_{t+k} to the episode's end
-<code>episode</code>       [N] i32     the episode's index
+obs           [N, O] f32  the env's own observation (not normalised)
+action        [N, A] f32  the action taken, in agent units ([-1, 1])
+reward        [N] f32     the env's own reward
+terminated    [N] bool    a true terminal (no bootstrap)
+truncated     [N] bool    a time limit (bootstrap on next_obs)
+next_obs      [N, O] f32  the next observation, the final one at an end
+is_expert     [N] bool    whether the expert chose action
+a_expert      [N, A] f32  the expert's action at obs (NaN: unknown)
+return_to_go  [N] f32     sum_k gamma^k r_{t+k} to the episode's end
+episode       [N] i32     the episode's index
 ================  ==========  ===============================================</p>
-<p><code>return_to_go</code> and <code>episode</code> follow from the others. <code>return_to_go</code>
+<p>return_to_go and episode follow from the others. return_to_go
 is Cal-QL's Monte-Carlo return (Nakamoto et al. 2023), cut at a time limit.</p>
-<p>:func:<code>record</code> rolls an expert out, :func:<code>export</code> reads a run's replay,
-:func:<code>fill_replay</code> adds a dataset to one. :func:<code>save</code> and :func:<code>load</code>
-follow TD-MPC2's file conventions: an uncompressed <code>.npz</code> of plain arrays
-and a JSON <code>meta</code> string, no pickle.</p>
+<p>record rolls an expert out, export reads a run's replay,
+fill_replay adds a dataset to one. save and load
+follow TD-MPC2's file conventions: an uncompressed .npz of plain arrays
+and a JSON meta string, no pickle.</p>
 
 
 
@@ -7061,8 +7062,8 @@ and a JSON <code>meta</code> string, no pickle.</p>
 
 
         <p>Whole episodes of transitions (the module docstring's schema).</p>
-<p><code>is_expert</code> defaults to False and <code>a_expert</code> to NaN (logged data);
-<code>gamma</code> discounts <code>return_to_go</code>; <code>env</code> names the environment.</p>
+<p>is_expert defaults to False and a_expert to NaN (logged data);
+gamma discounts return_to_go; env names the environment.</p>
 
 
 
@@ -7107,7 +7108,7 @@ and a JSON <code>meta</code> string, no pickle.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>sum_k gamma^k reward[t + k]</code> to the end of <code>t</code>'s episode.</p>
+        <p>sum_k gamma^k reward[t + k] to the end of t's episode.</p>
 
 
     </div>
@@ -7134,7 +7135,7 @@ and a JSON <code>meta</code> string, no pickle.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The whole episodes of <code>n_steps</code> steps per env of <code>expert_policy</code>
+        <p>The whole episodes of n_steps steps per env of expert_policy
 (Ajax's expert collector, so its state is kept for a stateful one): the
 actions in agent units, as a replay keeps them. Each env's last
 episode, cut by the end of the recording, is left out.</p>
@@ -7157,12 +7158,12 @@ episode, cut by the end of the recording, is left out.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The whole episodes in a replay agent's replay (<code>state</code> as its
-<code>train</code> returned it; <code>seed_index</code> picks a seed), oldest first, env
+        <p>The whole episodes in a replay agent's replay (state as its
+train returned it; seed_index picks a seed), oldest first, env
 after env. A ring that wrapped has lost its oldest episode's start:
 that episode is left out. The observations are the replay's
-<code>raw_obs</code> and <code>raw_next_obs</code> where it keeps them (else, after a
-termination, <code>next_obs</code> is the reset observation it stores).</p>
+raw_obs and raw_next_obs where it keeps them (else, after a
+termination, next_obs is the reset observation it stores).</p>
 
 
     </div>
@@ -7203,20 +7204,20 @@ last row (a terminal one needs none; a time limit's is unknown).</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>buffer_state</code> with <code>data</code>'s rows added where adding them one row
+        <p>buffer_state with data's rows added where adding them one row
 per env at a time, as collection adds its own, would put them: each
-env's replay row gets a contiguous run of <code>data</code>, so a sequence replay
+env's replay row gets a contiguous run of data, so a sequence replay
 reads its episodes whole, and its last row is a seam (init_buffer's
 include_seam). A replay already holding rows drops its oldest when full,
 as collection does. After a termination the replay's next observation
-is the reset one, or with <code>keep_terminal_obs</code> the terminal one
-(<code>EnvironmentConfig.keep_terminal_obs</code>).</p>
+is the reset one, or with keep_terminal_obs the terminal one
+(EnvironmentConfig.keep_terminal_obs).</p>
 <p>The rows go in with one call of flashbax's trajectory add (add_rows,
-which a replay in host memory takes too), the add a replay's <code>add</code>
+which a replay in host memory takes too), the add a replay's add
 makes one row at a time, given each env's whole run: a loop of one add
 per row cost about 20 us per row on a GPU (20 s for a million rows).</p>
-<p>Raises <code>ValueError</code> when the replay keeps fields <code>data</code> does not
-hold or of another width, when <code>data</code>'s rows do not divide among its
+<p>Raises ValueError when the replay keeps fields data does not
+hold or of another width, when data's rows do not divide among its
 envs (flashbax advances every env's row together), or when they
 outnumber its capacity.</p>
 
@@ -7238,7 +7239,7 @@ outnumber its capacity.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Write <code>data</code> to <code>path</code>, through a temporary file renamed, so an
+        <p>Write data to path, through a temporary file renamed, so an
 interrupted save leaves no partial file there.</p>
 
 
@@ -7259,8 +7260,8 @@ interrupted save leaves no partial file there.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The dataset :func:<code>save</code> wrote to <code>path</code>; raises <code>ValueError</code> on
-another format or version. <code>return_to_go</code> and <code>episode</code> are
+        <p>The dataset save wrote to path; raises ValueError on
+another format or version. return_to_go and episode are
 recomputed from the rows.</p>
 
 
@@ -7324,7 +7325,7 @@ them; without PreviousAction, the replay appends the action). The action a
 loss asks about (the taken one, or one the policy samples) enters after the
 memory, at a head between the memory and the output layer, so asking about
 another action never changes the memory (Critic.query_dim), as in Ni et al.
-(2022)'s recurrent critic (twni2016/pomdp-baselines at e7c19c3,
+(2022)'s recurrent critic (twni2016/pomdp-baselines,
 policies/models/recurrent_critic.py:129-139 and 165-186).</p>
 
 
@@ -7987,25 +7988,25 @@ With memory each network replays its own carries, so each runs it.</p>
         <p>ExORL's exploratory datasets as transition datasets.</p>
 <p>ExORL (Yarats, Brandfonbrener, Liu, Laskin, Abbeel, Lazaric and Pinto,
 "Don't Change the Algorithm, Change the Data", arXiv 2201.13425;
-<code>denisyarats/exorl</code>, MIT) recorded unsupervised agents exploring DeepMind
-Control domains. Each episode is one <code>.npz</code> file of <code>T + 1</code> time steps::</p>
+denisyarats/exorl, MIT) recorded unsupervised agents exploring DeepMind
+Control domains. Each episode is one .npz file of T + 1 time steps::</p>
 <div class="highlight"><pre><span></span><code>observation [T + 1, O]   the observation at each step
 action      [T + 1, A]   the action that led to each step (step 0&#39;s is 0)
 reward      [T + 1, 1]   the reward on reaching each step (step 0&#39;s is 0)
 discount    [T + 1, 1]   0 where the episode terminated, else 1
 physics     [T + 1, P]   the simulator state at each step
 </code></pre></div>
-<p>so step <code>t</code>'s transition is <code>(observation[t], action[t + 1],
-observation[t + 1])</code>, as ExORL's own loader and TD-JEPA's read it
-(<code>facebookresearch/td_jepa@840a745</code>, <code>data_loading/base.py:28-61</code>).</p>
-<p>The files sit in <code>&lt;domain&gt;/&lt;algorithm&gt;/buffer</code> once <code>rnd.zip</code> (say) is
-extracted. :func:<code>load</code> reads the first <code>n_episodes</code> in file-name order:
+<p>so step t's transition is (observation[t], action[t + 1],
+observation[t + 1]), as ExORL's own loader and TD-JEPA's read it
+(facebookresearch/td_jepa@840a745, data_loading/base.py:28-61).</p>
+<p>The files sit in DOMAIN/ALGORITHM/buffer once rnd.zip (say) is
+extracted. load reads the first n_episodes in file-name order:
 TD-JEPA reads the first 5,000 of a directory listing, whose order is the
 file system's and can differ from name order; a comparison with TD-JEPA's
 code should give both the same files, for example by sorting the listing on
 TD-JEPA's side too.
-:func:<code>relabel</code> computes a task's rewards from the recorded <code>physics</code>, for
-:func:<code>load</code> to train on that task (<code>ajax.environments.dmc</code>'s tasks).</p>
+relabel computes a task's rewards from the recorded physics, for
+load to train on that task (ajax.environments.dmc's tasks).</p>
 
 
 
@@ -8040,8 +8041,8 @@ TD-JEPA's side too.
 
     <div class="doc doc-contents ">
 
-        <p>The first <code>n_episodes</code> episode files of <code>folder</code> (all with None),
-in file-name order; raises <code>FileNotFoundError</code> on a folder without
+        <p>The first n_episodes episode files of folder (all with None),
+in file-name order; raises FileNotFoundError on a folder without
 any.</p>
 
 
@@ -8068,11 +8069,11 @@ any.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The transitions of <code>folder</code>'s first <code>n_episodes</code> episodes.</p>
-<p><code>rewards</code> (<code>[n_episodes, T]</code>, an episode's row per file in
-:func:<code>episode_files</code>' order) replaces the recorded rewards, which are
+        <p>The transitions of folder's first n_episodes episodes.</p>
+<p>rewards ([n_episodes, T], an episode's row per file in
+episode_files' order) replaces the recorded rewards, which are
 those of the task ExORL collected on: a task's rewards computed from the
-recorded <code>physics</code> (relabelled), say. Each episode's last transition
+recorded physics (relabelled), say. Each episode's last transition
 ends it, at a time limit unless the episode terminated there.</p>
 
 
@@ -8093,11 +8094,11 @@ ends it, at a time limit unless the episode terminated there.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>task</code>'s rewards for :func:<code>load</code>'s <code>rewards</code>: <code>[n_episodes, T]</code>,
-each episode's computed from its recorded <code>physics</code> at the steps its
-transitions reach (:func:<code>ajax.environments.dmc.rewards_at</code>, ExORL's own
-relabelling). <code>domain</code> and <code>task</code> name one of
-<code>ajax.environments.dmc.TASKS</code>. Needs MuJoCo (<code>ajax-rl[gymnasium]</code>).</p>
+        <p>task's rewards for load's rewards: [n_episodes, T],
+each episode's computed from its recorded physics at the steps its
+transitions reach (ajax.environments.dmc.rewards_at, ExORL's own
+relabelling). domain and task name one of
+ajax.environments.dmc.TASKS. Needs MuJoCo (ajax-rl[gymnasium]).</p>
 
 
     </div>

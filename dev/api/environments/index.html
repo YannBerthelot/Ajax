@@ -5781,10 +5781,10 @@ Freeway.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The networks <code>env</code>, an id or an environment, declares: an
-<code>"octax:"</code> id's and a MinAtar id's (read from the id, before any
+        <p>The networks env, an id or an environment, declares: an
+"octax:" id's and a MinAtar id's (read from the id, before any
 environment is built, as an agent's defaults need them first), else
-the <code>reference_networks</code> of the first layer of an environment's
+the reference_networks of the first layer of an environment's
 wrappers that has one; None when it declares none.</p>
 
 
@@ -5868,7 +5868,7 @@ is above 1.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Ajax's wrapper stack (see :func:<code>_build_playground_env</code>) over a bare
+        <p>Ajax's wrapper stack (see the playground builder) over a bare
 mujoco_playground env object.</p>
 
 
@@ -5892,7 +5892,7 @@ mujoco_playground env object.</p>
     <div class="doc doc-contents ">
 
         <p>A bare mujoco_playground env object, such as gymnasium-mjx's
-<code>PlaygroundTask</code>, wrapped as one built from an id. It has no id to be
+PlaygroundTask, wrapped as one built from an id. It has no id to be
 rebuilt from, so the stack keeps the object, and evaluation wraps it
 again (_rebuild_for_evaluation). The episode length defaults to the
 env's own (_native_episode_length).</p>
@@ -5915,7 +5915,7 @@ env's own (_native_episode_length).</p>
 
     <div class="doc doc-contents ">
 
-        <p>Whether this <code>mujoco-mjx</code> version's Warp can tell Ajax it dropped
+        <p>Whether this mujoco-mjx version's Warp can tell Ajax it dropped
 convex collisions, without which a run would go on with wrong physics.</p>
 
 
@@ -5941,7 +5941,7 @@ convex collisions, without which a run would go on with wrong physics.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The physics <code>physics="auto"</code> runs: MuJoCo Warp wherever it can run, as
+        <p>The physics physics="auto" runs: MuJoCo Warp wherever it can run, as
 it is much faster on a GPU (an L40S stepped 50 HalfCheetah-v5 environments
 15 times faster on it than on pure JAX), else MJX's pure JAX: on a CPU, on
 a MuJoCo before 3.13, without the warp package, and with gradients through
@@ -5977,59 +5977,59 @@ the reset.</p>
 
         <p>Build a wrapped env from its id (gymnax, Brax, MuJoCo Playground,
 mujoco:, octax: or gymnasium:).</p>
-<p><code>"mujoco:&lt;id&gt;"</code> builds Gymnasium's MuJoCo task <code>&lt;id&gt;</code> (such as
-<code>"mujoco:Reacher-v5"</code>) on MJX, from the gymnasium-mjx package (the
-<code>gymnasium-mjx</code> extra), with the playground stack; <code>episode_length</code>
+<p>The id "mujoco:" followed by ID builds Gymnasium's MuJoCo task ID (such as
+"mujoco:Reacher-v5") on MJX, from the gymnasium-mjx package (the
+gymnasium-mjx extra), with the playground stack; episode_length
 defaults to the task's time limit in Gymnasium's registry, and to 1000
 for every other id.</p>
-<p><code>"gymnasium:&lt;id&gt;"</code> builds the Gymnasium environment <code>&lt;id&gt;</code>, which
-steps in Python (:class:<code>ajax.environments.gymnasium.GymnasiumEnv</code>); the
-keywords below other than <code>action_repeat</code> do not concern it.</p>
-<p><code>"octax:&lt;game&gt;"</code> builds octax's arcade game <code>&lt;game&gt;</code> (such as
-<code>"octax:brix"</code>) as a gymnax env
-(:class:<code>ajax.environments.octax.OctaxGame</code>), from the octax package
-(the <code>octax</code> extra); <code>episode_length</code> defaults to octax's 4,500
-steps, and <code>action_repeat</code> is refused, octax's own frame skip being
+<p>The id "gymnasium:" followed by ID builds the Gymnasium environment ID, which
+steps in Python (ajax.environments.gymnasium.GymnasiumEnv); the
+keywords below other than action_repeat do not concern it.</p>
+<p>The id "octax:" followed by GAME builds octax's arcade game GAME (such as
+"octax:brix") as a gymnax env
+(ajax.environments.octax.OctaxGame), from the octax package
+(the octax extra); episode_length defaults to octax's 4,500
+steps, and action_repeat is refused, octax's own frame skip being
 one already.</p>
-<p><code>fresh_reset</code> only concerns mujoco_playground envs (see
-<code>_build_playground_env</code>); gymnax and Ajax's brax stack already draw a
+<p>fresh_reset only concerns mujoco_playground envs (see
+the playground builder); gymnax and Ajax's brax stack already draw a
 new initial state for every episode.</p>
-<p><code>action_repeat</code> (default 1) repeats each agent action for that many
+<p>action_repeat (default 1) repeats each agent action for that many
 simulator steps on brax / playground envs (see
-:func:<code>_build_playground_env</code>); <code>episode_length</code> (a keyword, default
+the playground builder); episode_length (a keyword, default
 1000) then counts simulator steps. gymnax envs do not support it.</p>
-<p><code>differentiable_reset</code> concerns the auto-resets that compute a fresh
-reset inside <code>step</code>: brax envs, and playground envs with
-<code>fresh_reset=True</code> (the default). With <code>differentiable_reset=False</code>
+<p>differentiable_reset concerns the auto-resets that compute a fresh
+reset inside step: brax envs, and playground envs with
+fresh_reset=True (the default). With differentiable_reset=False
 (the default) they evaluate the reset only on steps where some env is
-done, inside a <code>lax.while_loop</code>, because the reset can cost as much as
+done, inside a lax.while_loop, because the reset can cost as much as
 many env steps. Gradients through such an env still flow with respect
 to the actions, the policy parameters and the env state, and forward
-mode (<code>jax.jvp</code>) works with respect to anything.
-Only reverse mode <em>through the reset itself</em> -- <code>jax.grad</code> with
+mode (jax.jvp) works with respect to anything.
+Only reverse mode <em>through the reset itself</em> -- jax.grad with
 respect to something the reset depends on, such as physics parameters
 of the env -- fails, loudly, at trace time: "Reverse-mode
 differentiation does not work for lax.while_loop". Pass
-<code>differentiable_reset=True</code> for that case: the reset is then evaluated
+differentiable_reset=True for that case: the reset is then evaluated
 on every step and kept only for done envs, which reverse mode can cross,
 at the cost of a reset per step. Transitions are the same either way,
 up to float rounding. Gymnax envs (whose auto-reset is always computed)
 and playground's cached auto-reset ignore the flag, and evaluation
-(<code>evaluate.setup_environment</code>), which never differentiates, rebuilds
+(evaluate.setup_environment), which never differentiates, rebuilds
 the env with the default.</p>
-<p><code>episode_keys</code> (default True) keys every env's resets by episode: env
+<p>episode_keys (default True) keys every env's resets by episode: env
 i's k-th episode starts, and on gymnax draws its dynamics, on keys of
 (i, k) alone, the same whatever the actions, updates and extensions
-before it (:func:<code>with_episode_keys</code>). False keeps each backend's own
+before it (with_episode_keys). False keeps each backend's own
 auto-reset, which reproduces runs from before episode keys.
-playground's cached auto-reset (<code>fresh_reset=False</code>) ignores it.</p>
-<p><code>physics</code> only concerns mujoco_playground envs, <code>"mujoco:"</code> ones
-included: <code>"auto"</code> (the default) is MuJoCo Warp on an NVIDIA GPU where
-it can run and MJX's pure JAX elsewhere (:func:<code>default_physics</code>);
-<code>"jax"</code> is MJX's pure-JAX implementation on any device; <code>"warp"</code> is
+playground's cached auto-reset (fresh_reset=False) ignores it.</p>
+<p>physics only concerns mujoco_playground envs, "mujoco:" ones
+included: "auto" (the default) is MuJoCo Warp on an NVIDIA GPU where
+it can run and MJX's pure JAX elsewhere (default_physics);
+"jax" is MJX's pure-JAX implementation on any device; "warp" is
 MuJoCo Warp, Playground's own default, which needs an NVIDIA GPU and
 cannot be differentiated through, so it refuses
-<code>differentiable_reset=True</code>.</p>
+differentiable_reset=True.</p>
 
 
     </div>
@@ -6083,7 +6083,7 @@ wrapper instead (build_env_from_id's episode_keys).</p>
     <div class="doc doc-contents ">
 
         <p>Ajax's own layers over a task env: the observation / reward
-normaliser (<code>train=False</code> with <code>norm_info</code> freezes its statistics),
+normaliser (train=False with norm_info freezes its statistics),
 then, on a continuous action space only, the clip to its bounds. The
 one place they are composed.</p>
 
@@ -6106,9 +6106,9 @@ one place they are composed.</p>
     <div class="doc doc-contents ">
 
         <p>The task env under Ajax's own layers, and the keywords that rebuild
-those layers with :func:<code>add_ajax_wrappers</code>. Everything under them is
+those layers with add_ajax_wrappers. Everything under them is
 the task: the user's wrappers, the flattening of
-:func:<code>build_env_from_id</code>, a brax stack's time limit. A
+build_env_from_id, a brax stack's time limit. A
 MeasuredRewardWrapper comes off and stays off: it is what training reads,
 and an evaluation reports the true reward.</p>
 
@@ -6131,7 +6131,7 @@ and an evaluation reports the true reward.</p>
     <div class="doc doc-contents ">
 
         <p>Whether env's task env (under every wrapper) varies with the run's
-seed: it defines <code>for_seed</code> (:func:<code>with_seed</code>).</p>
+seed: it defines for_seed (with_seed).</p>
 
 
     </div>
@@ -6151,16 +6151,16 @@ seed: it defines <code>for_seed</code> (:func:<code>with_seed</code>).</p>
 
     <div class="doc doc-contents ">
 
-        <p>env for the run of seed <code>seed</code>: its task env (under every wrapper)
-replaced by <code>task.for_seed(seed)</code>, each wrapper over it copied onto the
-new one. train calls it once per member, inside the member's program:
-<code>seed</code> is the integer the member trains with (<code>train(seed=[0, 3])</code>
+        <p>env for the run with the given seed: its task env (under every wrapper)
+replaced by task.for_seed(seed), each wrapper over it copied onto the
+new one. The train function calls it once per member, inside the member's
+program: seed is the integer the member trains with (train(seed=[0, 3])
 gives 0 and 3), a scalar int32 array, traced under the seed vmap.</p>
 <p>Under the seed vmap an env receives only PRNG keys, which cannot say
 which seed a member is. A task whose episodes depend on the seed
-(Meta-World's <code>MT1(task, seed)</code> gives each seed its own goals) defines
-<code>for_seed(self, seed)</code>, returning a copy of itself whose reset and
-step read <code>seed</code> as an array (to pick its row of a table of task
+(Meta-World's MT1(task, seed) gives each seed its own goals) defines
+for_seed(self, seed), returning a copy of itself whose reset and
+step read seed as an array (to pick its row of a table of task
 parameters, say), never as a Python int. The seed, not the member's
 index: the index depends on how the members are packed (the seeds of a
 call, a sweep's configurations), while seed 3 is seed 3 alone or with
@@ -6244,25 +6244,25 @@ given, and whether the actions are continuous.</p>
         <p>Gymnasium environments, stepped in Python from Ajax's compiled training.</p>
 <p>Ajax compiles the environment and the agent into one program, which is why it
 trains on JAX environments. A Gymnasium environment steps in Python instead:
-<code>GymnasiumEnv</code> gives it gymnax's interface, so every agent trains on it
-unchanged, and its <code>reset</code> and <code>step</code> leave the compiled program through
-<code>jax.experimental.io_callback</code> (JAX's callback for code with side effects,
+GymnasiumEnv gives it gymnax's interface, so every agent trains on it
+unchanged, and its reset and step leave the compiled program through
+jax.experimental.io_callback (JAX's callback for code with side effects,
 which the compiler never skips, merges or repeats). EnvPool's XLA interface
 steps its C++ environments from compiled code the same way.</p>
-<p>One Python call steps every copy: a <code>custom_vmap</code> rule flattens each
-<code>vmap</code> around the callback into one batch, and a copy's place in that batch
+<p>One Python call steps every copy: a custom_vmap rule flattens each
+vmap around the callback into one batch, and a copy's place in that batch
 is its slot in the pool of Gymnasium environments. JAX cannot batch such a
-callback inside a <code>lax.cond</code>, where Ajax's training runs its evaluations, so
-the seeds of a run train one after another (<code>ajax.agents.base</code>).</p>
+callback inside a lax.cond, where Ajax's training runs its evaluations, so
+the seeds of a run train one after another (ajax.agents.base).</p>
 <p>The pool lives in Python, outside the JAX state: evaluation steps copies of
-its own (:func:<code>with_own_copies</code>), gradients cannot flow through a step, and
+its own (with_own_copies), gradients cannot flow through a step, and
 resets follow each copy's own Gymnasium generator, seeded at its reset from
 the run's key, rather than Ajax's episode keys. A train call ends by saving
-what each training copy's next step reads into its state's <code>saved</code> bytes
-(:func:<code>with_copies_saved</code>), and a resume puts it back first
-(:func:<code>restore_copies</code>), so a run cut, saved and resumed computes the uncut
+what each training copy's next step reads into its state's saved bytes
+(with_copies_saved), and a resume puts it back first
+(restore_copies), so a run cut, saved and resumed computes the uncut
 run: its wrappers' counters (TimeLimit's elapsed steps), its generator, the
-MuJoCo model's numbers that differ from the model <code>make</code> builds (Meta-World's
+MuJoCo model's numbers that differ from the model make builds (Meta-World's
 resets move bodies and sites in the model), and the MuJoCo simulator's
 integration state with the step that led there, replayed so that the
 quantities MuJoCo derives from it are the uncut run's too (Ant's reward reads
@@ -6387,9 +6387,10 @@ its torso position before stepping).</p>
 
 
 
-        <p>A Gymnasium environment, <code>gymnasium.make(env_id, **make_kwargs)</code>,
-with gymnax's interface. <code>"gymnasium:&lt;env_id&gt;"</code> builds one by id.</p>
-<p>It needs a time limit (<code>max_episode_steps</code>), a Box observation space
+        <p>A Gymnasium environment, as gymnasium.make builds it from env_id and
+make_kwargs, with gymnax's interface. The id "gymnasium:" followed by
+the Gymnasium id builds one.</p>
+<p>It needs a time limit (max_episode_steps), a Box observation space
 (flattened) and a Discrete or one-dimensional Box action space.</p>
 
 
@@ -6439,8 +6440,8 @@ with gymnax's interface. <code>"gymnasium:&lt;env_id&gt;"</code> builds one by i
 
 
 
-        <p>A walker or cheetah task of :mod:<code>ajax.environments.dmc</code> as a
-Gymnasium environment, <code>"gymnasium:dmc/&lt;domain&gt;-&lt;task&gt;-v0"</code>. Its
+        <p>A walker or cheetah task of ajax.environments.dmc as a
+Gymnasium environment, with the id "gymnasium:dmc/DOMAIN-TASK-v0". Its
 observations are float32, as TD-JEPA's evaluation casts them, and its
 actions lie in the actuators' range [-1, 1]. A seeded reset seeds the
 numpy RandomState its episode starts draw from, as dm_control's tasks
@@ -6489,7 +6490,7 @@ draw from theirs.</p>
 
     <div class="doc doc-contents ">
 
-        <p>What :class:<code>PythonEnvironmentWarning</code> says for <code>env_id</code>.</p>
+        <p>What PythonEnvironmentWarning says for env_id.</p>
 
 
     </div>
@@ -6509,8 +6510,8 @@ draw from theirs.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>tree</code> (one seed's state, as a train call returns it) with each
-Gymnasium state's <code>saved</code> bytes what <code>env</code>'s copies would read next,
+        <p>tree (one seed's state, as a train call returns it) with each
+Gymnasium state's saved bytes what env's copies would read next,
 once the call has run to its end.</p>
 
 
@@ -6531,8 +6532,8 @@ once the call has run to its end.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Put <code>env</code>'s copies back where <code>tree</code> (one seed's state) saved
-them (:func:<code>with_copies_saved</code>), before a train call resumes it.</p>
+        <p>Put env's copies back where tree (one seed's state) saved
+them (with_copies_saved), before a train call resumes it.</p>
 
 
     </div>
@@ -6552,11 +6553,11 @@ them (:func:<code>with_copies_saved</code>), before a train call resumes it.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>env</code> with every :class:<code>GymnasiumEnv</code> under its wrappers given a
-pool of its own, so that stepping it (evaluation does) leaves <code>env</code>'s
+        <p>env with every GymnasiumEnv under its wrappers given a
+pool of its own, so that stepping it (evaluation does) leaves env's
 episodes where they are. Other environments come back as they are.
-<code>make_overrides</code> replace the make arguments of the pool's copies
-(<code>render_mode="rgb_array"</code>, to draw them).</p>
+make_overrides replace the make arguments of the pool's copies
+(render_mode="rgb_array", to draw them).</p>
 
 
     </div>
@@ -6576,8 +6577,8 @@ episodes where they are. Other environments come back as they are.
 
     <div class="doc doc-contents ">
 
-        <p>The picture of <code>env</code>'s first copy where it stands, for a pool built
-with <code>render_mode="rgb_array"</code>.</p>
+        <p>The picture of env's first copy where it stands, for a pool built
+with render_mode="rgb_array".</p>
 
 
     </div>
@@ -6597,7 +6598,7 @@ with <code>render_mode="rgb_array"</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The speed <code>env</code>'s copies say they are drawn at (<code>render_fps</code>).</p>
+        <p>The speed env's copies say they are drawn at (render_fps).</p>
 
 
     </div>
@@ -6628,28 +6629,28 @@ with <code>render_mode="rgb_array"</code>.</p>
 on them: to evaluate a policy and to relabel ExORL's data with a task's reward.</p>
 <p>The tasks (TASKS):
 - walker stand, walk and run, and cheetah run: dm_control's
-  (<code>google-deepmind/dm_control</code> 1.0.48, Apache 2.0);
+  (google-deepmind/dm_control 1.0.48, Apache 2.0);
 - walker flip, and cheetah walk, walk_backward and run_backward: Touati et
-  al.'s (<code>facebookresearch/controllable_agent</code> 5a9950b, MIT);
+  al.'s (facebookresearch/controllable_agent 5a9950b, MIT);
 - walker spin: the task TD-JEPA's code evaluates in flip's place (see
-  <code>walker.spin</code>).</p>
+  walker.spin).</p>
 <p>Their models, observations and rewards are copied from those sources, which
 the files cite with their licences. dm_control needs labmaze, which has no
 wheels past Python 3.12, so the tasks run on MuJoCo's own bindings.
-:class:<code>Simulation</code> steps them as dm_control's <code>control.Environment</code> does
-(<code>rl/control.py</code>, <code>mujoco/engine.py</code>):
+Simulation steps them as dm_control's control.Environment does
+(rl/control.py, mujoco/engine.py):
 - a reset resets MuJoCo's data, runs a forward pass with actuation disabled,
   starts the domain's episode (random joint angles), and runs another such
-  pass (<code>Physics.reset_context</code>);
+  pass (Physics.reset_context);
 - a step writes the action to the controls, then runs the domain's physics
-  steps in dm_control's legacy order (<code>mj_step2</code>, <code>mj_step</code> for the rest,
-  <code>mj_step1</code>). The positions, velocities and sensors that the reward and
+  steps in dm_control's legacy order (mj_step2, mj_step for the rest,
+  mj_step1). The positions, velocities and sensors that the reward and
   the observation read are then the new state's;
 - an episode lasts EPISODE_STEPS steps and never terminates.</p>
-<p>The Gymnasium ids <code>"dmc/&lt;domain&gt;-&lt;task&gt;-v0"</code> (<code>"gymnasium:dmc/walker-run-v0"</code>,
-see :mod:<code>ajax.environments.gymnasium</code>) run them. :func:<code>rewards_at</code> gives a
+<p>The Gymnasium ids "dmc/DOMAIN-TASK-v0" ("gymnasium:dmc/walker-run-v0",
+see ajax.environments.gymnasium) run them. rewards_at gives a
 task's rewards at recorded physics states. MuJoCo comes with
-<code>ajax-rl[gymnasium]</code>.</p>
+ajax-rl[gymnasium].</p>
 
 
 
@@ -6687,7 +6688,7 @@ task's rewards at recorded physics states. MuJoCo comes with
 
 
         <p>One domain's MuJoCo model and data, reset and stepped as dm_control's
-<code>control.Environment</code> resets and steps them.</p>
+control.Environment resets and steps them.</p>
 
 
 
@@ -6723,7 +6724,7 @@ task's rewards at recorded physics states. MuJoCo comes with
 
     <div class="doc doc-contents ">
 
-        <p><code>n</code> physics steps, leaving every position- and velocity-dependent
+        <p>n physics steps, leaving every position- and velocity-dependent
 quantity in sync with the new state (dm_control's legacy step).</p>
 
 
@@ -6744,7 +6745,7 @@ quantity in sync with the new state (dm_control's legacy step).</p>
 
     <div class="doc doc-contents ">
 
-        <p>A new episode, its random start drawn from <code>random</code>.</p>
+        <p>A new episode, its random start drawn from the random argument.</p>
 
 
     </div>
@@ -6764,7 +6765,7 @@ quantity in sync with the new state (dm_control's legacy step).</p>
 
     <div class="doc doc-contents ">
 
-        <p>A physics state <code>[qpos, qvel]</code>, as dm_control's <code>get_state</code>
+        <p>A physics state [qpos, qvel], as dm_control's get_state
 returns it and ExORL records it, set inside a reset.</p>
 
 
@@ -6785,7 +6786,8 @@ returns it and ExORL records it, set inside a reset.</p>
 
     <div class="doc doc-contents ">
 
-        <p>One control step: <code>action</code> on the actuators for its physics steps.</p>
+        <p>One control step: the action argument on the actuators for its physics
+steps.</p>
 
 
     </div>
@@ -6814,9 +6816,9 @@ returns it and ExORL records it, set inside a reset.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>task</code>'s reward at each physics state of <code>states [N, nq + nv]</code>,
-each set inside a reset (:meth:<code>Simulation.set_state</code>), as ExORL relabels
-its data (<code>denisyarats/exorl</code>, <code>replay_buffer.py</code>).</p>
+        <p>task's reward at each physics state of states [N, nq + nv],
+each set inside a reset (Simulation.set_state), as ExORL relabels
+its data (denisyarats/exorl, replay_buffer.py).</p>
 
 
     </div>
@@ -6845,7 +6847,7 @@ its data (<code>denisyarats/exorl</code>, <code>replay_buffer.py</code>).</p>
 
         <p>octax's arcade games as gymnax environments: CHIP-8 programs emulated in
 JAX (Radji et al., 2025, https://github.com/riiswa/octax). Ajax builds one
-from an <code>"octax:&lt;game&gt;"</code> id; the package comes with the <code>octax</code> extra.</p>
+from an "octax:GAME" id; the package comes with the octax extra.</p>
 
 
 
@@ -6933,16 +6935,16 @@ get_obs reads (the emulator keeps only the screen of the last one).</p>
 
 
 
-        <p>One octax game with octax's own settings: <code>game</code> as octax's
-create_environment reads it (<code>"brix"</code>, <code>"pong"</code>; a game with levels
-takes the level's number, <code>"space_flight3"</code>).</p>
+        <p>One octax game with octax's own settings: game as octax's
+create_environment reads it ("brix", "pong"; a game with levels
+takes the level's number, "space_flight3").</p>
 <p>A step holds the action's key down for 4 frames (octax's frame skip),
 and the observation is those 4 frames of the 64 x 32 screen as a
 (32, 64, 4) image (height, width, frames) of 0.0s and 1.0s. Its space
 says bool, as MinAtar's does (BinaryObservations), so a replay keeps it
 in a byte. The last action presses no key. The reward is the change in
 the game's score, unclipped. An episode is terminated when the game is
-over and truncated after <code>episode_length</code> steps (None: octax's 4,500,
+over and truncated after episode_length steps (None: octax's 4,500,
 five minutes of play). Every episode starts from the same screen; the
 reset's key seeds the CHIP-8's random-number instruction.</p>
 
@@ -7081,9 +7083,9 @@ reset's key seeds the CHIP-8's random-number instruction.</p>
 
 
         <p>Base class for the wrappers of a brax or MuJoCo Playground stack.</p>
-<p>A copy of <code>brax.envs.base.Wrapper</code> (brax 0.14.2, Apache-2.0) without
-its <code>Env</code> base class, so that Ajax imports brax only to build a brax
-env (brax comes with the <code>brax</code> extra).</p>
+<p>A copy of brax.envs.base.Wrapper (brax 0.14.2, Apache-2.0) without
+its Env base class, so that Ajax imports brax only to build a brax
+env (brax comes with the brax extra).</p>
 
 
 
@@ -7185,13 +7187,13 @@ the observations themselves are unchanged.</p>
 
 
 
-        <p>A gymnax env whose observations are <code>self.observation(obs)</code>: at
+        <p>A gymnax env whose observations are self.observation(obs): at
 reset, at every step, and for the pre-reset observation an episode end
 leaves in the info, which the agent reads as that transition's next
 observation. A wrapper changing only what reset and step return leaves
 that one as the env made it, and the agent then learns from two kinds
 of observations, with no error. A subclass that changes the
-observations' shape also defines <code>observation_space</code>.</p>
+observations' shape also defines observation_space.</p>
 
 
 
@@ -7276,7 +7278,7 @@ observations' shape also defines <code>observation_space</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Recompute the observation from state, flattened to match <code>reset</code>.</p>
+        <p>Recompute the observation from state, flattened to match reset.</p>
 
 
     </div>
@@ -7309,13 +7311,13 @@ observations' shape also defines <code>observation_space</code>.</p>
 
 
 
-        <p>Clip a continuous action to the env's action space, or to <code>[low,
-high]</code> when given: gym's <code>ClipAction</code>. PureJaxRL's, which this one
-descends from, clips to <code>[-1, 1]</code> and leaves reading the space as a
-TODO; <code>[-1, 1]</code> would make the top of a <code>Box(0, 2)</code> unreachable.
+        <p>Clip a continuous action to the env's action space, or to [low,
+high] when given: gym's ClipAction. PureJaxRL's, which this one
+descends from, clips to [-1, 1] and leaves reading the space as a
+TODO; [-1, 1] would make the top of a Box(0, 2) unreachable.
 Ajax's own steps map agent actions onto the box first
-(:func:<code>ajax.environments.utils.agent_action_to_env</code>), so here it is a
-guard for raw stepping (<code>interaction.step</code>).</p>
+(ajax.environments.utils.agent_action_to_env), so here it is a
+guard for raw stepping (interaction.step).</p>
 
 
 
@@ -7364,7 +7366,7 @@ guard for raw stepping (<code>interaction.step</code>).</p>
 
 
 
-        <p>Clip an action to brax's action space, <code>[-1, 1]</code> (or <code>[low, high]</code>).</p>
+        <p>Clip an action to brax's action space, [-1, 1] (or [low, high]).</p>
 
 
 
@@ -7414,14 +7416,14 @@ guard for raw stepping (<code>interaction.step</code>).</p>
 
 
         <p>Override the plant's state at reset (an initial-condition distribution).</p>
-<p><code>init_state_fn(key, state, params) -&gt; state</code> receives the env's own
+<p>init_state_fn(key, state, params) -&gt; state receives the env's own
 reset state and returns the state to start from; the observation is
-recomputed with <code>env.get_obs</code>. Use it to narrow (or fix) the initial
-conditions of a benchmark, e.g. the <code>p(O)</code> of a control meta-dataset
+recomputed with env.get_obs. Use it to narrow (or fix) the initial
+conditions of a benchmark, e.g. the p(O) of a control meta-dataset
 (Busetto et al. 2024 keep it fixed at the nominal steady state).</p>
 <p>Every episode starts this way, the auto-reset ones included: gymnax's
-<code>step</code> auto-resets with the inner env's <code>reset_env</code>, so <code>step</code>
-applies <code>init_state_fn</code> to that reset state too (fields the inner step
+step auto-resets with the inner env's reset_env, so step
+applies init_state_fn to that reset state too (fields the inner step
 carries across its auto-reset stay as it left them). Under resets keyed
 by episode its key derives from the episode's start key
 (episode_draws_key).</p>
@@ -7523,9 +7525,9 @@ wrapper leaves the env's own draws as they were.</p>
 
 
         <p>Online normalisation of a brax / playground stack's observations and
-rewards. The statistics live in <code>state.info["normalization_info"]</code>,
-and the info keeps the raw observation and reward (<code>RAW_OBS_KEY</code>,
-<code>RAW_REWARD_KEY</code>): the state's own are the normalised ones.</p>
+rewards. The statistics live in state.info["normalization_info"],
+and the info keeps the raw observation and reward (RAW_OBS_KEY,
+RAW_REWARD_KEY): the state's own are the normalised ones.</p>
 
 
 
@@ -7583,7 +7585,7 @@ and the info keeps the raw observation and reward (<code>RAW_OBS_KEY</code>,
 
         <p>Online normalisation of a gymnax env's observations and rewards. The
 statistics live in the env state, a subclass of the inner env's state
-class with a <code>normalization_info</code> field.</p>
+class with a normalization_info field.</p>
 
 
 
@@ -7694,14 +7696,14 @@ wrapper would bypass it.</p>
 <p>Ajax's brax stack with episode_keys=False, as before episode keys
 (FreshAutoResetWrapper keys them).</p>
 <p>By default the reset is evaluated only on steps where some env is done,
-inside a <code>lax.while_loop</code> (see :func:<code>_call_if_any</code>), and skipped on
+inside a lax.while_loop (see the call-if-any helper), and skipped on
 the others. Rollouts stay differentiable with respect to the actions,
 the policy parameters and the env state, none of which the reset depends
-on, and forward mode (<code>jax.jvp</code>) works with respect to anything. What
+on, and forward mode (jax.jvp) works with respect to anything. What
 reverse mode cannot do is differentiate <em>through the reset itself</em>, with
 respect to something it depends on (e.g. physics parameters of the env):
-<code>jax.grad</code> then raises "Reverse-mode differentiation does not work for
-lax.while_loop" at trace time. <code>differentiable_reset=True</code> evaluates
+jax.grad then raises "Reverse-mode differentiation does not work for
+lax.while_loop" at trace time. differentiable_reset=True evaluates
 the reset on every step instead and keeps the result only for done envs,
 which reverse mode can cross, at the cost of a reset per step.</p>
 
@@ -7753,9 +7755,9 @@ which reverse mode can cross, at the cost of a reset per step.</p>
 
 
         <p>Splits an unbatched PRNG key into n_envs keys on reset.</p>
-<p>Playground's <code>BraxAutoResetWrapper.reset</code> (and <code>FreshAutoResetWrapper.reset</code>)
-assumes <code>rng</code> is already shape (n_envs, 2) so it can
-<code>jax.vmap(jax.random.split)(rng)</code>. Ajax callers pass a single unbatched
+<p>Playground's BraxAutoResetWrapper.reset (and FreshAutoResetWrapper.reset)
+assumes rng is already shape (n_envs, 2) so it can
+jax.vmap(jax.random.split)(rng). Ajax callers pass a single unbatched
 key, so this adapter bridges the two conventions.</p>
 
 
@@ -7808,8 +7810,8 @@ key, so this adapter bridges the two conventions.</p>
         <p>Stops a run whose MuJoCo Warp physics ran out of room.</p>
 <p>MuJoCo Warp keeps one contact buffer for every world of a batch (all the
 seeds and envs stepped at once), sized when the task makes its data
-(<code>naconmax</code>), one buffer for the geom pairs its convex (GJK/EPA)
-collision code handles (<code>naccdmax</code>), and room for <code>njmax</code> constraint
+(naconmax), one buffer for the geom pairs its convex (GJK/EPA)
+collision code handles (naccdmax), and room for njmax constraint
 rows in each world. A step needing more drops the rest, prints a warning
 and goes on with wrong physics: a body sinks through the floor. This
 raises instead, after each reset and step, from Warp's own counters,
@@ -7873,8 +7875,8 @@ value dropped at an episode's end is multiplied by 0, and NaN times 0 is NaN.</p
 <p>Such a step ends as a termination: reward 0, the observation its action was
 taken from as the final one (only ever multiplied by 0), metrics 0. The
 auto-reset restarts the physics, and each env counts these steps over the
-run. Goes directly over the raw env: EpisodeWrapper then reads this <code>done</code>
-for its time limit, and its <code>*= (1 - done)</code> would keep a NaN metric for
+run. Goes directly over the raw env: EpisodeWrapper then reads this done
+for its time limit, and its multiplication by (1 - done) would keep a NaN metric for
 ever.</p>
 
 
@@ -7926,13 +7928,13 @@ ever.</p>
 
         <p>Stashes state.obs in state.info['final_obs'] on every reset/step.</p>
 <p>Place this directly below an auto-reset wrapper in the stack. The auto-reset
-wrapper overwrites state.obs with the reset observation on <code>done</code>, so
+wrapper overwrites state.obs with the reset observation on done, so
 without this the pre-reset observation is lost — breaking correct value
 bootstrapping on truncation (PPO/SAC need V(s_T) at truncation, not
 V(s_reset)). With this wrapper, downstream code can read
 state.info['final_obs'] to recover the terminal observation.</p>
 <p>Backend-agnostic: duck-typed passthrough that works for both brax State
-and mujoco_playground State (both expose <code>.obs</code> and <code>.info</code>).</p>
+and mujoco_playground State (both expose .obs and .info).</p>
 
 
 
@@ -7985,39 +7987,39 @@ and mujoco_playground State (both expose <code>.obs</code> and <code>.info</code
 
         <p>Auto-resets a batched mujoco_playground or brax env to a <em>fresh</em>
 initial state.</p>
-<p>Drop-in replacement for playground's <code>BraxAutoResetWrapper</code> in Ajax's
+<p>Drop-in replacement for playground's BraxAutoResetWrapper in Ajax's
 playground stack (EpisodeWrapper, VmapWrapper, FinalObsWrapper, this,
-BatchRngWrapper; see <code>ajax.environments.create</code>), and for
+BatchRngWrapper; see ajax.environments.create), and for
 AutoResetWrapper in its brax stack under episode keys. With its default
-<code>full_reset=False</code>, upstream caches each env's first reset and restarts
-every later episode from it, so a whole run sees only <code>n_envs</code> initial
+full_reset=False, upstream caches each env's first reset and restarts
+every later episode from it, so a whole run sees only n_envs initial
 conditions, whereas dm_control draws a new one per episode. Upstream's
-<code>full_reset=True</code> does draw new ones, but it (a) evaluates a full reset
+full_reset=True does draw new ones, but it (a) evaluates a full reset
 on every step (on CheetahRun, whose reset runs a 200-step stabilisation,
-~180x the cost of a step) and (b) replaces the whole <code>info</code> of done
-envs with the reset's, which zeroes <code>truncation</code>, <code>episode_done</code> and
-<code>episode_metrics</code> and overwrites <code>final_obs</code> with the reset
+~180x the cost of a step) and (b) replaces the whole info of done
+envs with the reset's, which zeroes truncation, episode_done and
+episode_metrics and overwrites final_obs with the reset
 observation, breaking the V(s_T) bootstrap at truncation.</p>
 <p>On a step where some env is done, this wrapper draws a fresh batched
-reset (computed only on such steps, see :func:<code>_call_if_any</code>) and gives
+reset (computed only on such steps, see the call-if-any helper) and gives
 each done env, from it:</p>
 <ul>
-<li><code>data</code> (a brax state's <code>pipeline_state</code>) and <code>obs</code>, but for the
+<li>data (a brax state's pipeline_state) and obs, but for the
   arrays the physics keeps for the whole batch of envs (MuJoCo Warp's
   contact buffer and counters), which belong to no env and pass through;</li>
-<li>the <code>info</code> entries produced by the base environment's own <code>reset</code>,
+<li>the info entries produced by the base environment's own reset,
   i.e. its per-episode state (its rng, task targets, ...).</li>
 </ul>
 <p>Everything else describes the transition just taken and passes through:
-<code>reward</code>, <code>done</code>, <code>metrics</code>, and the bookkeeping that the wrappers
-below write into <code>info</code> on every step (EpisodeWrapper's <code>steps</code>,
-<code>truncation</code> and <code>episode_*</code>; FinalObsWrapper's <code>final_obs</code>).</p>
-<p>With <code>episode_keys</code> (the default) env i's k-th episode starts on
+reward, done, metrics, and the bookkeeping that the wrappers
+below write into info on every step (EpisodeWrapper's steps,
+truncation and the episode_ entries; FinalObsWrapper's final_obs).</p>
+<p>With episode_keys (the default) env i's k-th episode starts on
 episode_start_key(root_i, k), as under EpisodeKeyedAutoResetWrapper;
 without, on its key split at every step, as before them.</p>
-<p><code>differentiable_reset=True</code> evaluates the reset on every step instead,
+<p>differentiable_reset=True evaluates the reset on every step instead,
 for reverse-mode gradients through the reset itself; see
-:class:<code>AutoResetWrapper</code>.</p>
+AutoResetWrapper.</p>
 
 
 
@@ -8053,7 +8055,7 @@ for reverse-mode gradients through the reset itself; see
 
     <div class="doc doc-contents ">
 
-        <p><code>rng</code>: one key per env, shape <code>(n_envs, 2)</code>.</p>
+        <p>rng: one key per env, shape (n_envs, 2).</p>
 
 
     </div>
@@ -8089,15 +8091,15 @@ for reverse-mode gradients through the reset itself; see
         <p>Split a time-limit-inclusive terminal flag back into terminated/truncated.</p>
 <p>Stock gymnax &gt;= 1.0 environments already return the two flags apart, so
 they do <strong>not</strong> need this wrapper. It is for third-party environments that
-subclass gymnax's <code>Environment</code> but whose <code>step_env</code> still reports the
-pre-1.0 <code>done = terminated | truncated</code>, which gymnax's base <code>step</code>
-hands back in the <code>terminated</code> slot. Left unwrapped, such an env makes
+subclass gymnax's Environment but whose step_env still reports the
+pre-1.0 done = terminated | truncated, which gymnax's base step
+hands back in the terminated slot. Left unwrapped, such an env makes
 every time-limit truncation look like a natural termination, so PPO/SAC
-drop the <code>V(s_T)</code> bootstrap and silently underestimate the value of
+drop the V(s_T) bootstrap and silently underestimate the value of
 long-running states.</p>
-<p>The time limit is the <code>truncated</code> flag gymnax's base <code>step</code> reports:
+<p>The time limit is the truncated flag gymnax's base step reports:
 it is computed from the pre-reset state, whereas the returned state has
-already been auto-reset (<code>time == 0</code>) at the limit.</p>
+already been auto-reset (time == 0) at the limit.</p>
 
 
 
@@ -8147,7 +8149,7 @@ already been auto-reset (<code>time == 0</code>) at the limit.</p>
 
 
         <p>Trains on what a plant can compute from its own sensors: each step's
-reward is the env's <code>info["measured_reward"]</code>, so the replay, every
+reward is the env's info["measured_reward"], so the replay, every
 rollout before training and any reward normaliser read it. Keep it over
 any wrappers of yours: evaluation strips it with Ajax's own layers
 (strip_ajax_wrappers), which stop at the first of yours, and so reports
@@ -8200,15 +8202,15 @@ the true reward. An env that reports no measured reward is refused.</p>
 
 
 
-        <p>Sensor noise on a gymnax env's observations, <code>obs + sigma * scale *
-N(0, I)</code>, drawn afresh at every reset and step from a key folded off
+        <p>Sensor noise on a gymnax env's observations, obs + sigma * scale *
+N(0, I), drawn afresh at every reset and step from a key folded off
 the call's own (the env's own draws are unchanged).</p>
 <p>The pre-reset observation an episode end leaves in the info gets the
 step's draw, so a transition's next observation is the one the agent
-then sees. <code>scale</code> is a scalar or one value per dimension (e.g. the
-observations' standard deviations). <code>get_obs</code> stays the state's
+then sees. scale is a scalar or one value per dimension (e.g. the
+observations' standard deviations). get_obs stays the state's
 noiseless observation, which an expert reads
-(<code>interaction.get_raw_obs</code>).</p>
+(interaction.get_raw_obs).</p>
 
 
 
@@ -8257,8 +8259,8 @@ noiseless observation, which an expert reads
 
 
 
-        <p>:class:<code>ObservationNoiseWrapper</code> for a batched brax / playground stack
-(above its <code>VmapWrapper</code>, as <code>build_env_from_id</code> builds it). Its
+        <p>ObservationNoiseWrapper for a batched brax / playground stack
+(above its VmapWrapper, as build_env_from_id builds it). Its
 step takes no key: the wrapper's own lives in the state's info, tiled
 over the envs (row 0 is read), and is split at every reset and step.</p>
 
@@ -8305,14 +8307,14 @@ over the envs (row 0 is read), and is split at every reset and step.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Initialise running stats with leading axis <code>batch_size</code>.</p>
+        <p>Initialise running stats with leading axis batch_size.</p>
 <p>The leading axis is <em>redundant</em> (online_normalize collapses it on
 every update, so rows carry identical values) but it is load-bearing
 for env-side callers: env-side stats live inside the env state
-pytree, which Brax's <code>VmapWrapper</code> vmaps over the n_envs axis.
-Shrinking the stats to <code>(1, *)</code> would break that vmap with a
+pytree, which Brax's VmapWrapper vmaps over the n_envs axis.
+Shrinking the stats to a leading axis of size 1 would break that vmap with a
 mismatched-axis error. Agent-side callers should pass
-<code>batch_size=1</code> instead (see <code>init_agent_obs_norm</code>).</p>
+batch_size=1 instead (see init_agent_obs_norm).</p>
 
 
     </div>
@@ -8384,14 +8386,14 @@ so they too are the same whatever came before; else the call's key.</p>
     <div class="doc doc-contents first">
 
         <p>Agent-side running observation normalization.</p>
-<p>Lives inside <code>CollectorState.obs_norm_info</code> so stats are part of
-<code>agent_state</code> and thread through naturally. Normalization is applied
-at every actor/critic <code>apply_fn</code> boundary; stats are updated only at
+<p>Lives inside CollectorState.obs_norm_info so stats are part of
+agent_state and thread through naturally. Normalization is applied
+at every actor/critic apply_fn boundary; stats are updated only at
 collection time (online interaction and BC dataset prep). The replay
 buffer stores raw observations (their features included) so changing stats do not poison
 old samples; we re-normalize at sample time.</p>
 <p>Agent-side so that the statistics are the agent's, shipped with its policy,
-and cover its observation features (<code>ajax.controller</code>), which the env never
+and cover its observation features (ajax.controller), which the env never
 sees: the env's columns and the normalised features; the raw features (an
 expert's action) come last and stay raw.</p>
 
@@ -8450,7 +8452,7 @@ cloning, whose inputs the actor must read again at run time.</p>
     <div class="doc doc-contents ">
 
         <p>Agent-side statistics of n_samples rows, which read as dividing by std
-(:func:<code>normaliser_std</code>'s, as cloning trained on them).</p>
+(normaliser_std's, as cloning trained on them).</p>
 
 
     </div>
@@ -8470,12 +8472,12 @@ cloning, whose inputs the actor must read again at run time.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Initialise running stats for an obs vector of size <code>obs_dim</code>.</p>
-<p>Stats are stored with leading shape 1 (not <code>n_envs</code>): online_normalize
+        <p>Initialise running stats for an obs vector of size obs_dim.</p>
+<p>Stats are stored with leading shape 1 (not n_envs): online_normalize
 reduces the per-env axis on every update so all envs would share the
-same scalar stats anyway, and <code>apply_obs_norm</code> only needs the
+same scalar stats anyway, and apply_obs_norm only needs the
 per-feature mean/var. The size-1 leading axis preserves broadcasting
-against batched obs <code>(*, obs_dim)</code> while saving an n_envs× memory
+against batched obs of shape (n_envs, obs_dim) while saving an n_envs× memory
 factor on every checkpoint and vmap broadcast. clip bounds the
 observations normalised with them (update_obs_norm, normalized_obs);
 swept, a sweep member's reading, takes its place.</p>
@@ -8498,10 +8500,10 @@ swept, a sweep member's reading, takes its place.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Update running stats with <code>obs</code> and return (normalized_obs, new_info).</p>
-<p><code>obs</code> shape: <code>(n_envs, obs_dim)</code>. When <code>info is None</code> the call is
+        <p>Update running stats with obs and return (normalized_obs, new_info).</p>
+<p>obs shape: (n_envs, obs_dim). When info is None the call is
 a no-op (returns input unchanged) so call sites can stay unconditional.
-The leading <code>raw_columns</code> stay raw (see <code>online_normalize</code>), as do
+The leading raw_columns stay raw (see online_normalize), as do
 the raw features after the columns the statistics cover.</p>
 
 
@@ -8522,10 +8524,10 @@ the raw features after the columns the statistics cover.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>obs</code> normalised with the statistics <code>info</code>, not updated, as
-:func:<code>update_obs_norm</code> normalises (<code>online_normalize</code>): the frozen
+        <p>obs normalised with the statistics info, not updated, as
+update_obs_norm normalises (online_normalize): the frozen
 statistics of an on-policy agent's evaluation and of its final and
-reset observations. <code>info</code> None: <code>obs</code> as it is.</p>
+reset observations. info None: obs as it is.</p>
 
 
     </div>
@@ -8567,8 +8569,8 @@ them, its state value (IQL's).</p>
 
     <div class="doc doc-contents ">
 
-        <p>Normalize <code>obs</code> using existing stats (no update). Used at every
-actor/critic <code>apply_fn</code> site that consumes obs sampled from the
+        <p>Normalize obs using existing stats (no update). Used at every
+actor/critic apply_fn site that consumes obs sampled from the
 buffer or carried by the eval scan, so stats updates stay localised
 to the collection sites. Falls back to raw obs while the running
 stats are still empty (count == 0), avoiding a divide-by-≈0 at
@@ -8576,7 +8578,7 @@ step 1 before any update.</p>
 <p>The statistics cover the leading columns: the env's and the normalised
 features'; what follows stays raw: a raw feature (an expert's action)
 and a critic's action, already in action
-units, as the env's <code>raw_columns</code> keep a PID's terms raw.</p>
+units, as the env's raw_columns keep a PID's terms raw.</p>
 
 
     </div>
@@ -8604,18 +8606,18 @@ units, as the env's <code>raw_columns</code> keep a PID's terms raw.</p>
     <div class="doc doc-contents first">
 
         <p>System classes: distributions over environment parameters.</p>
-<p>A <em>system class</em> is a distribution <code>p(S)</code> over the dynamics of an
-environment, represented as a distribution over its <code>EnvParams</code>. It
+<p>A <em>system class</em> is a distribution p(S) over the dynamics of an
+environment, represented as a distribution over its EnvParams. It
 is the object that turns one environment into a family of environments
 for domain randomisation, meta-learning and in-context control (Busetto
 et al. 2024, "One controller to rule them all", arXiv:2411.06482).</p>
 <p>Sampling returns <em>batched</em> params: every leaf carries a leading axis of
-size <code>n</code>, one entry per parallel environment. :func:<code>ajax.environments
-.interaction.reset</code> / :func:<code>~ajax.environments.interaction.step</code> detect
+size n, one entry per parallel environment. ajax.environments.interaction.reset and
+ajax.environments.interaction.step detect
 that leading axis and vmap over it (gymnax only: brax envs do not take
 per-step params). APG, DreamerV3 and TDMPC2 train on them; the agents of
 the shared loop compile them as a static argument and refuse them when
-built (<code>ActorCritic.supports_batched_env_params</code>).</p>
+built (ActorCritic.supports_batched_env_params).</p>
 
 
 
@@ -8651,8 +8653,8 @@ built (<code>ActorCritic.supports_batched_env_params</code>).</p>
 
 
 
-        <p>Base class: a distribution over <code>EnvParams</code>.</p>
-<p>Subclasses implement :meth:<code>sample</code>. The nominal params are kept so
+        <p>Base class: a distribution over EnvParams.</p>
+<p>Subclasses implement sample. The nominal params are kept so
 callers can always fall back to the reference system (evaluation on
 the nominal plant, curriculum stage 1, ...).</p>
 
@@ -8690,7 +8692,7 @@ the nominal plant, curriculum stage 1, ...).</p>
 
     <div class="doc doc-contents ">
 
-        <p>Draw <code>n</code> systems; returns batched params (leading axis <code>n</code>).</p>
+        <p>Draw n systems; returns batched params (leading axis n).</p>
 
 
     </div>
@@ -8781,13 +8783,13 @@ the nominal plant, curriculum stage 1, ...).</p>
 
 
         <p>Independent uniform relative perturbation of selected parameter fields.</p>
-<p>Each listed field <code>p</code> is drawn as <code>p * (1 + U(-scale, scale))</code>,
+<p>Each listed field p is drawn as p * (1 + U(-scale, scale)),
 independently per field and per sampled system (a vector or matrix field
 is scaled by one factor per system); every other field
 stays at its nominal value. This is the meta-dataset construction of
-Busetto et al. 2024 (there: <code>scale=0.05</code> on the 19 evaporator
+Busetto et al. 2024 (there: scale=0.05 on the 19 evaporator
 constants).</p>
-<p><code>fields</code> must name attributes of the nominal <code>EnvParams</code>; a typo
+<p>fields must name attributes of the nominal EnvParams; a typo
 raises at construction rather than silently sampling nothing.</p>
 
 
@@ -8833,11 +8835,11 @@ raises at construction rather than silently sampling nothing.</p>
 
     <div class="doc doc-contents ">
 
-        <p>True when <code>params</code> carries one system per env along a leading axis.</p>
-<p>A batched params (from :meth:<code>SystemClass.sample</code> or
-:func:<code>broadcast_env_params</code>) has <em>every</em> leaf with the same leading
+        <p>True when params carries one system per env along a leading axis.</p>
+<p>A batched params (from SystemClass.sample or
+broadcast_env_params) has <em>every</em> leaf with the same leading
 axis. An unbatched one always has at least one rank-0 leaf (gymnax's
-<code>max_steps_in_episode</code> at minimum), even when other fields are
+max_steps_in_episode at minimum), even when other fields are
 vectors or matrices (e.g. a plant's state-space model), so "any leaf has
 rank &gt;= 1" would misclassify those.</p>
 
@@ -8859,7 +8861,7 @@ rank &gt;= 1" would misclassify those.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The number of systems a batched <code>params</code> carries: its leaves'
+        <p>The number of systems a batched params carries: its leaves'
 leading axis.</p>
 
 
@@ -8880,7 +8882,7 @@ leading axis.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Replicate an unbatched <code>params</code> <code>n</code> times along a new leading axis.</p>
+        <p>Replicate unbatched params n times along a new leading axis.</p>
 <p>Used to run a single nominal system through the batched code path
 (e.g. a fixed system during the first curriculum stage). Every leaf
 (scalar, vector or matrix) gets the new leading axis; an already
@@ -8913,26 +8915,26 @@ batched params is returned unchanged.</p>
 
         <p>Model-reference tracking tasks on top of any gymnax environment.</p>
 <p>Model-reference control (Busetto et al. 2024, arXiv:2411.06482, §2)
-asks a controller to make a plant's measured output <code>y_k</code> follow the
-output <code>y^d_k</code> of a <em>reference model</em> <code>M</code> driven by a user reference
-<code>r_k</code>. This module turns any gymnax env into such a task:</p>
+asks a controller to make a plant's measured output y_k follow the
+output y^d_k of a <em>reference model</em> M driven by a user reference
+r_k. This module turns any gymnax env into such a task:</p>
 <ul>
-<li>:class:<code>StepReference</code> is the reference distribution <code>p(R)</code>:
+<li>StepReference is the reference distribution p(R):
   piecewise-constant random steps of random amplitude and duration.</li>
-<li>:class:<code>LinearReferenceModel</code> is a discrete-time linear <code>M</code>
-  (<code>x_{k+1} = A x_k + B r_k</code>, <code>y^d_k = C x_k + D r_k</code>); the paper's
-  first-order model is :meth:<code>LinearReferenceModel.first_order</code>.</li>
-<li>:class:<code>ModelReferenceWrapper</code> exposes the <em>controller's</em> view of the
-  problem: observation <code>[e_k, u_{k-1}]</code> (tracking error and previous
+<li>LinearReferenceModel is a discrete-time linear M
+  (x_{k+1} = A x_k + B r_k, y^d_k = C x_k + D r_k); the paper's
+  first-order model is LinearReferenceModel.first_order.</li>
+<li>ModelReferenceWrapper exposes the <em>controller's</em> view of the
+  problem: observation [e_k, u_{k-1}] (tracking error and previous
   input, optionally followed by the raw plant observation) and reward
-  <code>-||y^d_k - y_k||^2</code>, so the undiscounted return is the negative
+  -||y^d_k - y_k||^2, so the undiscounted return is the negative
   closed-loop matching cost of eq. (9) and the paper's M-RMSE is
-  <code>sqrt(-return / horizon)</code>.</li>
+  sqrt(-return / horizon).</li>
 </ul>
-<p>Every operation is plain <code>jnp</code> so the wrapper is differentiable when
-the inner env is (see :mod:<code>ajax.environments.differentiable</code>), and it
-composes with :mod:<code>ajax.environments.system_class</code> batched params
-because the wrapper is per-env (Ajax vmaps <code>reset</code>/<code>step</code>).</p>
+<p>Every operation is plain jnp so the wrapper is differentiable when
+the inner env is (see ajax.environments.differentiable), and it
+composes with ajax.environments.system_class batched params
+because the wrapper is per-env (Ajax vmaps reset/step).</p>
 
 
 
@@ -8968,12 +8970,12 @@ because the wrapper is per-env (Ajax vmaps <code>reset</code>/<code>step</code>)
 
 
 
-        <p>Random piecewise-constant references <code>r_{[0, N-1]}</code>.</p>
-<p>Each segment holds a value drawn uniformly in <code>[min_value,
-max_value]</code> for a duration drawn uniformly in <code>[min_duration,
-max_duration]</code> steps (both inclusive), independently per output.
-The paper's evaporator case uses values in <code>[20, 25]</code> % and
-durations in <code>[20, 50]</code> s at 1 s sampling over <code>N = 100</code>.</p>
+        <p>Random piecewise-constant references r_{[0, N-1]}.</p>
+<p>Each segment holds a value drawn uniformly in [min_value,
+max_value] for a duration drawn uniformly in [min_duration,
+max_duration] steps (both inclusive), independently per output.
+The paper's evaporator case uses values in [20, 25] % and
+durations in [20, 50] s at 1 s sampling over N = 100.</p>
 
 
 
@@ -9009,7 +9011,7 @@ durations in <code>[20, 50]</code> s at 1 s sampling over <code>N = 100</code>.<
 
     <div class="doc doc-contents ">
 
-        <p>One reference sequence, shape <code>(horizon, n_outputs)</code>.</p>
+        <p>One reference sequence, shape (horizon, n_outputs).</p>
 <p>Step t draws a candidate value and duration from its own key; a new
 segment starts on the steps where the previous one has run out.</p>
 
@@ -9041,9 +9043,9 @@ segment starts on the steps where the previous one has run out.</p>
 
 
 
-        <p>Discrete-time linear reference model <code>M</code>.</p>
-<p><code>x_{k+1} = A x_k + B r_k</code>, <code>y^d_k = C x_k + D r_k</code> with
-<code>A: (nx, nx)</code>, <code>B: (nx, ny)</code>, <code>C: (ny, nx)</code>, <code>D: (ny, ny)</code>.</p>
+        <p>Discrete-time linear reference model M.</p>
+<p>x_{k+1} = A x_k + B r_k, y^d_k = C x_k + D r_k with
+A: (nx, nx), B: (nx, ny), C: (ny, nx), D: (ny, ny).</p>
 
 
 
@@ -9086,8 +9088,8 @@ segment starts on the steps where the previous one has run out.</p>
     <div class="doc doc-contents ">
 
         <p>Diagonal first-order model, one independent channel per output.</p>
-<p>Defaults are the paper's eq. (12): <code>x_{k+1} = 0.4286 x_k + 0.7143
-r_k</code>, <code>y^d_k = 0.5669 x_k + 0.2914 r_k</code> (unit DC gain).</p>
+<p>Defaults are the paper's eq. (12): x_{k+1} = 0.4286 x_k + 0.7143
+r_k, y^d_k = 0.5669 x_k + 0.2914 r_k (unit DC gain).</p>
 
 
     </div>
@@ -9108,9 +9110,9 @@ r_k</code>, <code>y^d_k = 0.5669 x_k + 0.2914 r_k</code> (unit DC gain).</p>
     <div class="doc doc-contents ">
 
         <p>State whose output equals the plant's initial output.</p>
-<p>The paper initialises <code>x^M_0</code> at the plant's initial condition
+<p>The paper initialises x^M_0 at the plant's initial condition
 so the desired trajectory starts where the plant starts. Solves
-<code>C x = y0 - D r0</code> in the least-squares sense.</p>
+C x = y0 - D r0 in the least-squares sense.</p>
 
 
     </div>
@@ -9190,7 +9192,7 @@ so the desired trajectory starts where the plant starts. Solves
             </td>
             <td>
               <div class="doc-md-description">
-                <p>reference distribution <code>p(R)</code>.</p>
+                <p>reference distribution p(R).</p>
               </div>
             </td>
             <td>
@@ -9206,7 +9208,7 @@ so the desired trajectory starts where the plant starts. Solves
             </td>
             <td>
               <div class="doc-md-description">
-                <p>reference model <code>M</code>.</p>
+                <p>reference model M.</p>
               </div>
             </td>
             <td>
@@ -9222,8 +9224,8 @@ so the desired trajectory starts where the plant starts. Solves
             </td>
             <td>
               <div class="doc-md-description">
-                <p>observation dims forming the measured output <code>y</code>.
-Ignored when <code>output_fn</code> is given.</p>
+                <p>observation dims forming the measured output y.
+Ignored when output_fn is given.</p>
               </div>
             </td>
             <td>
@@ -9239,9 +9241,9 @@ Ignored when <code>output_fn</code> is given.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>obs -&gt; y</code> (shape <code>(n_y,)</code>); use it when the
+                <p>obs -&gt; y (shape (n_y,)); use it when the
 output is not a plain slice of the observation (e.g. an angle
-recovered from <code>(cos, sin)</code>).</p>
+recovered from (cos, sin)).</p>
               </div>
             </td>
             <td>
@@ -9257,7 +9259,7 @@ recovered from <code>(cos, sin)</code>).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>append the plant observation to <code>[e, u_prev]</code>.</p>
+                <p>append the plant observation to [e, u_prev].</p>
               </div>
             </td>
             <td>
@@ -9273,7 +9275,7 @@ recovered from <code>(cos, sin)</code>).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>dimension of the input <code>u</code> (needed for <code>u_prev</code>).</p>
+                <p>dimension of the input u (needed for u_prev).</p>
               </div>
             </td>
             <td>
@@ -9284,11 +9286,11 @@ recovered from <code>(cos, sin)</code>).</p>
     </table>
         <p>The reference sequence is re-sampled whenever the plant episode ends
 (the inner env's auto-reset). That step's reward scores the plant's
-final, pre-reset output, and <code>info</code>'s final observation is the
+final, pre-reset output, and info's final observation is the
 controller's view of it. Past the reference horizon the last sample is
-held; size <code>reference.horizon</code> to the episode length.</p>
+held; size reference.horizon to the episode length.</p>
 <p>The new reference is drawn only on the steps where some env's episode
-ends (inside a <code>lax.while_loop</code>, see <code>ajax.wrappers._call_if_any</code>),
+ends (inside a lax.while_loop, see ajax.wrappers._call_if_any),
 so reverse mode cannot differentiate with respect to the reference's
 own fields (its value bounds); the plant, the policy and the actions
 differentiate as before.</p>
@@ -9327,7 +9329,7 @@ differentiate as before.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Measured output <code>y</code> of the plant, shape <code>(n_y,)</code>.</p>
+        <p>Measured output y of the plant, shape (n_y,).</p>
 
 
     </div>
@@ -9477,7 +9479,7 @@ period or clamp that is not positive.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>e = target - current</code> from a flat observation's last axis.</p>
+        <p>e = target - current from a flat observation's last axis.</p>
 
 
     </div>
@@ -9497,7 +9499,7 @@ period or clamp that is not positive.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Clamping anti-windup; <code>integral_limit</code> None: no clamp.</p>
+        <p>Clamping anti-windup; integral_limit None: no clamp.</p>
 
 
     </div>
@@ -9517,7 +9519,7 @@ period or clamp that is not positive.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>(I_0, D_0)</code> at an episode's first error <code>e_0</code>.</p>
+        <p>(I_0, D_0) at an episode's first error e_0.</p>
 
 
     </div>
@@ -9539,7 +9541,7 @@ period or clamp that is not positive.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>(I_t, D_t)</code> from <code>e_t</code>, <code>e_{t-1}</code> and <code>I_{t-1}</code>.</p>
+        <p>(I_t, D_t) from e_t, e_{t-1} and I_{t-1}.</p>
 
 
     </div>
@@ -9567,21 +9569,21 @@ period or clamp that is not positive.</p>
     <div class="doc doc-contents first">
 
         <p>Differentiable closed-loop rollouts (backpropagation through the simulator).</p>
-<p>The collectors in :mod:<code>ajax.environments.interaction</code> wrap every env step
-in <code>stop_gradient</code>: RL agents treat the environment as a black box. This
+<p>The collectors in ajax.environments.interaction wrap every env step
+in stop_gradient: RL agents treat the environment as a black box. This
 module is the opposite path, for <em>analytic policy gradient</em> methods that
 differentiate an objective through the dynamics themselves (Busetto et al.
 2024's in-context controller, APG/SHAC-style trainers, ...):</p>
 <ul>
-<li>:func:<code>with_transition_gradients</code> configures a (possibly wrapped) gymnax
+<li>with_transition_gradients configures a (possibly wrapped) gymnax
   env so its transitions keep gradients. gymnax &gt;= 1.0 detaches them by
   default and only some envs support the opt-in (Pendulum,
   MountainCarContinuous, PointRobot, Reacher, Swimmer at the time of
   writing); unsupported envs raise instead of silently training on zero
   gradients.</li>
-<li>:func:<code>closed_loop_rollout</code> runs a fixed-horizon closed loop between a
-  stateful policy and the env with no <code>stop_gradient</code> anywhere, so
-  <code>jax.grad</code> of any function of the returned :class:<code>Rollout</code> flows
+<li>closed_loop_rollout runs a fixed-horizon closed loop between a
+  stateful policy and the env with no stop_gradient anywhere, so
+  jax.grad of any function of the returned Rollout flows
   through the policy, the environment, and the policy's carry across
   time (BPTT over the whole horizon).</li>
 </ul>
@@ -9622,16 +9624,16 @@ own (MJX) gradient story.</p>
 
 
 
-        <p>Time-major closed-loop trajectory, leaves shaped <code>(T, B, ...)</code>.</p>
-<p><code>obs[t]</code> is what the policy saw at step <code>t</code>, <code>action[t]</code> what it
-applied, <code>reward[t]</code> / <code>done[t]</code> / <code>next_obs[t]</code> the env's
-response. <code>resets[t]</code> is the episode-start flag the policy was given
-at step <code>t</code> (True at <code>t=0</code> and after a done). <code>info</code> is the env's
+        <p>Time-major closed-loop trajectory, leaves shaped (T, B, ...).</p>
+<p>obs[t] is what the policy saw at step t, action[t] what it
+applied, reward[t] / done[t] / next_obs[t] the env's
+response. resets[t] is the episode-start flag the policy was given
+at step t (True at t=0 and after a done). info is the env's
 per-step info dict with every leaf stacked over time (e.g. a tracking
 wrapper's desired output), for metrics that need more than the reward.
-<code>policy_action[t]</code> is the policy's own action, before an
-<code>action_map</code> mapped it onto the env (None without one), and
-<code>policy_observation[t]</code> what an <code>observe</code> made of <code>obs[t]</code> for the
+policy_action[t] is the policy's own action, before the
+action_map function mapped it onto the env (None without one), and
+policy_observation[t] what the observe function made of obs[t] for the
 policy (None without one).</p>
 
 
@@ -9677,10 +9679,10 @@ policy (None without one).</p>
 
     <div class="doc doc-contents ">
 
-        <p>Return a copy of <code>env</code> whose transitions preserve gradients.</p>
-<p>Walks Ajax's <code>GymnaxWrapper</code> chain (wrappers keep the inner env on
-<code>_env</code>) so a wrapped env is re-wrapped around the gradient-enabled
-core. Raises <code>ValueError</code> when the core env does not implement
+        <p>Return a copy of env whose transitions preserve gradients.</p>
+<p>Walks Ajax's GymnaxWrapper chain (wrappers keep the inner env on
+_env) so a wrapped env is re-wrapped around the gradient-enabled
+core. Raises ValueError when the core env does not implement
 differentiable transitions.</p>
 
 
@@ -9711,7 +9713,7 @@ differentiable transitions.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Run <code>horizon</code> closed-loop steps with gradients flowing end to end.</p>
+        <p>Run horizon closed-loop steps with gradients flowing end to end.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -9734,9 +9736,9 @@ differentiable transitions.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>(carry, obs, resets) -&gt; (action, new_carry)</code>. Called
-once per step on the batch of <code>B</code> envs. <code>resets</code> is a
-<code>(B,)</code> bool array marking episode starts so recurrent
+                <p>(carry, obs, resets) -&gt; (action, new_carry). Called
+once per step on the batch of B envs. resets is a
+(B,) bool array marking episode starts so recurrent
 policies can clear their memory.</p>
               </div>
             </td>
@@ -9753,7 +9755,7 @@ policies can clear their memory.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>initial policy carry (any pytree, <code>None</code> for a
+                <p>initial policy carry (any pytree, None for a
 memoryless policy).</p>
               </div>
             </td>
@@ -9787,7 +9789,7 @@ memoryless policy).</p>
             <td>
               <div class="doc-md-description">
                 <p>gymnax env, already configured with
-:func:<code>with_transition_gradients</code> when gradients are wanted.</p>
+with_transition_gradients when gradients are wanted.</p>
               </div>
             </td>
             <td>
@@ -9803,9 +9805,9 @@ memoryless policy).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>unbatched <code>EnvParams</code> (broadcast to every env) or
-batched ones from a :class:<code>~ajax.environments.system_class.
-SystemClass</code> (one system per env, <code>B</code> inferred from them).</p>
+                <p>unbatched EnvParams (broadcast to every env) or
+batched ones from ajax.environments.system_class.SystemClass (one
+system per env, B inferred from them).</p>
               </div>
             </td>
             <td>
@@ -9821,7 +9823,7 @@ SystemClass</code> (one system per env, <code>B</code> inferred from them).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>number of parallel envs; required when <code>env_params</code> is
+                <p>number of parallel envs; required when env_params is
 unbatched, inferred (and must match) otherwise.</p>
               </div>
             </td>
@@ -9840,7 +9842,7 @@ unbatched, inferred (and must match) otherwise.</p>
               <div class="doc-md-description">
                 <p>maps the policy's action onto what the env receives
 (differentiable), e.g. agent units onto the env's bounds; the
-rollout then keeps both (<code>action</code>, <code>policy_action</code>).</p>
+rollout then keeps both (action, policy_action).</p>
               </div>
             </td>
             <td>
@@ -9856,10 +9858,10 @@ rollout then keeps both (<code>action</code>, <code>policy_action</code>).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>(carry, obs, resets) -&gt; (policy_observation, carry)</code>,
-run before <code>policy_step</code>, which then reads its observation
+                <p>(carry, obs, resets) -&gt; (policy_observation, carry),
+run before policy_step, which then reads its observation
 (features appended to the env's, their state in the carry); the
-rollout keeps both (<code>obs</code>, <code>policy_observation</code>).</p>
+rollout keeps both (obs, policy_observation).</p>
               </div>
             </td>
             <td>
@@ -9885,7 +9887,7 @@ rollout keeps both (<code>obs</code>, <code>policy_observation</code>).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>(rollout, final_carry)</code>; <code>rollout</code> leaves are <code>(horizon, B, ...)</code>.</p>
+                <p>(rollout, final_carry); rollout leaves are (horizon, B, ...).</p>
               </div>
             </td>
           </tr>
@@ -9921,27 +9923,27 @@ rollout keeps both (<code>obs</code>, <code>policy_observation</code>).</p>
 
     <div class="doc doc-contents first">
 
-        <p>Map an agent action in <code>[-1, 1]</code> to the env's action bounds.</p>
+        <p>Map an agent action in [-1, 1] to the env's action bounds.</p>
 <p>Every Ajax env step carrying an agent's or an expert's action calls it:
-every continuous agent acts in <code>[-1, 1]</code> (squashed or not), whatever
-the env's box. <code>action</code> is <code>[n_envs, *action_shape]</code>. Continuous
-actions are clipped to <code>[-1, 1]</code> and, on every dimension of the Box
-with finite bounds <code>[low, high]</code>, mapped affinely onto them: <code>c + h
-* clip(a, -1, 1)</code>, with centre <code>c = (high + low) / 2</code> and half-range
-<code>h = (high - low) / 2</code> (CleanRL's <code>action_bias</code> and
-<code>action_scale</code>).
-This is DreamerV3's <code>ClipAction</code> + <code>NormalizeAction</code> (a dimension
+every continuous agent acts in [-1, 1] (squashed or not), whatever
+the env's box. action has n_envs rows, one action each. Continuous
+actions are clipped to [-1, 1] and, on every dimension of the Box
+with finite bounds [low, high], mapped affinely onto them: c + h
+* clip(a, -1, 1), with centre c = (high + low) / 2 and half-range
+h = (high - low) / 2 (CleanRL's action_bias and
+action_scale).
+This is DreamerV3's ClipAction + NormalizeAction (a dimension
 with an infinite bound keeps the clipped action) and TD-MPC2's action
-scaling. For <code>[-1, 1]</code> bounds -- brax / playground envs that declare
-no <code>action_bounds</code>, gymnax envs like MountainCarContinuous -- the map
+scaling. For [-1, 1] bounds -- brax / playground envs that declare
+no action_bounds, gymnax envs like MountainCarContinuous -- the map
 is exactly the clip, even when the bounds are traced; gymnax Pendulum's
-torque is <code>[-2, 2]</code>, "mujoco:Pusher-v5"'s motors <code>[-2, 2]</code>.
-Per-env (batched) gymnax params (<code>ajax.environments.system_class</code>)
-give per-env bounds: env <code>e</code>'s action is mapped with its own system's
+torque is [-2, 2], "mujoco:Pusher-v5"'s motors [-2, 2].
+Per-env (batched) gymnax params (ajax.environments.system_class)
+give per-env bounds: env e's action is mapped with its own system's
 bounds. Discrete actions pass through. Replay stores the agent's raw
-action, not this one. :func:<code>env_action_to_agent</code> is the inverse.</p>
-<p>With <code>units="env"</code> the action is already in the env's units: it is
-only clipped to the box <code>[low, high]</code>, as stable-baselines3 clips an
+action, not this one. env_action_to_agent is the inverse.</p>
+<p>With units="env" the action is already in the env's units: it is
+only clipped to the box [low, high], as stable-baselines3 clips an
 unsquashed Gaussian's sample (2.9.2, common/on_policy_algorithm.py:
 213-216); an infinite bound clips nothing.</p>
 
@@ -9963,11 +9965,11 @@ unsquashed Gaussian's sample (2.9.2, common/on_policy_algorithm.py:
 
     <div class="doc doc-contents first">
 
-        <p>Map an action in the env's bounds to agent units, <code>[-1, 1]</code>.</p>
-<p>The inverse of :func:<code>agent_action_to_env</code> on the env's box, <code>(a - c)
-/ h</code>, with the same <code>action</code> layout and per-env bounds. It does not
-clip: an action outside the box stays outside <code>[-1, 1]</code>. It is the
-identity on <code>[-1, 1]</code> boxes, on a dimension with an infinite bound
+        <p>Map an action in the env's bounds to agent units, [-1, 1].</p>
+<p>The inverse of agent_action_to_env on the env's box, (a - c)
+/ h, with the same layout of the action argument and per-env bounds. It does not
+clip: an action outside the box stays outside [-1, 1]. It is the
+identity on [-1, 1] boxes, on a dimension with an infinite bound
 and on discrete actions.</p>
 
 
@@ -9991,14 +9993,14 @@ and on discrete actions.</p>
 
 
 
-        <p>An expert written in env units, read in agent units (<code>[-1, 1]</code>).</p>
-<p>What the expert returns -- <code>expert(obs)</code>, a stateful <code>expert(state,
-obs)</code>'s action, <code>step_with_gains</code>'s action -- goes through
-:func:<code>env_action_to_agent</code>'s map, unclipped. <code>init_state</code>,
-<code>learnable_fields</code>, <code>anchor_gains</code> and <code>step_with_gains</code> exist
-exactly when the expert's do (<code>hasattr</code> still tells a stateful
+        <p>An expert written in env units, read in agent units ([-1, 1]).</p>
+<p>What the expert returns -- expert(obs), a stateful expert(state,
+obs)'s action, step_with_gains's action -- goes through
+env_action_to_agent's map, unclipped. init_state,
+learnable_fields, anchor_gains and step_with_gains exist
+exactly when the expert's do (hasattr still tells a stateful
 expert). It hashes by identity, for jit's static arguments.</p>
-<p>Its bounds are one <code>(A,)</code> box read from concrete params, also inside
+<p>Its bounds are one (A,) box read from concrete params, also inside
 jit (static params): a stateless expert is also vmapped over single
 observations, where per-env bounds would broadcast its action. Per-env
 boxes that differ raise. On a discrete env the expert's index column
@@ -10043,7 +10045,7 @@ number of actions, the width of its one-hot.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>expert</code> in agent units; None and a wrapped expert stay as they are.</p>
+        <p>expert in agent units; None and a wrapped expert stay as they are.</p>
 
 
     </div>

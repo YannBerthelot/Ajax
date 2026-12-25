@@ -3905,9 +3905,9 @@ everywhere.</p>
 task vector, trained from reward-free transitions (the module's
 equations). The defaults are the ICLR 2023 paper's (its Table 1) and
 its code's on DeepMind Control (sources in docs/algorithms/fb.md).</p>
-<p>A trained state's networks are read with :meth:<code>backward</code>,
-:meth:<code>forward</code> and :meth:<code>task_actions</code>, and a reward given at states with
-:meth:<code>reward_vector</code> (its z_r, for values) and :meth:<code>infer_task</code> (its
+<p>A trained state's networks are read with backward,
+forward and task_actions, and a reward given at states with
+reward_vector (its z_r, for values) and infer_task (its
 policy's z).</p>
 
 
@@ -4324,7 +4324,7 @@ reader over them with jax.vmap).</p>
 (forward_prior_scale), at observations [N, obs_dim], actions
 [N, action_dim] (the policy's scale, in [-1, 1]) and task vectors
 tasks [N, d]. F(s, a, z)^T z_r is pi_z's value for the reward of
-z_r (:meth:<code>reward_vector</code>), counted from the next state on; the
+z_r (reward_vector), counted from the next state on; the
 agent's own estimate is the members' minimum (their mean unless
 ensemble_target is "min").</p>
 
@@ -4392,7 +4392,7 @@ F(s, a, z)^T z_r is a value in the reward's units.</p>
     <div class="doc doc-contents ">
 
         <p>The task vector [d] whose policy pi(s, z) is the reward's:
-:meth:<code>reward_vector</code> on the sphere of radius sqrt(d)
+reward_vector on the sphere of radius sqrt(d)
 (ajax.zero_shot.infer_task_from_measure).</p>
 
 

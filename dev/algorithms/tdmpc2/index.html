@@ -3873,7 +3873,10 @@ does not list. A task that terminates also needs <code>episodic=True</code>, as 
 <h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
 <p>Where each default comes from. Unless noted, paths are in
 nicklashansen/tdmpc2 at <code>5f6fade</code> (the agent) or <code>b67b21c</code> (the trainers),
-under <code>tdmpc2/</code>; "spec" is the <a href="../../world_models/tdmpc2_spec/">TD-MPC2 specification</a>
+under <code>tdmpc2/</code>. In the code's comments, "the paper-era commit" is <code>5f6fade</code>,
+"the first commit" is <code>b67b21c</code>, "the episodic-support commit" is <code>eece801</code>
+and "the latest code" is <code>e9f5932</code>. "Spec" is the
+<a href="../../world_models/tdmpc2_spec/">TD-MPC2 specification</a>
 and "DESIGN" the <a href="../../world_models/DESIGN/">design notes</a>.</p>
 <table>
 <thead>
@@ -5024,7 +5027,7 @@ update's quantities (Train/..., timestep = updates done), the
 extensions' eval_metrics and, with eval_envs, an evaluation of every
 task: num_episode_test episodes in its own env, the planner in eval_mode
 with t0 on each episode's first step, as the reference's offline trainer
-evaluates. Logged per task: Eval/<name>/episodic mean reward and length;
+evaluates. Logged per task: Eval/NAME/episodic mean reward and length;
 over tasks: their means and Eval/normalized score, the mean of return /
 10 (the paper's DMC normalisation, meaningful for returns in [0, 1000]).
 The first evaluation follows the first log_frequency updates; each
@@ -5226,12 +5229,12 @@ envs (the paper's DMC protocol: 2).</p>
     <div class="doc doc-contents ">
 
         <p>One evaluation of every task (host loop), per seed.</p>
-<p><code>state</code> has a leading seed axis (as :meth:<code>train</code> returns it).
-Returns <code>{key: [n_seeds]}</code>: per task <code>Eval/&lt;name&gt;/episodic mean
-reward</code> and <code>Eval/&lt;name&gt;/mean episodic length</code>, their means over
-tasks and <code>Eval/normalized score</code> (class docstring). It does not
-advance <code>state.n_logs</code>: :meth:<code>train</code> does after logging, so the
-next evaluation draws fresh keys (:func:<code>ajax.log.evaluation_keys</code>).</p>
+<p>The argument state has a leading seed axis (as the train method returns it).
+Returns {key: [n_seeds]}: per task Eval/NAME/episodic mean
+reward and Eval/NAME/mean episodic length, their means over
+tasks and Eval/normalized score (class docstring). It does not
+advance state.n_logs: the train method does so after logging, so the
+next evaluation draws fresh keys (ajax.log.evaluation_keys).</p>
 
 
     </div>
@@ -5299,22 +5302,22 @@ next evaluation draws fresh keys (:func:<code>ajax.log.evaluation_keys</code>).<
 
     <div class="doc doc-contents ">
 
-        <p>Run <code>n_timesteps</code> more updates for every seed (vmapped).</p>
+        <p>Run n_timesteps more updates for every seed (vmapped).</p>
 <p>A fresh run initialises the networks (and folds the extensions'
-<code>init_state</code> and <code>pretrain</code>); <code>initial_state</code> (a state this
-agent's <code>train</code> returned, or a checkpoint restored into the
-<code>n_timesteps=0</code> skeleton) continues a run; its buffers are donated
-to the first chunk (as <code>ActorCritic.train</code> donates them). The
-updates run as jitted scans; with a <code>logging_config</code> whose
-<code>log_frequency</code> (updates) is set, the scans stop every
-<code>log_frequency</code> updates of the run (an absolute cadence: a resumed
-run keeps it) to log the training metrics and, with <code>eval_envs</code>,
-to evaluate every task (class docstring). <code>total_timesteps</code> is the
-whole run's updates, the extensions' <code>total_steps</code> (<code>None</code>: this
-call's end), as :meth:<code>ActorCritic.train</code>'s.</p>
-<p>Returns <code>(state, history)</code>: the state with a leading seed axis and,
-when it logged, <code>{key: [n_seeds, n_logs]}</code> (training and evaluation
-metrics), else <code>None</code>.</p>
+init_state and pretrain); initial_state (a state this
+agent's train method returned, or a checkpoint restored into the
+n_timesteps=0 skeleton) continues a run; its buffers are donated
+to the first chunk (as ActorCritic.train donates them). The
+updates run as jitted scans; with a logging_config whose
+log_frequency (updates) is set, the scans stop every
+log_frequency updates of the run (an absolute cadence: a resumed
+run keeps it) to log the training metrics and, with eval_envs,
+to evaluate every task (class docstring). total_timesteps is the
+whole run's updates, the extensions' total_steps (None: this
+call's end), as ActorCritic.train's.</p>
+<p>Returns (state, history): the state with a leading seed axis and,
+when it logged, {key: [n_seeds, n_logs]} (training and evaluation
+metrics), else None.</p>
 
 
     </div>
@@ -5350,8 +5353,8 @@ metrics), else <code>None</code>.</p>
     <div class="doc doc-contents first">
 
         <p>The committed episodes of a single-task TD-MPC2 run, oldest first.</p>
-<p>Reads <code>state.buffer_state</code> (the episode ring of <code>agent</code>'s run,
-:mod:<code>ajax.agents.TDMPC2.buffer</code>) after the ticks its collector has run:
+<p>Reads state.buffer_state (the episode ring of agent's run,
+ajax.agents.TDMPC2.buffer) after the ticks its collector has run:
 every complete episode the ring holds, in the order collected (rounds in
 order, env order within a round; the episode in progress is not
 exported). Its rows are the ring's obs-aligned rows, unchanged.</p>
@@ -5382,8 +5385,8 @@ exported). Its rows are the ring's obs-aligned rows, unchanged.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>the :class:<code>~ajax.agents.TDMPC2.TDMPC2.TDMPC2</code> that trained
-<code>state</code> (its <code>n_envs</code> and episode length).</p>
+                <p>the ajax.agents.TDMPC2.TDMPC2.TDMPC2 that trained
+state (its n_envs and episode length).</p>
               </div>
             </td>
             <td>
@@ -5399,8 +5402,8 @@ exported). Its rows are the ring's obs-aligned rows, unchanged.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>the run's state, as <code>agent.train</code> returned it; with a
-leading seed axis, <code>seed_index</code> picks the seed.</p>
+                <p>the run's state, as agent.train returned it; with a
+leading seed axis, seed_index picks the seed.</p>
               </div>
             </td>
             <td>
@@ -5434,7 +5437,7 @@ leading seed axis, <code>seed_index</code> picks the seed.</p>
               <div class="doc-md-description">
                 <p>export what the ring still holds when it wrapped and
 evicted older episodes. By default this raises: a dataset of the
-full training history (<code>DESIGN.md</code> §7) needs <code>buffer_size</code> at
+full training history (DESIGN.md §7) needs buffer_size at
 least the run length.</p>
               </div>
             </td>
@@ -5461,9 +5464,9 @@ least the run length.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>on a missing or extraneous <code>seed_index</code>, when no
+                <p>on a missing or extraneous seed_index, when no
 episode is complete, or when episodes were evicted (unless
-<code>allow_evicted</code>).</p>
+allow_evicted).</p>
               </div>
             </td>
           </tr>
@@ -5519,9 +5522,9 @@ episode is complete, or when episodes were evicted (unless
 
     <div class="doc doc-contents first">
 
-        <p>The multi-task dataset of <code>tasks</code>, task <code>i</code> being <code>tasks[i]</code>.</p>
+        <p>The multi-task dataset of tasks, task i being tasks[i].</p>
 <p>Observations and actions are zero-padded at the end to the largest dims
-(<code>MultitaskWrapper</code>, spec 1.23, 4.16); episodes keep their order,
+(MultitaskWrapper, spec 1.23, 4.16); episodes keep their order,
 task after task. Every task's episodes must have the same number of rows
 (cutting longer episodes into segments, as the mt80 data probably did,
 spec 4.18, is not done here). Names must be unique. The arrays are
@@ -5545,14 +5548,14 @@ placed on the default device once.</p>
 
     <div class="doc doc-contents first">
 
-        <p>Write <code>dataset</code> to <code>path</code> (an uncompressed NumPy <code>.npz</code>).</p>
-<p>The file holds the four arrays under their field names and <code>meta</code>, a
+        <p>Write dataset to path (an uncompressed NumPy .npz).</p>
+<p>The file holds the four arrays under their field names and meta, a
 JSON string with the format name and version and the per-task metadata
 (obs dims, action dims, episode lengths, names): plain arrays and text,
-readable without pickle (:func:<code>load_dataset</code>). The dataset is checked
-first (:meth:<code>MultiTaskDataset.check</code>) and the file is written to a
+readable without pickle (load_dataset). The dataset is checked
+first (MultiTaskDataset.check) and the file is written to a
 temporary name and renamed, so an interrupted save leaves no partial
-file under <code>path</code>.</p>
+file under path.</p>
 
 
     </div>
@@ -5572,9 +5575,9 @@ file under <code>path</code>.</p>
 
     <div class="doc doc-contents first">
 
-        <p>The dataset :func:<code>save_dataset</code> wrote to <code>path</code>, checked.</p>
-<p>The arrays stay host NumPy arrays (<code>TDMPC2MultiTask</code> places the
-dataset on the device once). Raises <code>ValueError</code> on another format or
+        <p>The dataset save_dataset wrote to path, checked.</p>
+<p>The arrays stay host NumPy arrays (TDMPC2MultiTask places the
+dataset on the device once). Raises ValueError on another format or
 version, or when the data do not follow the schema.</p>
 
 

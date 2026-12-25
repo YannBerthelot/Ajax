@@ -5107,7 +5107,7 @@ way for every agent. An agent supplies only its <code>init</code> and <code>upda
     <div class="doc doc-contents first">
 
         <p>The training loop the agents share.</p>
-<p>An agent's <code>make_train</code> builds a :class:<code>TrainLoop</code> and hands it what
+<p>An agent's make_train builds a TrainLoop and hands it what
 makes the agent its algorithm: how to initialise its state and how to
 update it. The loop owns everything else, the same for every agent::</p>
 <div class="highlight"><pre><span></span><code>fresh run:  state = init(key), then every extension&#39;s initial state
@@ -5125,7 +5125,7 @@ iterate:    collect one step per env (off-policy) or a rollout (on-policy)
 <p>An off-policy agent that acts, trains and evaluates its own way (the world
 models: a planner or a filtered latent acts through the row collector, a
 train ratio schedules the updates) supplies those steps too, and the loop
-runs them in the same order (:meth:<code>TrainLoop.off_policy</code>)::</p>
+runs them in the same order (TrainLoop.off_policy)::</p>
 <div class="highlight"><pre><span></span><code>iterate:    state, experience = collect(state, tick)
             repeat n_updates(tick, state) times:
                 state, _ = update(state, experience)
@@ -5133,24 +5133,24 @@ runs them in the same order (:meth:<code>TrainLoop.off_policy</code>)::</p>
             evaluate and log every evaluation.every ticks
 </code></pre></div>
 <p>A replay agent given a dataset trains offline instead
-(:meth:<code>TrainLoop.offline</code>)::</p>
+(TrainLoop.offline)::</p>
 <div class="highlight"><pre><span></span><code>fresh run:  the replay and the normalisers start from the dataset
 iterate:    state, aux = update(state, None)   # no environment step
             apply the extensions&#39; post_update
             evaluate and log every log_frequency updates
 </code></pre></div>
-<p>The result is <code>train(key, index, initial_state, resume_from_state)</code>,
-which :meth:<code>ajax.agents.base.ActorCritic.train</code> vmaps over seeds. Without a
-logging config it is :func:<code>ajax.perf_utils.build_resumable_train</code>'s one
+<p>The result is train(key, index, initial_state, resume_from_state),
+which ajax.agents.base.ActorCritic.train vmaps over seeds. Without a
+logging config it is ajax.perf_utils.build_resumable_train's one
 jitted scan and returns (state, None) with the evaluation not even traced
 (tracing alone rebuilds the evaluation env), or in chunks when a stop request
 (train's checkpoint_path) splits it. With one it evaluates every
-<code>log_frequency</code> steps, whether or not a backend (W&amp;B, TensorBoard) records
-the logs, and returns <code>(state, evaluations)</code>: every logged key's values at
+log_frequency steps, whether or not a backend (W&amp;B, TensorBoard) records
+the logs, and returns (state, evaluations): every logged key's values at
 the evaluations, in order, padded to the most a call makes with -1 (integer
 leaves, the timestep) and NaN. It then trains in chunks, the ticks up to the
 next evaluation, each a jitted scan, and evaluates between them in a program
-of its own (:func:<code>ajax.perf_utils.build_chunked_train</code>), as Brax does: an
+of its own (ajax.perf_utils.build_chunked_train), as Brax does: an
 evaluation inside the training program slows every tick of it. The ticks
 that evaluate are known before the run, from the steps each tick takes, so
 the evaluations come on the ticks and states they would in one scan.</p>
@@ -5200,17 +5200,17 @@ the evaluations come on the ticks and states they would in one scan.</p>
 
 
 
-        <p>An agent's own evaluation, every <code>every</code> ticks (<code>None</code>: never),
-or, given <code>steps_before(tick)</code> (the env steps, summed over envs, of the
-absolute ticks before <code>tick</code>), on each tick whose steps reach a
-multiple of <code>every</code> env steps: an agent whose ticks are not all env
+        <p>An agent's own evaluation, every N ticks (the field every; None: never),
+or, given steps_before(tick) (the env steps, summed over envs, of the
+absolute ticks before tick), on each tick whose steps reach a
+multiple of every env steps (the field every): an agent whose ticks are not all env
 steps (TD-MPC2's held ticks) cannot keep a step cadence in ticks. The
 gate reads the unbatched tick, not the per-seed timestep, so that its
-<code>lax.cond</code> stays a real cond under the seed vmap.</p>
-<p><code>metrics(agent_state, aux)</code> are its training metrics (<code>timestep</code>
-included), updated with its policy's <code>evaluate(agent_state, key)</code>
-when it has one and the extensions' <code>eval_metrics</code>;
-<code>after_log(agent_state, logged)</code> runs on every tick after the gate.</p>
+lax.cond stays a real cond under the seed vmap.</p>
+<p>metrics(agent_state, aux) are its training metrics (timestep
+included), updated with its policy's evaluate(agent_state, key)
+when it has one and the extensions' eval_metrics;
+after_log(agent_state, logged) runs on every tick after the gate.</p>
 
 
 
@@ -5246,7 +5246,7 @@ when it has one and the extensions' <code>eval_metrics</code>;
 
     <div class="doc doc-contents ">
 
-        <p>Whether tick <code>tick</code> evaluates; <code>None</code> when none does.</p>
+        <p>Whether the given tick evaluates; None when none does.</p>
 
 
     </div>
@@ -5266,7 +5266,7 @@ when it has one and the extensions' <code>eval_metrics</code>;
 
     <div class="doc doc-contents ">
 
-        <p>:meth:<code>due</code> over a NumPy array of absolute ticks.</p>
+        <p>The due method over a NumPy array of absolute ticks.</p>
 
 
     </div>
@@ -5286,7 +5286,7 @@ when it has one and the extensions' <code>eval_metrics</code>;
 
     <div class="doc doc-contents ">
 
-        <p>The most evaluations <code>n_ticks</code> consecutive ticks make.</p>
+        <p>The most evaluations n_ticks consecutive ticks make.</p>
 
 
     </div>
@@ -5341,12 +5341,12 @@ when it has one and the extensions' <code>eval_metrics</code>;
 
         <p>One call's environment, budget, extensions and logging (compared and
 hashed by identity: the environment's parameters are arrays).</p>
-<p>A call trains from <code>start_timestep</code> (a resumed run's timestep, else 0)
-to <code>end_timestep</code> (<code>None</code>: the horizon); <code>total_timesteps</code> is the
-run's horizon: every schedule (the extensions' <code>total_steps</code>, the
+<p>A call trains from start_timestep (a resumed run's timestep, else 0)
+to end_timestep (None: the horizon); total_timesteps is the
+run's horizon: every schedule (the extensions' total_steps, the
 training fraction, the logging's end) runs over the whole run, so a run
 split into calls follows the schedules of one call; the call's own
-iterations come from its :attr:<code>budget</code>.</p>
+iterations come from its budget.</p>
 
 
 
@@ -5409,7 +5409,7 @@ iterations come from its :attr:<code>budget</code>.</p>
     <div class="doc doc-contents ">
 
         <p>The most evaluations one call ending at its budget makes
-(:meth:<code>evaluations_until</code>).</p>
+(evaluations_until).</p>
 
     </div>
 
@@ -5449,8 +5449,8 @@ iterations come from its :attr:<code>budget</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The loop of one <code>make_train</code> call; starts the logging worker
-when <code>logging_config</code> names a backend.</p>
+        <p>The loop of one make_train call; starts the logging worker
+when logging_config names a backend.</p>
 
 
     </div>
@@ -5515,7 +5515,7 @@ offline. A call of no step (a checkpoint skeleton) writes none.</p>
     <div class="doc doc-contents ">
 
         <p>Warn when the budget is not a whole number of iterations of
-<code>per_iteration</code> env steps (<code>unit</code> names them): the iterations
+per_iteration env steps (unit names them): the iterations
 stop at a multiple of it, not at the call's end, so the run trains
 another number of steps than asked and an evaluation due at that end
 never happens: the evaluations returned hold no column for it.</p>
@@ -5539,7 +5539,7 @@ never happens: the evaluations returned hold no column for it.</p>
     <div class="doc doc-contents ">
 
         <p>Warn when the call ends before the first update, at
-<code>learning_starts</code> steps collected: the run collects random steps
+learning_starts steps collected: the run collects random steps
 and its evaluations score a policy that never trained, which a short
 test run met in silence.</p>
 
@@ -5561,8 +5561,8 @@ test run met in silence.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The iterations of :meth:<code>on_policy</code> for <code>n_steps</code> rollouts over
-<code>timesteps</code> (<code>None</code>: the budget, warning when it is not whole
+        <p>The iterations of on_policy for n_steps rollouts over
+timesteps (None: the budget, warning when it is not whole
 rollouts): the whole rollouts it holds, as purejaxrl, ppo2, CleanRL
 and purejaxql train, and one when it holds none (as UDRL and APG).</p>
 
@@ -5584,9 +5584,9 @@ and purejaxql train, and one when it holds none (as UDRL and APG).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The most evaluations one call reaching <code>timestep</code> makes:
-<code>ajax.log</code>'s gate counts each one as a log point, so the k-th of
-the run comes at timestep <code>k * log_frequency</code> or later, and none
+        <p>The most evaluations one call reaching timestep makes:
+ajax.log's gate counts each one as a log point, so the k-th of
+the run comes at timestep k * log_frequency or later, and none
 comes past the horizon.</p>
 
 
@@ -5658,7 +5658,7 @@ with an expert of their own (IBRL).</p>
 
     <div class="doc doc-contents ">
 
-        <p>:func:<code>apply_post_update</code> at the collector's timestep, then the
+        <p>apply_post_update at the collector's timestep, then the
 actor's copy of a shared encoder taken from the critic the update
 stepped (mirror_shared_encoder).</p>
 
@@ -5724,11 +5724,11 @@ maybe_update's gate holds is known for every tick of the call: the
 same rules (reached, reaches_multiple) on the same counts, the steps
 collected before the tick (before_collection: an update learning
 from its own step) or after it. The ticks then run with no gate
-traced: on a GPU a <code>lax.cond</code> in a tick is a conditional node of
+traced: on a GPU a lax.cond in a tick is a conditional node of
 its CUDA graph, about 18 µs a tick on DQN's (PERFORMANCE_REPORT.md,
 "Ticks in groups"). train runs them so where plans_ticks says (on
-accelerators, by default). <code>iteration(agent_state, index, tick,
-planned)</code> is a tick, planned the update's decision.</p>
+accelerators, by default). iteration(agent_state, index, tick,
+planned) is a tick, planned the update's decision.</p>
 
 
     </div>
@@ -5769,10 +5769,10 @@ None: the ticks gate their updates.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>n</code> times <code>update</code> then <code>post_update</code>; the updates keep what
-they log on the state. An <code>n</code> derived from unbatched values (the
-tick, static hyperparameters) keeps the loop one <code>while</code> under the
-seed <code>vmap</code>; one read from the per-seed state runs it to the
+        <p>update then post_update, n times; the updates keep what
+they log on the state. An n derived from unbatched values (the
+tick, static hyperparameters) keeps the loop a single while loop
+under the seed vmap; one read from the per-seed state runs it to the
 largest count, each seed's state frozen after its own.</p>
 
 
@@ -5827,9 +5827,9 @@ statistics, unless its own controller says how it acts.</p>
     <div class="doc doc-contents ">
 
         <p>An agent's own evaluation and logs on the ticks
-:meth:<code>Evaluation.due</code> picks (:func:<code>ajax.log.maybe_eval_and_log</code>,
+Evaluation.due picks (ajax.log.maybe_eval_and_log,
 the extensions' eval metrics included); returns the state and the
-metrics (<code>None</code> without logging).</p>
+metrics (None without logging).</p>
 
 
     </div>
@@ -5945,29 +5945,29 @@ their updates decided before the run, where plans_ticks says.</p>
     <div class="doc doc-contents ">
 
         <p>Train on one environment step per env per iteration (a tick).</p>
-<p>Each tick collects a step (uniform actions before <code>uniform_steps</code>,
-by default <code>learning_starts</code>; 0: the policy's from the first step,
-as TQC's authors act), applies <code>after_collect(agent_state,
-transition)</code> when given, then from <code>learning_starts</code> runs
-<code>update(agent_state, transition)</code> (without a replay, from the step
+<p>Each tick collects a step (uniform actions before uniform_steps,
+by default learning_starts; 0: the policy's from the first step,
+as TQC's authors act), applies after_collect(agent_state,
+transition) when given, then from learning_starts runs
+update(agent_state, transition) (without a replay, from the step
 collected at learning_starts) on the ticks whose steps collected
-reach a multiple of <code>update_every</code> (:func:<code>reaches_multiple</code>), then
-evaluates the actor (:meth:<code>evaluate_and_log</code>).
-<code>expose_rollout</code> keeps the step on <code>agent_state.last_rollout</code> as
-a <code>T = 1</code> rollout. The budget is :attr:<code>budget</code> <code>// n_envs</code> ticks.</p>
+reach a multiple of update_every (reaches_multiple), then
+evaluates the actor (evaluate_and_log).
+expose_rollout keeps the step on agent_state.last_rollout as
+a T = 1 rollout. The budget is budget // n_envs ticks.</p>
 <p>An agent acting, training and evaluating its own way (the module
-docstring) supplies those steps: <code>collect</code> replaces the collection
-and the arguments configuring it; <code>n_updates(tick, agent_state)</code>
+docstring) supplies those steps: collect replaces the collection
+and the arguments configuring it; n_updates(tick, agent_state)
 updates (of the absolute, unbatched tick: a train ratio, a burst;
 or of the collected state: the env steps the tick took) replace the
-<code>learning_starts</code> and <code>update_every</code> gate (:meth:<code>repeat_update</code>);
-<code>evaluation</code> replaces the actor's evaluation
-(:meth:<code>evaluate_every</code>); <code>num_ticks</code> the budget.</p>
-<p><code>keeps_actor_metrics</code>: the update keeps its actor's last metrics on
+learning_starts and update_every gate (repeat_update);
+evaluation replaces the actor's evaluation
+(evaluate_every); num_ticks the budget.</p>
+<p>keeps_actor_metrics: the update keeps its actor's last metrics on
 the state (update_steps.run_actor_if), which then gets their slot.
-<code>pretrain_update</code>, by default <code>update</code>, is the update the
+pretrain_update, by default update, is the update the
 extensions' pretraining runs, before any env step.
-With :attr:<code>offline_data</code> it trains offline instead (:meth:<code>offline</code>).</p>
+With offline_data it trains offline instead (offline).</p>
 
 
     </div>
@@ -5995,14 +5995,14 @@ With :attr:<code>offline_data</code> it trains offline instead (:meth:<code>offl
 
     <div class="doc doc-contents ">
 
-        <p>Train on :attr:<code>offline_data</code> alone, with no environment step.</p>
+        <p>Train on offline_data alone, with no environment step.</p>
 <p>A fresh run's replay and normalisers start from the dataset's rows
-(:func:<code>seed_replay</code>). Each tick runs <code>update(agent_state, None)</code>
-on that replay, applies <code>post_update</code> and counts the update in the
+(seed_replay). Each tick runs update(agent_state, None)
+on that replay, applies post_update and counts the update in the
 collector's timestep: the schedules run over the updates, and the
-evaluations (:meth:<code>evaluate_and_log</code>) come every <code>log_frequency</code>
+evaluations (evaluate_and_log) come every log_frequency
 updates and log the updates done as their timestep. The budget is
-:attr:<code>budget</code> updates.</p>
+budget updates.</p>
 
 
     </div>
@@ -6024,10 +6024,10 @@ updates and log the updates done as their timestep. The budget is
 
     <div class="doc doc-contents ">
 
-        <p>brax's <code>num_resets_per_eval</code>: every env reset
-(:func:<code>ajax.environments.interaction.force_reset</code>) every
-<code>reset_every</code> updates, <code>resets_per_eval</code> times per evaluation
-after the first of <code>num_evals</code>.</p>
+        <p>brax's num_resets_per_eval: every env reset
+(ajax.environments.interaction.force_reset) every
+reset_every updates, resets_per_eval times per evaluation
+after the first of num_evals.</p>
 <p>Playground envs draw a fresh initial state at every episode end by
 default (build_env_from_id(fresh_reset=True)); with fresh_reset=False
 their auto-reset replays the first reset state, and without these
@@ -6100,7 +6100,7 @@ horizon is further.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Write <code>metrics</code> into row <code>count</code> of <code>rows</code> when they are an
+        <p>Write metrics into row number count of rows when they are an
 evaluation (their timestep is not the -1 sentinel), else nothing.</p>
 <p>Returns the rows and the count of evaluations written.</p>
 
@@ -6122,9 +6122,9 @@ evaluation (their timestep is not the -1 sentinel), else nothing.</p>
 
     <div class="doc doc-contents ">
 
-        <p>A fresh run's state: <code>init(init_key)</code> on <code>split(key)</code>, then the
+        <p>A fresh run's state: init(init_key) on split(key), then the
 extensions' initial states and one-shot pretraining on
-<code>extension_key</code> (:meth:<code>ExtensionStack.apply_init</code>; <code>context</code>: the
+extension_key (ExtensionStack.apply_init; context: the
 pretraining's static context fields).</p>
 
 
@@ -6194,9 +6194,9 @@ update. A state that has the slot keeps it.</p>
 
     <div class="doc doc-contents ">
 
-        <p>A state whose collector keeps the run's horizon <code>total_steps</code>,
+        <p>A state whose collector keeps the run's horizon total_steps,
 which a feature reading the training progress needs
-(:func:<code>ajax.controller.reads_progress</code>); a resumed run measures its
+(ajax.controller.reads_progress); a resumed run measures its
 progress against the run's horizon too (TrainLoop.continued).</p>
 
 
@@ -6218,10 +6218,10 @@ progress against the run's horizon too (TrainLoop.continued).</p>
     <div class="doc doc-contents ">
 
         <p>An agent normalising its own observations (the collector's
-<code>obs_norm_info</code>) with those statistics mirrored on its networks, which
+obs_norm_info) with those statistics mirrored on its networks, which
 apply them; collection refreshes the mirror at every step, and setting
 it at init keeps the scan carry's structure fixed. An agent storing
-normalised observations (<code>env_args.store_normalized_obs</code>) gets no
+normalised observations (env_args.store_normalized_obs) gets no
 mirror: its networks read them as stored.</p>
 
 
@@ -6242,8 +6242,8 @@ mirror: its networks read them as stored.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>agent_state</code> with <code>data</code>'s rows in its replay, where they stay
-(:func:<code>ajax.buffers.dataset.fill_replay</code>), and in the normalisers it
+        <p>agent_state with data's rows in its replay, where they stay
+(ajax.buffers.dataset.fill_replay), and in the normalisers it
 has (count_in_normalisers).</p>
 
 
@@ -6627,10 +6627,10 @@ logs the loss's value puts it in aux.</p>
 <p>Seeds training together compute these gradients one seed after another
 when a convolution in them runs per seed (min_multiply_adds a call,
 ajax.networks.convolution): batched, every layer's outputs would be
-stacked and split again for the next layer. On octax's network (one
-L40S) that took PPO at 50 seeds from 79k to 97k env steps/s
-and PQN from 96k to 120k. Other gradients stay batched: one seed at a
-time, MinAtar's small network ran 29% (PPO) to 56% (PQN) slower.</p>
+stacked and split again for the next layer. On octax's network that was
+faster for PPO and PQN, while MinAtar's small network ran slower one seed
+at a time, so other gradients stay batched (figures in
+PERFORMANCE_REPORT.md).</p>
 
 
     </div>
@@ -6935,7 +6935,7 @@ Returns the stepped actor state, aux, the gradients' norm
         <p>grads (any tree) times min(1, max_norm / (norm + eps)), their
 global norm taken over every leaf at once; None leaves them.</p>
 <p>With eps 0 it is tf.clip_by_global_norm, ppo2's (baselines
-ea25b9e ppo2/model.py:105-107); torch's clip_grad_norm_, which APO's
+ppo2/model.py:105-107); torch's clip_grad_norm_, which APO's
 reference code calls, adds 1e-6 to the norm (torch 1.5.1,
 torch/nn/utils/clip_grad.py:33-37). max_norm +inf, a sweep's "no clip",
 scales them by exactly 1, a zero norm included; only a norm past
@@ -7020,9 +7020,9 @@ before the clip.</p>
     <div class="doc doc-contents first">
 
         <p>Shared JAX-pure performance helpers for Ajax agents.</p>
-<p>Patterns the perf audits found across agents (<code>PERFORMANCE_LOG.md</code>),
+<p>Patterns the perf audits found across agents (PERFORMANCE_LOG.md),
 written once so a fix lands in one place instead of in every agent's
-<code>train_*.py</code>.</p>
+training files.</p>
 
 
 
@@ -7061,10 +7061,10 @@ written once so a fix lands in one place instead of in every agent's
 
 
         <p>Ticks whose updates are known before the run (TrainLoop.off_policy):
-<code>layout(begin, length)</code>, on the host, the layout of the call's ticks
-<code>begin</code> to <code>begin + length - 1</code>, counted from its first (None: tick
-by tick, gating each update); <code>run(agent_state, index, first_tick,
-layout, after)</code> those ticks (:func:<code>run_planned</code>).</p>
+layout(begin, length), on the host, the layout of the call's ticks
+begin to begin + length - 1, counted from its first (None: tick
+by tick, gating each update); run(agent_state, index, first_tick,
+layout, after) those ticks (run_planned).</p>
 
 
 
@@ -7109,13 +7109,13 @@ layout, after)</code> those ticks (:func:<code>run_planned</code>).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The layout of a run of ticks updating where <code>updates</code> (a bool per
-tick) says, <code>size</code> the ticks from one update to the next: groups where
-the updates come every <code>size</code> ticks, runs of ticks that collect only
+        <p>The layout of a run of ticks updating where updates (a bool per
+tick) says, size the ticks from one update to the next: groups where
+the updates come every size ticks, runs of ticks that collect only
 or that all update elsewhere. None where that takes more than
-:data:<code>MOST_TICK_SEGMENTS</code> segments (updates at uneven intervals, as
+MOST_TICK_SEGMENTS segments (updates at uneven intervals, as
 when n_envs does not divide the update period): the ticks then gate
-their updates one by one, with a <code>lax.cond</code> each.</p>
+their updates one by one, with a lax.cond each.</p>
 
 
     </div>
@@ -7145,13 +7145,13 @@ their updates one by one, with a <code>lax.cond</code> each.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The ticks of <code>layout</code> from <code>first_tick</code> on, each segment a scan:
-<code>collect</code> and <code>update</code>, <code>(agent_state, index, tick) -&gt;
-(agent_state, aux)</code>, for its ticks that collect only and those that
+        <p>The ticks of layout from first_tick on, each segment a scan:
+collect and update, (agent_state, index, tick) -&gt;
+(agent_state, aux), for its ticks that collect only and those that
 also update. Returns the state and the last tick's aux (None without
-<code>keep_aux</code>). <code>after(tick)</code> runs after each tick (the progress
+keep_aux). after(tick) runs after each tick (the progress
 reports).</p>
-<p>A group's ticks before its update are an inner scan, or with <code>unroll</code>
+<p>A group's ticks before its update are an inner scan, or with unroll
 one after another in its body: on a GPU the inner scan's loop runs from
 the host, the unrolled ticks in the group's CUDA graph, faster but
 compiled for longer. PERFORMANCE_REPORT.md, "Ticks in groups".</p>
@@ -7181,8 +7181,8 @@ compiled for longer. PERFORMANCE_REPORT.md, "Ticks in groups".</p>
 
     <div class="doc doc-contents ">
 
-        <p>A train call's first state: <code>init_fn(key, index)</code> on a fresh run;
-on a resumed one, the state passed in, through <code>resume_transform</code> when
+        <p>A train call's first state: init_fn(key, index) on a fresh run;
+on a resumed one, the state passed in, through resume_transform when
 given.</p>
 
 
@@ -7211,39 +7211,39 @@ given.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Build the canonical init-or-resume + <code>lax.scan</code> inner train fn.</p>
+        <p>Build the canonical init-or-resume + lax.scan inner train fn.</p>
 <p>Every Ajax agent shares this skeleton, written once here so it cannot
-drift between agents: build a fresh <code>agent_state</code> with <code>init_fn</code>
+drift between agents: build a fresh agent_state with init_fn
 (its one-shot initialisation included, so a continued run does not
-re-run it) or, with <code>resume_from_state=True</code>, reuse the
-<code>initial_state</code> handed in from a checkpoint; then <code>jax.lax.scan</code>
-the per-iteration body <code>num_updates</code> times, its input the iteration
-index. Each agent's <code>make_train</code> keeps its own setup (networks,
+re-run it) or, with resume_from_state=True, reuse the
+initial_state handed in from a checkpoint; then jax.lax.scan
+the per-iteration body num_updates times, its input the iteration
+index. Each agent's make_train keeps its own setup (networks,
 optimisers, action pipeline, logging) and hands the pieces over.</p>
-<p>The returned <code>train</code> function has the signature</p>
+<p>The returned train function has the signature</p>
 <div class="highlight"><pre><span></span><code>train(key, index=None, initial_state=None, resume_from_state=False,
       iteration_offset=0, shared=None)
 </code></pre></div>
-<p>and is jitted with <code>resume_from_state</code> static (the init-fresh vs
+<p>and is jitted with resume_from_state static (the init-fresh vs
 load-from-checkpoint branch is dead-code-eliminated) and
-<code>initial_state</code> donated: XLA reuses the incoming agent-state buffers
+initial_state donated: XLA reuses the incoming agent-state buffers
 on the resume path, saving one agent state of peak memory (donating
-<code>None</code>, the init path, is a no-op).</p>
-<p>The scan input is the iteration index <code>iteration_offset +
-arange(num_updates)</code>: a resumed run passes the number of iterations
+None, the init path, is a no-op).</p>
+<p>The scan input is the iteration index iteration_offset +
+arange(num_updates): a resumed run passes the number of iterations
 already done so the body sees <em>absolute</em> iteration indices and every
 schedule computed from them (seed phase, update bursts, static resets,
 logging cadence) continues instead of restarting. A passed offset is a
 traced scalar (one compilation serves every offset) and must be
-unbatched -- pass it through <code>jax.vmap</code> with <code>in_axes=None</code> -- so
+unbatched -- pass it through jax.vmap with in_axes=None -- so
 the index, and every predicate derived from it, stays unbatched under
 the seed vmap. The default (the Python int 0, not passed) adds nothing
 to the program.</p>
-<p><code>shared</code> is an optional pytree the body reads but never carries -- an
-offline dataset, say -- handed to <code>make_scan_fn</code> as the keyword
-argument <code>shared</code> (only when it is not <code>None</code>, so builders that do
+<p>shared is an optional pytree the body reads but never carries -- an
+offline dataset, say -- handed to make_scan_fn as the keyword
+argument shared (only when it is not None, so builders that do
 not take it are unchanged). Pass it through the seed vmap with
-<code>in_axes=None</code>: it then enters the compiled program once, as an
+in_axes=None: it then enters the compiled program once, as an
 argument shared by every seed. Closing over it instead would bake it into
 the program as a constant (HLO bloat, a recompilation per dataset), and
 a batched argument would copy it per seed.</p>
@@ -7269,9 +7269,9 @@ a batched argument would copy it per seed.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>(key, index) -&gt; agent_state</code>. Builds a fresh agent
-state. Called only on the fresh-init path. <code>index</code> is the
-per-seed index (or <code>None</code>); agents that don't need it
+                <p>(key, index) -&gt; agent_state. Builds a fresh agent
+state. Called only on the fresh-init path. index is the
+per-seed index (or None); agents that don't need it
 simply ignore it.</p>
               </div>
             </td>
@@ -7289,12 +7289,12 @@ simply ignore it.</p>
             <td>
               <div class="doc-md-description">
                 <p>a <em>builder</em>
-<code>(agent_state, resume_from_state, key, index) -&gt; body</code> of
-the per-iteration body <code>(carry, x) -&gt; (carry, aux)</code>, invoked
+(agent_state, resume_from_state, key, index) -&gt; body of
+the per-iteration body (carry, x) -&gt; (carry, aux), invoked
 once at trace time, after init/resume is resolved, so the body
 can be finished from the resolved state, branch on whether
-this is a resume, or use the per-call <code>key</code> / per-seed
-<code>index</code> or the <code>shared</code> input (passed as <code>shared=</code> when
+this is a resume, or use the per-call key / per-seed
+index or the shared input (passed as shared= when
 given).</p>
               </div>
             </td>
@@ -7327,8 +7327,8 @@ given).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>optional one-shot <code>(agent_state, key) -&gt;
-agent_state</code> applied on the resume path only (e.g.
+                <p>optional one-shot (agent_state, key) -&gt;
+agent_state applied on the resume path only (e.g.
 re-initialising the optimizer for a new curriculum stage while
 keeping the learned parameters).</p>
               </div>
@@ -7346,11 +7346,11 @@ keeping the learned parameters).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>optional <code>(agent_state, index) -&gt; out</code>, the initial
+                <p>optional (agent_state, index) -&gt; out, the initial
 value of an output the body writes into as it goes (in place)
 instead of stacking one per iteration. The body then maps
-<code>((agent_state, out), x)</code> to <code>((agent_state, out), None)</code>
-and <code>train</code> returns the final <code>(agent_state, out)</code>.</p>
+((agent_state, out), x) to ((agent_state, out), None)
+and train returns the final (agent_state, out).</p>
               </div>
             </td>
             <td>
@@ -7366,11 +7366,11 @@ and <code>train</code> returns the final <code>(agent_state, out)</code>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>optional <code>(agent_state, index, first_tick) -&gt;
-agent_state</code>, the call's iterations from <code>first_tick</code> on in
-place of the scan of <code>make_scan_fn</code>'s body: planned ticks
-(:class:<code>PlannedTicks</code>). <code>train</code> then returns
-<code>(agent_state, None)</code>.</p>
+                <p>optional (agent_state, index, first_tick) -&gt;
+agent_state, the call's iterations from first_tick on in
+place of the scan of make_scan_fn's body: planned ticks
+(PlannedTicks). train then returns
+(agent_state, None).</p>
               </div>
             </td>
             <td>
@@ -7414,61 +7414,61 @@ place of the scan of <code>make_scan_fn</code>'s body: planned ticks
 
     <div class="doc doc-contents ">
 
-        <p>:func:<code>build_resumable_train</code>'s train with the evaluations between
+        <p>build_resumable_train's train with the evaluations between
 chunks of ticks, as Brax trains: the ticks up to the next one that
-evaluates are one jitted program of <code>tick_fn</code>'s ticks, and <code>log_fn</code>
+evaluates are one jitted program of tick_fn's ticks, and log_fn
 runs on the state the chunk ends with, as a program of its own. The
 training program then holds no evaluation, which slowed every tick of it
 (about 4% for SAC on MuJoCo Warp, evaluations aside); the states, and so
 the evaluations, are those of one scan.</p>
-<p><code>tick_fn(agent_state, index, tick) -&gt; (agent_state, aux)</code> is one tick,
-<code>tick</code> its absolute, unbatched index. <code>log_fn(agent_state, aux, out,
-index, tick) -&gt; (agent_state, out)</code> evaluates after tick <code>tick</code>,
-reading the tick's <code>aux</code>, and writes into <code>out</code>, which starts as
-<code>carry_out(agent_state, index)</code>. <code>due(ticks)</code>, of a NumPy array of
-absolute ticks, marks those after which <code>log_fn</code> runs: it must be known
+<p>tick_fn(agent_state, index, tick) -&gt; (agent_state, aux) is one tick,
+tick its absolute, unbatched index. log_fn(agent_state, aux, out,
+index, tick) -&gt; (agent_state, out) evaluates after the tick it is given,
+reading the tick's aux, and writes into out, which starts as
+carry_out(agent_state, index). due(ticks), of a NumPy array of
+absolute ticks, marks those after which log_fn runs: it must be known
 before the run, so the chunks are. A chunk is a scan of its ticks, and
 each chunk length compiles once; they are one or two when the
-evaluations come every so many ticks or steps. <code>loops</code> True trains
-every chunk with one program for any length (:func:<code>ticks_in_a_loop</code>),
+evaluations come every so many ticks or steps. loops True trains
+every chunk with one program for any length (ticks_in_a_loop),
 False with the scans; by default a call on CPU whose chunks have more
 than one length takes the loop, so that a last chunk shorter than the
 others compiles no program of its own while the earlier ones train, and
 every other call takes the scans. The start, every chunk and every evaluation take the state by
 donation, so a run updates one copy of it in place.</p>
 <p>The evaluation compiles once too: the start hands the first chunk its
-state, and the first evaluation its <code>out</code>, laid out as every later one
+state, and the first evaluation its out, laid out as every later one
 gets them.</p>
-<p><code>progress(done, index)</code>, when given, is called in the training process
-as training goes on, about <code>progress_reports</code> times a call, with the
+<p>progress(done, index), when given, is called in the training process
+as training goes on, about progress_reports times a call, with the
 fraction of the call's ticks done (1.0 after the last) and the member's
-<code>index</code> (:func:<code>reporting_chunk</code>): after each piece of a chunk, the
+index (reporting_chunk): after each piece of a chunk, the
 pieces of one length, the divisor of the chunk's length nearest the
-call's ticks / <code>progress_reports</code> (the whole chunk when none is near,
-a prime length). With <code>reports_inside</code> each chunk reports from inside
+call's ticks / progress_reports (the whole chunk when none is near,
+a prime length). With reports_inside each chunk reports from inside
 its program, else between its pieces, each piece trained as a chunk is
 without reports: by default inside on accelerators and between on CPU,
 where a program that calls the host runs synchronously. Between reports
-<code>loops</code> then goes by the pieces' lengths. <code>progress_reports</code>
-defaults to :data:<code>PROGRESS_REPORTS</code> inside and
-:data:<code>CPU_PROGRESS_REPORTS</code> between. Either way the ticks and the
+loops then goes by the pieces' lengths. progress_reports
+defaults to PROGRESS_REPORTS inside and
+CPU_PROGRESS_REPORTS between. Either way the ticks and the
 evaluations stay those of the run without reports.</p>
-<p>With <code>planned</code> (:class:<code>PlannedTicks</code>), a chunk or a piece of one
+<p>With planned (PlannedTicks), a chunk or a piece of one
 whose ticks it lays out runs them so, its layout compiled with its
-length; the loop (:func:<code>ticks_in_a_loop</code>) runs <code>tick_fn</code>'s ticks.</p>
-<p>With <code>stop</code> (:class:<code>ajax.interrupt.StopRequest</code>) each chunk trains in
+length; the loop (ticks_in_a_loop) runs tick_fn's ticks.</p>
+<p>With stop (ajax.interrupt.StopRequest) each chunk trains in
 its pieces, each one waited for, and the train returns after the first
 piece the stop asks to stop after (a signal, a save due), its last tick
-<code>stop.stopped_at</code>, the evaluation due on that tick done: a call
+stop.stopped_at, the evaluation due on that tick done: a call
 resuming the state goes on as the run would have.</p>
-<p><code>check(agent_state)</code> reads the state after each chunk (each piece with
-<code>stop</code>), before its evaluation and before a save could take it: it
+<p>check(agent_state) reads the state after each chunk (each piece with
+stop), before its evaluation and before a save could take it: it
 raises to end a run that is no longer sound.</p>
-<p>The train function has build_resumable_train's signature but <code>shared</code>,
-and returns <code>(agent_state, out)</code>. It is a Python loop over jitted
+<p>The train function has build_resumable_train's signature but shared,
+and returns (agent_state, out). It is a Python loop over jitted
 programs: vmap it over the seeds or call it per seed, as
-<code>ActorCritic.train</code> does. Jitting it whole would put every chunk into
-one program, and it reads <code>iteration_offset</code> as a number.</p>
+ActorCritic.train does. Jitting it whole would put every chunk into
+one program, and it reads iteration_offset as a number.</p>
 
 
     </div>
@@ -7488,12 +7488,12 @@ one program, and it reads <code>iteration_offset</code> as a number.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>train_ticks(agent_state, index, first_tick, last_tick) -&gt;
-(agent_state, aux)</code>: ticks <code>first_tick</code> to <code>last_tick</code> of
-<code>tick_fn</code> as one jitted program for any number of them, the state
-donated. The ticks but the last run in a <code>fori_loop</code> with traced
+        <p>train_ticks(agent_state, index, first_tick, last_tick) -&gt;
+(agent_state, aux): ticks first_tick to last_tick of
+tick_fn as one jitted program for any number of them, the state
+donated. The ticks but the last run in a fori_loop with traced
 bounds, keeping no aux, and the last apart, keeping its own, as
-:func:<code>final_aux_scan</code> lays out a scan.</p>
+final_aux_scan lays out a scan.</p>
 <p>A scan compiles once per length: a run whose last chunk was shorter than
 the others compiled it while the earlier chunks trained, Python tracing
 it and XLA compiling it on the cores they trained on (PQN's chunks at
@@ -7527,23 +7527,23 @@ in one. PERFORMANCE_REPORT.md, "The chunk's scan and the bar's loops".</p>
 
     <div class="doc doc-contents ">
 
-        <p>build_chunked_train's chunk as <code>reporting(agent_state, index,
-first_tick, last_tick, piece, call_first, train_ticks)</code>, calling
-<code>progress(done / num_updates, index)</code> in the training process each time
-<code>piece</code> more of its ticks have trained (<code>piece</code> divides the chunk's
-length), with <code>done</code> the call's ticks so far (from <code>call_first</code>, its
+        <p>build_chunked_train's chunk as reporting(agent_state, index,
+first_tick, last_tick, piece, call_first, train_ticks), calling
+progress(done / num_updates, index) in the training process each time
+piece more of its ticks have trained (piece divides the chunk's
+length), with done the call's ticks so far (from call_first, its
 first tick). Under the seed vmap the members share each call to the
-host, then <code>progress</code> is called once per member.</p>
-<p><code>inside</code>: the chunk stays one scan of its ticks, as without reports,
+host, then progress is called once per member.</p>
+<p>inside: the chunk stays one scan of its ticks, as without reports,
 and a tick that ends a piece calls the host under a cond, in that tick's
 loop turn, so in order and up to a tick early. Otherwise each piece is
-one program, <code>train_ticks(agent_state, first_tick, last_tick) -&gt;
-(agent_state, aux)</code>, the caller's: the chunk's aux is its last piece's.
+one program, train_ticks(agent_state, first_tick, last_tick) -&gt;
+(agent_state, aux), the caller's: the chunk's aux is its last piece's.
 A small program after the chunk, or after each piece, takes a leaf of
 the state that returns, so it reports once that has trained. Why the two
 ways, and not barriers or a call per member: "Evaluation and logging" in
-docs/developer/architecture.md. Inside, a chunk <code>planned</code> lays out
-(:class:<code>PlannedTicks</code>) runs its ticks so, each still reporting where it
+docs/developer/architecture.md. Inside, a chunk planned lays out
+(PlannedTicks) runs its ticks so, each still reporting where it
 ends a piece.</p>
 
 
@@ -7564,14 +7564,14 @@ ends a piece.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>jax.debug.callback(callback, *args)</code>, with the leaves of <code>args</code>
+        <p>jax.debug.callback applied to callback and args, with the leaves of args
 handed over as NumPy arrays and one call to the host however many members
-a <code>vmap</code> batches: there <code>callback</code> runs once per member, in their
+a vmap batches: there callback runs once per member, in their
 order, on the member's row of each batched leaf and on the other leaves
 whole, as under JAX's own rule. That rule calls the host once per member,
 each call on a GPU a sync of the device: at 50 seeds a chunk of SAC on
 Pendulum and its evaluation took 772 ms, against 732 ms with one call
-(PERFORMANCE_REPORT.md, 2026-11-29). A vmap around another still calls
+(PERFORMANCE_REPORT.md). A vmap around another still calls
 the host once per member of the outer one.</p>
 
 
@@ -7592,8 +7592,8 @@ the host once per member of the outer one.</p>
 
     <div class="doc doc-contents ">
 
-        <p>In the host, <code>callback(*args)</code> once per member of <code>members</code> (None:
-once, unbatched), with the member's row of each leaf <code>in_batched</code> marks
+        <p>In the host, callback applied to args once per member of members (None:
+once, unbatched), with the member's row of each leaf in_batched marks
 and the other leaves whole.</p>
 
 
@@ -7614,9 +7614,9 @@ and the other leaves whole.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The divisor of <code>n</code> nearest <code>target</code> by ratio, the larger on a tie,
+        <p>The divisor of n nearest target by ratio, the larger on a tie,
 among those of at least a quarter of it, so a chunk reports at most
-about four times as often as it aims to; <code>n</code> when none is.</p>
+about four times as often as it aims to; n when none is.</p>
 
 
     </div>
@@ -7636,11 +7636,11 @@ about four times as often as it aims to; <code>n</code> when none is.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>length</code> steps of <code>body(carry, x) -&gt; (new_carry, aux)</code>, returning
-the final carry and the last step's aux alone (<code>aux</code> a pytree of
+        <p>length steps of body(carry, x) -&gt; (new_carry, aux), returning
+the final carry and the last step's aux alone (aux a pytree of
 arrays, any structure).</p>
-<p>It replaces <code>lax.scan</code> and keeping <code>ys[-1]</code>, which would stack every
-step's aux, <code>[seeds, length, *aux_shape]</code> under the seed vmap, to throw
+<p>It replaces lax.scan and keeping ys[-1], which would stack every
+step's aux, of shape seeds by length by the aux shape under the seed vmap, to throw
 all but one away. The steps before the last run in a scan that keeps no
 aux, so XLA computes none of it there (a training chunk's per-update
 logs, which only its last tick's evaluation reads); the last step runs
@@ -7669,7 +7669,7 @@ once for one step.</p>
             <td>
               <div class="doc-md-description">
                 <p>optional pytree of per-step inputs; if None, the body
-receives <code>None</code> as <code>x</code> each step (matches scan semantics).</p>
+receives None as x each step (matches scan semantics).</p>
               </div>
             </td>
             <td>
@@ -7694,7 +7694,7 @@ receives <code>None</code> as <code>x</code> each step (matches scan semantics).
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>(final_carry, last_aux)</code>; with <code>length</code> 0, <code>init_carry</code> and</p>
+                <p>(final_carry, last_aux); with length 0, init_carry and</p>
               </div>
             </td>
           </tr>
@@ -7770,8 +7770,8 @@ receives <code>None</code> as <code>x</code> each step (matches scan semantics).
 
     <div class="doc doc-contents ">
 
-        <p>The share of a run of <code>horizon</code> steps (at least one) done at
-<code>timestep</code>, unclipped: what every schedule over training reads.</p>
+        <p>The share of a run of horizon steps (at least one) done at
+timestep, unclipped: what every schedule over training reads.</p>
 
 
     </div>
@@ -7791,7 +7791,7 @@ receives <code>None</code> as <code>x</code> each step (matches scan semantics).
 
     <div class="doc doc-contents ">
 
-        <p><code>schedule</code>'s value at <code>timestep</code>.</p>
+        <p>schedule's value at timestep.</p>
 
 
     </div>
@@ -7811,8 +7811,8 @@ receives <code>None</code> as <code>x</code> each step (matches scan semantics).
 
     <div class="doc doc-contents ">
 
-        <p>From <code>start</code> at timestep 0 to <code>end</code> at <code>steps</code> (at least one),
-then <code>end</code>.</p>
+        <p>From start at timestep 0 to end at steps (at least one),
+then end.</p>
 
 
     </div>
@@ -7842,7 +7842,7 @@ then <code>end</code>.</p>
 then cosine decay to peak_value * end_value_fraction.</p>
 <p>An optax step schedule (step -&gt; learning_rate) usable as
 OptimizerConfig.learning_rate.</p>
-<p><code>warmup_steps=0</code> gives pure cosine decay from <code>peak_value</code>.</p>
+<p>warmup_steps=0 gives pure cosine decay from peak_value.</p>
 
 
     </div>

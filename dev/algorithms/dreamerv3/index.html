@@ -4342,76 +4342,76 @@ folds the extensions' post_update phase after it.</p>
 
 
         <p>Static DreamerV3 hyperparameters (frozen, hashable).</p>
-<p>The defaults are the <code>12m</code> preset of the paper-era code
-(<code>2411f7d:dreamerv3/configs.yaml</code>; dreamerv3_spec 2.1-2.16, 3.1-3.20,
-4.1-4.8). Build other sizes with :meth:<code>from_model_size</code>. Hashable, so it
-can be a <code>jax.jit</code> static argument or a field of a flax module.</p>
+<p>The defaults are the 12m preset of the paper-era code
+(dreamerv3/configs.yaml; dreamerv3_spec 2.1-2.16, 3.1-3.20,
+4.1-4.8). Build other sizes with from_model_size. Hashable, so it
+can be a jax.jit static argument or a field of a flax module.</p>
 
 
 <details class="world-model" open>
   <summary>World model</summary>
-  <p>units: width <code>d</code> of the encoder, decoder, reward, continue, actor
-    and critic MLPs (<code>.*\.units</code>).
+  <p>units: width d of the encoder, decoder, reward, continue, actor
+    and critic MLPs (.*.units).
 hidden: width of the RSSM's input embeddings, hidden layers and
-    posterior / prior MLPs (<code>dyn.rssm.hidden</code>).
-deter: width of the deterministic state <code>h</code> (<code>dyn.rssm.deter</code>).
-stoch: number of categorical latents <code>S</code> (<code>dyn.rssm.stoch</code>).
-classes: classes per latent <code>C</code> (<code>dyn.rssm.classes</code>).
-blocks: number of GRU blocks <code>g</code> (<code>dyn.rssm.blocks</code>).
+    posterior / prior MLPs (dyn.rssm.hidden).
+deter: width of the deterministic state h (dyn.rssm.deter).
+stoch: number of categorical latents S (dyn.rssm.stoch).
+classes: classes per latent C (dyn.rssm.classes).
+blocks: number of GRU blocks g (dyn.rssm.blocks).
 enc_layers, dec_layers, rew_layers, con_layers: hidden layers of the
     vector encoder, vector decoder, reward head and continue head.
 bins: two-hot bins of the reward head and the critic
-    (<code>rewhead.bins</code>, <code>critic.bins</code>).
+    (rewhead.bins, critic.bins).
 unimix: uniform mixture of the latent categoricals
-    (<code>dyn.rssm.unimix</code>; Table 4 "Latent unimix 1%").
+    (dyn.rssm.unimix; Table 4 "Latent unimix 1%").
 free_nats: free bits of the dynamics and representation losses
-    (<code>rssm_loss.free</code>).
+    (rssm_loss.free).
 rec_scale, rew_scale, con_scale, dyn_scale, rep_scale: loss scales
-    (<code>loss_scales</code>: <code>dec_mlp</code>, <code>reward</code>, <code>cont</code>, <code>dyn</code>,
-    <code>rep</code>; Table 4).
-return_horizon: the reference's <code>horizon</code>; the continue target is
-    <code>(1 - 1 / return_horizon) * (1 - is_terminal)</code> (<code>contdisc</code>,
+    (loss_scales: dec_mlp, reward, cont, dyn,
+    rep; Table 4).
+return_horizon: the reference's horizon; the continue target is
+    (1 - 1 / return_horizon) * (1 - is_terminal) (contdisc,
     dreamerv3_spec 2.13) and the replay critic's discount is
-    <code>1 - 1 / return_horizon</code> (dreamerv3_spec 3.19). Renamed to
+    1 - 1 / return_horizon (dreamerv3_spec 3.19). Renamed to
     avoid the clash with the imagination horizon and with APG /
-    TD-MPC2 <code>horizon</code>.</p>
-</details>        <p>Actor-critic (<code>29eb964:dreamerv3/configs.yaml:127-146</code>):
+    TD-MPC2 horizon.</p>
+</details>        <p>Actor-critic (dreamerv3/configs.yaml:127-146):
     actor_layers, critic_layers: hidden layers of the actor and the
-        critic (<code>actor.layers</code>, <code>critic.layers</code>).
+        critic (actor.layers, critic.layers).
     actor_unimix: uniform mixture of the discrete actor
-        (<code>actor.unimix</code>, read by 2411f7d's <code>onehot</code> actor;
+        (actor.unimix, read by the paper-era code's onehot actor;
         deviations.md section 1).
     minstd, maxstd: range of the continuous actor's standard deviation
-        <code>(maxstd - minstd) sigmoid(x + 2) + minstd</code>.
-    imag_horizon: imagined steps <code>H</code> per start (<code>imag_length</code>).
-    lam: lambda of the imagination return (<code>return_lambda</code>).
-    repval_lam: lambda of the replay return (<code>return_lambda_replay</code>).
-    actent: entropy coefficient <code>eta</code> of the actor loss (<code>actent</code>).
-    slowreg: weight of the slow-critic regulariser (<code>slowreg</code>).
+        (maxstd - minstd) sigmoid(x + 2) + minstd.
+    imag_horizon: imagined steps H per start (imag_length).
+    lam: lambda of the imagination return (return_lambda).
+    repval_lam: lambda of the replay return (return_lambda_replay).
+    actent: entropy coefficient eta of the actor loss (actent).
+    slowreg: weight of the slow-critic regulariser (slowreg).
     slow_rate: EMA rate of the slow critic after its first update
-        (<code>slow_critic_fraction</code>; updated every step,
-        <code>slow_critic_update: 1</code>).
+        (slow_critic_fraction; updated every step,
+        slow_critic_update: 1).
     retnorm_rate, retnorm_limit: EMA rate and scale floor of the return
-        normaliser (<code>retnorm</code>).
-    actor_scale, critic_scale, repval_scale: loss scales (<code>loss_scales</code>:
-        <code>actor</code>, <code>critic</code>, <code>replay_critic</code>; Table 4).</p>
-<p>Optimizer (<code>opt</code>; dreamerv3_spec 4.3-4.7; :func:<code>ajax.agents.DreamerV3.
-optim.laprop</code>):
+        normaliser (retnorm).
+    actor_scale, critic_scale, repval_scale: loss scales (loss_scales:
+        actor, critic, replay_critic; Table 4).</p>
+<p>Optimizer (opt; dreamerv3_spec 4.3-4.7; the laprop function of
+ajax.agents.DreamerV3.optim):
     learning_rate: a float, or a schedule of the update count; the
         linear warmup multiplies it.
     agc, agc_pmin: adaptive gradient clipping threshold and parameter
-        norm floor (<code>agc</code>, <code>pmin</code>).
+        norm floor (agc, pmin).
     beta1, beta2, eps: LaProp momentum and RMS decays and the epsilon
         added after the square root.
     warmup: updates of linear learning-rate warmup from 0 (0 disables).
     weight_decay: decoupled weight decay, multiplied by the (warmed-up)
-        learning rate as <code>OptimizerConfig.weight_decay</code> is; Ajax's
+        learning rate as OptimizerConfig.weight_decay is; Ajax's
         (0, the default, leaves the reference's chain unchanged).</p>
-<p>Precision (<code>ajax.precision</code>; set by <code>train(precision=...)</code>):
-    compute_dtype: <code>"float32"</code> or <code>"bfloat16"</code>, the dtype of the
+<p>Precision (ajax.precision; set by train(precision=...)):
+    compute_dtype: "float32" or "bfloat16", the dtype of the
         layers, the recurrent state and the stored latents. The
         reference computes in bfloat16 with float32 parameters
-        (<code>configs.yaml:24-25</code>); logits, distributions, losses,
+        (configs.yaml:24-25); logits, distributions, losses,
         returns and normalisers are float32 in both.</p>
 
 
@@ -4450,7 +4450,7 @@ optim.laprop</code>):
 
     <div class="doc doc-contents ">
 
-        <p>The layers' compute dtype (:attr:<code>compute_dtype</code>).</p>
+        <p>The layers' compute dtype (compute_dtype).</p>
 
     </div>
 
@@ -4474,7 +4474,7 @@ optim.laprop</code>):
 
     <div class="doc doc-contents ">
 
-        <p>Width of the head input <code>concat(deter, stoch_flat)</code> (<code>8d + 2d</code>).</p>
+        <p>Width of the head input concat(deter, stoch_flat) (8d + 2d).</p>
 
     </div>
 
@@ -4498,10 +4498,10 @@ optim.laprop</code>):
 
     <div class="doc doc-contents ">
 
-        <p>The discount <code>1 - 1 / return_horizon</code> (0.997 for the default 333).</p>
-<p>The continue target folds it in, <code>gamma (1 - is_terminal)</code>
-(<code>contdisc</code>, dreamerv3_spec 2.13), and the replay critic discounts
-with it (<code>29eb964:dreamerv3/agent.py:340</code>; dreamerv3_spec 3.19); the
+        <p>The discount 1 - 1 / return_horizon (0.997 for the default 333).</p>
+<p>The continue target folds it in, gamma (1 - is_terminal)
+(contdisc, dreamerv3_spec 2.13), and the replay critic discounts
+with it (dreamerv3/agent.py:340; dreamerv3_spec 3.19); the
 imagination return does not, the continue head's probability already
 carrying it (dreamerv3_spec 3.6).</p>
 
@@ -4527,7 +4527,7 @@ carrying it (dreamerv3_spec 3.6).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The scale of each loss term (<code>loss_scales</code>, <code>configs.yaml:98</code>).</p>
+        <p>The scale of each loss term (loss_scales, configs.yaml:98).</p>
 
     </div>
 
@@ -4551,8 +4551,9 @@ carrying it (dreamerv3_spec 3.6).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The reward and critic two-hot codec, <code>symexp_twohot</code> over
-<code>bins</code> bins (:meth:<code>~ajax.distributional.TwoHot.dreamerv3</code>).</p>
+        <p>The reward and critic two-hot codec, symexp_twohot over
+the number of bins set by the bins field
+(ajax.distributional.TwoHot.dreamerv3).</p>
 
     </div>
 
@@ -4586,8 +4587,8 @@ carrying it (dreamerv3_spec 3.6).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The <code>model_size</code> preset (module docstring), with explicit widths
-taking precedence; <code>kwargs</code> set the remaining fields.</p>
+        <p>The model_size preset (module docstring), with explicit widths
+taking precedence; the extra keyword arguments set the remaining fields.</p>
 
 
     </div>
@@ -4611,8 +4612,8 @@ taking precedence; <code>kwargs</code> set the remaining fields.</p>
 
     <div class="doc doc-contents ">
 
-        <p>:meth:<code>from_model_size</code> of the agent constructor's arguments:
-<code>model_size</code> and every field they name (the constructor names its
+        <p>from_model_size of the agent constructor's arguments:
+model_size and every field they name (the constructor names its
 hyperparameters as the fields); the other fields keep their
 defaults.</p>
 

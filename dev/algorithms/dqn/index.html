@@ -4316,12 +4316,12 @@ at the collector's timestep.</p>
 
 
         <p>Dueling DQN architecture (Wang et al., 2016).</p>
-<p>A shared encoder feeds two heads -- a scalar state-value <code>V(s)</code> and a
-per-action advantage <code>A(s, a)</code> -- recombined as</p>
+<p>A shared encoder feeds two heads -- a scalar state-value V(s) and a
+per-action advantage A(s, a) -- recombined as</p>
 <div class="highlight"><pre><span></span><code>Q(s, a) = V(s) + A(s, a) - mean_a&#39; A(s, a&#39;)
 </code></pre></div>
 <p>The mean-subtraction fixes the unidentifiability of the V/A split.
-Select it via <code>DQN(..., q_network_cls=DuelingQNetwork)</code>.</p>
+Select it via DQN(..., q_network_cls=DuelingQNetwork).</p>
 
 
 
@@ -4402,7 +4402,7 @@ compute_double_dqn_td_target). Returns the target, a<em> and Q_target(s', a</em>
         <p>Build a Huber TD-loss callable.</p>
 <p>Huber loss is quadratic within delta of zero error and linear
 beyond it: its gradient is the TD error clipped to [-delta, delta],
-the original DQN's clip (google-deepmind/dqn @9d9b1d1
+the original DQN's clip (google-deepmind/dqn
 NeuralQLearner.lua:224-226, clip_delta=1 in run_gpu:31), DQN's
 default at delta = 1.</p>
 

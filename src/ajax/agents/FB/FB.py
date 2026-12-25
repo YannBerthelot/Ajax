@@ -27,6 +27,16 @@ E_rho[B B^T] towards the identity. The policy's loss is its Eq. 43. The actor re
 trains offline only (train_offline): acting needs a task vector, which the
 replay's rewards give an evaluation.
 
+Three options, off by default, train F's members apart (Ajax's, for the
+members' disagreement as a doubt about F): share_forward_embeddings False
+gives each member a whole network of its own, ensemble_target makes each
+member regress on the members' mean or on its own target network's measure,
+and forward_prior_scale adds a fixed random prior to each member (Osband,
+Aslanides and Cassirer, NeurIPS 2018). B stays one, shared: FB is identified
+up to a rotation of its task vectors, so only members read against one B
+disagree in a common basis, as in Armengol Urpí, Vlastelica, Martius and
+Coros's ensemble of F for exploration (RLJ, RLC 2025).
+
 The networks are in networks.py; docs/algorithms/fb.md gives each default's
 source.
 """
@@ -53,7 +63,9 @@ from ajax.agents.update_steps import REPLAY_ACTOR_KEYS
 from ajax.environments.utils import get_state_action_shapes
 from ajax.latent import orthonormality_loss
 from ajax.networks.distributions import clipped_noise_action
+from ajax.networks.ensembles import ENSEMBLE_TARGETS, bootstrap_value
 from ajax.networks.utils import TORCH_LAYER_NORM, get_adam_tx, output_width
+from ajax.networks.values import add_prior
 from ajax.random_keys import derive_key
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.zero_shot import (
@@ -85,7 +97,24 @@ class FB(GradientClipping, ReplayAgent):
             embeddings.
         actor_architecture: The policy's layers after the embeddings.
         n_forward: Members of F, which share its embeddings; the target
-            measure and the policy's value take their minimum.
+            measure and the policy's value take their minimum
+            (ensemble_target).
+        share_forward_embeddings: Whether F's members share its two
+            embeddings (the paper's); False gives each member a whole
+            network of its own, initialised apart. B stays shared. Ajax's
+            option.
+        ensemble_target: What each member of F regresses on: "min", the
+            target members' minimum measure (the paper's); "mean", their
+            mean, one target for all; "own", member k its own target
+            network's measure. The policy maximises the members' minimum
+            under "min", their mean otherwise, as SAC's ensemble_target.
+            Ajax's option.
+        forward_prior_scale: Each member of F's randomized prior (Osband,
+            Aslanides and Cassirer, NeurIPS 2018): a fixed network of F's
+            architecture, each member initialised apart, whose output times
+            this scale is added to the member's, online, in the target and
+            in the readers alike. Never trained. 0: no prior. Ajax's
+            option.
         forward_learning_rate: Adam step size of F.
         backward_learning_rate: Adam step size of B.
         actor_learning_rate: Adam step size of the policy.
@@ -115,6 +144,9 @@ class FB(GradientClipping, ReplayAgent):
     forward_architecture: tuple[str, ...] = ("1024", "relu")
     actor_architecture: tuple[str, ...] = ("1024", "relu")
     n_forward: int = 2
+    share_forward_embeddings: bool = True
+    ensemble_target: str = "min"
+    forward_prior_scale: float = 0.0
     forward_learning_rate: float = 1e-4
     backward_learning_rate: float = 1e-4
     actor_learning_rate: float = 1e-4
@@ -153,6 +185,16 @@ class FB(GradientClipping, ReplayAgent):
             raise ValueError(f"FB's goal_ratio is in [0, 1], got {self.goal_ratio}.")
         if self.n_forward < 1:
             raise ValueError(f"FB needs a forward map, got n_forward={self.n_forward}.")
+        if self.ensemble_target not in ENSEMBLE_TARGETS:
+            raise ValueError(
+                f"FB's ensemble_target is one of {ENSEMBLE_TARGETS}, got"
+                f" {self.ensemble_target!r}."
+            )
+        if self.forward_prior_scale < 0:
+            raise ValueError(
+                "FB's forward_prior_scale is at least 0, got"
+                f" {self.forward_prior_scale}."
+            )
 
     def evaluation_options(self) -> dict[str, Any]:
         # The evaluation's task is the one whose rewards the replay holds.
@@ -167,8 +209,8 @@ class FB(GradientClipping, ReplayAgent):
 
     def init(self, key: jax.Array, context: TrainContext) -> BaseAgentState:
         """F and B in one train state, each on its own Adam (the critic's
-        extension settings reach F's), with their EMA target; and the
-        policy."""
+        extension settings reach F's), with their EMA target and F's prior,
+        if it has one; and the policy."""
         networks_key = derive_key(key, "networks")
         obs_shape, action_shape = get_state_action_shapes(context.env_args.env)
         obs = jnp.zeros((1, *obs_shape))
@@ -184,6 +226,7 @@ class FB(GradientClipping, ReplayAgent):
             self.forward_architecture,
             task_dim,
             self.n_forward,
+            self.share_forward_embeddings,
         )
         fb_key = derive_key(networks_key, "forward_backward")
         params: FrozenDict[str, Any] = FrozenDict(
@@ -204,6 +247,20 @@ class FB(GradientClipping, ReplayAgent):
         critic_state = LoadedTrainState.create(
             params=params, tx=tx, apply_fn=network.apply, target_params=params
         )
+        if self.forward_prior_scale:
+            # F's variables alone, drawn on a branch of their own: every
+            # other draw is as without a prior.
+            prior = network.init(
+                derive_key(networks_key, "critic_prior"),
+                obs,
+                action,
+                task,
+                method="forward",
+            )
+            critic_state = critic_state.replace(
+                prior_variables=FrozenDict(prior),
+                prior_scale=self.forward_prior_scale,
+            )
 
         actor = task_policy(
             self.embedding_architecture,
@@ -260,7 +317,9 @@ class FB(GradientClipping, ReplayAgent):
             self.action_noise_clip,
         )
         fb_state = agent_state.critic_state
-        target = compute_target_measure(fb_state, batch, tasks, next_actions)
+        target = compute_target_measure(
+            fb_state, batch, tasks, next_actions, self.ensemble_target
+        )
         fb_state, measure = update_steps.gradient_step(
             fb_state,
             partial(
@@ -284,6 +343,7 @@ class FB(GradientClipping, ReplayAgent):
                 actor_key,
                 self.action_noise,
                 self.action_noise_clip,
+                ensemble_target=self.ensemble_target,
             ),
             context.extensions,
             actor_key,
@@ -320,13 +380,15 @@ class FB(GradientClipping, ReplayAgent):
         actions: jax.Array,
         tasks: jax.Array,
     ) -> jax.Array:
-        """F(s, a, z) [n_forward, N, d] at observations [N, obs_dim],
-        actions [N, action_dim] (the policy's scale, in [-1, 1]) and task
-        vectors tasks [N, d]. F(s, a, z)^T z_r is pi_z's value for the
-        reward of z_r (:meth:`reward_vector`), counted from the next state
-        on; the agent's own estimate is the members' minimum."""
+        """F(s, a, z) [n_forward, N, d], each member's, its prior included
+        (forward_prior_scale), at observations [N, obs_dim], actions
+        [N, action_dim] (the policy's scale, in [-1, 1]) and task vectors
+        tasks [N, d]. F(s, a, z)^T z_r is pi_z's value for the reward of
+        z_r (:meth:`reward_vector`), counted from the next state on; the
+        agent's own estimate is the members' minimum (their mean unless
+        ensemble_target is "min")."""
         fb = agent_state.critic_state
-        return fb.apply_fn(fb.params, observations, actions, tasks, method="forward")
+        return forward_measure(fb, fb.params, observations, actions, tasks)
 
     def task_actions(
         self, agent_state: BaseAgentState, observations: jax.Array, tasks: jax.Array
@@ -394,20 +456,37 @@ def bootstrap_actions(
     )
 
 
+def forward_measure(
+    state: LoadedTrainState,
+    params: Any,
+    obs: jax.Array,
+    action: jax.Array,
+    task: jax.Array,
+) -> jax.Array:
+    """F(s, a, z) [n_forward, ..., d] at params (online or target), each
+    member's randomized prior added, if F has one."""
+
+    def forward(variables: Any) -> jax.Array:
+        return state.apply_fn(variables, obs, action, task, method="forward")
+
+    return add_prior(state, forward, forward(params))
+
+
 def compute_target_measure(
     state: LoadedTrainState,
     batch: Transition,
     tasks: jax.Array,
     next_actions: jax.Array,
+    ensemble_target: str = "min",
 ) -> jax.Array:
     """M-_ij = min_k F-_k(s'_i, a'_i, z_i)^T B-(s'_j) [B, B]: the target
-    networks' measure from row i's next state to row j's."""
+    networks' measure from row i's next state to row j's. ensemble_target
+    replaces the minimum by the members' mean ("mean") or keeps each
+    member's own, [n_forward, B, B] ("own")."""
     target = state.target_params
-    forward = state.apply_fn(
-        target, batch.next_obs, next_actions, tasks, method="forward"
-    )
+    forward = forward_measure(state, target, batch.next_obs, next_actions, tasks)
     backward = state.apply_fn(target, batch.next_obs, method="backward")
-    return jax.lax.stop_gradient(jnp.min(forward @ backward.T, axis=0))
+    return jax.lax.stop_gradient(bootstrap_value(forward @ backward.T, ensemble_target))
 
 
 def compute_measure_loss(
@@ -419,9 +498,10 @@ def compute_measure_loss(
     orthonormality_weight: float,
     params: FrozenDict,
 ) -> tuple[jax.Array, MeasureAuxiliaries]:
-    """The measure loss of every member of F against target (row i's
-    discount, discount [B, 1], zero at a termination) and B's
-    orthonormality term, weighted; returns the loss and its metrics.
+    """The measure loss of every member of F against target ([B, B], or one
+    per member, [n_forward, B, B]; row i's discount, discount [B, 1], zero
+    at a termination) and B's orthonormality term, weighted; returns the
+    loss and its metrics.
 
     Over the batch's next states, M_k = F_k B^T [B, B] counts row i's
     visits to row j's state: its diagonal, the state row i reached, is the
@@ -429,7 +509,7 @@ def compute_measure_loss(
     stand for s' ~ rho in the squared TD error. The orthonormality term is
     the sample form of |E_rho[B B^T] - I|^2 up to a constant: twice
     ajax.latent.orthonormality_loss."""
-    forward = state.apply_fn(params, batch.obs, batch.action, tasks, method="forward")
+    forward = forward_measure(state, params, batch.obs, batch.action, tasks)
     backward = state.apply_fn(params, batch.next_obs, method="backward")
     measure = forward @ backward.T
     rows = measure.shape[-1]
@@ -457,19 +537,24 @@ def compute_actor_loss(
     noise: float,
     noise_clip: float,
     params: FrozenDict,
+    *,
+    ensemble_target: str = "min",
 ) -> tuple[jax.Array, PolicyAuxiliaries, jax.Array]:
     """-mean min_k F_k(s, a, z)^T z at a = clip_noise(pi(s, z)), F after its
-    step and held constant; returns the loss, its metrics and the policy's
-    mean action."""
+    step and held constant (the members' mean in place of the minimum
+    unless ensemble_target is "min"); returns the loss, its metrics and the
+    policy's mean action."""
     fb, actor = agent_state.critic_state, agent_state.actor_state
     mean = actor.apply(params, batch.obs, tasks, method="from_latent").mean()
     actions = clipped_noise_action(
         mean, jax.random.normal(key, mean.shape), noise, noise_clip
     )
-    forward = fb.apply_fn(
-        jax.lax.stop_gradient(fb.params), batch.obs, actions, tasks, method="forward"
+    forward = forward_measure(
+        fb, jax.lax.stop_gradient(fb.params), batch.obs, actions, tasks
     )
-    values = jnp.min(jnp.sum(forward * tasks, axis=-1), axis=0)
+    members = jnp.sum(forward * tasks, axis=-1)
+    reduce = jnp.min if ensemble_target == "min" else jnp.mean
+    values = reduce(members, axis=0)
     loss = -jnp.mean(values)
     return loss, PolicyAuxiliaries(actor_loss=loss, value=jnp.mean(values)), mean
 

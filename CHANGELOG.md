@@ -16,6 +16,18 @@ PyPI as `ajax-rl`.
   - `SUNRISEExploration`, an extension: SUNRISE's upper-confidence action
     choice during collection (Lee et al., 2021), the best of a few policy
     samples by the members' mean plus `ucb_lambda` times their spread.
+- **FB's forward members trained apart.** Three options, off by default;
+  the default run is unchanged to the bit.
+  - `share_forward_embeddings=False`: each member of F is a whole network
+    of its own, initialised apart. B stays one, shared.
+  - `ensemble_target`: `"min"` (the paper's), `"mean"` or `"own"` (each
+    member regresses on its own target network's measure), as SAC's. Under
+    `"mean"` and `"own"` the policy maximises the members' mean.
+  - `forward_prior_scale`: each member adds a fixed random prior network
+    times this scale, online, in the target and in `agent.forward`
+    (Osband et al., 2018).
+  - SAC's `bootstrap_value` and `ENSEMBLE_TARGETS` now live in
+    `ajax.networks.ensembles`; the old import paths still work.
 - **Fixed: long packed runs saving checkpoints stalled.** After a save,
   `train(checkpoint_path=...)` goes on in a new call, which compiles again.
   `checkpoint_every` counted that compile as training and timed it as a

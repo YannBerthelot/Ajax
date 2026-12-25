@@ -152,8 +152,9 @@ NAMES: tuple[str, ...] = (
     # The forward-backward agent's F and B, off its networks' key, beside
     # task_policy; its update draws on TD-JEPA's names (ajax.agents.FB).
     "forward_backward",
-    # SAC's critics' randomized prior, off its networks' key
-    # (ajax.agents.SAC.wiring.with_critic_prior).
+    # A critic ensemble's randomized prior, off its networks' key: SAC's
+    # critics' (ajax.agents.SAC.wiring.with_critic_prior), FB's forward
+    # members' (ajax.agents.FB.FB.init).
     "critic_prior",
 )
 

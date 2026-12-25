@@ -285,8 +285,9 @@ class LoadedTrainState(TrainState):
     # 2018): the variables of a network of the critic's architecture, each
     # member initialised apart, whose values times prior_scale every pass
     # adds to the critic's, at its params and at its target params alike
-    # (networks.values.predict_value). The optimiser never steps them, and
-    # the target's Polyak average never reads them. None: no prior.
+    # (networks.values.add_prior: SAC's critics, FB's forward members). The
+    # optimiser never steps them, and the target's Polyak average never
+    # reads them. None: no prior.
     prior_variables: Optional[flax.core.FrozenDict] = None
     prior_scale: float = struct.field(pytree_node=False, default=0.0)
 

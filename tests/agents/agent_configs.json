@@ -495,6 +495,7 @@
     "512",
     "relu"
    ],
+   "ensemble_target": "min",
    "env_id": "Pendulum-v1",
    "env_params": null,
    "episode_length": null,
@@ -504,6 +505,7 @@
     "relu"
    ],
    "forward_learning_rate": 0.0001,
+   "forward_prior_scale": 0.0,
    "gamma": 0.98,
    "goal_ratio": 0.5,
    "gradient_steps": 1,
@@ -521,6 +523,7 @@
    "replay_obs_decimals": null,
    "replay_obs_float16": false,
    "replay_on_host": false,
+   "share_forward_embeddings": true,
    "tau": 0.01,
    "torch_linear_init": false,
    "train_frequency": 1,

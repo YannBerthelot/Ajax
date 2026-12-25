@@ -3,7 +3,7 @@ the action in its units) and its values on rows and on sequences, and the
 value estimates an evaluation compares (state_value, action_value).
 """
 
-from typing import Any, Optional, Tuple
+from typing import Any, Callable, Optional, Tuple
 
 import jax
 import jax.numpy as jnp
@@ -128,13 +128,24 @@ def predict_value(
             return critic_state.apply_fn(variables, x, method="quantiles")
         return critic_state.apply_fn(variables, x)
 
-    values = apply(network_variables(critic_state, critic_params))
-    prior = getattr(critic_state, "prior_variables", None)
+    return add_prior(
+        critic_state, apply, apply(network_variables(critic_state, critic_params))
+    )
+
+
+def add_prior(
+    train_state: Any, apply: Callable[[Any], jax.Array], values: jax.Array
+) -> jax.Array:
+    """values plus the train state's randomized prior: apply, the network's
+    pass from its variables, read at the prior's variables, times
+    prior_scale (LoadedTrainState.prior_variables); values alone without a
+    prior. SAC's critics and FB's forward members add theirs here."""
+    prior = getattr(train_state, "prior_variables", None)
     if prior is None:
         return values
     # The prior is fixed: no gradient reaches it, whichever params are read.
     prior_values = apply(jax.lax.stop_gradient(prior))
-    return values + critic_state.prior_scale * prior_values
+    return values + train_state.prior_scale * prior_values
 
 
 def get_policy_updating_batch_statistics(

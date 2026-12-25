@@ -266,10 +266,10 @@ def compute_gradients(
     Seeds training together compute these gradients one seed after another
     when a convolution in them runs per seed (min_multiply_adds a call,
     ajax.networks.convolution): batched, every layer's outputs would be
-    stacked and split again for the next layer. On octax's network (one
-    L40S) that took PPO at 50 seeds from 79k to 97k env steps/s
-    and PQN from 96k to 120k. Other gradients stay batched: one seed at a
-    time, MinAtar's small network ran 29% (PPO) to 56% (PQN) slower.
+    stacked and split again for the next layer. On octax's network that was
+    faster for PPO and PQN, while MinAtar's small network ran slower one seed
+    at a time, so other gradients stay batched (figures in
+    PERFORMANCE_REPORT.md).
     """
     return one_seed_at_a_time(
         jax.grad(loss, has_aux=True), params, min_multiply_adds=min_multiply_adds
@@ -568,7 +568,7 @@ def clip_global_norm(grads: Any, max_norm: Optional[float], eps: float = 0.0) ->
     global norm taken over every leaf at once; None leaves them.
 
     With eps 0 it is tf.clip_by_global_norm, ppo2's (baselines
-    ea25b9e ppo2/model.py:105-107); torch's clip_grad_norm_, which APO's
+    ppo2/model.py:105-107); torch's clip_grad_norm_, which APO's
     reference code calls, adds 1e-6 to the norm (torch 1.5.1,
     torch/nn/utils/clip_grad.py:33-37). max_norm +inf, a sweep's "no clip",
     scales them by exactly 1, a zero norm included; only a norm past

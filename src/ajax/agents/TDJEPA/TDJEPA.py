@@ -20,8 +20,8 @@ code (the paper's Alg. 1), each line one function below::
     phi-, psi-, T- <- EMA                                             update_targets
 
 phi and psi are trained by their own losses only; the actor reads phi after
-its step and trains nothing else. Without a task encoder (``psi_architecture
-=None``) phi is both, with one predictor: the paper's symmetric variant
+its step and trains nothing else. Without a task encoder (psi_architecture
+=None) phi is both, with one predictor: the paper's symmetric variant
 (Sec. 3.1, Alg. 2). TD-JEPA trains offline only (train_offline): acting
 needs a task vector, which the replay's rewards give an evaluation.
 

@@ -1,7 +1,7 @@
-"""Critic-ensemble research features as composable :class:`Extension`s.
+"""Critic-ensemble research features as composable Extensions.
 
-* :class:`KernelRepulsion` — SVGD-style function-space repulsion between
-  the critics of an ensemble (the ``critic_loss`` phase).
+* KernelRepulsion — SVGD-style function-space repulsion between
+  the critics of an ensemble (the critic_loss phase).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from ajax.networks.networks import predict_value
 def q_kernel_repulsion(q_preds: jax.Array) -> jax.Array:
     """The mean RBF kernel between the critics' Q-functions on a batch.
 
-    ``q_preds`` is ``(num_critics, batch, ...)``; each critic's outputs
+    q_preds is (num_critics, batch, ...); each critic's outputs
     form one feature vector. The bandwidth follows the median heuristic
     (Liu & Wang 2016, SVGD), held constant so the kernel adapts to the
     current spread without a confounding gradient; minimising the mean
@@ -30,7 +30,7 @@ def q_kernel_repulsion(q_preds: jax.Array) -> jax.Array:
 
 
 def _kernel_and_bandwidth(q_preds: jax.Array) -> tuple[jax.Array, jax.Array]:
-    """:func:`q_kernel_repulsion`'s mean kernel and its bandwidth."""
+    """q_kernel_repulsion's mean kernel and its bandwidth."""
     n = q_preds.shape[0]
     feats = q_preds.reshape(n, -1)
     diffs = feats[:, None, :] - feats[None, :, :]
@@ -47,11 +47,11 @@ def _kernel_and_bandwidth(q_preds: jax.Array) -> tuple[jax.Array, jax.Array]:
 
 @dataclass(frozen=True)
 class KernelRepulsion(Extension):
-    """``coef`` times :func:`q_kernel_repulsion` of the critics on the
+    """coef times q_kernel_repulsion of the critics on the
     critic-loss batch, added to the critic loss (REDQ's SVGD variant).
 
     It reads the batch every replay agent's critic step passes
-    (``observations``, ``actions``, ``critic_params``, ``critic_state``),
+    (observations, actions, critic_params, critic_state),
     so it costs one more ensemble forward. Feedforward critics only:
     agents with memory reject extensions, so repulsion with recurrent
     memory is unsupported.

@@ -7,13 +7,13 @@ towards zero at a constant thermodynamic speed, in place of its own rule::
     beta <- beta + speed / sqrt(zeta)                       Algorithm 1
     alpha = 1 / beta
 
-The covariance is that of the agent's last ``history`` rewards per env, read
+The covariance is that of the agent's last history rewards per env, read
 from its replay (or, on an agent without one, kept by MEW itself), so the
 temperature falls slowly while the rewards fluctuate and fast once they
-settle. As the authors' code (annealed_asac_temporal.py), :func:`friction`
+settle. As the authors' code (annealed_asac_temporal.py), friction
 uses the unbiased autocovariance of each env's centred rewards summed over
 every lag, floored at 1e-3, and MEW steps once the agent has collected more
-than ``history`` steps per env. The paper's Algorithm 1 writes the step as
+than history steps per env. The paper's Algorithm 1 writes the step as
 speed / (beta sqrt(zeta) + eps) with zeta without beta; the code's form is
 kept. MEW steps after each update (post_update), where the authors' code
 steps before it: the agent's next update reads the new temperature.
@@ -80,7 +80,7 @@ class MEWState(Replaceable):
 class MEW(Extension):
     """Anneal the temperature by Minimum Excess Work (the module's
     docstring), in place of the agent's own temperature step. Logs
-    ``mew/friction``.
+    mew/friction.
 
     Args:
         speed: The thermodynamic speed eta, the authors' 1e-6 (Figure 3

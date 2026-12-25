@@ -222,7 +222,7 @@ built:
 | --- | --- |
 | `EDGEExploration`, `JSRLCurriculum`, `ValueBox` | an off-policy agent with an `expert_policy`, not under gain mode; `EDGEExploration` also continuous actions, a Q critic for any gate but `"fixed"`, and two critics or more for `"lcb"`, `"argmax_lcb"` and `"thompson"` |
 | `ResidualPolicy`, `ExpertGains`, `OuterLoopReference` | an `expert_policy` and continuous actions; one of the three per agent |
-| `OnlineBC`, `CriticBlend`, `MCVarianceCorrection`, `ValueBox`, `PhiRefresh` | `MCPretrain` in the stack, which runs on SAC |
+| `OnlineBC`, `CriticBlend`, `MCVarianceCorrection`, `ValueBox`, `PhiRefresh` | `MCPretrain` in the stack, which runs on SAC with a plain feedforward critic: no `share_encoder`, `critics_share_encoder`, `critic_quantiles` or `memory` |
 | `IBRL`, `LCBGatedBootstrap` | a discounted agent with target critics; `LCBGatedBootstrap` also two critics or more |
 | `BellmanPretrain` | the agent's replay, filled by `ExpertPrefill` or `PriorData` |
 | `ExpertValueMetrics` | an `expert_policy` and the agent's replay |

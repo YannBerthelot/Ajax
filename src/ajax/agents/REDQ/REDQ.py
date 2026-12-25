@@ -157,13 +157,15 @@ class REDQ(REDQWiring):
     ) -> tuple[REDQState, AuxiliaryLogs]:
         """num_critic_updates critic and target steps, each on a fresh replay
         batch, then one actor step and one temperature step on the last
-        batch (Chen et al., 2021, Algorithm 1), each kept from its start.
+        batch (Chen et al., 2021, Algorithm 1). The actor's step applies only
+        from policy_update_start on, the temperature's only from
+        alpha_update_start on.
 
         The actor step reads the critics from before the last critic step,
         as REDQ's official code, which computes the actor loss before the
-        critics' optimizers step; Algorithm 1 reads them after. The critic and actor steps read
-        read_temperature's temperature; the temperature step updates the
-        learned one."""
+        critics' optimizers step; Algorithm 1 reads them after. The critic
+        and actor steps read read_temperature's temperature; the temperature
+        step updates the learned one."""
         learned = agent_state.alpha
 
         def update_critic_on_a_fresh_batch(
@@ -394,7 +396,8 @@ def compute_critic_loss(
     """Every critic regresses on the one target: the sum over the critics
     of each one's mean squared error, as REDQ's official
     mse_criterion(q_prediction_cat, y_q) * self.num_Q, whose per-critic
-    Adam optimizers each see their critic's own error. A recurrent critic's error is its mean over time and batch."""
+    Adam optimizers each see their critic's own error. A recurrent critic's
+    error is its mean over time and batch."""
     q_preds = q_values(critic_states, critic_params, observations, actions, carries)
     loss = jnp.sum(
         jnp.mean((q_preds - target_q) ** 2, axis=tuple(range(1, q_preds.ndim)))
@@ -410,11 +413,12 @@ def compute_critic_loss(
 
 
 def q_ensemble_divergence(q_preds: jax.Array) -> tuple[jax.Array, jax.Array]:
-    """Scale-free diagnostics for how spread out the critic ensemble is,
+    """Diagnostics, in Q's units, for how spread out the critic ensemble is,
     computed with no gradient (telemetry only): the std across the critics of
     each (s, a) value, averaged over the batch (ensemble_q_std), and the mean
     L2 distance between the critics' flattened values over all off-diagonal
-    pairs (mean_pairwise_q_dist)."""
+    pairs (mean_pairwise_q_dist). The pairwise distance also grows with the
+    square root of the batch size."""
     ensemble_values = jax.lax.stop_gradient(q_preds)
     ensemble_size = ensemble_values.shape[0]
     ensemble_std = jnp.std(ensemble_values, axis=0).mean()

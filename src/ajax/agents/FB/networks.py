@@ -44,10 +44,10 @@ class ForwardMember(nn.Module):
 
 
 class ForwardBackward(nn.Module):
-    """B(s) and F(s, a, z), parameters under ``backward_map`` and
-    ``forward_map``, F's members on a leading axis. Its members share F's
+    """B(s) and F(s, a, z), parameters under backward_map and
+    forward_map, F's members on a leading axis. Its members share F's
     two embeddings and each has its own layers after them; with
-    ``shared_embeddings`` False each member is a whole network of its own,
+    shared_embeddings False each member is a whole network of its own,
     initialised apart (B stays one, shared)."""
 
     backward_architecture: tuple[str, ...]

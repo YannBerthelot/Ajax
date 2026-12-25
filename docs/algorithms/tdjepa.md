@@ -62,7 +62,20 @@ print(out["Eval/episodic mean reward"])
 
 The paper trains on ExORL's exploration data, which
 `ajax.datasets.exorl.load` reads, with the evaluation's task's rewards
-relabelled into it.
+relabelled into it. Training ignores those rewards; evaluations infer the
+task vector from them:
+
+```python
+# doc: skip (needs ExORL's walker data and the gymnasium extra)
+from ajax import TDJEPA
+from ajax.datasets import exorl
+
+folder = "exorl/walker/rnd/buffer"
+rewards = exorl.relabel(folder, "walker", "run", n_episodes=5_000)
+data = exorl.load(folder, n_episodes=5_000, rewards=rewards)
+agent = TDJEPA("gymnasium:dmc/walker-run-v0", buffer_size=5_000_000)
+state, out = agent.train_offline(data, n_updates=3_000_000, seed=[0])
+```
 
 Evaluations log the predictors' losses (`representation/phi_loss`,
 `representation/psi_loss`), the orthonormality terms, the mean latent and
@@ -88,6 +101,7 @@ proprioception. The [API](#api) section lists every argument.
 | `goal_ratio` | `0.5` | share of training task vectors taken from the data's next states, the rest uniform on the sphere |
 | `whiten_goals` | `False` | whiten those goals by ψ's running covariance (the authors' OGBench setting) |
 | `action_noise`, `action_noise_clip` | `0.2`, `0.3` | the policy's training noise and its clip |
+| `predictor_pessimism`, `actor_pessimism` | `0.0` | how far the ensemble mean used by the bootstrap (predictor) and by the actor's value falls below the members' mean, per unit of their spread |
 | `inference_samples` | `10_000` | replay rows an evaluation infers its task vector from |
 | `batch_size` | `1024` | rows per update |
 | `buffer_size` | `10_000_000` | replay capacity, which must hold the dataset |

@@ -58,7 +58,7 @@ class SuccessorFeatures(nn.Module):
 
 class EncoderAndPredictor(nn.Module):
     """An encoder (phi or psi) and its ensemble of predictors, which read
-    its latent; parameters under ``encoder`` and ``predictor``, the
+    its latent; parameters under encoder and predictor, the
     members' on a leading axis."""
 
     encoder_architecture: tuple[str, ...]

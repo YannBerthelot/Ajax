@@ -17,17 +17,17 @@ from ajax.state import LoadedTrainState, network_variables
 def action_value_input(
     obs: jax.Array, action: jax.Array, previous_action: Optional[jax.Array] = None
 ) -> jax.Array:
-    """A Q-critic's input: ``(obs, action)``, or, given the previous
-    action, the recurrent critic's ``(obs, previous_action, action)``: its
+    """A Q-critic's input: (obs, action), or, given the previous
+    action, the recurrent critic's (obs, previous_action, action): its
     memory reads the observation and the previous action, the current
-    action joins at its head (``Critic.query_dim``)."""
+    action joins at its head (Critic.query_dim)."""
     if previous_action is None:
         return jnp.concatenate([obs, action], axis=-1)
     return jnp.concatenate([obs, previous_action, action], axis=-1)
 
 
 def in_critic_units(critic_state: LoadedTrainState, actions: jax.Array) -> jax.Array:
-    """``actions`` as the critic reads them: ``critic_state.action_units``'
+    """actions as the critic reads them: critic_state.action_units'
     affine map of the agent's [-1, 1] actions, or the actions themselves."""
     units = getattr(critic_state, "action_units", None)
     if units is None:
@@ -39,8 +39,8 @@ def in_critic_units(critic_state: LoadedTrainState, actions: jax.Array) -> jax.A
 def _apply_critic_action_units(
     critic_state: LoadedTrainState, x: jax.Array
 ) -> jax.Array:
-    """The action slice of a Q-critic's input ``concat(obs, action)`` in the
-    critic's units (:func:`in_critic_units`): every caller passes the
+    """The action slice of a Q-critic's input concat(obs, action) in the
+    critic's units (in_critic_units): every caller passes the
     agent's [-1, 1] actions."""
     units = getattr(critic_state, "action_units", None)
     if units is None:
@@ -53,13 +53,13 @@ def _apply_critic_action_units(
 
 def _apply_critic_obs_norm(critic_state: LoadedTrainState, x: jax.Array) -> jax.Array:
     """Normalise the obs slice of a critic input (obs or concat(obs, action));
-    the action slice stays raw (``apply_obs_norm``). No-op when
+    the action slice stays raw (apply_obs_norm). No-op when
     normalisation is disabled."""
     return apply_obs_norm(x, getattr(critic_state, "obs_norm_info", None))
 
 
 def critic_input(critic_state: LoadedTrainState, x: jax.Array) -> jax.Array:
-    """``x`` (obs, or ``concat(obs, action)`` with the agent's action) as a
+    """x (obs, or concat(obs, action) with the agent's action) as a
     feedforward critic reads it: its observations normalised, its action in
     its units."""
     return _apply_critic_action_units(
@@ -76,12 +76,12 @@ def predict_value_sequence(
     *,
     quantiles: bool = False,
 ) -> Tuple[jax.Array, Carry]:
-    """Run a recurrent critic over a time-major sequence (``quantiles``: a
+    """Run a recurrent critic over a time-major sequence (quantiles: a
     distributional critic's quantiles, last axis, in place of the values).
 
     Args:
         x: (T, B, features) critic input (obs, or concat(obs, action)).
-        resets: (T, B) episode-start flags aligned with ``x`` (resets[t]
+        resets: (T, B) episode-start flags aligned with x (resets[t]
             means x[t] is the first observation of a new episode).
         initial_hidden: carry valid for x[0]; leaves are (num, B, hidden)
             for critic ensembles.
@@ -102,7 +102,7 @@ def predict_value_sequence(
 
 def phi_star_critic_state(critic_state: LoadedTrainState) -> LoadedTrainState:
     """The critic state the frozen expert critic phi*'s parameters
-    (``expert_critic_params``) are applied with: the online critic's
+    (expert_critic_params) are applied with: the online critic's
     network without the agent's observation statistics, as MC pretraining
     and PhiRefresh fit phi* on the observations as stored."""
     if getattr(critic_state, "obs_norm_info", None) is None:
@@ -117,9 +117,9 @@ def predict_value(
     *,
     quantiles: bool = False,
 ) -> jax.Array:
-    """The critic's values at ``x``: obs, or ``concat(obs, action)`` with the
-    agent's [-1, 1] action, which a critic with ``action_units`` reads in its
-    units (TD3's, in the env's). ``quantiles``: a distributional critic's
+    """The critic's values at x: obs, or concat(obs, action) with the
+    agent's [-1, 1] action, which a critic with action_units reads in its
+    units (TD3's, in the env's). quantiles: a distributional critic's
     quantiles (last axis) in place of their mean, the value."""
     x = critic_input(critic_state, x)
 
@@ -175,16 +175,16 @@ def predict_value_updating_batch_statistics(
 
 
 def state_value(agent_state: Any, obs: jax.Array, action: jax.Array) -> jax.Array:
-    """``V(obs)`` of the agent's critic, its ensemble's mean (``action``
-    unused): an evaluation's value estimate (:class:`ajax.evaluate.ValueEstimate`)."""
+    """V(obs) of the agent's critic, its ensemble's mean (action
+    unused): an evaluation's value estimate (ajax.evaluate.ValueEstimate)."""
     del action
     critic = agent_state.critic_state
     return predict_value(critic, critic.params, obs).mean(0).squeeze(-1)
 
 
 def action_value(agent_state: Any, obs: jax.Array, action: jax.Array) -> jax.Array:
-    """``Q(obs, action)`` of the agent's critic, its ensemble's mean: an
-    evaluation's value estimate (:class:`ajax.evaluate.ValueEstimate`)."""
+    """Q(obs, action) of the agent's critic, its ensemble's mean: an
+    evaluation's value estimate (ajax.evaluate.ValueEstimate)."""
     critic = agent_state.critic_state
     x = action_value_input(obs, action.astype(obs.dtype))
     return predict_value(critic, critic.params, x).mean(0).squeeze(-1)

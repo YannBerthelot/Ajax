@@ -176,9 +176,8 @@ class REINFORCE(REINFORCEWiring):
                 value_step, critic, length=self.value_steps
             )
             critic = stepped[0]
-            value_aux = jax.tree.map(
-                lambda leaf: leaf[-1], stepped[1]
-            )  # the last step's
+            # The last step's metrics.
+            value_aux = jax.tree.map(lambda leaf: leaf[-1], stepped[1])
         agent_state = agent_state.replace(
             actor_state=actor, critic_state=critic, n_updates=agent_state.n_updates + 1
         )
@@ -203,8 +202,7 @@ def compute_returns(
     wherever an episode is cut rather than terminated (lambda = 1 of GAE,
     as vpg's finish_path), the advantages GAE(lambda), and every step
     weighs 1. Without, the advantage is the reward-to-go stopped at every
-    episode end, and the steps of an episode the
-    rollout cuts weigh 0."""
+    episode end, and the steps of an episode the rollout cuts weigh 0."""
     ends = jnp.logical_or(rollout.terminated, rollout.truncated)
     if baseline:
         args = (rollout.reward, values, next_values, rollout.terminated)

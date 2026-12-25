@@ -123,7 +123,7 @@ def _large_ring_state():
     return {"rng": np.zeros((3, 2), np.uint32), "ring": ring}
 
 
-# Contract (owner, 2026-11-20: load the checkpoint straight into pinned
+# Contract (load the checkpoint straight into pinned
 # memory): a restore copies each large array of a checkpoint once, from the
 # file to where the state keeps it, with no whole NumPy copy on the way; a
 # file written before, one pickle stream, is read whole once, never twice.
@@ -1282,7 +1282,7 @@ def test_a_row_collector_keeps_its_own_stream_from_an_older_checkpoint(tmp_path)
 
 
 def test_episode_counters_restore_only_into_an_agent_keying_its_resets(tmp_path):
-    """Contract (owner, 2026-10-27): a checkpoint saved before resets were
+    """Contract: a checkpoint saved before resets were
     keyed by episode (format 2, no episode counters) is refused with episode
     keys on, the error naming the way out, and restores with them off; one
     holding the counters is refused with them off."""

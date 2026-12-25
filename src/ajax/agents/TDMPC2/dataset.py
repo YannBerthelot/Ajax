@@ -1,52 +1,52 @@
 """Offline multi-task TD-MPC2 datasets: schema, export, pooling, sampling.
 
 The paper's multi-task models train offline on the pooled replay of
-single-task agents (Sec. 4.1; tdmpc2_spec 4.18-4.19; ``DESIGN.md`` §7). This
+single-task agents (Sec. 4.1; tdmpc2_spec 4.18-4.19; DESIGN.md §7). This
 module holds the data side, independent of the trainer:
 
-* :class:`TaskEpisodes`: one task's whole episodes, unpadded (host numpy);
-  :func:`export_episodes` reads them from a single-task
-  :class:`~ajax.agents.TDMPC2.TDMPC2.TDMPC2` run's episode ring (every
-  committed episode, in the order collected), :func:`concatenate_episodes`
+* TaskEpisodes: one task's whole episodes, unpadded (host numpy);
+  export_episodes reads them from a single-task
+  ajax.agents.TDMPC2.TDMPC2.TDMPC2 run's episode ring (every
+  committed episode, in the order collected), concatenate_episodes
   joins runs of the same task (several seeds);
-* :class:`MultiTaskDataset`: the pooled, padded dataset the trainer samples,
-  built by :func:`pool_tasks` (task ``i`` = the ``i``-th pooled task),
-  written to and read from disk by :func:`save_dataset` and
-  :func:`load_dataset` (an ``.npz`` of the arrays and a JSON metadata
+* MultiTaskDataset: the pooled, padded dataset the trainer samples,
+  built by pool_tasks (task i = the i-th pooled task),
+  written to and read from disk by save_dataset and
+  load_dataset (an .npz of the arrays and a JSON metadata
   string, no pickle).
 
-Schema (``N`` episodes of ``L`` rows; ``L = T + 1`` for whole episodes):
+Schema (N episodes of L rows; L = T + 1 for whole episodes):
 
 ==========  ======================  ==========================================
 field       shape                   content
 ==========  ======================  ==========================================
-``obs``     ``[N, L, O_max]`` f32   observations, zero-padded at the end
-                                    (``MultitaskWrapper._pad_obs``,
-                                    ``envs/wrappers/multitask.py:44-47``)
-``action``  ``[N, L, A_max]`` f32   actions, zero on the task's invalid
+obs         [N, L, O_max] f32       observations, zero-padded at the end
+                                    (MultitaskWrapper._pad_obs,
+                                    envs/wrappers/multitask.py:44-47)
+action      [N, L, A_max] f32       actions, zero on the task's invalid
                                     (trailing) dims (spec 1.23)
-``reward``  ``[N, L]`` f32          rewards
-``task``    ``[N]`` int32           task id of each episode
+reward      [N, L] f32              rewards
+task        [N] int32               task id of each episode
 ==========  ======================  ==========================================
 
-plus, per task, the observation dim, the action dim, the episode length ``T``
+plus, per task, the observation dim, the action dim, the episode length T
 in agent steps (which sets its discount and evaluation episodes; it may exceed
-``L - 1`` when the rows are segments of longer episodes, as the mt80 data
+L - 1 when the rows are segments of longer episodes, as the mt80 data
 probably are, spec 4.18) and a name.
 
-Rows are obs-aligned (``DESIGN.md`` §5.2, the layout of the single-task ring,
-:mod:`ajax.agents.TDMPC2.buffer`): row ``k`` holds ``o_k``, the action ``a_k``
-taken there and the reward ``r_{k-1}`` received on entering ``o_k``. Row 0 is
+Rows are obs-aligned (DESIGN.md §5.2, the layout of the single-task ring,
+ajax.agents.TDMPC2.buffer): row k holds o_k, the action a_k
+taken there and the reward r_{k-1} received on entering o_k. Row 0 is
 the reset row, whose reward slot is 0 (no reward led into it); the last row
 has no action, its action slot is 0. The slices of
-:func:`ajax.agents.TDMPC2.buffer.slice_batch` never read these placeholder
+ajax.agents.TDMPC2.buffer.slice_batch never read these placeholder
 slots and give the reference's transitions (the buffer module docstring).
 
-Sampling (:meth:`MultiTaskDataset.sample`) is b67b21c's (``buffer.py:60-70``):
-an episode uniformly over the *pooled* episodes (``RandomSampler``, so a
+Sampling (MultiTaskDataset.sample) is the first commit's (buffer.py:60-70):
+an episode uniformly over the *pooled* episodes (RandomSampler, so a
 task's share of the batch is its share of the episodes, no per-task
-balancing; spec 4.19) and a uniform crop of ``H + 1`` rows
-(``RandomCropTensorDict``); each slice is single-task.
+balancing; spec 4.19) and a uniform crop of H + 1 rows
+(RandomCropTensorDict); each slice is single-task.
 """
 
 from __future__ import annotations
@@ -62,7 +62,12 @@ import jax.numpy as jnp
 import numpy as np
 from flax import struct
 
-from ajax.agents.TDMPC2.buffer import EpisodeBuffer, EpisodeBufferState, slice_batch
+from ajax.agents.TDMPC2.buffer import (
+    EpisodeBuffer,
+    EpisodeBufferState,
+    EpisodicBufferState,
+    slice_batch,
+)
 from ajax.agents.TDMPC2.core import TDMPC2Batch
 
 if TYPE_CHECKING:
@@ -70,8 +75,8 @@ if TYPE_CHECKING:
 
 
 class _EpisodeShape:
-    """The episode-shape accessors of a set of episodes ``obs [N, L, O]``
-    and ``action [N, L, A]``."""
+    """The episode-shape accessors of a set of episodes obs [N, L, O]
+    and action [N, L, A]."""
 
     obs: Any
     action: Any
@@ -82,7 +87,7 @@ class _EpisodeShape:
 
     @property
     def rows(self) -> int:
-        """Rows per episode ``L``."""
+        """Rows per episode L."""
         return int(self.obs.shape[1])
 
     @property
@@ -99,10 +104,10 @@ class TaskEpisodes(_EpisodeShape):
     """Whole episodes of one task, unpadded (host numpy, obs-aligned rows).
 
     Attributes:
-        obs: ``[N, L, obs_dim]`` float32.
-        action: ``[N, L, action_dim]`` float32 (row ``L - 1`` is 0).
-        reward: ``[N, L]`` float32 (row 0 is 0).
-        episode_length: the task's episode length ``T`` in agent steps.
+        obs: [N, L, obs_dim] float32.
+        action: [N, L, action_dim] float32 (row L - 1 is 0).
+        reward: [N, L] float32 (row 0 is 0).
+        episode_length: the task's episode length T in agent steps.
     """
 
     obs: np.ndarray
@@ -145,28 +150,35 @@ def export_episodes(
 ) -> TaskEpisodes:
     """The committed episodes of a single-task TD-MPC2 run, oldest first.
 
-    Reads ``state.buffer_state`` (the episode ring of ``agent``'s run,
-    :mod:`ajax.agents.TDMPC2.buffer`) after the ticks its collector has run:
+    Reads state.buffer_state (the episode ring of agent's run,
+    ajax.agents.TDMPC2.buffer) after the ticks its collector has run:
     every complete episode the ring holds, in the order collected (rounds in
     order, env order within a round; the episode in progress is not
     exported). Its rows are the ring's obs-aligned rows, unchanged.
 
     Args:
-        agent: the :class:`~ajax.agents.TDMPC2.TDMPC2.TDMPC2` that trained
-            ``state`` (its ``n_envs`` and episode length).
-        state: the run's state, as ``agent.train`` returned it; with a
-            leading seed axis, ``seed_index`` picks the seed.
+        agent: the ajax.agents.TDMPC2.TDMPC2.TDMPC2 that trained
+            state (its n_envs and episode length).
+        state: the run's state, as agent.train returned it; with a
+            leading seed axis, seed_index picks the seed.
         seed_index: the seed to export, required for a seed-batched state.
         allow_evicted: export what the ring still holds when it wrapped and
             evicted older episodes. By default this raises: a dataset of the
-            full training history (``DESIGN.md`` §7) needs ``buffer_size`` at
+            full training history (DESIGN.md §7) needs buffer_size at
             least the run length.
 
     Raises:
-        ValueError: on a missing or extraneous ``seed_index``, when no
+        ValueError: on a missing or extraneous seed_index, when no
             episode is complete, or when episodes were evicted (unless
-            ``allow_evicted``).
+            allow_evicted).
+        ValueError: on an episodic=True run.
     """
+    if isinstance(state.buffer_state, EpisodicBufferState):
+        raise ValueError(
+            "export_episodes covers fixed-length runs only; this run used"
+            " episodic=True, whose replay holds per-env rows, not"
+            " fixed-length episodes"
+        )
     obs = _host(state.buffer_state.obs)
     action = _host(state.buffer_state.action)
     reward = _host(state.buffer_state.reward)
@@ -274,12 +286,12 @@ class MultiTaskDataset(_EpisodeShape):
         return np.bincount(_host(self.task), minlength=self.num_tasks)
 
     def check(self) -> None:
-        """Raise ``ValueError`` unless the arrays follow the schema (host).
+        """Raise ValueError unless the arrays follow the schema (host).
 
         Shapes, dtypes and metadata agree; every task id is valid and every
         task has episodes; the padding is exactly zero: observation dims
-        beyond the task's (``_pad_obs``) and action dims beyond its
-        ``action_dims`` (the reference feeds the stored actions unmasked to
+        beyond the task's (the observation padding) and action dims beyond its
+        action_dims (the reference feeds the stored actions unmasked to
         the dynamics, reward and Q, spec 1.23, open question 1.B).
         """
         n, rows = self.num_episodes, self.rows
@@ -329,15 +341,15 @@ class MultiTaskDataset(_EpisodeShape):
     def sample(
         self, key: jax.Array, batch_size: int, horizon: int
     ) -> tuple[TDMPC2Batch, jax.Array]:
-        """``batch_size`` sub-trajectories of ``horizon + 1`` rows and their
-        task ids ``[B]``.
+        """batch_size sub-trajectories of horizon + 1 rows and their
+        task ids [B].
 
         Each draws an episode uniformly over the pooled episodes and an
-        offset uniformly in ``[0, L - 1 - H]``, independently (b67b21c
-        ``RandomSampler`` + ``RandomCropTensorDict(H + 1)``, ``buffer.py:
-        60-70``), then :func:`~ajax.agents.TDMPC2.buffer.slice_batch`; the
-        task id is the episode's (``td['task'][0]``, ``buffer.py:28``).
-        Jittable; unbatched under a seed ``vmap`` the dataset is gathered
+        offset uniformly in [0, L - 1 - H], independently (first commit
+        RandomSampler + RandomCropTensorDict(H + 1), buffer.py:
+        60-70), then ajax.agents.TDMPC2.buffer.slice_batch; the
+        task id is the episode's (the first row's task entry, buffer.py:28).
+        Jittable; unbatched under a seed vmap the dataset is gathered
         from, never copied.
         """
         if horizon > self.rows - 1:
@@ -352,8 +364,8 @@ class MultiTaskDataset(_EpisodeShape):
         return slice_batch(store, episode, start, horizon), self.task[episode]
 
     def task_episodes(self, task: int) -> TaskEpisodes:
-        """Task ``task``'s episodes, unpadded (host): the inverse of
-        :func:`pool_tasks` for one task."""
+        """The given task's episodes, unpadded (host): the inverse of
+        pool_tasks for one task."""
         index = np.flatnonzero(_host(self.task) == task)
         return TaskEpisodes(
             obs=_host(self.obs)[index][..., : self.obs_dims[task]],
@@ -370,10 +382,10 @@ def _pad(x: np.ndarray, size: int) -> np.ndarray:
 
 
 def pool_tasks(tasks: Sequence[TaskEpisodes]) -> MultiTaskDataset:
-    """The multi-task dataset of ``tasks``, task ``i`` being ``tasks[i]``.
+    """The multi-task dataset of tasks, task i being tasks[i].
 
     Observations and actions are zero-padded at the end to the largest dims
-    (``MultitaskWrapper``, spec 1.23, 4.16); episodes keep their order,
+    (MultitaskWrapper, spec 1.23, 4.16); episodes keep their order,
     task after task. Every task's episodes must have the same number of rows
     (cutting longer episodes into segments, as the mt80 data probably did,
     spec 4.18, is not done here). Names must be unique. The arrays are
@@ -409,22 +421,22 @@ def pool_tasks(tasks: Sequence[TaskEpisodes]) -> MultiTaskDataset:
     return dataset
 
 
-#: Identifies the file format of :func:`save_dataset` (bump the version on
+#: Identifies the file format of save_dataset (bump the version on
 #: any change of the stored fields).
 DATASET_FORMAT = "ajax.tdmpc2.multitask_dataset"
 DATASET_FORMAT_VERSION = 1
 
 
 def save_dataset(dataset: MultiTaskDataset, path: str) -> None:
-    """Write ``dataset`` to ``path`` (an uncompressed NumPy ``.npz``).
+    """Write dataset to path (an uncompressed NumPy .npz).
 
-    The file holds the four arrays under their field names and ``meta``, a
+    The file holds the four arrays under their field names and meta, a
     JSON string with the format name and version and the per-task metadata
     (obs dims, action dims, episode lengths, names): plain arrays and text,
-    readable without pickle (:func:`load_dataset`). The dataset is checked
-    first (:meth:`MultiTaskDataset.check`) and the file is written to a
+    readable without pickle (load_dataset). The dataset is checked
+    first (MultiTaskDataset.check) and the file is written to a
     temporary name and renamed, so an interrupted save leaves no partial
-    file under ``path``.
+    file under path.
     """
     dataset.check()
     meta = {
@@ -451,10 +463,10 @@ def save_dataset(dataset: MultiTaskDataset, path: str) -> None:
 
 
 def load_dataset(path: str) -> MultiTaskDataset:
-    """The dataset :func:`save_dataset` wrote to ``path``, checked.
+    """The dataset save_dataset wrote to path, checked.
 
-    The arrays stay host NumPy arrays (``TDMPC2MultiTask`` places the
-    dataset on the device once). Raises ``ValueError`` on another format or
+    The arrays stay host NumPy arrays (TDMPC2MultiTask places the
+    dataset on the device once). Raises ValueError on another format or
     version, or when the data do not follow the schema.
     """
     with np.load(path, allow_pickle=False) as data:

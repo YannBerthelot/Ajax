@@ -3,8 +3,8 @@ pre-trained policy, with no dataset and no pre-trained critic.
 
 Algorithm 1 runs two stages on one replay, empty at the start. For T steps the
 policy stays frozen and acts epsilon-greedily while a fresh critic takes M
-updates per step; from step T + 1 it is plain SAC. :class:`EpsilonGreedyPresample`
-is the first stage's behaviour, and :func:`porl` gives the rest as the agent's
+updates per step; from step T + 1 it is plain SAC. EpsilonGreedyPresample
+is the first stage's behaviour, and porl gives the rest as the agent's
 own settings, CloningPretrain standing for the pre-trained policy.
 
 M, the critics and their architecture stay the agent's (num_critic_updates,
@@ -25,7 +25,7 @@ Departures from the paper:
 * The policy is a clone of an expert. Its rollouts are plant steps the paper
   does not count (ajax.ledger charges them) and they stay out of the replay.
 * The paper's networks read no observation statistics; the clone's do, so holding
-  its weights would not hold the policy (see :class:`EpsilonGreedyPresample`).
+  its weights would not hold the policy (see EpsilonGreedyPresample).
   The stage's rows never count in them.
 * SAC's critic steps of one update share one batch, and its actor step reads the
   same batch. The paper draws M batches and steps the actor on their union. REDQ
@@ -63,8 +63,9 @@ class EpsilonGreedyPresample(Extension):
     own action. A uniform warm-up keeps its actions. The replay stores the
     action taken.
 
-    The observation statistics hold where pretraining left them through those
-    steps, to the one row each step counts before it acts. Frozen weights alone
+    The observation statistics stay where pretraining left them through those
+    steps, including the row each step adds to them before it acts. Frozen
+    weights alone
     are no frozen policy: the random actions reach states the clone's rollouts
     did not, and those rows would move the statistics the weights read."""
 

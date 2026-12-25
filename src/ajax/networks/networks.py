@@ -44,8 +44,6 @@ from ajax.networks.utils import (
 
 # Re-exported: these lived here before ajax.networks.values.
 from ajax.networks.values import (  # noqa: F401
-    _apply_critic_action_units,
-    _apply_critic_obs_norm,
     action_value_input,
     get_policy_updating_batch_statistics,
     in_critic_units,
@@ -140,25 +138,25 @@ def split_first_layer(
 class CNNSpec(NamedTuple):
     """CNN encoder architecture: conv stack + projection width.
 
-    ``CNNSpec()`` is :class:`CNNEncoder`'s default architecture. Each
-    ``kernel_sizes`` / ``strides`` entry may be an ``int`` (square) or an
-    ``(h, w)`` tuple. A ``NamedTuple`` -> hashable, so it is safe as a flax
-    module field and as a :class:`NetworkConfig` field. ``padding`` is
-    flax's ``nn.Conv`` padding; ``layer_norm`` puts a LayerNorm after every
-    convolution and the projection, before its ReLU; ``kernel_init`` names
-    every layer's initializer as :func:`~ajax.networks.utils.dense` reads
-    it, ``"torch_linear"`` drawing kernel and bias uniform in
-    ``+-1/sqrt(fan_in)`` (torch's and Torch7's default); None is flax's
+    CNNSpec() is CNNEncoder's default architecture. Each
+    kernel_sizes / strides entry may be an int (square) or an
+    (h, w) tuple. A NamedTuple -> hashable, so it is safe as a flax
+    module field and as a NetworkConfig field. padding is
+    flax's nn.Conv padding; layer_norm puts a LayerNorm after every
+    convolution and the projection, before its ReLU; kernel_init names
+    every layer's initializer as ajax.networks.utils.dense reads
+    it, "torch_linear" drawing kernel and bias uniform in
+    +-1/sqrt(fan_in) (torch's and Torch7's default); None is flax's
     lecun_normal with zero biases.
 
-    ``dense_architecture`` replaces the projection (``feature_dim`` units
+    dense_architecture replaces the projection (feature_dim units
     and a ReLU) with the layers it names after the flattened convolutions,
-    written as an MLP architecture is: ``("256", "layernorm", "relu")``,
-    or ``()`` for the convolutions' features as they are. Its widths start
-    at ``kernel_init``, and ``layer_norm`` then covers the convolutions
-    only; a ``"layernorm"`` token puts one where it is wanted.
+    written as an MLP architecture is: ("256", "layernorm", "relu"),
+    or () for the convolutions' features as they are. Its widths start
+    at kernel_init, and layer_norm then covers the convolutions
+    only; a "layernorm" token puts one where it is wanted.
 
-    ``image_divisor`` divides the image before the first convolution (255
+    image_divisor divides the image before the first convolution (255
     maps 8-bit pixels to [0, 1]); features after the image are not divided.
     """
 
@@ -173,13 +171,13 @@ class CNNSpec(NamedTuple):
     image_divisor: float = 1.0
 
 
-#: Mnih et al. (2015)'s network: google-deepmind/dqn @9d9b1d1
+#: Mnih et al. (2015)'s network: google-deepmind/dqn
 #: (dqn/convnet_atari3.lua:10-13; no padding, convnet.lua:27-33).
 MNIH_CNN = CNNSpec((32, 64, 64), (8, 4, 3), (4, 2, 1), 512, "VALID")
 #: MinAtar's network (Young & Tian, 2019): one 3x3 convolution of 16 channels,
-#: no padding, then 128 units (kenjyoung/MinAtar @4241f24, examples/dqn.py:72,
-#: :79-80), the one purejaxql's MinAtar PQN also builds (mttga/purejaxql
-#: @47af6d7, purejaxql/pqn_minatar.py:38-50).
+#: no padding, then 128 units (kenjyoung/MinAtar, examples/dqn.py:72,
+#: :79-80), the one purejaxql's MinAtar PQN also builds (mttga/purejaxql,
+#: purejaxql/pqn_minatar.py:38-50).
 MINATAR_CNN = CNNSpec((16,), (3,), (1,), 128, "VALID")
 
 
@@ -198,7 +196,7 @@ def reference_cnn(image_shape: Tuple[int, int, int]) -> CNNSpec:
 def _conv(
     features: int, kernel: Tuple, strides: Tuple, spec: CNNSpec, in_channels: int
 ) -> nn.Conv:
-    """``spec``'s convolution; torch_linear's bound reads the fan-in, the
+    """spec's convolution; torch_linear's bound reads the fan-in, the
     kernel's area times the input channels."""
     bias_init = constant(0.0)
     if spec.kernel_init == TORCH_LINEAR:
@@ -225,13 +223,13 @@ def observation_encoder(
     network: nn.Module,
     architecture: Optional[Sequence[Union[str, ActivationFunction]]] = None,
 ) -> nn.Module:
-    """The layers ``network`` (an Actor, a Critic or a MultiCritic) reads
-    its observations with, before any memory: a :class:`CNNEncoder` for
-    image observations, else the MLP :class:`Encoder` of ``architecture``
-    (None: the network's ``input_architecture``). Built in the network's
+    """The encoder that a network (an Actor, a Critic or a MultiCritic) reads
+    its observations with, before any memory: a CNNEncoder for
+    image observations, else the MLP Encoder of architecture
+    (None: the network's input_architecture). Built in the network's
     setup, so it is the network's own submodule. A network with an input
     embedding (Ni et al.'s layout) reads its parts through a
-    :class:`PartEmbedding` instead."""
+    PartEmbedding instead."""
     if getattr(network, "input_embedding", ()):
         return PartEmbedding(network.input_embedding, network.embedding_kernel_init)
     if network.cnn_image_shape is not None:
@@ -258,7 +256,7 @@ EmbeddingParts = Tuple[Tuple[str, Tuple[Tuple[int, int], ...], int], ...]
 
 
 def take_columns(x: jax.Array, ranges: Tuple[Tuple[int, int], ...]) -> jax.Array:
-    """The columns of x in ``ranges``, joined in order."""
+    """The columns of x in ranges, joined in order."""
     return jnp.concatenate([x[..., start:stop] for start, stop in ranges], axis=-1)
 
 
@@ -266,7 +264,7 @@ class PartEmbedding(nn.Module):
     """Each part of the input through its own Dense layer and ReLU, the
     results joined in order: Ni et al. (2022)'s embedders before their
     memory, one torch Linear and ReLU per input, joined as (action, reward,
-    observation) (pomdp-baselines e7c19c3, utils/helpers.py:201-226;
+    observation) (pomdp-baselines, utils/helpers.py:201-226;
     policies/models/recurrent_actor.py:36-46, :101-109)."""
 
     parts: EmbeddingParts
@@ -282,7 +280,7 @@ class PartEmbedding(nn.Module):
 
 
 def shortcut_layer(network: nn.Module) -> Optional[nn.Module]:
-    """Ni et al.'s shortcut of ``network`` (its ``shortcut_width``), built in
+    """Ni et al.'s shortcut of network (its shortcut_width), built in
     its setup; None without one."""
     if not network.shortcut_width:
         return None
@@ -311,10 +309,10 @@ def join_after_memory(
 ) -> jax.Array:
     """What a network's layers after its memory read: the memory's features
     joined with Ni et al.'s shortcut, the current observation (with the
-    action asked about, ``query``) through one Dense layer and ReLU
-    (pomdp-baselines e7c19c3, recurrent_actor.py:76-80, :136-140;
+    action asked about, query) through one Dense layer and ReLU
+    (pomdp-baselines, recurrent_actor.py:76-80, :136-140;
     recurrent_critic.py:70-82, :164-182), or, without a shortcut, with the
-    action asked about alone. ``observation`` is what the memory read, the
+    action asked about alone. observation is what the memory read, the
     observation part's columns of it are the shortcut's."""
     if network.shortcut_width:
         current = take_columns(observation, observation_ranges(network.input_embedding))
@@ -334,7 +332,7 @@ def head_layers(
 ) -> Callable[[jax.Array], jax.Array]:
     """The hidden layers a network's output layers read its trunk (encoder,
     then memory block) through (NetworkConfig.head_architecture), started
-    with ``kernel_init``, else the encoder's, else ``default_kernel_init``
+    with kernel_init, else the encoder's, else default_kernel_init
     (the network's own convention; None: parse_layer's); none: the features
     as they are. Built in the network's setup, so they are the network's
     own."""
@@ -349,9 +347,9 @@ def head_layers(
 
 class ReferenceNetwork(NamedTuple):
     """The network an environment's authors train an agent with, as an
-    environment declares it (:class:`ReferenceNetworks`): ``cnn_spec``, the
-    image encoder (read with ``cnn_image_shape``), ``head_architecture``,
-    each network's hidden layers after its trunk, and ``head_kernel_init``,
+    environment declares it (ReferenceNetworks): cnn_spec, the
+    image encoder (read with cnn_image_shape), head_architecture,
+    each network's hidden layers after its trunk, and head_kernel_init,
     their kernel initializer. A field left None keeps the agent's own
     reference."""
 
@@ -361,15 +359,15 @@ class ReferenceNetwork(NamedTuple):
 
 
 class ReferenceNetworks(NamedTuple):
-    """The networks an environment declares as its ``reference_networks``
+    """The networks an environment declares as its reference_networks
     attribute (octax's games and gymnax's MinAtar games do, through
-    ajax.environments.create.declared_networks): ``image_shape``, the
+    ajax.environments.create.declared_networks): image_shape, the
     (height, width, channels) image its observations hold, which an agent
-    reading images takes for ``cnn_image_shape="auto"``; ``default``; and an
-    entry for each agent its authors train their own way, as ``(agent class
-    name, network)`` pairs. An agent takes the entry of its class, or of
+    reading images takes for cnn_image_shape="auto"; the entry default; and an
+    entry for each agent its authors train their own way, as (agent class
+    name, network) pairs. An agent takes the entry of its class, or of
     the nearest parent class holding one (a subclass of PQN takes PQN's),
-    else ``default``, whole; the arguments its caller passes win over it."""
+    else the entry default, whole; the arguments its caller passes win over it."""
 
     image_shape: Optional[Tuple[int, int, int]] = None
     default: ReferenceNetwork = ReferenceNetwork()
@@ -384,7 +382,7 @@ class ReferenceNetworks(NamedTuple):
 
 
 class CNNEncoder(nn.Module):
-    """Conv encoder for image observations packed flat as ``(H*W*C + extra_dim,)``.
+    """Conv encoder for image observations packed flat as (H x W x C + extra_dim,).
 
     The flat layout (rather than native NHWC) keeps Ajax's existing collector
     and command-augmentation paths working unchanged: extra trailing scalar
@@ -452,10 +450,10 @@ def check_log_std_head(
     log_std_kernel_init: Optional[Union[str, InitializationFunction]],
 ) -> None:
     """Refuse a log-std head whose start is set twice or not at all: the
-    learned parameter needs a float ``log_std_init`` and has no kernel; the
-    Dense head takes ``log_std_init`` as its bias (a float: a constant; a
+    learned parameter needs a float log_std_init and has no kernel; the
+    Dense head takes log_std_init as its bias (a float: a constant; a
     string: an initializer) unless its kernel init is "torch_linear", whose
-    layer draws the bias (``log_std_init`` None)."""
+    layer draws the bias (log_std_init None)."""
     if state_independent:
         if not isinstance(log_std_init, (int, float)) or log_std_kernel_init:
             raise ValueError(
@@ -471,7 +469,7 @@ def check_log_std_head(
 
 class Actor(nn.Module):
     """The stochastic policy of SAC, REDQ, ASAC, AVG, PPO, APO and UDRL: a
-    Normal head for continuous actions (:class:`Squashed` bounds it), a
+    Normal head for continuous actions (Squashed bounds it), a
     Categorical one for discrete. Expert guidance acts at the loss level,
     not in the architecture, which keeps the policy unconstrained.
     """
@@ -485,16 +483,16 @@ class Actor(nn.Module):
     # The log-std head, every std starting at exp(log_std_init). False (the
     # default here): a Dense layer over the encoder's features
     # (state-dependent, SAC's). True: one learned log-std per action
-    # dimension. Either is clipped to ``log_std_bounds`` (None: not
+    # dimension. Either is clipped to log_std_bounds (None: not
     # clipped). PPO's default is True, log_std_init 0 and no clip, as its
-    # reference code learns it: OpenAI Baselines @ea25b9e (ppo2's
+    # reference code learns it: OpenAI Baselines (ppo2's
     # common/distributions.py:96-106; ppo1's ppo1/mlp_policy.py:36-39,
-    # gaussian_fixed_var=True), CleanRL @fe8d8a0
-    # (ppo_continuous_action.py:129) and PureJaxRL @31756b1
+    # gaussian_fixed_var=True), CleanRL
+    # (ppo_continuous_action.py:129) and PureJaxRL
     # (ppo_continuous_action.py:41).
     log_std_state_independent: bool = False
     # The head's output read as a log-variance, std = exp(out / 2), after
-    # ``log_std_bounds`` (NetworkConfig.log_variance_head).
+    # log_std_bounds (NetworkConfig.log_variance_head).
     log_variance_head: bool = False
     # None only for a "torch_linear" log-std head, whose layer draws its
     # bias: the starting std is then the layer's, not one constant.
@@ -503,18 +501,18 @@ class Actor(nn.Module):
     # NetworkConfig.log_std_sigmoid_range: the head's output read through a
     # sigmoid scaled onto (low, high), in place of the clip.
     log_std_sigmoid_range: Optional[Tuple[float, float]] = None
-    # The output layers' kernel inits (``parse_initialization`` strings or
+    # The output layers' kernel inits (parse_initialization strings or
     # callables, or "torch_linear"), so an agent can start them as its
     # reference code does. None keeps orthogonal(0.01) for the logits (the
     # comment in setup cites it) and a zero kernel for the state-dependent
     # log-std head (std=exp(log_std_init) at init); the mean's is
-    # ``mean_kernel_init`` below.
+    # mean_kernel_init below.
     logits_kernel_init: Optional[Union[str, InitializationFunction]] = None
     log_std_kernel_init: Optional[Union[str, InitializationFunction]] = None
-    # Mean-head kernel init (a ``parse_initialization`` string or a
-    # callable). None keeps ``orthogonal(0.01)``, a small initial mean.
-    # brax PPO uses ``lecun_uniform`` for the mean head, which gives an
-    # initial mean magnitude ~17x bigger than ``orthogonal(0.01)`` --
+    # Mean-head kernel init (a parse_initialization string or a
+    # callable). None keeps orthogonal(0.01), a small initial mean.
+    # brax PPO uses lecun_uniform for the mean head, which gives an
+    # initial mean magnitude ~17x bigger than orthogonal(0.01) --
     # essential for the eval (deterministic mean) action to be non-zero
     # at the start of training. When the mean stays at ~0 (the
     # default), eval = tanh(near_zero) ≈ near_zero and the arm doesn't
@@ -523,14 +521,14 @@ class Actor(nn.Module):
     mean_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # The mean head's output through tanh, so the Gaussian's mean, not its
     # samples, stays in [-1, 1]: APO's reference code's head, xtma/rlpyt
-    # @e28bb20 (rlpyt/models/pg/mujoco_ff_model.py:23, :40-41,
+    # (rlpyt/models/pg/mujoco_ff_model.py:23, :40-41,
     # mu_nonlinearity=torch.nn.Tanh).
     tanh_mean: bool = False
     # Opt-in LayerNorm on the encoder's output (see Encoder.layer_norm).
     encoder_layer_norm: bool = False
     # Its observation encoder's compute dtype (NetworkConfig.compute_dtype).
     compute_dtype: Optional[str] = None
-    # Optional CNN encoder over flat image obs (see `CNNEncoder`); None
+    # Optional CNN encoder over flat image obs (see CNNEncoder); None
     # keeps the MLP encoder.
     cnn_image_shape: Optional[Tuple[int, int, int]] = None
     cnn_extra_obs_dim: int = 0
@@ -546,7 +544,7 @@ class Actor(nn.Module):
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # Ni et al.'s layout (NetworkConfig.input_embedding): the memory reads
     # the parts' embeddings, and input_architecture runs after it (as
-    # ``head``) on its output joined with the shortcut (shortcut_width,
+    # head) on its output joined with the shortcut (shortcut_width,
     # join_after_memory).
     input_embedding: EmbeddingParts = ()
     shortcut_width: int = 0
@@ -581,9 +579,9 @@ class Actor(nn.Module):
             self.head_architecture, self.head_kernel_init, self.encoder_kernel_init
         )
         # Discrete logits start near 0 (a near-uniform policy) unless
-        # logits_kernel_init sets them, as in OpenAI Baselines @ea25b9e
-        # (common/policies.py:49, init_scale=0.01), CleanRL @fe8d8a0
-        # (ppo.py:115), PureJaxRL @31756b1 (ppo.py:33) and SB3 2.5.0
+        # logits_kernel_init sets them, as in OpenAI Baselines
+        # (common/policies.py:49, init_scale=0.01), CleanRL
+        # (ppo.py:115), PureJaxRL (ppo.py:33) and SB3 2.5.0
         # (common/policies.py:620), and like the mean head below.
         if self.continuous:
             if not self.state_dependent_noise:
@@ -715,12 +713,12 @@ def check_state_dependent_noise_head(actor: "Actor") -> None:
 
 
 class StateDependentNoiseStd(nn.Module):
-    """gSDE's exploration std matrix, ``exp(log_std)`` with one learned
-    log-std per (feature, action), every one starting at ``log_std_init``:
+    """gSDE's exploration std matrix, exp(log_std) with one learned
+    log-std per (feature, action), every one starting at log_std_init:
     stable-baselines3 2.9.2's full_std=True, use_expln=False defaults
     (common/policies.py:458-459), its matrix built by proba_distribution_net
     (common/distributions.py:539-543) and read by get_std (:497-501).
-    ``log_std_bounds``, when given, clips it as the log-std head's."""
+    log_std_bounds, when given, clips it as the log-std head's."""
 
     action_dim: int
     log_std_init: float
@@ -736,9 +734,9 @@ class StateDependentNoiseStd(nn.Module):
 
 
 class Squashed(nn.Module):
-    """``actor`` with its policy bounded by ``tanh`` (:func:`squash`): any
+    """actor with its policy bounded by tanh (squash): any
     actor, stochastic or deterministic, feedforward or recurrent. The two
-    share one scope, so the parameters are ``actor``'s alone."""
+    share one scope, so the parameters are actor's alone."""
 
     actor: nn.Module
     log_det_eps: float = 0.0  # Squash's: 0 keeps the exact log-det
@@ -755,7 +753,7 @@ class Squashed(nn.Module):
         return squash(out, self.log_det_eps, self.sigma_point_mean)
 
     def policy_from_features(self, features: jax.Array) -> distrax.Distribution:
-        """``actor``'s policy at its encoder's features, squashed."""
+        """actor's policy at its encoder's features, squashed."""
         policy = self.actor.policy_from_features(features)
         return squash(policy, self.log_det_eps, self.sigma_point_mean)
 
@@ -769,8 +767,8 @@ class Critic(nn.Module):
     encoder_layer_norm: bool = False
     # Its observation encoder's compute dtype (NetworkConfig.compute_dtype).
     compute_dtype: Optional[str] = None
-    # When set, the encoder is a `CNNEncoder` over flat image obs rather
-    # than the MLP `Encoder`. See `NetworkConfig.cnn_image_shape`. Valid
+    # When set, the encoder is a CNNEncoder over flat image obs rather
+    # than the MLP Encoder. See NetworkConfig.cnn_image_shape. Valid
     # only for state-value critics (obs-only input); an action-value
     # critic concatenates the action, which the CNN reshape does not
     # expect, so SAC-style Q(s,a) critics keep the MLP encoder.
@@ -781,14 +779,14 @@ class Critic(nn.Module):
     # time-major (T, B, features) plus (hidden_state, done) and returns
     # (values, new_hidden_state).
     memory: Optional[MemoryConfig] = None
-    # A recurrent Q-critic's current action: the input's last ``query_dim``
+    # A recurrent Q-critic's current action: the input's last query_dim
     # features skip the encoder and the memory, which read the rest (the
-    # observation and the previous action, :func:`action_value_input`), and
+    # observation and the previous action, action_value_input), and
     # join the memory's output at a head of the encoder's architecture. A
     # queried action never feeds the carry, as in Ni et al. (2022)'s
     # recurrent critic: its memory reads the embedded previous action,
     # reward and observation, and the current action joins its output
-    # (pomdp-baselines e7c19c3, recurrent_critic.py:129-139, :165-186).
+    # (pomdp-baselines, recurrent_critic.py:129-139, :165-186).
     query_dim: int = 0
     # The value layer's kernel init (as Actor's output layers'); None keeps
     # orthogonal(1.0).
@@ -807,7 +805,7 @@ class Critic(nn.Module):
     head_architecture: Sequence[Union[str, ActivationFunction]] = ()
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # Ni et al.'s layout, as Actor's: with an input embedding, the memory
-    # reads its parts' embeddings and ``head`` (input_architecture) reads
+    # reads its parts' embeddings and head (input_architecture) reads
     # the memory's output joined with the shortcut, which a Q-critic's reads
     # with the action asked about (Ni et al.'s critic, recurrent_critic.py:
     # 70-99).
@@ -859,7 +857,7 @@ class Critic(nn.Module):
         return values.mean(-1, keepdims=True), hidden_state
 
     def quantiles(self, x: jax.Array, hidden_state=None, done=None):
-        """The head's ``n_quantiles`` outputs (and the carry, with memory)."""
+        """The head's n_quantiles outputs (and the carry, with memory)."""
         if self.reads_features:
             if self.query_dim or self.input_embedding:
                 x = self.head(x)
@@ -878,12 +876,12 @@ class Critic(nn.Module):
 
     def apply_encoder(self, x: jax.Array) -> jax.Array:
         """The encoder's features alone, without the value head (read by
-        :class:`ajax.extensions.instrumentation.CriticDiagnostics`)."""
+        ajax.extensions.instrumentation.CriticDiagnostics)."""
         return self.encoder(x)
 
 
 class MultiCritic(nn.Module):
-    """Ensemble of ``num`` critics, vmapped over a leading parameter axis."""
+    """Ensemble of num critics, vmapped over a leading parameter axis."""
 
     input_architecture: Sequence[Union[str, ActivationFunction]]
     num: int = 4
@@ -1018,8 +1016,8 @@ class MultiCritic(nn.Module):
         return self.ensemble(features)
 
     def apply_encoder_ensemble(self, x: jax.Array) -> jax.Array:
-        """Per-ensemble-member encoder features, shape ``(num, ..., d)``
-        (:class:`ajax.extensions.instrumentation.CriticDiagnostics`); a
+        """Per-ensemble-member encoder features, shape (num, ..., d)
+        (ajax.extensions.instrumentation.CriticDiagnostics); a
         shared encoder's, on an ensemble axis of one."""
         if self.share_encoder:
             if self.query_dim:
@@ -1064,9 +1062,9 @@ def check_context_layer(
 def check_share_encoder(
     network_config: NetworkConfig, action_value: bool, observers: Sequence = ()
 ) -> None:
-    """Refuse a shared encoder (``network_config.share_encoder``) the
+    """Refuse a shared encoder (network_config.share_encoder) the
     networks cannot have, the run's observation features being
-    ``observers``."""
+    observers."""
     if not network_config.share_encoder:
         return
     if isinstance(network_config.actor_architecture, PIDPolicy):
@@ -1106,9 +1104,9 @@ def check_share_encoder(
 def embedding_parts(
     network_config: NetworkConfig, env_config: EnvironmentConfig, extra_obs_dim: int
 ) -> EmbeddingParts:
-    """``network_config.input_embedding`` as the networks read it
-    (:data:`EmbeddingParts`): each part's columns in the observation with
-    its features (``env_config.observers``); the "observation" part takes
+    """network_config.input_embedding as the networks read it
+    (EmbeddingParts): each part's columns in the observation with
+    its features (env_config.observers); the "observation" part takes
     every column no other part names."""
     if not network_config.input_embedding:
         return ()
@@ -1211,23 +1209,23 @@ def get_initialized_actor_critic(
 ) -> Tuple[LoadedTrainState, LoadedTrainState]:
     """
     Create actor and critic networks, their initializers and log-std head
-    as ``network_config`` sets them; a prebuilt ``actor`` (TD3's
-    deterministic one) replaces the :class:`Actor` built here. ``squash``
-    wraps a continuous actor in :class:`Squashed` (a discrete actor keeps
+    as network_config sets them; a prebuilt actor (TD3's
+    deterministic one) replaces the Actor built here. The squash
+    argument wraps a continuous actor in Squashed (a discrete actor keeps
     its Categorical).
 
     extra_obs_dim: dimensions the agent appends to obs at run time (UDRL's
     command), so the network is initialised on the input width it will be
-    fed; the observation features (``env_config.observers``) join them.
+    fed; the observation features (env_config.observers) join them.
 
-    A :class:`PIDPolicy` as ``network_config.actor_architecture`` makes the
-    actor a :class:`PIDActor` (see :mod:`ajax.modules.pid_actor`). The
-    actions are the policy's (:func:`ajax.controller.policy_action_dim`:
+    A PIDPolicy as network_config.actor_architecture makes the
+    actor a PIDActor (see ajax.modules.pid_actor). The
+    actions are the policy's (ajax.controller.policy_action_dim:
     gain mode's gains).
 
-    With ``network_config.share_encoder`` the two read one encoder (and
+    With network_config.share_encoder the two read one encoder (and
     memory block): the critic's, which its optimiser steps; the actor's
-    state holds its heads and a copy of it (``shared_params``).
+    state holds its heads and a copy of it (shared_params).
     """
     check_share_encoder(network_config, action_value, env_config.observers)
     action_dim = policy_action_dim(env_config)
@@ -1454,7 +1452,7 @@ def get_initialized_critic(
 
 
 def init_network_carry(network, memory: MemoryConfig, key: jax.Array, batch_size: int):
-    """Fresh carry for ``network``. Ensembles (modules exposing ``num``)
+    """Fresh carry for network. Ensembles (modules exposing num)
     get one carry per member, stacked on a leading (num,) axis; members
     sharing one memory block (MultiCritic.share_encoder) have one carry,
     on an axis of one."""
@@ -1475,11 +1473,11 @@ def init_network_state(
     n_envs: int = 1,
     memory: Optional[MemoryConfig] = None,
 ) -> LoadedTrainState:
-    """Initialise ``network`` on ``init_x`` into a :class:`LoadedTrainState`.
+    """Initialise network on init_x into a LoadedTrainState.
 
-    With a ``memory`` config the network is recurrent: it is initialised on
+    With a memory config the network is recurrent: it is initialised on
     a single-step time-major sequence and the state carries a fresh carry
-    batch-sized to ``n_envs``.
+    batch-sized to n_envs.
     """
     if memory is None:
         variables = dict(network.init(key, init_x))

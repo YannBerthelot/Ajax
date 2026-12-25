@@ -80,7 +80,7 @@ def test_a_large_convolutions_gradient_runs_one_seed_at_a_time():
     """The reason it exists: batched, each convolution's outputs are stacked
     and split again for the next layer (and with per-seed kernels JAX makes
     them grouped), which held PPO on octax at 79k env steps/s at 50 seeds
-    against 97k one seed at a time (L40S, 2026-12-02). octax's first layer
+    against 97k one seed at a time (L40S). octax's first layer
     on 512 frames, two seeds (lowered, not run): no grouped convolution."""
     x = jax.ShapeDtypeStruct((2, 512, 32, 64, 4), jnp.float32)
     w = jax.ShapeDtypeStruct((2, 8, 4, 4, 32), jnp.float32)
@@ -98,7 +98,7 @@ def test_a_large_convolutions_gradient_runs_one_seed_at_a_time():
 
 def test_a_small_convolutions_gradient_keeps_the_batched_program():
     """MinAtar's layer on PPO's minibatch of 256 frames, where one seed at
-    a time ran 29% slower at 50 seeds (2026-12-02): the program is jax.grad
+    a time ran 29% slower at 50 seeds: the program is jax.grad
     batched, unchanged."""
     x = jnp.zeros((2, 256, 10, 10, 4))
     w = jnp.zeros((2, 3, 3, 4, 16))

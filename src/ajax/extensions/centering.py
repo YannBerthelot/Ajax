@@ -1,6 +1,6 @@
-"""Centering any discounted agent's values as a composable :class:`Extension`.
+"""Centering any discounted agent's values as a composable Extension.
 
-* :class:`ValueCentering` — its TD target minus an offset learned as the
+* ValueCentering — its TD target minus an offset learned as the
   reward rate (ajax.agents.centering's rules).
 """
 
@@ -56,7 +56,7 @@ class ValueCentering(Extension):
     whose episodes terminate, every step's offset also prices an episode's
     length (a shorter one pays fewer), unless the target goes on through
     terminations (ResetCost, before it in the stack). Logs
-    ``centering/offset``.
+    centering/offset.
     """
 
     rule: CenteringRule = field(default_factory=RVIBatchMean)
@@ -64,7 +64,14 @@ class ValueCentering(Extension):
     requires: ClassVar[frozenset[str]] = frozenset({"discounted", "one_step_target"})
 
     def reads(self) -> Mapping[str, frozenset[str]]:
-        return {"on_target": RULE_KEYS[type(self.rule)]}
+        # A subclass of a known rule reads what its parent rule reads.
+        for rule_class in type(self.rule).__mro__:
+            if rule_class in RULE_KEYS:
+                return {"on_target": RULE_KEYS[rule_class]}
+        raise ValueError(
+            "ValueCentering supports the rules RVIBatchMean, TDErrorCentering"
+            f" and ReferencePoint; got {type(self.rule).__name__}."
+        )
 
     def check_stack(self, stack: Sequence[Extension]) -> None:
         """Refuse a stack where another extension shapes the target after

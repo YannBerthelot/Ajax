@@ -1,6 +1,6 @@
 """The training loop the agents share.
 
-An agent's ``make_train`` builds a :class:`TrainLoop` and hands it what
+An agent's make_train builds a TrainLoop and hands it what
 makes the agent its algorithm: how to initialise its state and how to
 update it. The loop owns everything else, the same for every agent::
 
@@ -8,17 +8,18 @@ update it. The loop owns everything else, the same for every agent::
                 and one-shot pretraining
     resumed:    state = the checkpointed state
     iterate:    collect one step per env (off-policy) or a rollout (on-policy)
-                if timestep >= learning_starts (on-policy: always):
+                if timestep >= learning_starts and the tick reaches a
+                multiple of update_every (on-policy: always):
                     state, aux = update(state, experience)
                     apply the extensions' post_update
                 else:
-                    aux = the update's metrics, filled with NaN
+                    aux = the last update's metrics (NaN before the first)
                 evaluate and log every log_frequency steps
 
 An off-policy agent that acts, trains and evaluates its own way (the world
 models: a planner or a filtered latent acts through the row collector, a
 train ratio schedules the updates) supplies those steps too, and the loop
-runs them in the same order (:meth:`TrainLoop.off_policy`)::
+runs them in the same order (TrainLoop.off_policy)::
 
     iterate:    state, experience = collect(state, tick)
                 repeat n_updates(tick, state) times:
@@ -27,24 +28,25 @@ runs them in the same order (:meth:`TrainLoop.off_policy`)::
                 evaluate and log every evaluation.every ticks
 
 A replay agent given a dataset trains offline instead
-(:meth:`TrainLoop.offline`)::
+(TrainLoop.offline)::
 
     fresh run:  the replay and the normalisers start from the dataset
     iterate:    state, aux = update(state, None)   # no environment step
                 apply the extensions' post_update
                 evaluate and log every log_frequency updates
 
-The result is ``train(key, index, initial_state, resume_from_state)``,
-which :meth:`ajax.agents.base.ActorCritic.train` vmaps over seeds. Without a
-logging config it is :func:`ajax.perf_utils.build_resumable_train`'s one
-jitted scan and returns ``(state, None)``, the evaluation not even traced
-(tracing alone rebuilds the evaluation env). With one it evaluates every
-``log_frequency`` steps, whether or not a backend (W&B, TensorBoard) records
-the logs, and returns ``(state, evaluations)``: every logged key's values at
+The result is train(key, index, initial_state, resume_from_state),
+which ajax.agents.base.ActorCritic.train vmaps over seeds. Without a
+logging config it is ajax.perf_utils.build_resumable_train's one
+jitted scan and returns (state, None) with the evaluation not even traced
+(tracing alone rebuilds the evaluation env), or in chunks when a stop request
+(train's checkpoint_path) splits it. With one it evaluates every
+log_frequency steps, whether or not a backend (W&B, TensorBoard) records
+the logs, and returns (state, evaluations): every logged key's values at
 the evaluations, in order, padded to the most a call makes with -1 (integer
 leaves, the timestep) and NaN. It then trains in chunks, the ticks up to the
 next evaluation, each a jitted scan, and evaluates between them in a program
-of its own (:func:`ajax.perf_utils.build_chunked_train`), as Brax does: an
+of its own (ajax.perf_utils.build_chunked_train), as Brax does: an
 evaluation inside the training program slows every tick of it. The ticks
 that evaluate are known before the run, from the steps each tick takes, so
 the evaluations come on the ticks and states they would in one scan.
@@ -135,10 +137,10 @@ LOOP_PHASES = frozenset(
 )
 
 
-#: ``init(key) -> agent_state``: a fresh agent state. One-shot pretraining
+#: init(key) -> agent_state: a fresh agent state. One-shot pretraining
 #: (behaviour cloning) is an extension's, on a key the loop splits off.
 Init = Callable[[jax.Array], Any]
-#: ``update(agent_state, experience) -> (agent_state, aux)``: one update on
+#: update(agent_state, experience) -> (agent_state, aux): one update on
 #: the experience just collected (a replay agent samples its buffer instead).
 Update = Callable[[Any, Any], tuple[Any, Any]]
 #: update(agent_state, rollout, agent_state_at_rollout_start) -> (agent_state,
@@ -146,36 +148,37 @@ Update = Callable[[Any, Any], tuple[Any, Any]]
 #: agent_state_at_rollout_start (a recurrent agent replays the rollout from
 #: the memories it started with).
 RolloutUpdate = Callable[[Any, Any, Any], tuple[Any, Any]]
-#: ``collect(agent_state, tick) -> (agent_state, experience)``: an agent's
-#: own acting and storing of one step per env on the absolute tick ``tick``;
-#: ``experience`` is what its updates read (a replay agent: the tick, which
+#: collect(agent_state, tick) -> (agent_state, experience): an agent's
+#: own acting and storing of one step per env on the absolute tick (the
+#: argument tick);
+#: experience is what its updates read (a replay agent: the tick, which
 #: locates the replay's newest rows).
 Collect = Callable[[Any, Any], tuple[Any, Any]]
-#: ``iteration(agent_state, index, tick) -> (agent_state, aux)``: one tick,
-#: ``tick`` the absolute, unbatched scan index (offset on resume by
-#: ``ActorCritic.resume_iteration_offset``); ``aux`` is what its evaluation
+#: iteration(agent_state, index, tick) -> (agent_state, aux): one tick,
+#: tick the absolute, unbatched scan index (offset on resume by
+#: ActorCritic.resume_iteration_offset); aux is what its evaluation
 #: logs of it (an agent returning every iteration's output: that output).
 Iteration = Callable[[Any, Any, Any], tuple[Any, Any]]
-#: ``log(agent_state, aux, index, tick) -> (agent_state, metrics)``: the
-#: evaluation after tick ``tick`` and its logs; ``metrics`` are what it
+#: log(agent_state, aux, index, tick) -> (agent_state, metrics): the
+#: evaluation after the given tick and its logs; metrics are what it
 #: logged (the sentinel when its gate stayed shut).
 Log = Callable[[Any, Any, Any, Any], tuple[Any, Optional[dict]]]
 
 
 @dataclasses.dataclass(frozen=True)
 class Evaluation:
-    """An agent's own evaluation, every ``every`` ticks (``None``: never),
-    or, given ``steps_before(tick)`` (the env steps, summed over envs, of the
-    absolute ticks before ``tick``), on each tick whose steps reach a
-    multiple of ``every`` env steps: an agent whose ticks are not all env
+    """An agent's own evaluation, every N ticks (the field every; None: never),
+    or, given steps_before(tick) (the env steps, summed over envs, of the
+    absolute ticks before tick), on each tick whose steps reach a
+    multiple of every env steps (the field every): an agent whose ticks are not all env
     steps (TD-MPC2's held ticks) cannot keep a step cadence in ticks. The
     gate reads the unbatched tick, not the per-seed timestep, so that its
-    ``lax.cond`` stays a real cond under the seed vmap.
+    lax.cond stays a real cond under the seed vmap.
 
-    ``metrics(agent_state, aux)`` are its training metrics (``timestep``
-    included), updated with its policy's ``evaluate(agent_state, key)``
-    when it has one and the extensions' ``eval_metrics``;
-    ``after_log(agent_state, logged)`` runs on every tick after the gate.
+    metrics(agent_state, aux) are its training metrics (timestep
+    included), updated with its policy's evaluate(agent_state, key)
+    when it has one and the extensions' eval_metrics;
+    after_log(agent_state, logged) runs on every tick after the gate.
     """
 
     metrics: Callable[[Any, Any], dict]
@@ -185,26 +188,26 @@ class Evaluation:
     steps_before: Optional[Callable[[Any], Any]] = None
 
     def due(self, tick: Any) -> Optional[jax.Array]:
-        """Whether tick ``tick`` evaluates; ``None`` when none does."""
+        """Whether the given tick evaluates; None when none does."""
         if not self.every:
             return None
         if self.steps_before is None:
             return (tick + 1) % self.every == 0
-        reached = self.steps_before(tick + 1) // self.every
-        return self.steps_before(tick) // self.every < reached
+        multiples_after = self.steps_before(tick + 1) // self.every
+        return self.steps_before(tick) // self.every < multiples_after
 
     def ticks(self, ticks: np.ndarray) -> np.ndarray:
-        """:meth:`due` over a NumPy array of absolute ticks."""
+        """The due method over a NumPy array of absolute ticks."""
         due = self.due(ticks)
         return np.zeros(ticks.shape, dtype=bool) if due is None else np.asarray(due)
 
     def count(self, n_ticks: int) -> int:
-        """The most evaluations ``n_ticks`` consecutive ticks make."""
+        """The most evaluations n_ticks consecutive ticks make."""
         return -(-n_ticks // self.every) if self.every else 0
 
 
 def record(rows: dict, count: jax.Array, metrics: dict) -> tuple[dict, jax.Array]:
-    """Write ``metrics`` into row ``count`` of ``rows`` when they are an
+    """Write metrics into row number count of rows when they are an
     evaluation (their timestep is not the -1 sentinel), else nothing.
 
     Returns the rows and the count of evaluations written.
@@ -225,9 +228,9 @@ def fresh_state(
     key: Any,
     **context: Any,
 ) -> Any:
-    """A fresh run's state: ``init(init_key)`` on ``split(key)``, then the
+    """A fresh run's state: init(init_key) on split(key), then the
     extensions' initial states and one-shot pretraining on
-    ``extension_key`` (:meth:`ExtensionStack.apply_init`; ``context``: the
+    extension_key (ExtensionStack.apply_init; context: the
     pretraining's static context fields)."""
     init_key, extension_key = jax.random.split(key)
     env_args = context.get("env_args")
@@ -266,10 +269,10 @@ def with_update_metrics_slot(
 
 
 def with_horizon(agent_state: Any, env_args: Any, total_steps: int) -> Any:
-    """A state whose collector keeps the run's horizon ``total_steps``,
+    """A state whose collector keeps the run's horizon total_steps,
     which a feature reading the training progress needs
-    (:func:`ajax.controller.reads_progress`); a resumed run measures its
-    progress against its own call's."""
+    (ajax.controller.reads_progress); a resumed run measures its
+    progress against the run's horizon too (TrainLoop.continued)."""
     if env_args is None or not reads_progress(env_args):
         return agent_state
     horizon = jnp.asarray(total_steps, jnp.int32)
@@ -279,10 +282,10 @@ def with_horizon(agent_state: Any, env_args: Any, total_steps: int) -> Any:
 
 def with_obs_norm(agent_state: Any, env_args: Any = None) -> Any:
     """An agent normalising its own observations (the collector's
-    ``obs_norm_info``) with those statistics mirrored on its networks, which
+    obs_norm_info) with those statistics mirrored on its networks, which
     apply them; collection refreshes the mirror at every step, and setting
     it at init keeps the scan carry's structure fixed. An agent storing
-    normalised observations (``env_args.store_normalized_obs``) gets no
+    normalised observations (env_args.store_normalized_obs) gets no
     mirror: its networks read them as stored."""
     collector = getattr(agent_state, "collector_state", None)
     stats = None if collector is None else collector.obs_norm_info
@@ -294,8 +297,8 @@ def with_obs_norm(agent_state: Any, env_args: Any = None) -> Any:
 def seed_replay(
     agent_state: Any, data: TransitionDataset, env_args: EnvironmentConfig
 ) -> Any:
-    """``agent_state`` with ``data``'s rows in its replay, where they stay
-    (:func:`ajax.buffers.dataset.fill_replay`), and in the normalisers it
+    """agent_state with data's rows in its replay, where they stay
+    (ajax.buffers.dataset.fill_replay), and in the normalisers it
     has (count_in_normalisers)."""
     collector = agent_state.collector_state
     collector = collector.replace(
@@ -395,12 +398,12 @@ class TrainLoop:
     """One call's environment, budget, extensions and logging (compared and
     hashed by identity: the environment's parameters are arrays).
 
-    A call trains from ``start_timestep`` (a resumed run's timestep, else 0)
-    to ``end_timestep`` (``None``: the horizon); ``total_timesteps`` is the
-    run's horizon: every schedule (the extensions' ``total_steps``, the
+    A call trains from start_timestep (a resumed run's timestep, else 0)
+    to end_timestep (None: the horizon); total_timesteps is the
+    run's horizon: every schedule (the extensions' total_steps, the
     training fraction, the logging's end) runs over the whole run, so a run
     split into calls follows the schedules of one call; the call's own
-    iterations come from its :attr:`budget`.
+    iterations come from its budget.
     """
 
     env_args: EnvironmentConfig
@@ -412,9 +415,9 @@ class TrainLoop:
     log_frequency: Optional[int]
     start_timestep: int = 0
     end_timestep: Optional[int] = None
-    #: The agent's ``expert_policy``, whose actions collection stores.
+    #: The agent's expert_policy, whose actions collection stores.
     expert_policy: Any = None
-    #: A transition dataset to train on alone (:meth:`offline`).
+    #: A transition dataset to train on alone (offline).
     offline_data: Optional[TransitionDataset] = None
     #: Evaluate only in the last fifth of training
     #: (LoggingConfig.evaluate_last_fifth_only).
@@ -456,8 +459,8 @@ class TrainLoop:
         stop: Optional[StopRequest] = None,
         plans_ticks: Optional[bool] = None,
     ) -> TrainLoop:
-        """The loop of one ``make_train`` call; starts the logging worker
-        when ``logging_config`` names a backend."""
+        """The loop of one make_train call; starts the logging worker
+        when logging_config names a backend."""
         log_frequency, evaluator = None, None
         to_backends = partial(vmap_log, run_ids=run_ids)
         on_evaluation = getattr(logging_config, "on_evaluation", None)
@@ -535,7 +538,7 @@ class TrainLoop:
 
     def warn_if_partial(self, per_iteration: int, unit: str) -> None:
         """Warn when the budget is not a whole number of iterations of
-        ``per_iteration`` env steps (``unit`` names them): the iterations
+        per_iteration env steps (unit names them): the iterations
         stop at a multiple of it, not at the call's end, so the run trains
         another number of steps than asked and an evaluation due at that end
         never happens: the evaluations returned hold no column for it."""
@@ -557,7 +560,7 @@ class TrainLoop:
 
     def warn_if_inside_warmup(self, learning_starts: int) -> None:
         """Warn when the call ends before the first update, at
-        ``learning_starts`` steps collected: the run collects random steps
+        learning_starts steps collected: the run collects random steps
         and its evaluations score a policy that never trained, which a short
         test run met in silence."""
         end = self.start_timestep + self.budget
@@ -570,8 +573,8 @@ class TrainLoop:
             )
 
     def n_rollouts(self, n_steps: int, timesteps: Optional[int] = None) -> int:
-        """The iterations of :meth:`on_policy` for ``n_steps`` rollouts over
-        ``timesteps`` (``None``: the budget, warning when it is not whole
+        """The iterations of on_policy for n_steps rollouts over
+        timesteps (None: the budget, warning when it is not whole
         rollouts): the whole rollouts it holds, as purejaxrl, ppo2, CleanRL
         and purejaxql train, and one when it holds none (as UDRL and APG)."""
         per_rollout = self.env_args.n_envs * n_steps
@@ -583,13 +586,13 @@ class TrainLoop:
     @property
     def n_evaluations(self) -> int:
         """The most evaluations one call ending at its budget makes
-        (:meth:`evaluations_until`)."""
+        (evaluations_until)."""
         return self.evaluations_until(self.start_timestep + self.budget)
 
     def evaluations_until(self, timestep: int) -> int:
-        """The most evaluations one call reaching ``timestep`` makes:
-        ``ajax.log``'s gate counts each one as a log point, so the k-th of
-        the run comes at timestep ``k * log_frequency`` or later, and none
+        """The most evaluations one call reaching timestep makes:
+        ajax.log's gate counts each one as a log point, so the k-th of
+        the run comes at timestep k * log_frequency or later, and none
         comes past the horizon."""
         if not self.log or not self.log_frequency:
             return 0
@@ -664,7 +667,7 @@ class TrainLoop:
         return args
 
     def post_update(self, agent_state: Any) -> Any:
-        """:func:`apply_post_update` at the collector's timestep, then the
+        """apply_post_update at the collector's timestep, then the
         actor's copy of a shared encoder taken from the critic the update
         stepped (mirror_shared_encoder)."""
         agent_state = apply_post_update(
@@ -721,7 +724,7 @@ class TrainLoop:
         kept = agent_state.last_update_metrics
 
         # Between two updates an evaluation logs the last one's metrics, as a
-        # skipped actor step does (the owner's rule, run_actor_if): kept on
+        # skipped actor step does (as run_actor_if does): kept on
         # the state, NaN before the first update.
         def update_and_keep() -> tuple[Any, Any]:
             stepped, metrics = do_update(agent_state)
@@ -747,11 +750,11 @@ class TrainLoop:
         same rules (reached, reaches_multiple) on the same counts, the steps
         collected before the tick (before_collection: an update learning
         from its own step) or after it. The ticks then run with no gate
-        traced: on a GPU a ``lax.cond`` in a tick is a conditional node of
+        traced: on a GPU a lax.cond in a tick is a conditional node of
         its CUDA graph, about 18 µs a tick on DQN's (PERFORMANCE_REPORT.md,
         "Ticks in groups"). train runs them so where plans_ticks says (on
-        accelerators, by default). ``iteration(agent_state, index, tick,
-        planned)`` is a tick, planned the update's decision."""
+        accelerators, by default). iteration(agent_state, index, tick,
+        planned) is a tick, planned the update's decision."""
         n_envs = self.env_args.n_envs
         size = update_every // n_envs if update_every > n_envs else 1
 
@@ -783,10 +786,10 @@ class TrainLoop:
     def repeat_update(
         self, agent_state: Any, n: Any, update: Callable[[Any], tuple[Any, Any]]
     ) -> Any:
-        """``n`` times ``update`` then ``post_update``; the updates keep what
-        they log on the state. An ``n`` derived from unbatched values (the
-        tick, static hyperparameters) keeps the loop one ``while`` under the
-        seed ``vmap``; one read from the per-seed state runs it to the
+        """update then post_update, n times; the updates keep what
+        they log on the state. An n derived from unbatched values (the
+        tick, static hyperparameters) keeps the loop a single while loop
+        under the seed vmap; one read from the per-seed state runs it to the
         largest count, each seed's state frozen after its own."""
         return jax.lax.fori_loop(
             0,
@@ -808,9 +811,9 @@ class TrainLoop:
         (ajax.log.evaluate_and_log), the agent's family's agent_metrics and
         the extensions' eval metrics included; returns the state and the
         metrics (None without logging), only in the last fifth of training
-        when the logging configuration says so. An agent storing normalised observations evaluates with
-        them normalised by its running statistics, unless its own controller
-        says how it acts."""
+        when the logging configuration says so. An agent storing normalised
+        observations evaluates with them normalised by its running
+        statistics, unless its own controller says how it acts."""
         controller = make_run_controller(
             self.env_args, kwargs.get("controller"), self.extensions
         )
@@ -844,9 +847,9 @@ class TrainLoop:
         self, agent_state: Any, aux: Any, index: Any, tick: Any, evaluation: Evaluation
     ) -> tuple[Any, Optional[dict]]:
         """An agent's own evaluation and logs on the ticks
-        :meth:`Evaluation.due` picks (:func:`ajax.log.maybe_eval_and_log`,
+        Evaluation.due picks (ajax.log.maybe_eval_and_log,
         the extensions' eval metrics included); returns the state and the
-        metrics (``None`` without logging)."""
+        metrics (None without logging)."""
         logs = agent_state.n_logs
         agent_state, metrics = maybe_eval_and_log(
             agent_state,
@@ -1061,31 +1064,31 @@ class TrainLoop:
     ) -> Callable:
         """Train on one environment step per env per iteration (a tick).
 
-        Each tick collects a step (uniform actions before ``uniform_steps``,
-        by default ``learning_starts``; 0: the policy's from the first step,
-        as TQC's authors act), applies ``after_collect(agent_state,
-        transition)`` when given, then from ``learning_starts`` runs
-        ``update(agent_state, transition)`` (without a replay, from the step
+        Each tick collects a step (uniform actions before uniform_steps,
+        by default learning_starts; 0: the policy's from the first step,
+        as TQC's authors act), applies after_collect(agent_state,
+        transition) when given, then from learning_starts runs
+        update(agent_state, transition) (without a replay, from the step
         collected at learning_starts) on the ticks whose steps collected
-        reach a multiple of ``update_every`` (:func:`reaches_multiple`), then
-        evaluates the actor (:meth:`evaluate_and_log`).
-        ``expose_rollout`` keeps the step on ``agent_state.last_rollout`` as
-        a ``T = 1`` rollout. The budget is :attr:`budget` ``// n_envs`` ticks.
+        reach a multiple of update_every (reaches_multiple), then
+        evaluates the actor (evaluate_and_log).
+        expose_rollout keeps the step on agent_state.last_rollout as
+        a T = 1 rollout. The budget is budget // n_envs ticks.
 
         An agent acting, training and evaluating its own way (the module
-        docstring) supplies those steps: ``collect`` replaces the collection
-        and the arguments configuring it; ``n_updates(tick, agent_state)``
+        docstring) supplies those steps: collect replaces the collection
+        and the arguments configuring it; n_updates(tick, agent_state)
         updates (of the absolute, unbatched tick: a train ratio, a burst;
         or of the collected state: the env steps the tick took) replace the
-        ``learning_starts`` and ``update_every`` gate (:meth:`repeat_update`);
-        ``evaluation`` replaces the actor's evaluation
-        (:meth:`evaluate_every`); ``num_ticks`` the budget.
+        learning_starts and update_every gate (repeat_update);
+        evaluation replaces the actor's evaluation
+        (evaluate_every); num_ticks the budget.
 
-        ``keeps_actor_metrics``: the update keeps its actor's last metrics on
+        keeps_actor_metrics: the update keeps its actor's last metrics on
         the state (update_steps.run_actor_if), which then gets their slot.
-        ``pretrain_update``, by default ``update``, is the update the
+        pretrain_update, by default update, is the update the
         extensions' pretraining runs, before any env step.
-        With :attr:`offline_data` it trains offline instead (:meth:`offline`).
+        With offline_data it trains offline instead (offline).
         """
         collect_args = self.collect_kwargs(recurrent, **(collect_kwargs or {}))
         if self.offline_data is not None:
@@ -1223,15 +1226,15 @@ class TrainLoop:
         keeps_actor_metrics: bool = False,
         pretrain_update: Optional[Update] = None,
     ) -> Callable:
-        """Train on :attr:`offline_data` alone, with no environment step.
+        """Train on offline_data alone, with no environment step.
 
         A fresh run's replay and normalisers start from the dataset's rows
-        (:func:`seed_replay`). Each tick runs ``update(agent_state, None)``
-        on that replay, applies ``post_update`` and counts the update in the
+        (seed_replay). Each tick runs update(agent_state, None)
+        on that replay, applies post_update and counts the update in the
         collector's timestep: the schedules run over the updates, and the
-        evaluations (:meth:`evaluate_and_log`) come every ``log_frequency``
+        evaluations (evaluate_and_log) come every log_frequency
         updates and log the updates done as their timestep. The budget is
-        :attr:`budget` updates.
+        budget updates.
         """
         data = self.offline_data
         assert data is not None
@@ -1293,10 +1296,10 @@ class TrainLoop:
     def forced_reset(
         self, agent_state: Any, n_steps: int, resets_per_eval: int, num_evals: int
     ) -> Any:
-        """brax's ``num_resets_per_eval``: every env reset
-        (:func:`ajax.environments.interaction.force_reset`) every
-        ``reset_every`` updates, ``resets_per_eval`` times per evaluation
-        after the first of ``num_evals``.
+        """brax's num_resets_per_eval: every env reset
+        (ajax.environments.interaction.force_reset) every
+        reset_every updates, resets_per_eval times per evaluation
+        after the first of num_evals.
 
         Playground envs draw a fresh initial state at every episode end by
         default (build_env_from_id(fresh_reset=True)); with fresh_reset=False

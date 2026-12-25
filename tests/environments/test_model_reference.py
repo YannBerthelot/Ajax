@@ -88,8 +88,8 @@ def test_step_reference_is_deterministic_under_key():
 
 def test_characterization_step_reference_draws_the_same_sequence_from_a_key():
     """Characterization: pins the sequence one key draws, recorded from the
-    code of 2026-11-12, not checked against a spec. Catches a change to which
-    key draws which value or duration (a reordered split, a draw moved out of
+    code when the test was written, not checked against a spec. Catches a
+    change to which key draws which value or duration (a reordered split, a draw moved out of
     its step), which would change every tracking run's references while the
     shape, range and segment-length tests still pass."""
     ref = StepReference(

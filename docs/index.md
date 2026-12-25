@@ -92,6 +92,7 @@ the original.
 | [Presets](guide/training.md#presets) | the settings an agent's reference code tunes for a task: `Agent.preset(task, env_id)` |
 | [Hyperparameter sweeps](guide/training.md#hyperparameter-sweeps) | `train(sweep=...)`: several configurations, each with every seed, in one program |
 | [Expert guidance](guide/expert-guidance.md) | cloning, imitation, prior data and hand-over, from a controller in the environment's own units |
+| [Representations](guide/representations.md) | a probe that records what the networks' activations look like during training, for embedding offline |
 | [Memory](guide/memory.md) | GRU, LSTM, transformer or Mamba blocks, with R2D2-style sequence replay |
 | [Networks](guide/networks.md) | hidden layers, initialisers, CNN encoders, a shared encoder, [layers per head](guide/networks.md#layers-per-head) |
 | [The PID policy](guide/networks.md#the-pid-policy) | a PID controller as the actor, whose learned gains deploy as a plain PID |

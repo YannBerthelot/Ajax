@@ -1,7 +1,7 @@
 """Observation features: columns an agent appends to every observation.
 
-Each is an :class:`~ajax.extensions.base.Extension` implementing the
-``observe`` phase (:mod:`ajax.controller`): its columns join the
+Each is an ajax.extensions.base.Extension implementing the
+observe phase (ajax.controller): its columns join the
 observation whenever one arrives, in collection and evaluation alike, and
 are stored with it, so the actor, the critics and the replay all read them.
 """
@@ -68,8 +68,8 @@ class ExpertActionInput(Extension):
 @dataclass(frozen=True)
 class ExpertStateInput(Extension):
     """The agent's stateful expert's state before its call at the
-    observation (a PID's integrator), flattened to ``width`` columns
-    (:meth:`for_expert` reads it off the expert)."""
+    observation (a PID's integrator), flattened to width columns
+    (for_expert reads it off the expert)."""
 
     width: int = 0
     name: str = "expert_state"
@@ -77,7 +77,7 @@ class ExpertStateInput(Extension):
 
     @classmethod
     def for_expert(cls, expert: Any) -> "ExpertStateInput":
-        """The input for ``expert``'s state, as wide as it flattens."""
+        """The input for expert's state, as wide as it flattens."""
         if not hasattr(expert, "init_state"):
             raise ValueError("ExpertStateInput reads a stateful expert's state.")
         flat = flatten_expert_state(expert.init_state(1))
@@ -108,12 +108,12 @@ class PIDMemory:
 
 @dataclass(frozen=True)
 class PIDTermsInput(Extension):
-    """A PID controller's terms ``(e, I, D)`` for the tracking errors
-    ``e = obs[target_idx] - obs[current_idx]`` of the env's flat observation,
-    with sampling period ``dt`` and clamping anti-windup ``integral_limit``
-    (:mod:`ajax.environments.pid_terms` gives the discrete-time terms). Raw,
-    so gains acting on them are a PID's; a :class:`PIDPolicy` actor reads
-    them where the observation holds them (:func:`pid_terms_at`). Every
+    """A PID controller's terms (e, I, D) for the tracking errors
+    e = obs[target_idx] - obs[current_idx] of the env's flat observation,
+    with sampling period dt and clamping anti-windup integral_limit
+    (ajax.environments.pid_terms gives the discrete-time terms). Raw,
+    so gains acting on them are a PID's; a PIDPolicy actor reads
+    them where the observation holds them (pid_terms_at). Every
     episode starts afresh: no term carries over."""
 
     unsweepable: ClassVar[Mapping[str, str]] = {
@@ -182,7 +182,7 @@ def pid_terms_at(env_args: Any, n_errors: int) -> int:
 class PreviousAction(Extension):
     """The action executed just before the observation, in agent units:
     zero at an episode's first observation, a discrete action one-hot
-    (:func:`ajax.controller.previous_action_input`). Raw, since it is an
+    (ajax.controller.previous_action_input). Raw, since it is an
     action.
 
     An agent whose memory reads it acts on its own past commands, which a
@@ -222,7 +222,7 @@ class PreviousAction(Extension):
 class PreviousReward(Extension):
     """The reward the environment paid for the action executed just before
     the observation, raw: zero at an episode's first observation
-    (:func:`ajax.controller.previous_reward_input`).
+    (ajax.controller.previous_reward_input).
 
     Ni et al. (2022)'s recurrent actor and critic read it beside the
     observation and the previous action, r[0] = 0 at an episode's start
@@ -260,7 +260,7 @@ class PreviousReward(Extension):
 
 @dataclass(frozen=True)
 class TrainingProgressInput(Extension):
-    """The share of the run done (:func:`ajax.schedule.progress`), the same
+    """The share of the run done (ajax.schedule.progress), the same
     for every env: evaluation holds the collector's, as the deployed policy
     holds the value at the end of training."""
 

@@ -1,7 +1,7 @@
 """SAC's ensemble options: randomized prior critics, the ensemble's target,
 and SUNRISE's upper-confidence action choice.
 
-Contract (the ensemble-diversity study's request of 2026-12-22, from the
+Contract (the ensemble-diversity study's request, from the
 papers):
 
 - critic_prior_scale (Osband, Aslanides and Cassirer, NeurIPS 2018): each

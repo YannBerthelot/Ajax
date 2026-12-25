@@ -35,16 +35,16 @@ _SAC = {**_split(NET), **_NORM, **_REPLAY, "gamma": GAMMA, "n_envs": 1}
 _PPO = {**_split(NET), **_NORM, "n_steps": 32, "batch_size": 32, "n_epochs": 4}
 _PPO |= {"n_envs": 1}
 _Q = {"learning_rate": 1e-3, "architecture": NET, "gamma": GAMMA, "n_envs": 1}
-# APO's cells were calibrated on its defaults before its reference's (2026-11-13).
+# APO's cells were calibrated on its defaults before its reference's.
 _APO_CALIBRATED = {"num_minibatches": 0, "normalize_advantage": True, "nu": 0.1}
-# PQN's cells were calibrated at its epsilon decay and constant rate before 11-13.
+# PQN's cells were calibrated at its earlier epsilon decay and constant rate.
 _PQN_KEPT = {"epsilon_decay_frac": 0.5, "learning_rate_decay": None}
 _PQN_ROLLOUT = {"n_envs": 8, "n_steps": 16, "n_epochs": 4, "num_minibatches": 1}
-# DQN's were calibrated updating every step, its default until CleanRL's (11-13).
+# DQN's were calibrated updating every step, its default before CleanRL's.
 _DQN_CALIBRATED = {"target_update_interval": 100, "train_frequency": 1}
 _PROBE = {
     **dict.fromkeys(("TD3", "REDQ"), _SAC),
-    # SAC's cells were calibrated at its 2,000-step start, its default until 11-13.
+    # SAC's cells were calibrated at its 2,000-step start, its earlier default.
     "SAC": {**_SAC, "policy_update_start": 2_000, "alpha_update_start": 2_000},
     "ASAC": {k: v for k, v in _SAC.items() if k != "gamma"},
     "RVISAC": {k: v for k, v in _SAC.items() if k != "gamma"},

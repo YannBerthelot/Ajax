@@ -3,30 +3,30 @@ on them: to evaluate a policy and to relabel ExORL's data with a task's reward.
 
 The tasks (TASKS):
 - walker stand, walk and run, and cheetah run: dm_control's
-  (``google-deepmind/dm_control`` 1.0.48, Apache 2.0);
+  (google-deepmind/dm_control 1.0.48, Apache 2.0);
 - walker flip, and cheetah walk, walk_backward and run_backward: Touati et
-  al.'s (``facebookresearch/controllable_agent`` 5a9950b, MIT);
+  al.'s (facebookresearch/controllable_agent 5a9950b, MIT);
 - walker spin: the task TD-JEPA's code evaluates in flip's place (see
-  ``walker.spin``).
+  walker.spin).
 
 Their models, observations and rewards are copied from those sources, which
 the files cite with their licences. dm_control needs labmaze, which has no
 wheels past Python 3.12, so the tasks run on MuJoCo's own bindings.
-:class:`Simulation` steps them as dm_control's ``control.Environment`` does
-(``rl/control.py``, ``mujoco/engine.py``):
+Simulation steps them as dm_control's control.Environment does
+(rl/control.py, mujoco/engine.py):
 - a reset resets MuJoCo's data, runs a forward pass with actuation disabled,
   starts the domain's episode (random joint angles), and runs another such
-  pass (``Physics.reset_context``);
+  pass (Physics.reset_context);
 - a step writes the action to the controls, then runs the domain's physics
-  steps in dm_control's legacy order (``mj_step2``, ``mj_step`` for the rest,
-  ``mj_step1``). The positions, velocities and sensors that the reward and
+  steps in dm_control's legacy order (mj_step2, mj_step for the rest,
+  mj_step1). The positions, velocities and sensors that the reward and
   the observation read are then the new state's;
 - an episode lasts EPISODE_STEPS steps and never terminates.
 
-The Gymnasium ids ``"dmc/<domain>-<task>-v0"`` (``"gymnasium:dmc/walker-run-v0"``,
-see :mod:`ajax.environments.gymnasium`) run them. :func:`rewards_at` gives a
+The Gymnasium ids "dmc/DOMAIN-TASK-v0" ("gymnasium:dmc/walker-run-v0",
+see ajax.environments.gymnasium) run them. rewards_at gives a
 task's rewards at recorded physics states. MuJoCo comes with
-``ajax-rl[gymnasium]``.
+ajax-rl[gymnasium].
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _mujoco() -> Any:
 
 class Simulation:
     """One domain's MuJoCo model and data, reset and stepped as dm_control's
-    ``control.Environment`` resets and steps them."""
+    control.Environment resets and steps them."""
 
     def __init__(self, domain: str):
         if domain not in TASKS:
@@ -85,7 +85,7 @@ class Simulation:
         options.disableflags = flags
 
     def physics_steps(self, n: int) -> None:
-        """``n`` physics steps, leaving every position- and velocity-dependent
+        """n physics steps, leaving every position- and velocity-dependent
         quantity in sync with the new state (dm_control's legacy step)."""
         mujoco = self._mujoco
         if self.model.opt.integrator != mujoco.mjtIntegrator.mjINT_RK4:
@@ -97,14 +97,14 @@ class Simulation:
         mujoco.mj_step1(self.model, self.data)
 
     def reset(self, random: np.random.RandomState) -> None:
-        """A new episode, its random start drawn from ``random``."""
+        """A new episode, its random start drawn from the random argument."""
         self._mujoco.mj_resetData(self.model, self.data)
         self._forward_without_actuation()
         self.domain.initialize(self.model, self.data, random, self.physics_steps)
         self._forward_without_actuation()
 
     def set_state(self, state: np.ndarray) -> None:
-        """A physics state ``[qpos, qvel]``, as dm_control's ``get_state``
+        """A physics state [qpos, qvel], as dm_control's get_state
         returns it and ExORL records it, set inside a reset."""
         nq, nv = self.model.nq, self.model.nv
         if len(state) != nq + nv:
@@ -117,7 +117,8 @@ class Simulation:
         self._forward_without_actuation()
 
     def step(self, action: np.ndarray) -> None:
-        """One control step: ``action`` on the actuators for its physics steps."""
+        """One control step: the action argument on the actuators for its physics
+        steps."""
         self.data.ctrl[:] = action
         self.physics_steps(self.n_sub_steps)
 
@@ -129,9 +130,9 @@ class Simulation:
 
 
 def rewards_at(domain: str, task: str, states: np.ndarray) -> np.ndarray:
-    """``task``'s reward at each physics state of ``states [N, nq + nv]``,
-    each set inside a reset (:meth:`Simulation.set_state`), as ExORL relabels
-    its data (``denisyarats/exorl``, ``replay_buffer.py``)."""
+    """task's reward at each physics state of states [N, nq + nv],
+    each set inside a reset (Simulation.set_state), as ExORL relabels
+    its data (denisyarats/exorl, replay_buffer.py)."""
     if task not in TASKS.get(domain, ()):
         raise ValueError(f"unknown task {domain} {task}: one of {TASKS}")
     simulation = Simulation(domain)

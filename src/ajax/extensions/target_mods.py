@@ -103,7 +103,7 @@ def box_compute_state(
     last_in_box: Optional[jax.Array],
 ) -> Tuple[jax.Array, jax.Array, jax.Array]:
     """Compute box membership and entry bonus, the expert's value
-    ``V(s) = min Q_phi*(s, a_exp)`` at its action ``a_exp``.
+    V(s) = min Q_phi*(s, a_exp) at its action a_exp.
 
     Returns (in_box, entry_bonus, v_box).
     """
@@ -132,8 +132,8 @@ def box_action_override(
 
 
 def discounted(name: str, gamma: Any) -> Any:
-    """The target's discount ``gamma``, which a bootstrap bonus scales;
-    refused on an average-reward agent (ASAC, RVI-SAC, APO: ``gamma``
+    """The target's discount gamma, which a bootstrap bonus scales;
+    refused on an average-reward agent (ASAC, RVI-SAC, APO: gamma
     None), whose target has no discount and for which the bonus has no
     form."""
     if gamma is None:
@@ -436,9 +436,9 @@ class LCBGatedBootstrap(Extension):
     """LCB-gated bootstrap.
 
     Scores the policy and expert next-actions by an LCB rule and
-    soft-blends the two TD targets with ``p_expert =
-    σ((score_e - score_p)/lcb_temperature)``. ``β`` anneals over training;
-    evaluations log it (``lcb_bootstrap/beta``). The policy's next action is
+    soft-blends the two TD targets with p_expert =
+    σ((score_e - score_p)/lcb_temperature). β anneals over training;
+    evaluations log it (lcb_bootstrap/beta). The policy's next action is
     the one the agent's target scored, as IBRL's, and the two values blended
     are minima over the critics the base target took its minimum over (all
     of them, or REDQ's subset), so the blend moves the target from what it
@@ -500,15 +500,15 @@ class LCBGatedBootstrap(Extension):
         p_expert = jax.nn.sigmoid(
             (score_e - score_p) / jnp.maximum(self.lcb_temperature, 1e-6)
         )
-        # Bellman target with the LCB-gated next action. We blend the
-        # min-Q part only (entropy term stays on the policy branch since
+        # Bellman target with the LCB-gated next action. The target blends
+        # the min-Q part only (entropy term stays on the policy branch since
         # the expert is deterministic — log_prob is undefined).
         min_q_lcb = (1.0 - p_expert) * q_min_p + p_expert * q_min_e
         gap_lcb = jax.lax.stop_gradient(gamma * (1.0 - dones) * (min_q_lcb - q_min_p))
         return target + gap_lcb, {"lcb_bootstrap/p_expert": jnp.mean(p_expert)}
 
     def beta(self, timestep: Any, total_steps: int) -> jax.Array:
-        """The LCB pessimism ``β`` at ``timestep`` (:func:`lcb_beta`)."""
+        """The LCB pessimism β at timestep (lcb_beta)."""
         return lcb_beta(
             timestep, total_steps, self.lcb_beta_init, self.lcb_beta_decay_k
         )
@@ -529,13 +529,13 @@ class LCBGatedBootstrap(Extension):
 class CriticBlend(Extension):
     """Warmup-decaying blend of the Bellman target with the expert's.
 
-    ``(1-α)·y_bellman + α·y_expert`` with ``y_expert = r + γ(1-d)·V_E(s')``,
-    the one-step target on the frozen expert critic ``V_E(s') = φ*(s',
-    a_E(s'))``, so the blend stays a Bellman target (``V_E(s')`` alone has
-    no reward, discount or terminal mask). ``α`` decays linearly to 0 over
-    ``critic_warmup_frac`` of training; evaluations log it
-    (``critic_blend/expert_weight``). Requires the frozen expert critic
-    :class:`MCPretrain` fits (refused without it).
+    (1-α)·y_bellman + α·y_expert with y_expert = r + γ(1-d)·V_E(s'),
+    the one-step target on the frozen expert critic V_E(s') = φ*(s',
+    a_E(s')), so the blend stays a Bellman target (V_E(s') alone has
+    no reward, discount or terminal mask). α decays linearly to 0 over
+    critic_warmup_frac of training; evaluations log it
+    (critic_blend/expert_weight). Requires the frozen expert critic
+    MCPretrain fits (refused without it).
     """
 
     unsweepable: ClassVar[Mapping[str, str]] = {
@@ -606,8 +606,8 @@ class CriticBlend(Extension):
         return jax.lax.stop_gradient(target_new), {"critic_blend/target_gap": gap}
 
     def expert_weight(self, timestep: Any, total_steps: int) -> jax.Array:
-        """``α``: 1 at the start, falling linearly to 0 at
-        ``critic_warmup_frac`` of the run."""
+        """α: 1 at the start, falling linearly to 0 at
+        critic_warmup_frac of the run."""
         train_frac = progress(timestep, total_steps)
         return jnp.maximum(1.0 - train_frac / self.critic_warmup_frac, 0.0)
 
@@ -631,9 +631,9 @@ class CriticBlend(Extension):
 class MCVarianceCorrection(Extension):
     """Replace high-variance Bellman targets with the MC oracle.
 
-    Where the inter-critic variance exceeds ``threshold`` the Bellman
+    Where the inter-critic variance exceeds threshold the Bellman
     target is swapped for the MC-pretrained expert critic's estimate.
-    Requires :class:`MCPretrain` (refused without it).
+    Requires MCPretrain (refused without it).
     """
 
     threshold: float
@@ -752,8 +752,8 @@ class ValueBox(Extension):
         return box_action_override(env_action, expert_action, in_value_box)
 
     def threshold(self, agent_state: Any, step: Any, total_steps: int) -> jax.Array:
-        """The box's threshold at ``step``: MCPretrain's ``v_min`` rising
-        linearly to its ``v_max`` over the run."""
+        """The box's threshold at step: MCPretrain's v_min rising
+        linearly to its v_max over the run."""
         return box_compute_threshold(
             agent_state.expert_v_min,
             agent_state.expert_v_max,

@@ -153,7 +153,7 @@ CELLS: dict[str, tuple] = {  # agent: family, budget, tolerances, overrides
     "DreamerV3": ("none", 32_000, (0.074, 0.076), {}),
     "TDMPC2": ("none", 4000, (0.02, 0.02, 0.248), {"episodic": True, "horizon": 1}),
 }
-NOTES = {  # beyond choose's pick: owner decisions, rungs ruled out and why
+NOTES = {  # beyond choose's pick: decisions, rungs ruled out and why
     "SAC": "5,000 too few: twice its worst reach error, 0.332, passed 0.25",
     "PPO": "owner: at PPO's reference log-std 0, 2 of the 64 ladder seeds (1018,"
     " 2007) end the inside mean past the box's edge, 3.0 from 25,000 to 100,000"

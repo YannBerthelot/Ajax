@@ -8,7 +8,7 @@ falls as the critics disagree, and the actor and the critics read the weight::
     lambda_{t+1} = lambda_min + clip((u_t - u_max) / (u_min - u_max), 0, 1)
                    * (lambda_max - lambda_min)                           eq. 5
 
-:func:`blend`, :func:`disagreement` and :func:`adapted_weight` are those three.
+blend, disagreement and adapted_weight are those three.
 """
 
 from __future__ import annotations
@@ -96,8 +96,10 @@ class HeldWeight:
 class CHEQState:
     value_spread: jax.Array  # the bootstrapped values' interquartile range
     uncertainty: jax.Array  # the last step's mean u_t / value_spread
-    weight: jax.Array  # lambda_t tracked: a log reads no episode's first step
-    mask_key: jax.Array  # the rows' masks' (row_masks)
+    # lambda_t averaged over the envs and tracked across updates (track): the
+    # log reads this average rather than one step's weights.
+    weight: jax.Array
+    mask_key: jax.Array  # key that draws each replay row's critic mask (row_masks)
 
 
 def relative_uncertainty(
@@ -111,8 +113,9 @@ def relative_uncertainty(
 
 @dataclass(frozen=True)
 class CHEQ(Extension):
-    """The weight's column on every observation, the blend executed, the RL
-    action stored.
+    """CHEQ appends its weight lambda_t to each observation, executes the
+    blend of the expert's and the actor's actions, and stores the actor's
+    action in the replay.
 
     The agent's expert is the control prior. Each observation carries lambda_t,
     raw, so the actor and the critics read it. A row stores the RL action a_RL,

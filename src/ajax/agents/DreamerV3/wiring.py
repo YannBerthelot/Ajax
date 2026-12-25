@@ -282,7 +282,7 @@ class DreamerV3Wiring(OwnReplayAgent):
         episodes' returns, the reference's score. env_frames, rows times the
         action repeat, is the reference's x-axis: its step clock counts reset
         rows too, so it runs one row per episode above the simulator's
-        frames. Train/<metric> is each training metric's mean over the
+        frames. Train/METRIC is each training metric's mean over the
         updates since the last log.
         """
         del aux
@@ -435,8 +435,9 @@ def measure_env(env_args: EnvironmentConfig) -> EnvSpec:
     if len(obs_shape) > 2:
         raise ValueError(
             f"DreamerV3 takes vector observations (rank 1 or 2), got shape"
-            f" {tuple(obs_shape)}: image observations need the CNN encoder,"
-            " which is out of scope (docs/world_models/DESIGN.md)."
+            f" {tuple(obs_shape)}: Ajax's DreamerV3 does not encode image"
+            " observations yet (no CNN encoder). Flatten them, or use an agent"
+            " with image support (docs/algorithms/dreamerv3.md)."
         )
     if len(obs_shape) == 2 and feature_width(env_args):
         raise ValueError(

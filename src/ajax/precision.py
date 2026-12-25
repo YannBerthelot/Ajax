@@ -1,7 +1,7 @@
 """Compute precision: float32, or mixed precision with bfloat16 layers.
 
-``ActorCritic.train(precision=...)`` takes ``"float32"``, ``"bfloat16"`` or
-``"auto"``; ``None`` is the agent's default, its original code's precision
+ActorCritic.train(precision=...) takes "float32", "bfloat16" or
+"auto"; None is the agent's default, its original code's precision
 (float32 for every agent so far).
 
 Mixed precision keeps the parameters, gradients and optimiser state in
@@ -11,15 +11,20 @@ round their output to bfloat16, and flax computes normalisation statistics
 in float32. Every network returns float32, so what follows it --
 distributions, log-probabilities, losses, targets, returns, normalisers --
 stays float32. This is the policy of DreamerV3's original code
-(``danijar/dreamerv3@2411f7d``, ``dreamerv3/configs.yaml:24-25``:
-``compute_dtype: bfloat16``, ``param_dtype: float32``); every other agent's
+(danijar/dreamerv3's paper-era code, dreamerv3/configs.yaml:24-25:
+compute_dtype: bfloat16, param_dtype: float32); every other agent's
 original computes in float32, so bfloat16 changes their numbers.
+
+Which layers compute in bfloat16 depends on the agent: the shared networks'
+MLP observation encoders, PQN's and APG's hidden layers, TD-MPC2's world
+model and policy prior, and DreamerV3's whole model; heads, memory cells and
+image encoders stay float32 (docs/guide/performance.md, bfloat16 section).
 
 bfloat16 matrix products run on tensor cores from NVIDIA compute capability
 8.0 (Ampere) on, and on TPUs. Older GPUs (Turing 7.5, Pascal 6.1) and CPUs
 have no bfloat16 arithmetic: XLA computes it in float32 and converts around
 it, no faster than float32 (on an RTX 2080 Ti about equal, on a CPU slower)
-while the numbers still change. ``"auto"`` therefore gives bfloat16 only
+while the numbers still change. "auto" therefore gives bfloat16 only
 where every device of the run has bfloat16 units, and float32 elsewhere.
 """
 
@@ -38,7 +43,7 @@ PRECISIONS = ("float32", "bfloat16", "auto")
 
 
 def has_fast_bfloat16(device: Any) -> bool:
-    """Whether ``device`` multiplies bfloat16 matrices in hardware: a TPU,
+    """Whether device multiplies bfloat16 matrices in hardware: a TPU,
     or an NVIDIA GPU of compute capability 8.0 or more. A device that
     reports no capability (or another vendor's, not checked) counts as
     without."""
@@ -55,12 +60,12 @@ def has_fast_bfloat16(device: Any) -> bool:
 
 
 def resolve_precision(precision: str, devices: Optional[Sequence[Any]] = None) -> str:
-    """The compute dtype's name, ``"float32"`` or ``"bfloat16"``, for a run
-    asking for ``precision`` on ``devices`` (None: JAX's default device).
+    """The compute dtype's name, "float32" or "bfloat16", for a run
+    asking for precision on devices (None: JAX's default device).
 
-    ``"auto"`` is bfloat16 when every device has bfloat16 units
-    (:func:`has_fast_bfloat16`), so that the members of a run split over
-    devices compute alike; ``"bfloat16"`` is taken even where the hardware
+    "auto" is bfloat16 when every device has bfloat16 units
+    (has_fast_bfloat16), so that the members of a run split over
+    devices compute alike; "bfloat16" is taken even where the hardware
     emulates it, with a warning."""
     if precision not in PRECISIONS:
         raise ValueError(f"precision must be one of {PRECISIONS}, got {precision!r}")

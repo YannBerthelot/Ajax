@@ -1,6 +1,6 @@
-"""A run's figures: ``python -m ajax.representation RUN_DIRECTORY FIGURES``.
+"""A run's figures: python -m ajax.representation RUN_DIRECTORY FIGURES.
 
-Needs the ``manifolds`` extra. See docs/guide/representations.md.
+Needs the manifolds extra. See docs/guide/representations.md.
 """
 
 from __future__ import annotations
@@ -23,9 +23,21 @@ def main() -> None:
     parser.add_argument("run_directory", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, default=0, help="the seed index to embed")
-    parser.add_argument("--max-probes", type=int, default=12, help="Aligned UMAP's")
-    parser.add_argument("--max-states", type=int, default=1024, help="Aligned UMAP's")
-    parser.add_argument("--max-nodes", type=int, default=20_000, help="M-PHATE's")
+    parser.add_argument(
+        "--max-probes",
+        type=int,
+        default=12,
+        help="most probes Aligned UMAP embeds (bounds its run time)",
+    )
+    parser.add_argument(
+        "--max-states",
+        type=int,
+        default=1024,
+        help="most states per probe Aligned UMAP embeds",
+    )
+    parser.add_argument(
+        "--max-nodes", type=int, default=20_000, help="most nodes M-PHATE builds"
+    )
     parser.add_argument(
         "--observation-columns",
         type=int,
@@ -49,6 +61,9 @@ def main() -> None:
         if column < states.observations.shape[1]:
             colourings[f"Observation {column}"] = states.observations[:, column]
     for field in arguments.truth:
+        if field not in states.ground_truth:
+            available = sorted(states.ground_truth)
+            raise SystemExit(f"unknown --truth field {field!r}; available: {available}")
         colourings[field] = states.ground_truth[field]
 
     layers = run_data.layer_names(directory)

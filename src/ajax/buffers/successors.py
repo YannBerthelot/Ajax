@@ -3,27 +3,26 @@
 A row's next observation is, almost always, the observation of the row its
 env writes next: only where the two differ (an episode cut by a time limit,
 whose row keeps the final observation; a dataset's terminal row; the seam
-after a prefill) must the row keep its own. So the ring keeps ``obs`` alone
-and, per row, ``final_slot``: 0 where the next observation is the following
+after a prefill) must the row keep its own. So the ring keeps obs alone
+and, per row, final_slot: 0 where the next observation is the following
 row's, else 1 + its place in a small ring of final observations per env
-(:class:`FinalObservations`). The newest row's next observation, whose
-successor is not written yet, waits in ``pending``. Reading a row rebuilds
-its ``next_obs`` from those, the same values the row was given: batches are
-those of a replay storing ``next_obs`` whole.
+(FinalObservations). The newest row's next observation, whose
+successor is not written yet, waits in pending. Reading a row rebuilds
+its next_obs from those, the same values the row was given: batches are
+those of a replay storing next_obs whole.
 
 Which rows need their own is found when the next row is written, by
 comparing its observation with the pending one bit for bit, so every writer
 (collection, a prefill, a dataset) is served alike. The final observations
-kept per env are bounded (``final_share`` of the ring's rows): a run whose
+kept per env are bounded (final_share of the ring's rows): a run whose
 rows need more would read wrong next observations, so the replay counts it
-(``overflow``) and the train call refuses its result
-(:func:`check_final_observations`).
+(overflow) and the train call refuses its result
+(check_final_observations).
 """
 
 from __future__ import annotations
 
 import math
-import warnings
 from typing import Any, Optional
 
 import chex
@@ -34,6 +33,7 @@ from flashbax.buffers.trajectory_buffer import TrajectoryBufferState
 from flax import struct
 
 from ajax.buffers.host import host_gather, host_scatter, is_on_host
+from ajax.user_warnings import warn_user
 
 #: The ring field naming each row's final observation (0: none).
 FINAL_SLOT = "final_slot"
@@ -51,7 +51,7 @@ class FinalObservations(struct.PyTreeNode):
         owner: [n_envs, K] the slot of the row each belongs to (-1: none).
         head: [n_envs] the next position each env's ring writes.
         overflow: whether a final observation was overwritten while its row
-            was still in the replay (:func:`check_final_observations`).
+            was still in the replay (check_final_observations).
     """
 
     pending: jax.Array
@@ -73,26 +73,27 @@ class PackedPixels(struct.PyTreeNode):
     width: int = struct.field(pytree_node=False)
 
 
-#: int16's largest magnitude: clip * 10**decimals must fit it.
+#: int16's largest magnitude: clip times 10 to the power of decimals must fit it.
 INT16_MAX = 32767
 #: float16's largest finite value: a clip beyond it would store infinities.
 FLOAT16_MAX = 65504.0
 
 
 class RoundedObservations(struct.PyTreeNode):
-    """A ring keeping float observations rounded to ``decimals`` places,
+    """A ring keeping float observations rounded to a number of decimal places,
     after a clamp to [-clip, clip], as int16 fixed point (the value times
-    10**decimals): half float32's bytes, read back as float32 (Grossman and
-    Plancher, "Just Round", ICRA 2023, its SAC setting by default). decimals
+    10 to the power of decimals): half float32's bytes, read back as float32
+    (Grossman and Plancher, "Just Round", ICRA 2023, its SAC setting by
+    default). decimals
     None keeps them as float16 instead: the same bytes, a step relative to
-    the value (2**-11 of it) rather than fixed, for observations too large
+    the value (2^-11 of it) rather than fixed, for observations too large
     for int16's range at a useful step (Humanoid's contact forces, in the
     thousands). The stored values are not the env's: an exploratory option,
     which confirmatory runs leave off.
 
     Attributes:
         clipped: [dim] the values the clamp changed so far, per dimension,
-            counted on each written row's ``obs``.
+            counted on each written row's obs.
     """
 
     clipped: jax.Array
@@ -152,7 +153,7 @@ class ReplayState(TrajectoryBufferState):
 
     Attributes:
         finals: the final observations of a ring storing each observation
-            once (None: its rows keep ``next_obs`` whole).
+            once (None: its rows keep next_obs whole).
         pixels: how a ring packs boolean observations (None: as they are).
         rounded: how a ring rounds float observations (None: float32).
     """
@@ -461,9 +462,8 @@ def warn_clipped_observations(buffer_state: Any) -> None:
         return
     spec = buffer_state.rounded
     dims = {int(d): int(clipped[d]) for d in np.flatnonzero(clipped)}
-    warnings.warn(
+    warn_user(
         f"The replay clamped observation values to +-{spec.clip} before"
         f" storing them {spec.describe()}: values clamped per dimension"
-        f" {dims}. Raise replay_obs_clip, store float16, or store float32.",
-        stacklevel=2,
+        f" {dims}. Raise replay_obs_clip, store float16, or store float32."
     )

@@ -264,7 +264,8 @@ and steps its environments from Python.
   focused on bug fixes and maintenance, with documentation, high code
   coverage and type hints, and its RL Baselines3 Zoo adds tuned
   hyperparameters, pre-trained agents and training scripts ([README][sb3]).
-  Ajax is younger, with no zoo or pre-trained agents.
+  Ajax is younger, with no pre-trained agents; presets (`Agent.preset(task, env_id)`)
+  give the settings an agent's reference code tunes for a task.
 - **Your observations are dictionaries.** SB3 supports single-level `Dict`
   observation spaces ([algorithms][sb3-algos]); Ajax's networks read one
   flat vector, and flatten an image into one

@@ -70,6 +70,9 @@ class TDMPC2(TDMPC2Wiring):
     Continuous actions only. The env must be fixed-length and
     non-terminating (all DMC tasks): a termination raises ValueError after
     train, since the paper-era agent bootstraps through every episode end.
+    Pass episodic=True to train on terminating tasks, for example
+    TDMPC2.preset("MuJoCo", "mujoco:Hopper-v5", episodic=True); see
+    docs/algorithms/tdmpc2.md (deviation T10).
     Observations and rewards are the env's raw values, as in the reference.
     The replay keeps min(buffer_size, total) env steps, total being the
     run's when a train call ends; every call sizes it again, so a run
@@ -91,19 +94,30 @@ class TDMPC2(TDMPC2Wiring):
         simnorm_dim: The size of each simplex the latent is normalised over.
         num_bins: Bins of the two-hot reward and value targets.
         vmax: The largest symlog value the bins cover.
+        dropout: Dropout rate in each Q member's first layer.
         horizon: Length of the training sub-trajectories and of the plans.
         rho: Per-step decay of the loss weights along the horizon.
+        consistency_coef: Weight of the latent-consistency loss.
+        reward_coef: Weight of the reward loss.
+        value_coef: Weight of the value loss.
         learning_rate: A float or a schedule.
         enc_lr_scale: The encoder trains at learning_rate * enc_lr_scale.
+        grad_clip_norm: Global gradient-norm clip of each update.
         pi_eps: The policy prior's Adam epsilon.
         tau: The target Q-functions' update rate.
         entropy_coef: The policy prior's entropy weight.
+        log_std_min: Lower bound of the policy prior's log standard deviation.
+        log_std_max: Upper bound of the policy prior's log standard deviation.
+        batch_size: Sub-trajectories of horizon + 1 rows per update.
         buffer_size: Env steps kept in replay.
         seed_steps: Random env steps before training. None: max(1000, 5 T),
             T the episode length in agent steps.
         updates_per_step: Updates per env step after the seed phase.
         gamma: None derives it from T: clip((T/discount_denom - 1) /
             (T/discount_denom), discount_min, discount_max).
+        discount_denom: Divisor of T in the derived gamma (see gamma).
+        discount_min: Lower clip of the derived gamma.
+        discount_max: Upper clip of the derived gamma.
         iterations: MPPI iterations per plan.
         num_samples: Action sequences sampled per iteration.
         num_elites: Sequences kept per iteration.

@@ -7,7 +7,8 @@ pinned memory over PCIe, the same operations on the same values, so the
 stored rows are bitwise those of a device ring, and the device holds only
 the working set. Every op picks
 its side from the ring's own memory space, so a state restored onto the
-device still runs. DreamerV3's stored latents (``replay_on_host``) use these.
+device still runs. The replay agents' replay_on_host rings (ajax.buffers.utils)
+and DreamerV3's stored latents use these.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ def host_zeros(shape: tuple[int, ...], dtype: jnp.dtype) -> jax.Array:
 
 
 def host_gather(ring: jax.Array, rows: jax.Array) -> jax.Array:
-    """Rows ``rows`` of a host ring flattened to ``[n_envs * C, ...]``, on the
+    """The given rows of a host ring flattened to [n_envs * C, ...], on the
     device. jnp.take would build its index checks on the device, and a
     gather's operands must share one memory space."""
     flat = ring.reshape(-1, *ring.shape[2:])

@@ -157,11 +157,11 @@ def _p0b_agent(agent: str, spec: envs.Spec = CUE, kind: str = "gru", **kw: Any) 
 # had before (std 0.37 at the start, about 0.02 by 5000 steps) failures returned at
 # longer budgets and its transformer and mamba qualified at no budget of 2000-20,000.
 # The action gap reads exactly 0: it takes the 0.02 floor.
-# With Ni et al.'s networks (2026-11-13), seeds 3000-3031: SAC 32/32, REDQ 30/32,
+# With Ni et al.'s networks, seeds 3000-3031: SAC 32/32, REDQ 30/32,
 # TD3 32/32 at its 3e-4 (1e-3: 29/32 at best, two actors saturated at a bound). Its
 # ladder: 63/64 at 10,000, 58/64 at 15,000 (V after a cue-free episode drifts); its
 # tolerances kept, as choose fits that V at neither (worst error 0.10 at 10,000).
-# The first episode cut after its cue (2026-11-13) leaves a restarting agent's
+# The first episode cut after its cue leaves a restarting agent's
 # readings as they were; a carry never restarted then reads V(none | c) 0.28
 # in SAC (seeds 0-7), whose whole first episode's cue it forgot by its age.
 P0B_CELLS: dict[tuple[str, str], tuple[int, tuple[float, ...]]] = {
@@ -243,7 +243,7 @@ BUDGET = {"SAC": 1500, "REDQ": 1500, "ASAC": 1500, "TD3": 6000}
 # 3000-3031 read 32/32.
 LONGER_BUDGET = {("REDQ", "gru", 2): 6000, ("TD3", "gru", 2): 9000}
 LONGER_BUDGET[("SAC", "gru", 2)] = 6000
-# With Ni et al.'s networks (2026-11-13; certified on seeds 3000-3031): SAC's
+# With Ni et al.'s networks (certified on seeds 3000-3031): SAC's
 # and REDQ's cells read 30-32/32 at their budgets. ASAC's GRU and LSTM
 # critics spread past the 0.1 ceiling at any budget (sd about 0.06 of 2,
 # 23-29/32 at 1500 to 6000): calibrated, as the controls, below. TD3's at 3e-4

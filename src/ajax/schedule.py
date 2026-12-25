@@ -9,25 +9,25 @@ import optax
 from ajax.user_warnings import renamed_names
 
 #: A hyperparameter over training: a constant, or a function of the
-#: timestep. The timestep is traced, so a function is written with ``jnp``
-#: (``jnp.clip``, ``jnp.where``), never a Python ``if`` or ``min``.
+#: timestep. The timestep is traced, so a function is written with jnp
+#: (jnp.clip, jnp.where), never a Python if or min.
 Schedule = Union[float, Callable[[Any], Any]]
 
 
 def progress(timestep: Any, horizon: Any) -> Any:
-    """The share of a run of ``horizon`` steps (at least one) done at
-    ``timestep``, unclipped: what every schedule over training reads."""
+    """The share of a run of horizon steps (at least one) done at
+    timestep, unclipped: what every schedule over training reads."""
     return timestep / jnp.maximum(horizon, 1)
 
 
 def schedule_value_at(schedule: Schedule, timestep: Any) -> Any:
-    """``schedule``'s value at ``timestep``."""
+    """schedule's value at timestep."""
     return schedule(timestep) if callable(schedule) else schedule
 
 
 def linear(start: float, end: float, steps: float) -> Callable[[Any], Any]:
-    """From ``start`` at timestep 0 to ``end`` at ``steps`` (at least one),
-    then ``end``."""
+    """From start at timestep 0 to end at steps (at least one),
+    then end."""
     steps = max(steps, 1.0)
     return lambda timestep: start + jnp.clip(timestep / steps, 0.0, 1.0) * (end - start)
 
@@ -44,14 +44,13 @@ def warmup_cosine_schedule(
     end_value_fraction: float = 0.1,
     init_value_fraction: float = 0.0,
 ) -> Callable[[int], float]:
-    """Linear warmup to ``peak_value`` then cosine decay to ``end_value``.
+    """Linear warmup from peak_value * init_value_fraction to peak_value,
+    then cosine decay to peak_value * end_value_fraction.
 
-    An optax step schedule (``step -> learning_rate``) usable as
-    ``OptimizerConfig.learning_rate``. The warmup-cosine profile is the
-    one the in-context controller reference code trains with (Busetto et
-    al. 2024, GPT-style: 5k warmup steps, decay to ``peak / 10``).
+    An optax step schedule (step -> learning_rate) usable as
+    OptimizerConfig.learning_rate.
 
-    ``warmup_steps=0`` gives pure cosine decay from ``peak_value``.
+    warmup_steps=0 gives pure cosine decay from peak_value.
     """
     if total_steps < 1:
         raise ValueError(f"total_steps must be >= 1, got {total_steps}")

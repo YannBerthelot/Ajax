@@ -173,8 +173,9 @@ It steps in Python, so training is slower, a GPU does not help, the seeds
 train one after another, and some features refuse it. Use it when your task
 has no JAX version: building one warns that it steps in Python and names the
 closest JAX tasks. [Gymnasium environments](../guide/environments.md#gymnasium-environments)
-says what changes, and Gymnasium's MuJoCo tasks need the `gymnasium` extra
-([Installation](installation.md#extras)).
+says what changes, and Gymnasium's MuJoCo tasks stepped in Python (`"gymnasium:HalfCheetah-v5"`)
+need the `gymnasium` extra; their JAX versions (`"mujoco:HalfCheetah-v5"`)
+need `gymnasium-mjx` ([Installation](installation.md#extras)).
 
 ## Next
 

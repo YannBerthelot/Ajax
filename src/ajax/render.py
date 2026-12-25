@@ -1,9 +1,9 @@
-"""Saving an episode as an animation (``agent.render``): gymnax's drawings
+"""Saving an episode as an animation (agent.render): gymnax's drawings
 for the tasks it draws, Brax's interactive page, MuJoCo's renderer for
-MuJoCo Playground and the ``mujoco:`` tasks, a Gymnasium environment's own
-pictures, and for any other environment a ``draw`` function of the
+MuJoCo Playground and the mujoco: tasks, a Gymnasium environment's own
+pictures, and for any other environment a draw function of the
 caller's. The gymnax drawings and the GIF writer need packages Ajax does
-not require, which its ``render`` extra installs; the message says so when
+not require, which its render extra installs; the message says so when
 one is missing."""
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from ajax.environments.utils import (
 )
 from ajax.evaluate import policy_episode
 
-#: The speed of an animation drawn by a ``draw`` function, and of a
+#: The speed of an animation drawn by a draw function, and of a
 #: Gymnasium environment that names none, in frames per second.
 DEFAULT_FPS = 30.0
 
@@ -61,10 +61,10 @@ MUJOCO_FRAME = (240, 320)
 
 
 def animation_suffix(env: Any, draw: Optional[Callable] = None) -> str:
-    """The file an episode of ``env`` is saved as: ``".gif"``, or ``".html"``
+    """The file an episode of env is saved as: ".gif", or ".html"
     on Brax, whose page shows the episode in three dimensions. With
-    ``draw``, a function from a state to a picture, any env is saved as a
-    ``".gif"``. Raises for an env nothing here draws."""
+    draw, a function from a state to a picture, any env is saved as a
+    ".gif". Raises for an env nothing here draws."""
     if draw is not None or steps_in_python(env):
         return ".gif"
     if get_env_type(env) == "brax":
@@ -89,11 +89,11 @@ def render_episode(
     max_steps: Optional[int] = None,
     draw: Optional[Callable] = None,
 ) -> None:
-    """Runs one episode of a trained policy's ``parts`` on ``env_args``' env
-    (:func:`ajax.evaluate.policy_episode`) and saves it at ``path``.
-    ``draw(env_state)``, given, draws each state, one env's, as a
-    ``(height, width, 3)`` picture; else a Gymnasium env draws its own, and
-    the others are drawn as :func:`save_episode` does."""
+    """Runs one episode of a trained policy's parts on env_args' env
+    (ajax.evaluate.policy_episode) and saves it at path.
+    draw(env_state), given, draws each state, one env's, as a
+    (height, width, 3) picture; else a Gymnasium env draws its own, and
+    the others are drawn as save_episode does."""
     with _without_sound():
         _render_episode(env_args, parts, key, path, max_steps, draw)
 
@@ -164,8 +164,8 @@ def _missing(package: str, error: Exception) -> ImportError:
 def save_episode(
     env: Any, states: list, rewards: list[float], path: str, action_repeat: int = 1
 ) -> None:
-    """Saves an episode at ``path``: ``states`` are ``env``'s, each with a
-    leading axis of one env, ``rewards`` the steps' (a gymnax drawing titles
+    """Saves an episode at path: states are env's, each with a
+    leading axis of one env, rewards the steps' (a gymnax drawing titles
     each frame with the return so far)."""
     if get_env_type(env) != "brax":
         _save_gymnax(
@@ -205,7 +205,7 @@ def _save_brax(env: Any, states: list, path: str) -> None:
 
 
 def _write_gif(frames: list, path: str, seconds_per_frame: float) -> None:
-    """``frames``, ``(height, width, 3)`` pictures of 8-bit colours, as a
+    """frames, (height, width, 3) pictures of 8-bit colours, as a
     looping GIF."""
     try:
         from PIL import Image

@@ -1,4 +1,4 @@
-"""Agents import each other only along a lineage (owner, 2026-10-24): an
+"""Agents import each other only along a lineage: an
 agent imports from another only when it is a variant of that agent's
 algorithm, its PARENT, and then only the parent's EQUATIONS; plumbing and
 components agents share live in shared modules, and a shared module (any

@@ -1,20 +1,20 @@
 """Differentiable closed-loop rollouts (backpropagation through the simulator).
 
-The collectors in :mod:`ajax.environments.interaction` wrap every env step
-in ``stop_gradient``: RL agents treat the environment as a black box. This
+The collectors in ajax.environments.interaction wrap every env step
+in stop_gradient: RL agents treat the environment as a black box. This
 module is the opposite path, for *analytic policy gradient* methods that
 differentiate an objective through the dynamics themselves (Busetto et al.
 2024's in-context controller, APG/SHAC-style trainers, ...):
 
-* :func:`with_transition_gradients` configures a (possibly wrapped) gymnax
+* with_transition_gradients configures a (possibly wrapped) gymnax
   env so its transitions keep gradients. gymnax >= 1.0 detaches them by
   default and only some envs support the opt-in (Pendulum,
   MountainCarContinuous, PointRobot, Reacher, Swimmer at the time of
   writing); unsupported envs raise instead of silently training on zero
   gradients.
-* :func:`closed_loop_rollout` runs a fixed-horizon closed loop between a
-  stateful policy and the env with no ``stop_gradient`` anywhere, so
-  ``jax.grad`` of any function of the returned :class:`Rollout` flows
+* closed_loop_rollout runs a fixed-horizon closed loop between a
+  stateful policy and the env with no stop_gradient anywhere, so
+  jax.grad of any function of the returned Rollout flows
   through the policy, the environment, and the policy's carry across
   time (BPTT over the whole horizon).
 
@@ -40,17 +40,17 @@ PolicyStepFn = Callable[[Any, jax.Array, jax.Array], Tuple[jax.Array, Any]]
 
 @struct.dataclass
 class Rollout:
-    """Time-major closed-loop trajectory, leaves shaped ``(T, B, ...)``.
+    """Time-major closed-loop trajectory, leaves shaped (T, B, ...).
 
-    ``obs[t]`` is what the policy saw at step ``t``, ``action[t]`` what it
-    applied, ``reward[t]`` / ``done[t]`` / ``next_obs[t]`` the env's
-    response. ``resets[t]`` is the episode-start flag the policy was given
-    at step ``t`` (True at ``t=0`` and after a done). ``info`` is the env's
+    obs[t] is what the policy saw at step t, action[t] what it
+    applied, reward[t] / done[t] / next_obs[t] the env's
+    response. resets[t] is the episode-start flag the policy was given
+    at step t (True at t=0 and after a done). info is the env's
     per-step info dict with every leaf stacked over time (e.g. a tracking
     wrapper's desired output), for metrics that need more than the reward.
-    ``policy_action[t]`` is the policy's own action, before an
-    ``action_map`` mapped it onto the env (None without one), and
-    ``policy_observation[t]`` what an ``observe`` made of ``obs[t]`` for the
+    policy_action[t] is the policy's own action, before the
+    action_map function mapped it onto the env (None without one), and
+    policy_observation[t] what the observe function made of obs[t] for the
     policy (None without one).
     """
 
@@ -66,11 +66,11 @@ class Rollout:
 
 
 def with_transition_gradients(env: Any) -> Any:
-    """Return a copy of ``env`` whose transitions preserve gradients.
+    """Return a copy of env whose transitions preserve gradients.
 
-    Walks Ajax's ``GymnaxWrapper`` chain (wrappers keep the inner env on
-    ``_env``) so a wrapped env is re-wrapped around the gradient-enabled
-    core. Raises ``ValueError`` when the core env does not implement
+    Walks Ajax's GymnaxWrapper chain (wrappers keep the inner env on
+    _env) so a wrapped env is re-wrapped around the gradient-enabled
+    core. Raises ValueError when the core env does not implement
     differentiable transitions.
     """
     inner = getattr(env, "_env", None)
@@ -102,33 +102,33 @@ def closed_loop_rollout(
         Callable[[Any, jax.Array, jax.Array], Tuple[jax.Array, Any]]
     ] = None,
 ) -> Tuple[Rollout, Any]:
-    """Run ``horizon`` closed-loop steps with gradients flowing end to end.
+    """Run horizon closed-loop steps with gradients flowing end to end.
 
     Args:
-        policy_step: ``(carry, obs, resets) -> (action, new_carry)``. Called
-            once per step on the batch of ``B`` envs. ``resets`` is a
-            ``(B,)`` bool array marking episode starts so recurrent
+        policy_step: (carry, obs, resets) -> (action, new_carry). Called
+            once per step on the batch of B envs. resets is a
+            (B,) bool array marking episode starts so recurrent
             policies can clear their memory.
-        policy_carry: initial policy carry (any pytree, ``None`` for a
+        policy_carry: initial policy carry (any pytree, None for a
             memoryless policy).
         rng: PRNG key; split into per-env reset and step keys.
         env: gymnax env, already configured with
-            :func:`with_transition_gradients` when gradients are wanted.
-        env_params: unbatched ``EnvParams`` (broadcast to every env) or
-            batched ones from a :class:`~ajax.environments.system_class.
-            SystemClass` (one system per env, ``B`` inferred from them).
-        n_envs: number of parallel envs; required when ``env_params`` is
+            with_transition_gradients when gradients are wanted.
+        env_params: unbatched EnvParams (broadcast to every env) or
+            batched ones from ajax.environments.system_class.SystemClass (one
+            system per env, B inferred from them).
+        n_envs: number of parallel envs; required when env_params is
             unbatched, inferred (and must match) otherwise.
         action_map: maps the policy's action onto what the env receives
             (differentiable), e.g. agent units onto the env's bounds; the
-            rollout then keeps both (``action``, ``policy_action``).
-        observe: ``(carry, obs, resets) -> (policy_observation, carry)``,
-            run before ``policy_step``, which then reads its observation
+            rollout then keeps both (action, policy_action).
+        observe: (carry, obs, resets) -> (policy_observation, carry),
+            run before policy_step, which then reads its observation
             (features appended to the env's, their state in the carry); the
-            rollout keeps both (``obs``, ``policy_observation``).
+            rollout keeps both (obs, policy_observation).
 
     Returns:
-        ``(rollout, final_carry)``; ``rollout`` leaves are ``(horizon, B, ...)``.
+        (rollout, final_carry); rollout leaves are (horizon, B, ...).
     """
     if env_params_is_batched(env_params):
         batch = n_systems(env_params)

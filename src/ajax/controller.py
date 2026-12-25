@@ -3,8 +3,8 @@
 The controller is everything a policy does when it acts, the part that would
 ship with it: its features, normaliser, expert, carry, choice of action and
 action transforms.
-A step acts on an :class:`ActingState`. Collection builds it from the
-collector and the actor (:func:`acting_state`), and evaluation from its own
+A step acts on an ActingState. Collection builds it from the
+collector and the actor (acting_state), and evaluation from its own
 rollout, so the action pipelines read one state whichever runs them.
 """
 
@@ -80,15 +80,15 @@ class TransformInputs(NamedTuple):
 
 class ObserveInputs(NamedTuple):
     """What an observation feature reads, per env: the env's own observation
-    the features are for (``raw_obs``, before any normalisation), the agent's
+    the features are for (raw_obs, before any normalisation), the agent's
     tracked expert (in agent units; None without one) and the state its call
     there starts from, the collector's timestep (None in evaluation, which
-    passes its frozen ``progress``), the run's horizon (None where the
+    passes its frozen progress), the run's horizon (None where the
     collector keeps none), in evaluation the training progress it holds,
     whether the features' gradient flows back to what they read (APG's
     differentiable rollout; elsewhere they are held constant), the action
-    executed just before the observation (:func:`previous_action_input`) and
-    the reward the environment paid for it (:func:`previous_reward_input`),
+    executed just before the observation (previous_action_input) and
+    the reward the environment paid for it (previous_reward_input),
     each None unless a feature reads it."""
 
     raw_obs: jax.Array
@@ -105,9 +105,9 @@ class ObserveInputs(NamedTuple):
 @dataclass(frozen=True)
 class ObservationLayout:
     """The columns of an observation with features: the env's own
-    (``env_width``), then each feature's in ``columns`` order, ``(name,
-    width, normalised)``: the normalised ones first, then the raw ones, so
-    the normaliser's statistics cover the leading ``normalised_width``."""
+    (env_width), then each feature's in columns order, (name,
+    width, normalised): the normalised ones first, then the raw ones, so
+    the normaliser's statistics cover the leading normalised_width."""
 
     env_width: int
     columns: tuple[tuple[str, int, bool], ...] = ()
@@ -125,7 +125,7 @@ class ObservationLayout:
         return self.env_width + self.feature_width
 
     def slice(self, name: str) -> slice:
-        """The columns of the feature ``name``."""
+        """The columns of the feature name."""
         start = self.env_width
         for feature, width, _ in self.columns:
             if feature == name:
@@ -135,7 +135,7 @@ class ObservationLayout:
 
 
 def observers_of(stack: Any) -> tuple[Any, ...]:
-    """The extensions of ``stack`` that append observation features, in
+    """The extensions of stack that append observation features, in
     column order: those the normaliser covers first, then the raw ones, each
     in stack order."""
     found = [e for e in stack if "observe" in e.implemented_phases()]
@@ -147,8 +147,8 @@ def observers_of(stack: Any) -> tuple[Any, ...]:
 def observation_layout(
     env_width: int, observers: Any, env_args: Any
 ) -> ObservationLayout:
-    """The layout of an env's ``env_width`` columns followed by
-    ``observers``' (:func:`observers_of`)."""
+    """The layout of an env's env_width columns followed by
+    observers' (observers_of)."""
     return ObservationLayout(
         env_width,
         tuple(
@@ -184,7 +184,7 @@ def restart_observers(
 def feature_columns(
     inputs: ObserveInputs, observers: Any, states: tuple
 ) -> tuple[jax.Array, tuple]:
-    """``observers``' columns at the observation ``inputs`` describes, in
+    """observers' columns at the observation inputs describes, in
     column order, and their states after it."""
     columns, new_states = [], []
     for observer, state in zip(observers, states, strict=True):
@@ -197,8 +197,8 @@ def feature_columns(
 def observe_features(
     raw_obs: jax.Array, inputs: ObserveInputs, observers: Any, states: tuple
 ) -> tuple[jax.Array, tuple]:
-    """``raw_obs`` with ``observers``' columns appended, and their states
-    after this observation; without observers, ``raw_obs`` itself."""
+    """raw_obs with observers' columns appended, and their states
+    after this observation; without observers, raw_obs itself."""
     if not observers:
         return raw_obs, states
     columns, states = feature_columns(inputs, observers, states)
@@ -213,8 +213,8 @@ def memory_tracker_of(stack: Any) -> Any:
 
 
 def transforms_of(stack: Any) -> tuple[Any, ...]:
-    """The extensions of ``stack`` that transform the action (residual RL's
-    ``transform_action``, gain mode's ``actuate``)."""
+    """The extensions of stack that transform the action (residual RL's
+    transform_action, gain mode's actuate)."""
     phases = {"transform_action", "actuate"}
     return tuple(e for e in stack if e.implemented_phases().intersection(phases))
 
@@ -286,9 +286,9 @@ def warmup_expert_flags(expert_took: jax.Array, policy_actions: jax.Array) -> ja
 
 
 def executed_actions(env_args: Any, actions: jax.Array, a_expert: Any) -> jax.Array:
-    """The actions the critics score: the policy's ``actions`` through the
-    run's ``transform_action`` (residual RL), from the expert's actions
-    ``a_expert`` at the same rows; the policy's own without one. Gain mode
+    """The actions the critics score: the policy's actions through the
+    run's transform_action (residual RL), from the expert's actions
+    a_expert at the same rows; the policy's own without one. Gain mode
     stores the policy's actions, so its critics score them as they are."""
     for transform in env_args.transforms:
         if "transform_action" in transform.implemented_phases():
@@ -305,8 +305,8 @@ def read_the_residual(transforms: tuple) -> bool:
 
 
 def executed_fn(env_args: Any) -> Optional[Callable[[jax.Array, Any], jax.Array]]:
-    """``(actions, a_expert) -> actions`` the critics score, where the run has
-    a residual policy they score through (:func:`executed_actions`); None
+    """(actions, a_expert) -> actions the critics score, where the run has
+    a residual policy they score through (executed_actions); None
     otherwise, so the learner traces nothing extra."""
     if read_the_residual(env_args.transforms):
         return None
@@ -351,7 +351,7 @@ def executed_action_maps(
 
 def policy_action_dim(env_args: Any) -> int:
     """The dimension of the actions the policy chooses: gain mode's, the
-    expert's learnable gains (``env_args.policy_action_dim``), else the
+    expert's learnable gains (env_args.policy_action_dim), else the
     env's."""
     if env_args.policy_action_dim is not None:
         return env_args.policy_action_dim
@@ -360,7 +360,7 @@ def policy_action_dim(env_args: Any) -> int:
 
 def critic_action_units(env_args: Any) -> Any:
     """The critic's map of its action input to the env's units
-    (:func:`ajax.environments.utils.critic_action_units`); none under gain
+    (ajax.environments.utils.critic_action_units); none under gain
     mode, whose critics read the gains."""
     if env_args.policy_action_dim is not None:
         return None
@@ -368,15 +368,15 @@ def critic_action_units(env_args: Any) -> Any:
 
 
 def reads_progress(env_args: Any) -> bool:
-    """Whether a feature of ``env_args.observers`` reads the training
-    progress, whose horizon the collector then keeps (``max_timesteps``)."""
-    return any(getattr(e, "reads_progress", False) for e in env_args.observers)
+    """Whether a feature of env_args.observers reads the training
+    progress, whose horizon the collector then keeps (max_timesteps)."""
+    return any(e.reads_progress for e in env_args.observers)
 
 
 def reads_previous_action(observers: Any) -> bool:
-    """Whether a feature among ``observers`` reads the action executed
-    before each observation (``ObserveInputs.previous_action``)."""
-    return any(getattr(e, "reads_previous_action", False) for e in observers)
+    """Whether a feature among observers reads the action executed
+    before each observation (ObserveInputs.previous_action)."""
+    return any(e.reads_previous_action for e in observers)
 
 
 def previous_action_input(
@@ -386,12 +386,12 @@ def previous_action_input(
     env: Any,
     env_params: Any,
 ) -> Optional[jax.Array]:
-    """``ObserveInputs.previous_action``: ``action``, the action the envs
+    """ObserveInputs.previous_action: action, the action the envs
     executed, in agent units, as an observation's columns: a continuous
     action clipped to [-1, 1], as the environment and the replay take it,
     a discrete action one-hot over the env's action count. Zeros where no
-    action was executed yet (``action`` None: a reset). None, and nothing
-    computed, unless a feature among ``observers`` reads it."""
+    action was executed yet (action None: a reset). None, and nothing
+    computed, unless a feature among observers reads it."""
     if not reads_previous_action(observers):
         return None
     width = get_action_dim(env, env_params)
@@ -405,19 +405,19 @@ def previous_action_input(
 
 
 def reads_previous_reward(observers: Any) -> bool:
-    """Whether a feature among ``observers`` reads the reward paid for the
-    action executed before each observation (``ObserveInputs.previous_reward``)."""
-    return any(getattr(e, "reads_previous_reward", False) for e in observers)
+    """Whether a feature among observers reads the reward paid for the
+    action executed before each observation (ObserveInputs.previous_reward)."""
+    return any(e.reads_previous_reward for e in observers)
 
 
 def previous_reward_input(
     observers: Any, reward: Optional[jax.Array], n_envs: int
 ) -> Optional[jax.Array]:
-    """``ObserveInputs.previous_reward``: ``reward``, what the environment paid
+    """ObserveInputs.previous_reward: reward, what the environment paid
     for the action executed before the observation, as one column, raw as
     the environment pays it. Zeros where no action was executed yet
-    (``reward`` None: a reset). None, and nothing computed, unless a feature
-    among ``observers`` reads it."""
+    (reward None: a reset). None, and nothing computed, unless a feature
+    among observers reads it."""
     if not reads_previous_reward(observers):
         return None
     if reward is None:
@@ -451,13 +451,13 @@ def _observe_inputs(
 
 
 def reads_agent_expert(env_args: Any) -> bool:
-    """Whether a feature of ``env_args.observers`` reads the agent's expert."""
+    """Whether a feature of env_args.observers reads the agent's expert."""
     return any("agent_expert" in e.requires for e in env_args.observers)
 
 
 def feature_width(env_args: Any, normalised: Optional[bool] = None) -> int:
-    """The columns ``env_args.observers`` append (those the normaliser
-    covers with ``normalised`` True, the raw ones with False)."""
+    """The columns env_args.observers append (those the normaliser
+    covers with normalised True, the raw ones with False)."""
     return sum(
         e.observation_width(env_args)
         for e in env_args.observers
@@ -466,8 +466,8 @@ def feature_width(env_args: Any, normalised: Optional[bool] = None) -> int:
 
 
 def flatten_expert_state(expert_state: Any) -> Optional[jax.Array]:
-    """A stateful expert's state as one ``(n_envs, D)`` array
-    (:func:`~ajax.networks.memory.flatten_carry`): the Markov component an
+    """A stateful expert's state as one (n_envs, D) array
+    (ajax.networks.memory.flatten_carry): the Markov component an
     observation augmented with it carries (a PID's integrator). None for a
     stateless expert (no state, or an empty one)."""
     if expert_state is None or not jax.tree.leaves(expert_state):
@@ -476,8 +476,8 @@ def flatten_expert_state(expert_state: Any) -> Optional[jax.Array]:
 
 
 def call_expert(expert: Any, state: Any, obs: Optional[jax.Array]) -> tuple[Any, Any]:
-    """``(action, state)``: a stateful expert (one with ``init_state``)
-    called as ``expert(state, obs)``, a stateless one as ``expert(obs)``,
+    """(action, state): a stateful expert (one with init_state)
+    called as expert(state, obs), a stateless one as expert(obs),
     its state kept."""
     if hasattr(expert, "init_state"):
         return expert(state, obs)
@@ -488,12 +488,12 @@ def call_expert(expert: Any, state: Any, obs: Optional[jax.Array]) -> tuple[Any,
 class Controller:
     """How an agent acts beyond its actor's forward pass, which evaluation
     runs (collection still runs the agent's pipeline): its observation
-    features (``observers``, :attr:`EnvironmentConfig.observers`), the
-    observation normalised (``normalize_obs``: an agent storing its
+    features (observers, EnvironmentConfig.observers), the
+    observation normalised (normalize_obs: an agent storing its
     observations normalised, which collection stores so already; the leading
-    ``raw_columns`` stay raw), and the executed action made from the actor's
-    by ``transforms`` (:attr:`EnvironmentConfig.transforms`): residual RL's
-    ``transform_action``, or gain mode's ``actuate``, where the actor's action
+    raw_columns stay raw), and the executed action made from the actor's
+    by transforms (EnvironmentConfig.transforms): residual RL's
+    transform_action, or gain mode's actuate, where the actor's action
     sets the expert's gains and the expert acts. The default executes the
     actor's action on its observation. The expert is the caller's, in agent
     units. Hashable: a static argument."""
@@ -527,7 +527,7 @@ class Controller:
         return actuated or read_the_residual(self.transforms)
 
     def observe(self, acting: ActingState) -> jax.Array:
-        """The actor's input: ``acting``'s observation, its features
+        """The actor's input: acting's observation, its features
         included, normalised with its statistics where the agent stores its
         observations so."""
         if self.normalize_obs:
@@ -541,7 +541,7 @@ class Controller:
         expert: Any,
         expert_obs: Optional[jax.Array],
     ) -> tuple[jax.Array, Any]:
-        """The executed action from the actor's ``actions``, and the
+        """The executed action from the actor's actions, and the
         expert's state after the step: the transforms' (the expert called
         for them, its action 0 without one; gain mode's actuation steps the
         expert itself), else the actor's own. The expert is called every

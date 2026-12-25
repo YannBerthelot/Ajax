@@ -10,7 +10,7 @@ docs/guide/training.md names, per agent, the presets of its ``PRESETS`` table
 and the fields they set.
 
 Each test catches a list left behind when an agent joins or leaves a set, as
-the review of 2026-11-14 found on three pages.
+a docs review found on three pages.
 """
 
 from __future__ import annotations

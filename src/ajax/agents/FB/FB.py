@@ -11,31 +11,33 @@ F(s, a, z)^T z, so pi at sphere(z_r) is the reward's policy
 (ajax.zero_shot.infer_task_from_measure). One update on a replay batch, in
 the order of the authors' code, each line one function below::
 
-    z = sphere(N(0, I)), or with prob. p_goal sphere(B(s_perm))     sample_tasks
-    a' = clip_noise(pi(s', z))                                      bootstrap_actions
-    M- = min_k F-_k(s', a', z) B-(s'_j)^T                           compute_target_measure
+    z = sphere(N(0, I)), or with prob. p_goal sphere(B(s_perm))   sample_tasks
+    a' = clip_noise(pi(s', z))                                    bootstrap_actions
+    M- = min_k F-_k(s', a', z) B-(s'_j)^T                         compute_target_measure
     F, B <- argmin sum_k [ 1/2 mean_{i!=j} (F_k(s_i, a_i, z_i)^T B(s'_j) - g_i M-_ij)^2
                            - mean_i F_k(s_i, a_i, z_i)^T B(s'_i) ]
             + lambda (mean_{i!=j} (B(s'_i)^T B(s'_j))^2 - 2 mean_i |B(s'_i)|^2)
-                                                                    compute_measure_loss
-    pi   <- argmax min_k F_k(s, clip_noise(pi(s, z)), z)^T z         compute_actor_loss
-    F-, B- <- EMA                                                   update_targets
+                                                                  compute_measure_loss
+    pi   <- argmax min_k F_k(s, clip_noise(pi(s, z)), z)^T z      compute_actor_loss
+    F-, B- <- EMA                                                 update_targets
 
 The measure loss is the ICLR paper's Eq. 41, the sample form of its Eq. 8,
 with s' ~ rho read off the batch's other next states; the last term pushes
-E_rho[B B^T] towards the identity. The policy's loss is its Eq. 43. The actor reads F after its step and trains nothing else. FB
-trains offline only (train_offline): acting needs a task vector, which the
-replay's rewards give an evaluation.
+E_rho[B B^T] towards the identity. The policy's loss is the ICLR 2023
+paper's Eq. 43. The actor reads F after F's step and trains nothing else.
+FB trains offline only (train_offline): acting needs a task vector, which
+the replay's rewards give an evaluation.
 
-Three options, off by default, train F's members apart (Ajax's, for the
-members' disagreement as a doubt about F): share_forward_embeddings False
-gives each member a whole network of its own, ensemble_target makes each
-member regress on the members' mean or on its own target network's measure,
-and forward_prior_scale adds a fixed random prior to each member (Osband,
-Aslanides and Cassirer, NeurIPS 2018). B stays one, shared: FB is identified
-up to a rotation of its task vectors, so only members read against one B
-disagree in a common basis, as in Armengol Urpí, Vlastelica, Martius and
-Coros's ensemble of F for exploration (RLJ, RLC 2025).
+Three options, off by default and added by Ajax, train F's members apart,
+so that their disagreement measures the uncertainty about F:
+share_forward_embeddings False gives each member a whole network of its own,
+ensemble_target makes each member regress on the members' mean or on its own
+target network's measure, and forward_prior_scale adds a fixed random prior
+to each member (Osband, Aslanides and Cassirer, NeurIPS 2018). B stays one,
+shared: FB is identified up to a rotation of its task vectors, so only
+members read against one B disagree in a common basis, as in Armengol Urpí,
+Vlastelica, Martius and Coros's ensemble of F for exploration (RLJ, RLC
+2025).
 
 The networks are in networks.py; docs/algorithms/fb.md gives each default's
 source.
@@ -83,22 +85,23 @@ class FB(GradientClipping, ReplayAgent):
     equations). The defaults are the ICLR 2023 paper's (its Table 1) and
     its code's on DeepMind Control (sources in docs/algorithms/fb.md).
 
-    A trained state's networks are read with :meth:`backward`,
-    :meth:`forward` and :meth:`task_actions`, and a reward given at states with
-    :meth:`reward_vector` (its z_r, for values) and :meth:`infer_task` (its
+    A trained state's networks are read with backward,
+    forward and task_actions, and a reward given at states with
+    reward_vector (its z_r, for values) and infer_task (its
     policy's z).
 
     Args:
-        backward_architecture: B; its width is the task vectors'.
+        backward_architecture: The network B; its output width is the task
+            vectors' width.
         embedding_architecture: F's and the policy's two input embeddings,
             of the observation with the action (the policy: alone) and with
             the task vector.
-        forward_architecture: Each member of F's layers after the
-            embeddings.
+        forward_architecture: The hidden layers of each member of F, after
+            the two embeddings.
         actor_architecture: The policy's layers after the embeddings.
-        n_forward: Members of F, which share its embeddings; the target
-            measure and the policy's value take their minimum
-            (ensemble_target).
+        n_forward: Members of F. By default they share F's embeddings
+            (share_forward_embeddings) and the target measure and the
+            policy's value take the members' minimum (ensemble_target).
         share_forward_embeddings: Whether F's members share its two
             embeddings (the paper's); False gives each member a whole
             network of its own, initialised apart. B stays shared. Ajax's
@@ -384,7 +387,7 @@ class FB(GradientClipping, ReplayAgent):
         (forward_prior_scale), at observations [N, obs_dim], actions
         [N, action_dim] (the policy's scale, in [-1, 1]) and task vectors
         tasks [N, d]. F(s, a, z)^T z_r is pi_z's value for the reward of
-        z_r (:meth:`reward_vector`), counted from the next state on; the
+        z_r (reward_vector), counted from the next state on; the
         agent's own estimate is the members' minimum (their mean unless
         ensemble_target is "min")."""
         fb = agent_state.critic_state
@@ -420,7 +423,7 @@ class FB(GradientClipping, ReplayAgent):
         rewards: jax.Array,
     ) -> jax.Array:
         """The task vector [d] whose policy pi(s, z) is the reward's:
-        :meth:`reward_vector` on the sphere of radius sqrt(d)
+        reward_vector on the sphere of radius sqrt(d)
         (ajax.zero_shot.infer_task_from_measure)."""
         return infer_task_from_measure(
             self.backward(agent_state, observations), rewards
@@ -561,12 +564,7 @@ def compute_actor_loss(
 
 def update_targets(agent_state: BaseAgentState, tau: float) -> BaseAgentState:
     """F's and B's EMA targets."""
-    fb = agent_state.critic_state
-    return agent_state.replace(
-        critic_state=fb.replace(
-            target_params=optax.incremental_update(fb.params, fb.target_params, tau)
-        )
-    )
+    return update_steps.update_target_networks(agent_state, tau)
 
 
 # -- Logged metrics -----------------------------------------------------------

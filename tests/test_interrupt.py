@@ -1,6 +1,6 @@
 """train(..., checkpoint_path=...) on SIGINT and SIGTERM (ajax.interrupt).
 
-Contract (the owner's, 2026-12-14): a signal stops training at the end of
+Contract: a signal stops training at the end of
 the running piece, the evaluation due on that piece's last tick done; the
 state and the evaluations so far are saved and TrainingInterrupted raised.
 The same call made again resumes from the file and returns what the call
@@ -125,7 +125,7 @@ def test_pieces_tile_the_ticks_and_keep_the_length_chosen_once():
 
 def test_pieces_shrink_once_ticks_slow_down():
     """Catches a piece chosen while ticks were fast (an off-policy agent
-    before learning_starts) kept once updates make them slow: SAC on bob
+    before learning_starts) kept once updates make them slow: one SAC run
     trained 180 s pieces for a 30 s target, past a reboot's grace."""
     clock = TickClock(tick_seconds=1 / 64)
     stop = StopRequest(piece_seconds=1.0, clock=clock)
@@ -144,7 +144,7 @@ def test_pieces_shrink_once_ticks_slow_down():
 def test_pieces_are_timed_again_once_updates_start():
     """Catches a piece chosen from the warmup's fast ticks (before an
     off-policy agent's learning_starts) kept for the slow ticks that update:
-    SAC on bob trained one 200 s piece for a 30 s target, which a signal
+    one SAC run trained one 200 s piece for a 30 s target, which a signal
     could not stop within a reboot's grace."""
     clock = TickClock(tick_seconds=1 / 64)
     stop = StopRequest(piece_seconds=1.0, clock=clock)
@@ -173,8 +173,8 @@ def piece_taking(stop: StopRequest, clock: TickClock, ticks: int, seconds: float
 def test_a_call_resumed_after_a_save_trains_before_its_next_save():
     """Catches a save timer counting a call's compile as training. After a
     save the run goes on in a new train call, which compiles again: 250
-    packed SAC Hopper runs on bob compiled for 15 min, past checkpoint_every,
-    so each call trained one tick and saved (68 times in 19 h, 12-23)."""
+    packed SAC Hopper runs compiled for 15 min, past checkpoint_every,
+    so each call trained one tick and saved (68 times in 19 h)."""
     clock = TickClock(tick_seconds=0.0)
     stop = StopRequest(save_every=60.0, piece=4, clock=clock)
     for _call in range(2):
@@ -188,7 +188,7 @@ def test_a_call_resumed_after_a_save_trains_before_its_next_save():
 def test_a_call_resumed_after_a_save_keeps_its_piece_length():
     """Catches a new call's first piece, compiled again, timed as training:
     the compile's minutes shrank the piece to one tick (250 packed SAC
-    Hopper runs, bob, 12-23), each piece then a program call of its own."""
+    Hopper runs), each piece then a program call of its own."""
     clock = TickClock(tick_seconds=0.0)
     stop = StopRequest(piece_seconds=1.0, piece=8, clock=clock)
     stop.plan([64])
@@ -317,7 +317,7 @@ def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(
 
 def test_a_save_slower_than_the_grace_allows_warns(tmp_path, monkeypatch):
     """Catches a save too slow for a reboot's grace passing silently: the
-    owner then learns only after a reboot that the run was lost."""
+    user then learns only after a reboot that the run was lost."""
     import ajax.agents.base as base
 
     monkeypatch.setattr(base, "SLOW_SAVE_SECONDS", -1.0)  # any save is slow
@@ -335,7 +335,7 @@ def test_a_save_slower_than_the_grace_allows_warns(tmp_path, monkeypatch):
 def test_pieces_grow_back_when_they_train_well_under_their_target():
     """Catches a piece length kept although its pieces train far faster than
     the target: chosen from a slow timing, or brought by a resumed call,
-    4-tick pieces of 250 packed SAC Hopper runs (bob, 12-25) each paid a
+    4-tick pieces of 250 packed SAC Hopper runs each paid a
     piece's fixed cost, and the search trained at 0.5 steps/s a run."""
     clock = TickClock(tick_seconds=0.0)
     stop = StopRequest(piece_seconds=1.0, piece=4, clock=clock)
@@ -350,8 +350,8 @@ def test_a_piece_is_timed_by_its_training_not_its_dispatch_under_vmap():
     """Catches a piece timed by when its work was sent rather than done:
     packed runs train in a Python loop under jax.vmap, where waiting on a
     tracer returns at once, so the work of earlier pieces fell into later
-    timings and the piece length came out of noise (4 ticks for a 1 s target
-    on bob, 12-25). Once trained() returns, the piece's work is done: little
+    timings and the piece length came out of noise (4 ticks for a 1 s
+    target). Once trained() returns, the piece's work is done: little
     is left to wait for outside the vmap."""
     import time
 
@@ -412,7 +412,7 @@ def test_a_resumed_packed_call_trains_until_its_save_comes_due(
     only traced: packed runs resuming after a save trace their training
     abstractly first (kept_unbatched), and a stop that took the traced pieces
     as trained saved after the first real piece of every call (250 packed SAC
-    Hopper runs, bob, 12-25: one tick an hour, between hourly saves)."""
+    Hopper runs trained one tick an hour, between hourly saves)."""
     import ajax.agents.base as base
 
     monkeypatch.setattr(base, "StopRequest", OneSecondAPiece)

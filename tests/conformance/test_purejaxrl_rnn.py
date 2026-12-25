@@ -11,8 +11,8 @@ lacks, an encoder kept twice) leaves a parameter without its counterpart.
 PureJaxRL's parameters are read off its source, with shapes on CartPole (4 features, 2 actions):
 the file is not run (its GRUCell API predates flax 0.12, see the vendor README). A one-update
 comparison, as test_ppo2_original.py makes with ppo2, needs these to match first, and an
-environment where ppo_rnn.py runs. Recurrent PPO keeps its networks apart by default (the owner's
-call while a shared memory fails the memory probe): the check names share_encoder=True.
+environment where ppo_rnn.py runs. Recurrent PPO keeps its networks apart by default (kept
+while a shared memory fails the memory probe): the check names share_encoder=True.
 """
 
 from typing import Any

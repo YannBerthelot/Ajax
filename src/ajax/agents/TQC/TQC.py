@@ -121,8 +121,9 @@ class TQC(TQCWiring):
         self, agent_state: TQCState, context: TrainContext
     ) -> tuple[TQCState, AuxiliaryLogs]:
         """One update on a replay batch: the critics' step and the target
-        update, then the actor's and the temperature's steps, each kept from
-        its start.
+        update, then the actor's and the temperature's steps. The actor's step
+        applies only from policy_update_start on, the temperature's only from
+        alpha_update_start on.
 
         The actor step reads the critics from before their step, as the
         authors' code builds its actor loss before the critics' optimizer

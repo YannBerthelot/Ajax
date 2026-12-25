@@ -38,7 +38,7 @@ them; without PreviousAction, the replay appends the action). The action a
 loss asks about (the taken one, or one the policy samples) enters after the
 memory, at a head between the memory and the output layer, so asking about
 another action never changes the memory (Critic.query_dim), as in Ni et al.
-(2022)'s recurrent critic (twni2016/pomdp-baselines at e7c19c3,
+(2022)'s recurrent critic (twni2016/pomdp-baselines,
 policies/models/recurrent_critic.py:129-139 and 165-186).
 """
 
@@ -81,7 +81,7 @@ from ajax.user_warnings import renamed_names
 
 # ----------------------------------------------------------------------------
 # Ni et al. (2022)'s recurrent networks, which the off-policy agents with
-# memory build (twni2016/pomdp-baselines @e7c19c3; its MuJoCo POMDP configs,
+# memory build (twni2016/pomdp-baselines; its MuJoCo POMDP configs,
 # configs/pomdp/{ant,cheetah,hopper,walker}_blt/{p,v}/rnn.yml, agree on
 # every setting below). SAC and TD3 are Ni et al.'s own; REDQ, ASAC, TQC and
 # RVI-SAC have no recurrent reference and take theirs by analogy.
@@ -95,7 +95,7 @@ NI_MEMORY_WIDTH = 128
 NI_WINDOWS, NI_WINDOW_STEPS = 64, 64
 #: Each memory kind's initialisation: Ni et al.'s GRU and LSTM, every weight
 #: orthogonal over the stacked gates and zero biases (recurrent_actor.py:
-#: 67-74); Memory-RL's GPT-2 (owner, 2026-10-17); Mamba's own.
+#: 67-74); Memory-RL's GPT-2; Mamba's own.
 NI_MEMORY_INITS = {
     "gru": "stacked_orthogonal",
     "lstm": "stacked_orthogonal",
@@ -479,9 +479,8 @@ def replayed_window(agent: Any, memory: Optional[MemoryConfig]) -> Optional[int]
 
 
 # ----------------------------------------------------------------------------
-# Networks with memory, run over a replayed window: the actor's
-#
-# distribution and the critics' Q-values.
+# Networks with memory, run over a replayed window: the actor's distribution
+# and the critics' Q-values.
 # ----------------------------------------------------------------------------
 
 
@@ -985,7 +984,6 @@ def policy_and_values_on_minibatch(
 
 # ----------------------------------------------------------------------------
 # Refusals.
-#
 # ----------------------------------------------------------------------------
 
 

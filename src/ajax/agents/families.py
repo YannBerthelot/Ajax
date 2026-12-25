@@ -32,7 +32,6 @@ from __future__ import annotations
 import copy
 import dataclasses
 import inspect
-import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass
 from functools import partial, wraps
@@ -149,8 +148,6 @@ from ajax.user_warnings import warn_user
 ACTOR_CRITIC_ARGS = frozenset(
     inspect.signature(ActorCritic.__init__).parameters
 ).difference({"self"})
-#: What an agent gives BellmanPretrain: its discount, its memory flag and
-#: its family's critic step without extensions (ReplayAgent.extension_values).
 #: Why a sweep refuses a number construction builds into the optimisers
 #: (ActorCritic.unsweepable): a member would step with the agent's own.
 KEPT_IN_OPTIMISERS = (
@@ -162,7 +159,8 @@ SCHEDULE_LENGTH = (
     "the schedule clamps its length with Python's max while the program is"
     " built (ajax.schedule)."
 )
-
+#: What an agent gives BellmanPretrain: its discount, its memory flag and
+#: its family's critic step without extensions (ReplayAgent.extension_values).
 BELLMAN_CONTEXT = frozenset(
     {"gamma", "recurrent", "reward_scale", "update_target_fn", "update_value_fn"}
 )
@@ -196,8 +194,7 @@ class TrainContext:
     passed explicitly to init and update, where SB3 keeps it as attributes
     of the agent and PureJaxRL in closures inside its make_train. One agent
     then trains any number of runs, and a test calls init or update alone
-    on agent.make_context(total_timesteps) (CLAUDE.md rule 7: passed in, never
-    global).
+    on agent.make_context(total_timesteps) (passed in, never global).
     """
 
     env_args: EnvironmentConfig
@@ -276,7 +273,7 @@ class TrainContext:
             raise ValueError(
                 "torch_linear_init cannot vary in one program here: its two"
                 " initialisations name their arrays apart"
-                f" ({sorted(set(paths) ^ set(other))[:2]})."
+                f" ({sorted(set(paths).symmetric_difference(other))[:2]})."
             )
         picked = switch(flag, jax.tree.leaves(torch), jax.tree.leaves(configured))
         return jax.tree.unflatten(jax.tree.structure(configured), picked)
@@ -510,7 +507,7 @@ class ImageObservations:
         cnn_extra_obs_dim: The features after the image, read beside the
             encoder's output.
         cnn_spec: The encoder's layers (CNNSpec); None: the network the
-            environment declares for the agent (its ``reference_networks``,
+            environment declares for the agent (its reference_networks,
             as octax's games do), else the agent's own default.
     """
 
@@ -529,12 +526,12 @@ class NetworkHeads:
 
     Args:
         head_architecture: Those layers, written as an architecture is
-            (``("256", "relu")``); ``()`` reads the trunk's features
+            (("256", "relu")); () reads the trunk's features
             linearly. None: the network the environment declares for the
-            agent (``reference_networks``), else the agent's reference.
+            agent (reference_networks), else the agent's reference.
         head_kernel_init: Their kernel initializer, named as the other
-            ``*_kernel_init`` are. None: as head_architecture's default,
-            else the encoder's.
+            kernel initializer settings (the arguments ending in kernel_init)
+            are. None: as head_architecture's default, else the encoder's.
     """
 
     head_architecture: Optional[tuple[str, ...]] = None
@@ -562,9 +559,9 @@ class EncoderSharing:
     def reference_share_encoder(self) -> bool:
         """Whether the agent's reference code gives the actor and the critic
         one encoder, for the networks this agent builds. The model-free
-        references keep them apart (sfujim/TD3@34770cc TD3.py:81, :85;
-        xtma/rlpyt@e28bb20 models/pg/mujoco_ff_model.py:34-55; Ni et al.
-        2022's recurrent ones, twni2016/pomdp-baselines@e7c19c3
+        references keep them apart (sfujim/TD3 TD3.py:81, :85;
+        xtma/rlpyt models/pg/mujoco_ff_model.py:34-55; Ni et al.
+        2022's recurrent ones, twni2016/pomdp-baselines
         policies/learner.py:213); an agent whose reference shares overrides
         this, citing it."""
         return False
@@ -680,7 +677,7 @@ class PolicyUpdateStart:
 
 
 def _agents_acting_in(action_space: str) -> list[str]:
-    """The names of Ajax's agents acting in ``action_space``."""
+    """The names of Ajax's agents acting in action_space."""
     import ajax  # ajax imports this module: resolved at call time
 
     agents = [getattr(ajax, name) for name in ajax.__all__]
@@ -715,7 +712,7 @@ _Acting = TypeVar("_Acting", bound=Callable[..., Any])
 
 
 def acts_with_its_own_state(method: _Acting) -> _Acting:
-    """``method`` saying so when the state it is given was trained by another
+    """method saying so when the state it is given was trained by another
     agent or on another environment: its networks then meet inputs of
     another shape, which flax reports as a parameter of the wrong shape
     without naming the state."""
@@ -910,7 +907,7 @@ class DeclaredAgent(ActorCritic):
 
     def _use_the_reference_networks(self) -> None:
         """The network the environment declares for this agent (its
-        ``reference_networks``, ReferenceNetworks.for_agent; octax's games:
+        reference_networks, ReferenceNetworks.for_agent; octax's games:
         their authors' networks; MinAtar's: MinAtar's) over the agent's own
         reference, field by field, and the caller's cnn_spec, head_architecture and
         head_kernel_init over both. Read after the environment is built,
@@ -962,9 +959,9 @@ class DeclaredAgent(ActorCritic):
             )
 
     def __setattr__(self, name: str, value: Any) -> None:
-        # Fixed once built (owner, 2026-10-24), so what trains is what the
-        # run config logs; other attributes (network_args, a monkeypatched
-        # method) stay writable.
+        # Fixed once built, so what trains is what the run config logs;
+        # other attributes (network_args, a monkeypatched method) stay
+        # writable.
         built = getattr(self, "_built", False)
         if built and name in self.field_names():
             raise AttributeError(
@@ -981,8 +978,8 @@ class DeclaredAgent(ActorCritic):
     @classmethod
     def preset(cls, name: str, env_id: Union[str, EnvType], **overrides: Any) -> Self:
         """The agent with the settings its reference tunes for the task
-        ``name``, from its module's PRESETS table (ajax.agents.presets), the
-        ``overrides`` given winning over them. Its run config records the
+        name, from its module's PRESETS table (ajax.agents.presets), the
+        overrides given winning over them. Its run config records the
         name under "preset"."""
         table = presets_of(cls)
         if name not in table:
@@ -1114,10 +1111,10 @@ class DeclaredAgent(ActorCritic):
     def evaluate(
         self, agent_state: Any, episodes: int = 10, seed: int = 0
     ) -> jax.Array:
-        """The return of ``episodes`` fresh episodes of each member's trained
-        policy: a row per member of agent_state (train's state, or its
+        """The returns of fresh episodes (their number is episodes) of each
+        member's trained policy: a row per member of agent_state (train's state, or its
         (state, out)), a column per episode. The policy acts as
-        agent.policy does, exactly as the agent's evaluation acts; ``seed``
+        agent.policy does, exactly as the agent's evaluation acts; the argument seed
         draws the episodes' starts. On a Gymnasium environment the episodes
         step in Python, a member after another. Its mean over a row is that
         member's score::
@@ -1156,17 +1153,17 @@ class DeclaredAgent(ActorCritic):
         draw: Optional[Callable[[Any], Any]] = None,
     ) -> str:
         """Saves one fresh episode of seed seed_index's trained policy as an
-        animation at ``path``, and returns the path. The policy acts as in
-        agent.evaluate; ``seed`` draws the episode's start, and
-        ``max_steps`` cuts a long episode short. The file is a ``.gif``, or
-        an ``.html`` page on Brax (ajax.render.animation_suffix)::
+        animation at path, and returns the path. The policy acts as in
+        agent.evaluate; the argument seed draws the episode's start, and
+        max_steps cuts a long episode short. The file is a .gif, or
+        an .html page on Brax (ajax.render.animation_suffix)::
 
             state, _ = agent.train(seed=0, n_timesteps=50_000)
             agent.render(state, "cartpole.gif")
 
-        ``draw`` draws an environment Ajax has no drawing for, such as one
+        The argument draw draws an environment Ajax has no drawing for, such as one
         of your own: a function from one environment state (its own
-        fields, without a leading axis) to a ``(height, width, 3)``
+        fields, without a leading axis) to a (height, width, 3)
         picture, 8-bit or floats in [0, 1]. Given, it is what draws."""
         path = str(path)
         suffix = animation_suffix(self.env_args.env, draw)
@@ -1476,11 +1473,11 @@ class ReplayAgent(
             (restore_into's replay_rounding_change converts it).
         replay_obs_float16: The same exploratory option, storing float
             observations as float16: the same memory, with a step relative
-            to the value (2**-11 of it) instead of a fixed one, so it keeps
+            to the value (2^-11 of it) instead of a fixed one, so it keeps
             observations int16 cannot hold at a useful step (Humanoid's
             contact forces, in the thousands). Not with replay_obs_decimals.
         replay_obs_clip: The bound observations are clamped to before
-            they are stored in 16 bits (clip * 10**decimals within int16);
+            they are stored in 16 bits (clip * 10^decimals within int16);
             None: 127 when rounding, float16's largest (65504) as float16.
             The train call warns, by dimension, when it clamped any.
     """
@@ -1559,8 +1556,8 @@ class ReplayAgent(
         return online
 
     def without_actor_steps(self) -> Any:
-        """The agent as a tick's gradient steps before its last update it
-        under gradient_steps_repeat "critic": policy_update_due and
+        """The agent as it runs the gradient steps of a tick before the
+        last one under gradient_steps_repeat "critic": policy_update_due and
         temperature_update_due are the Python False, so its update steps
         the critics alone and keeps no actor step (one computed for the
         temperature, as SAC's, is dropped). A copy, as before_env_steps's."""
@@ -1635,12 +1632,11 @@ class ReplayAgent(
             )
         self._refuse_unrecorded_behaviour()
         if share == "auto" and self.final_share() and self.time_limit() is None:
-            warnings.warn(
+            warn_user(
                 "This environment declares no time limit, so its replay keeps"
                 f" final observations for {UNKNOWN_LIMIT_SHARE} of its rows, a"
                 " heuristic. Set replay_final_share to 1 / its time limit in"
-                " agent steps, or None to store each row's next_obs.",
-                stacklevel=2,
+                " agent steps, or None to store each row's next_obs."
             )
         self.buffer = self.make_replay_buffer()
 
@@ -1892,8 +1888,7 @@ class ReplayAgent(
         ) -> tuple[Any, Any, dict]:
             # BellmanPretrain's call (pretrain_critic_bellman). The step reads
             # the agent's own gamma and reward scale, with no extension, no
-            # residual policy (executed None) and a horizon of 1, as SAC's
-            # update_value_functions was called before B4.
+            # residual policy (executed None) and a horizon of 1.
             del gamma, reward_scale
             context = TrainContext(
                 **configs,
@@ -1922,10 +1917,10 @@ class RecurrentReplayAgent(ReplayAgent):
     NI_LAYOUT, NI_MEMORY_WIDTH, NI_MEMORY_INITS, ni_initialisation, which
     the agent's actor_critic_args takes). They read the previous action and
     the previous reward, so a run with memory observes both: PreviousAction
-    and PreviousReward join its extensions where it has none of them (owner,
-    2026-11-13: on by default, as Ni et al.'s networks read them). The
-    family names neither: reference_features and reference_layout do, and a
-    subclass overrides the two together.
+    and PreviousReward join its extensions where it has none of them (on by
+    default, as Ni et al.'s networks read them). The family names neither:
+    reference_features and reference_layout do, and a subclass overrides
+    the two together.
 
     Its batch_size counts rows without memory, windows with it; None is
     256 rows (each agent's reference's) or Ni et al.'s 64 windows. The
@@ -2230,9 +2225,9 @@ class OnPolicyAgent(
 class OwnIterationAgent(DeclaredAgent):
     """An agent whose iteration is its own (TrainLoop.train): it acts and
     learns its way, then the loop evaluates on its cadence, logs and
-    resumes. UDRL collects a segment and fits its replay of segments
-    (Schmidhuber, 2019); APG takes a gradient step through a differentiable
-    rollout.
+    resumes. UDRL collects n_steps per env and fits its replay of the best
+    whole episodes (Srivastava et al., 2019); APG takes a gradient step
+    through a differentiable rollout.
 
     An agent writes init, iterate (applying the extensions' post_update
     where its order puts it), report (the training metrics an evaluation
@@ -2544,9 +2539,11 @@ class OwnReplayAgent(DeclaredAgent):
         **kwargs: Any,
     ) -> tuple[Any, Any]:
         """ActorCritic.train, then check_run at the tick the call ended at:
-        a run this agent's mode cannot learn is refused once trained (T10).
-        ActorCritic.train does not check, so a caller can still read what
-        such a run learned, as the TD-MPC2 chain probe does."""
+        a run this agent's mode cannot learn is refused once trained (for
+        TD-MPC2, a paper-era run whose env terminated, or an episodic run
+        that never updated). ActorCritic.train does not check, so a caller
+        can still read what such a run learned, as
+        tests/probing/world_models/test_tdmpc2_chain.py does."""
         state, out = super().train(
             seed=seed,
             n_timesteps=n_timesteps,

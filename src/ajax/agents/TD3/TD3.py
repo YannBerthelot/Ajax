@@ -293,12 +293,13 @@ def compute_td3_td_target(
     carries: Optional[RecurrentCarries] = None,
     map_next_actions: Callable[[jax.Array], jax.Array] = leave_unchanged,
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
-    """y = scale r + gamma (1 - d) min_i Q_target_i(s', a') with a' =
-    clip(mu_target(s') + clip(N(0, sigma), -c, c), -1, 1), the share of the
-    noise samples the clip to [-c, c] changed, those smoothed next
-    actions, as the critics score them (map_next_actions: a residual
-    policy's executed ones, from the expert's stored next actions), and the
-    value bootstrapped, min_i Q_target_i(s', a')."""
+    """y = scale r + gamma (1 - d) min_i Q_target_i(s', a'), with
+    a' = clip(mu_target(s') + clip(N(0, sigma), -c, c), -1, 1).
+
+    Returns: the target; the fraction of noise samples the clip to [-c, c]
+    changed; the next actions the critics scored (map_next_actions: a
+    residual policy's executed ones, from the expert's stored next actions);
+    the bootstrapped value min_i Q_target_i(s', a')."""
     rewards = rewards * reward_scale
     # A target actor sharing the critic's encoder reads the target critic's,
     # its lagged copy, as targets read only target networks.

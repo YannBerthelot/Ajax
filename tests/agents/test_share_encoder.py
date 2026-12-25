@@ -1,6 +1,6 @@
 """An actor and a critic sharing one encoder (``share_encoder``).
 
-Contract (from the owner's request, 2026-11-13, and ppo2 @ea25b9e, whose
+Contract (from the shared-encoder request and ppo2 @ea25b9e, whose
 shared network is one torso under two heads trained by one step down the
 summed loss, ppo2/model.py:75-107, common/policies.py:155-157):
 
@@ -13,7 +13,7 @@ summed loss, ppo2/model.py:75-107, common/policies.py:155-157):
   cloning pretraining, which trains the encoder through the actor;
 - ``None`` is the agent's reference: for PPO one encoder with images
   (ppo2's Atari defaults), separate MLPs (ppo2's MuJoCo setting,
-  defaults.py:12) and, by the owner's choice, separate memories; separate
+  defaults.py:12) and, by design, separate memories; separate
   MLPs for APO (rlpyt's MujocoFfModel);
 - the networks it cannot build are refused.
 """
@@ -292,9 +292,9 @@ def test_a_shared_encoder_state_restores_from_its_checkpoint(tmp_path):
 )
 def test_ppo_follows_its_reference_per_network(network, shared):
     """ppo2 shares its network with images (Atari defaults, defaults.py:15-21)
-    and copies MLPs on MuJoCo; the owner chose the copy for every MLP, and
+    and copies MLPs on MuJoCo; the copy was chosen for every MLP, and
     separate networks with memory until Ajax has PureJaxRL's per-head layers
-    after it (2026-11-13)."""
+    after it."""
     agent = PPO(**{"env_id": "CartPole-v1", **SMALL, **network})
     assert agent.network_args.share_encoder == shared
     assert not PPO(
@@ -321,7 +321,7 @@ def test_one_encoder_needs_one_architecture():
 
 
 # -- Q-critic agents (SAC-AE's and DrQ's rule) ------------------------------
-# Contract (owner, 2026-11-13; SAC-AE, DrQ and SB3's share_features_extractor):
+# Contract (SAC-AE, DrQ and SB3's share_features_extractor):
 # the critic's loss trains the shared encoder and the actor reads it detached,
 # as the critic step just left it; the action joins after the encoder; a target
 # actor reads the target critic's encoder; every reference keeps its networks
@@ -475,7 +475,7 @@ def test_iqls_state_value_keeps_its_own_encoder():
 
 
 # -- A memory shared with a Q-critic ------------------------------------------
-# Contract (owner, 2026-11-13; Ni et al. 2022's shared RNN, twni2016/
+# Contract (Ni et al. 2022's shared RNN, twni2016/
 # pomdp-baselines @e7c19c3 policies/models/policy_rnn_shared.py): one memory,
 # the critic's, reads the observation and the previous action, which the
 # PreviousAction feature puts in the observation for both networks; the
@@ -521,8 +521,8 @@ def _recurrent_policy_mean(state: Any) -> np.ndarray:
 
 
 def test_a_shared_memory_with_a_q_critic_reads_the_previous_action_by_default():
-    """A run with memory adds the previous action its networks read (owner,
-    2026-11-13), so a shared memory with a Q-critic always has it."""
+    """A run with memory adds the previous action its networks read, so a shared
+    memory with a Q-critic always has it."""
     agent = _q_agent("SAC", **{**SHARED_MEMORY, "extensions": ()})
 
     assert any(isinstance(e, PreviousAction) for e in agent.extensions)

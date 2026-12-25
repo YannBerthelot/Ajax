@@ -57,16 +57,16 @@ def collect_experience_from_expert_policy(
     termination. Returns and episodes (record, MCPretrain, CloningPretrain)
     need the final one.
 
-    Stateful experts (those with an ``init_state`` attribute, e.g. PID) are
-    called as ``expert_policy(state, obs) -> (action, new_state)`` and the
+    Stateful experts (those with an init_state attribute, e.g. PID) are
+    called as expert_policy(state, obs) -> (action, new_state) and the
     state is reset on episode termination so the integrator restarts each
-    episode. Stateless experts are called as ``expert_policy(obs) -> action``.
-    The expert speaks env units (:class:`ExpertInAgentUnits` reads it in
+    episode. Stateless experts are called as expert_policy(obs) -> action.
+    The expert speaks env units (ExpertInAgentUnits reads it in
     agent units, as the transitions store it) and its action is mapped back
     onto the env's bounds to step it.
 
     The observations are the live collector's, their features
-    (``env_args.observers``) included: the data comes before training, so a
+    (env_args.observers) included: the data comes before training, so a
     feature reading the training progress holds 0.
     """
     expert_policy = ExpertInAgentUnits.wrap(
@@ -147,7 +147,7 @@ def collect_experience_from_expert_policy(
         ended = jnp.logical_or(terminated, truncated)
         # Reset expert state on episode end so the integrator restarts
         # at the start of the next episode (autoreset has already produced
-        # a fresh first obs in `obsv`).
+        # a fresh first obs in obsv).
         if expert_is_stateful:
             new_expert_state = tree_where_reset(
                 ended, expert_policy.init_state(env_args.n_envs), new_expert_state

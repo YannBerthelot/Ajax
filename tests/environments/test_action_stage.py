@@ -304,7 +304,7 @@ def _collection_program(name: str, monkeypatch: pytest.MonkeyPatch) -> str:
 def test_collection_traces_the_same_program_with_and_without_the_stage(
     name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Owner 10-17: wiring a stage no extension acts in leaves each agent's
+    """Wiring a stage no extension acts in leaves each agent's
     program as it was, to the jaxpr text."""
     with_stage = _collection_program(name, monkeypatch)
     monkeypatch.setattr(

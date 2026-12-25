@@ -1,13 +1,14 @@
 """Stopping a training run on SIGINT or SIGTERM, between two compiled
-pieces of its ticks, so that ``train(..., checkpoint_path=path)`` saves it
+pieces of its ticks, so that train(..., checkpoint_path=path) saves it
 and a later call resumes it (docs/guide/checkpoints.md).
 
 A signal only sets a flag; the training loop, a Python loop over jitted
-chunks (:func:`ajax.perf_utils.build_chunked_train`), reads it after each
+chunks (ajax.perf_utils.build_chunked_train), reads it after each
 piece. Pieces are cut inside the chunks, the ticks between two evaluations,
-to about :data:`PIECE_SECONDS` of training each, so that a stop and its
-save fit a reboot's grace (about 90 s on bob); the evaluations stay on
-their ticks. A second signal stops at once, as it would without Ajax.
+to about PIECE_SECONDS of training each, so that a stop and its
+save fit a reboot's grace (systemd waits 90 s by default); the evaluations
+stay on their ticks. A second signal stops at once, as it would without
+Ajax.
 """
 
 from __future__ import annotations
@@ -24,21 +25,21 @@ import numpy as np
 
 #: The training time a piece aims at: a stop waits for the running piece.
 #: The finest that costs under about 2% of training time against 30 s
-#: pieces, measured on bob's CPU (PPO CartPole, SAC Pendulum, 12-14/16):
-#: 1 s pieces cost 1.2% and 0.5%, 0.2 s ones 4.1% and 3.6%.
+#: pieces (docs/developer/performance.md gives the measurements).
 PIECE_SECONDS = 1.0
 #: The ticks of a piece before its ticks are timed (the first runs compile).
 PROBE_TICKS = 16
 #: train's checkpoint_every by default: the training time between saves.
 SAVE_SECONDS = 900.0
-#: A save slower than this warns: half a reboot's grace (about 90 s on bob).
-#: Measured on bob, 12-14: 4 GB save in 0.9 s, 2.1 s with fsync.
+#: A save slower than this warns: half a reboot's grace (systemd waits 90 s
+#: by default), far above the time a large state takes to save
+#: (docs/developer/performance.md gives a measurement).
 SLOW_SAVE_SECONDS = 45.0
 
 
 class TrainingInterrupted(KeyboardInterrupt):
-    """Raised by ``train(..., checkpoint_path=path)`` once a signal stopped it
-    and its state is saved at ``path``: the same call resumes it. A
+    """Raised by train(..., checkpoint_path=path) once a signal stopped it
+    and its state is saved at path: the same call resumes it. A
     KeyboardInterrupt, so a script stops instead of taking the half run for
     its result."""
 
@@ -50,15 +51,16 @@ class TrainingInterrupted(KeyboardInterrupt):
 class StopRequest:
     """When a training loop stops, and the pieces it trains in.
 
-    The loop stops after a piece once a signal came (``signum``) or once
-    ``save_every`` seconds of training passed since the last save
-    (:meth:`saved`), counted from the end of the call's first piece: each
+    The loop stops after a piece once a signal came (signum) or once
+    save_every seconds of training passed since the last save
+    (saved), counted from the end of the call's first piece: each
     call compiles anew, for minutes when many runs are packed, and a timer
-    counting that compile would save after every piece. ``stopped_at`` is then the last tick trained (None: it
-    trained the whole call). ``piece`` is the piece length in ticks: chosen
-    once, then kept, by the resumed calls too (stored with the state), so
-    every piece of a chunk of the usual length is one program; chosen again
-    only when a piece trains in over twice its target or under a quarter."""
+    counting that compile would save after every piece. stopped_at is then the
+    last tick trained (None: it trained the whole call). piece is the piece
+    length in ticks: chosen once, then kept, by the resumed calls too (stored
+    with the state), so every piece of a chunk of the usual length is one
+    program; chosen again only when a piece trains in over twice its target or
+    under a quarter."""
 
     def __init__(
         self,
@@ -81,17 +83,17 @@ class StopRequest:
         self._first = 0
 
     def plan(self, chunks: list[int], first: int = 0) -> None:
-        """The call's chunk lengths, from tick ``first``: the piece divides
+        """The call's chunk lengths, from tick first: the piece divides
         the usual one."""
         self._spacing = max(set(chunks), key=chunks.count) if chunks else None
         self._first = first
         self._compiled = set()  # a new call: its programs compile again
 
     def pieces(self, first: int, last: int) -> Iterator[tuple[int, int]]:
-        """Ticks ``first`` to ``last`` as consecutive ``(begin, end)`` pieces:
-        :data:`PROBE_TICKS` ticks until a piece of a length already compiled
-        is timed, then pieces of :attr:`piece` ticks, the last shorter;
-        timed again from :attr:`updates_from` on, the warmup's ticks being
+        """Ticks first to last as consecutive (begin, end) pieces:
+        PROBE_TICKS ticks until a piece of a length already compiled
+        is timed, then pieces of piece ticks, the last shorter;
+        timed again from updates_from on, the warmup's ticks being
         faster."""
         updates = self._first + self.updates_from
         begin = first
@@ -122,7 +124,7 @@ class StopRequest:
         self._started = self.clock()
 
     def trained(self, state: Any, length: int) -> bool:
-        """Wait for the piece of ``length`` ticks begun last to train, time
+        """Wait for the piece of length ticks begun last to train, time
         it (the first run of a length compiles: untimed), and whether to stop
         after it."""
         jax.block_until_ready(_wrapped_arrays(state))
@@ -132,8 +134,8 @@ class StopRequest:
         # the faster ticks would outlast the grace. And when a piece of the
         # usual length trains in under a quarter of it: a length chosen from
         # a slow timing, or brought by a resumed call, would keep paying each
-        # piece's fixed cost (250 packed SAC Hopper runs, bob, 12-25: 4-tick
-        # pieces for a 1 s target, 0.5 steps/s a run).
+        # piece's fixed cost: 250 SAC Hopper runs packed in one process kept
+        # 4-tick pieces for a 1 s target and trained at 0.5 steps/s a run.
         if length in self._compiled:
             chosen = self._choose(took / length)
             if self.piece is None:
@@ -155,7 +157,7 @@ class StopRequest:
 
 
 def _wrapped_arrays(state: Any) -> Any:
-    """``state`` with each vmap tracer replaced by the array it wraps. Packed
+    """state with each vmap tracer replaced by the array it wraps. Packed
     runs train in a Python loop under jax.vmap, where block_until_ready on a
     tracer returns at once: a piece was timed by its dispatch, and the work
     of the pieces before it fell into a later piece's timing."""
@@ -170,7 +172,7 @@ def _wrapped_arrays(state: Any) -> Any:
 
 @contextlib.contextmanager
 def stop_on_signals(request: StopRequest) -> Iterator[StopRequest]:
-    """SIGINT and SIGTERM set ``request.signum``; a second one restores the
+    """SIGINT and SIGTERM set request.signum; a second one restores the
     handlers there were and delivers itself to them, stopping at once. Those
     handlers come back on leaving. Outside the main thread, where Python
     takes no handler, nothing is installed."""
@@ -200,9 +202,9 @@ def stop_on_signals(request: StopRequest) -> Iterator[StopRequest]:
 
 
 def joined_evaluations(saved: Any, new: Any) -> Any:
-    """The evaluations of an interrupted call (``saved``, a row per member
+    """The evaluations of an interrupted call (saved, a row per member
     and a column per evaluation, its last columns unfilled) followed by those
-    of the call resuming it (``new``), in ``saved``'s columns: the
+    of the call resuming it (new), in saved's columns: the
     evaluations of the call had it not stopped."""
     if saved is None or new is None:
         return new

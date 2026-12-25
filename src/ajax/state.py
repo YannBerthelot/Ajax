@@ -95,12 +95,12 @@ class Transition(Replaceable):
 
 def zeros_like_abstract_pytree(abstract_tree: Any) -> Any:
     """Allocate a concrete zero-filled pytree mirroring the per-leaf
-    shape/dtype of an abstract pytree (as returned by ``jax.eval_shape``).
+    shape/dtype of an abstract pytree (as returned by jax.eval_shape).
 
     Used by the on-policy agents (PPO / PQN / APO / AVG) to pre-allocate
-    the ``last_rollout`` placeholder on :class:`BaseAgentState` so the
+    the last_rollout placeholder on BaseAgentState so the
     JIT-traced scan body sees a stable pytree carry from iteration zero
-    — see :attr:`BaseAgentState.last_rollout`.
+    — see BaseAgentState.last_rollout.
     """
     return jax.tree_util.tree_map(
         lambda leaf: jnp.zeros(leaf.shape, dtype=leaf.dtype),
@@ -115,10 +115,10 @@ class EnvironmentConfig(Replaceable):
     n_envs: int
     continuous: bool
     # Simulator steps per agent step (brax / playground EpisodeWrapper, see
-    # ``ajax.environments.create``). Static: it fixes shapes and schedules
+    # ajax.environments.create). Static: it fixes shapes and schedules
     # (episode length in agent steps), never a traced value.
     action_repeat: int = struct.field(pytree_node=False, default=1)
-    # The agent normalises the observations itself (``normalize_observations``):
+    # The agent normalises the observations itself (normalize_observations):
     # the env passes them raw and the collector keeps running statistics
     # (CollectorState.obs_norm_info). A replay agent's networks apply the
     # current ones to raw observations (ajax.environments.obs_norm).
@@ -234,7 +234,7 @@ class CollectorState(Replaceable):
     @property
     def env_state(self) -> EnvStateType:
         """The environment's own state, what it is stepped and reset with;
-        the training fraction is the collector's (``train_time_fraction``)."""
+        the training fraction is the collector's (train_time_fraction)."""
         return self._env_state
 
 
@@ -244,15 +244,15 @@ class LoadedTrainState(TrainState):
     recurrent: bool = False
     target_params: Optional[flax.core.FrozenDict] = None
     # Read-only mirror of CollectorState.obs_norm_info, synced after every
-    # online collection step. ``get_pi`` / ``predict_value`` read this and
+    # online collection step. get_pi / predict_value read this and
     # normalise obs before the forward pass, so downstream callers stay
     # unchanged. None disables normalisation. Critic networks slice the
     # obs portion of the (obs, action) input before normalising — the
     # action portion stays raw.
     obs_norm_info: Optional[NormalizationInfo] = None
-    # The affine map ``offset + scale * a`` a critic applies to the agent's
+    # The affine map offset + scale * a that a critic applies to the agent's
     # [-1, 1] actions before reading them (recurrent.q_values), as static
-    # ``(offsets, scales)`` tuples. An original that acts in the env's units
+    # (offsets, scales) tuples. An original that acts in the env's units
     # (sfujim/TD3's max_action * tanh) trains its critic on those, and Adam's
     # steps on the action inputs depend on the scale. None: [-1, 1] as is.
     action_units: Optional[tuple] = struct.field(pytree_node=False, default=None)
@@ -268,15 +268,15 @@ class LoadedTrainState(TrainState):
     # static (start, stop) ranges. A replayed window starting from a zero
     # memory zeroes them at its first row, which then reads as an episode's
     # first, as Ni et al.'s windows start with a[0] = r[0] = 0
-    # (pomdp-baselines e7c19c3, policy_rnn.py:247-257).
+    # (pomdp-baselines, policy_rnn.py:247-257).
     previous_step_columns: tuple = struct.field(pytree_node=False, default=())
     # The network's running statistics (its BatchRenorm layers'
-    # ``batch_stats`` collection), apart from the trained ``params``: the
+    # batch_stats collection), apart from the trained params: the
     # optimiser never steps them. None for a network without any.
     batch_stats: Optional[flax.core.FrozenDict] = None
     # An actor's copy of the encoder it shares with the critic
-    # (NetworkConfig.share_encoder): the critic's ``encoder`` and
-    # ``memory_cell`` parameters, which the critic's optimiser steps and the
+    # (NetworkConfig.share_encoder): the critic's encoder and
+    # memory_cell parameters, which the critic's optimiser steps and the
     # training loop copies here after every update (mirror_shared_encoder),
     # so that acting reads the network as the critic left it. None for a
     # network with its own encoder.
@@ -306,12 +306,12 @@ class LoadedTrainState(TrainState):
         return instance.replace(hidden_state=hidden_state, recurrent=recurrent)
 
     def apply(self, params, *args, **kwargs):
-        """The network at ``params``, reading its running statistics and its
+        """The network at params, reading its running statistics and its
         shared encoder."""
         return self.apply_fn(network_variables(self, params), *args, **kwargs)
 
     def apply_train(self, params, *args, **kwargs):
-        """The network in training at ``params``: ``(out, batch_stats)``,
+        """The network in training at params: (out, batch_stats),
         its running statistics after this pass (None without any)."""
         if self.batch_stats is None:
             return self.apply_fn(network_variables(self, params), *args, **kwargs), None
@@ -323,10 +323,10 @@ class LoadedTrainState(TrainState):
 
 
 def network_variables(train_state: Any, params: Any) -> Any:
-    """The variables a forward pass at ``params`` reads: ``params``, the
+    """The variables a forward pass at params reads: params, the
     encoder the network shares with another, if it does
-    (:attr:`LoadedTrainState.shared_params`), and the train state's running
-    statistics, if it has any (:attr:`LoadedTrainState.batch_stats`)."""
+    (LoadedTrainState.shared_params), and the train state's running
+    statistics, if it has any (LoadedTrainState.batch_stats)."""
     shared_params = getattr(train_state, "shared_params", None)
     if shared_params is not None:
         params = {**params, "params": {**shared_params, **params["params"]}}
@@ -346,18 +346,18 @@ class BaseAgentState(Replaceable):
     critic_state: LoadedTrainState
     collector_state: CollectorState
     # The evaluations' key, never advanced: each evaluation folds in its
-    # training phase and timestep (``ajax.log.evaluation_keys``), so each
+    # training phase and timestep (ajax.log.evaluation_keys), so each
     # draws fresh initial states. Inits split it from the run's key apart
-    # from ``rng``, so no evaluation draw repeats a training one, and last,
+    # from rng, so no evaluation draw repeats a training one, and last,
     # so the training keys are those of the split without it (threefry is
-    # partitionable: ``split(k, n + 1)[:n] == split(k, n)``).
+    # partitionable: split(k, n + 1)[:n] == split(k, n)).
     eval_rng: jax.Array
     n_updates: Union[int, jax.Array] = 0
     n_logs: Union[int, jax.Array] = 0
     index: Optional[int] = None
     # Per-extension pytree state (one entry per Extension in the agent's
-    # ExtensionStack; `()` -> no extensions / all stateless). See
-    # `ajax.extensions.base`.
+    # ExtensionStack; () -> no extensions / all stateless). See
+    # ajax.extensions.base.
     ext_state: tuple = ()
     # The on-policy collector's (PPO, PQN, APO, AVG) latest rollout, for
     # measurement extensions (EVarEst-style probes) that need an
@@ -402,14 +402,14 @@ class BaseAgentState(Replaceable):
         return (*keys, self.replace(rng=training_key))
 
 
-#: SAC's ``(low, high)`` clip of a Gaussian actor's log-std: the default of
-#: ``NetworkConfig.log_std_bounds``, which clips every log-std head (the
+#: SAC's (low, high) clip of a Gaussian actor's log-std: the default of
+#: NetworkConfig.log_std_bounds, which clips every log-std head (the
 #: Actor's Dense head or parameter, the PID actor's); PPO's is None.
 LOG_STD_BOUNDS: Tuple[float, float] = (-20.0, 2.0)
 
 
 def check_log_std_bounds(bounds: Optional[Tuple[float, float]]) -> None:
-    """Swapped or equal bounds make ``jnp.clip`` return the high one for
+    """Swapped or equal bounds make jnp.clip return the high one for
     every input: the std would be silently constant."""
     if bounds is not None and not bounds[0] < bounds[1]:
         raise ValueError(
@@ -433,10 +433,10 @@ class NetworkConfig(Replaceable):
     actor_bias_init: Optional[Union[str, InitializationFunction]] = None
     critic_bias_init: Optional[Union[str, InitializationFunction]] = None
     encoder_kernel_init: Optional[Union[str, InitializationFunction]] = None
-    # Optional CNN encoder for image observations. When `cnn_image_shape`
-    # is set, networks treat obs as a flat `(H*W*C + cnn_extra_obs_dim,)`
+    # Optional CNN encoder for image observations. When cnn_image_shape
+    # is set, networks treat obs as a flat (H*W*C + cnn_extra_obs_dim,)
     # vector: the image portion is reshaped to NHWC and run through a conv
-    # stack (see `CNNEncoder`), any trailing scalar dims are concatenated
+    # stack (see CNNEncoder), any trailing scalar dims are concatenated
     # after. None keeps the MLP encoder.
     cnn_image_shape: Optional[Tuple[int, int, int]] = None
     cnn_extra_obs_dim: int = 0
@@ -467,18 +467,18 @@ class NetworkConfig(Replaceable):
     # networks.py), for every network built from this config. Off by
     # default: the SAC, TD3, PPO and DQN papers use plain MLPs. Agents
     # without a constructor argument for it take it through
-    # ``agent.network_args.replace(encoder_layer_norm=True)``.
+    # agent.network_args.replace(encoder_layer_norm=True).
     encoder_layer_norm: bool = False
     # The observation encoders' compute dtype ("bfloat16"; None: float32),
     # which ActorCritic.train(precision=...) sets for its call. Parameters,
     # heads, memory cells and losses stay float32 (ajax.precision).
     compute_dtype: Optional[str] = flax.struct.field(pytree_node=False, default=None)
     squash: bool = False
-    # The tanh log-det's guard, Squash's ``log_det_eps``: 0 keeps the exact
+    # The tanh log-det's guard, Squash's log_det_eps: 0 keeps the exact
     # log-det; an agent whose reference adds one inside the log sets it.
     squash_log_det_eps: float = flax.struct.field(pytree_node=False, default=0.0)
     # The squashed policy's deterministic action (Squash's
-    # ``sigma_point_mean``): False, tanh of the latent's mean; True, the mean
+    # sigma_point_mean): False, tanh of the latent's mean; True, the mean
     # of tanh at the latent's mean plus and minus its standard deviation, as
     # an agent whose reference evaluates so (RVI-SAC's) sets it.
     squash_sigma_point_mean: bool = flax.struct.field(pytree_node=False, default=False)
@@ -490,7 +490,7 @@ class NetworkConfig(Replaceable):
         pytree_node=False, default=None
     )
     # Read the MLP actor's log-std head as a log-variance: std = exp(out / 2),
-    # ``log_std_bounds`` bounding the log-variance, as an agent whose
+    # log_std_bounds bounding the log-variance, as an agent whose
     # reference does (AVG's) sets it.
     log_variance_head: bool = False
     # One encoder (and memory block) for the actor and the critic, which
@@ -537,7 +537,7 @@ class NetworkConfig(Replaceable):
         pytree_node=False, default=(0, 0)
     )
     # The input embedding's and the shortcuts' kernel init, as
-    # encoder_kernel_init is read; None: the encoder's.
+    # encoder_kernel_init is read; None: flax's lecun_normal with zero biases.
     embedding_kernel_init: Optional[str] = flax.struct.field(
         pytree_node=False, default=None
     )
@@ -561,19 +561,19 @@ class OptimizerConfig(Replaceable):
     max_grad_norm: Optional[float] = None
     beta_1: float = 0.9
     beta_2: float = 0.999
-    # Adam's epsilon for numerical stability. Default 1e-5, Ajax's own;
-    # brax/torch/optax default is 1e-8 and is the standard for PPO (Ajax
-    # PPO's ``adam_eps`` defaults to it). Larger eps makes Adam less
-    # aggressive on small gradients (e.g. log_std), slowing exploration
+    # Adam's epsilon for numerical stability. Default 1e-5, the value PPO's
+    # reference code (baselines, CleanRL) uses and Ajax PPO's adam_eps
+    # defaults to; optax and torch default to 1e-8. A larger eps makes Adam
+    # less aggressive on small gradients (e.g. log_std), slowing exploration
     # adaptation.
     eps: float = 1e-5
     # Decoupled weight decay (AdamW, Loshchilov & Hutter 2019), as optax.adamw
-    # and torch's AdamW apply it: ``weight_decay * param`` joins the Adam
+    # and torch's AdamW apply it: weight_decay * param joins the Adam
     # direction before the learning rate scales it, so the decay is
     # multiplied by the learning rate (a schedule's current value; the
     # paper's is not). With a zero gradient one step multiplies every
-    # parameter by ``1 - lr * weight_decay``: a time constant of
-    # ``1 / (lr * weight_decay)`` steps. 0 keeps plain Adam.
+    # parameter by 1 - lr * weight_decay: a time constant of
+    # 1 / (lr * weight_decay) steps. 0 keeps plain Adam.
     weight_decay: float = 0.0
     # The update rule. "adam" (Kingma & Ba 2015); "tf1_adam", TensorFlow 1's
     # Adam, whose eps joins sqrt(v) before the bias correction

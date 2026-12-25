@@ -1,9 +1,9 @@
-"""Offline-RL critic regularisers as composable :class:`Extension`s.
+"""Offline-RL critic regularisers as composable Extensions.
 
-* :class:`ConservativeQ` — CQL(H)'s conservative critic term.
-* :class:`CalQL`         — the same term, its policy-action values floored at
+* ConservativeQ — CQL(H)'s conservative critic term.
+* CalQL         — the same term, its policy-action values floored at
   the data's Monte-Carlo returns (Cal-QL).
-* :class:`TargetBC`      — ReBRAC's penalty on the target's next actions.
+* TargetBC      — ReBRAC's penalty on the target's next actions.
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ from ajax.networks.networks import predict_value
 def policy_samples(
     actor_state: Any, observations: jax.Array, key: jax.Array, n: int
 ) -> tuple[jax.Array, jax.Array]:
-    """``n`` actions of the actor at each observation, ``(n, B, A)``, and
-    their log-densities, ``(n, B, 1)``, held constant."""
+    """n actions of the actor at each observation, (n, B, A), and
+    their log-densities, (n, B, 1), held constant."""
     pi, _ = get_pi(actor_state, actor_state.params, observations)
     actions, log_probs = jax.vmap(lambda k: pi.sample_and_log_prob(seed=k))(
         jax.random.split(key, n)
@@ -36,8 +36,8 @@ def policy_samples(
 def sampled_q(
     critic_state: Any, params: Any, observations: jax.Array, actions: jax.Array
 ) -> jax.Array:
-    """Every critic at each observation and each of its ``(n, B, A)``
-    actions: ``(critics, n, B, 1)``."""
+    """Every critic at each observation and each of its (n, B, A)
+    actions: (critics, n, B, 1)."""
     n, b, _ = actions.shape
     obs = jnp.broadcast_to(observations, (n, *observations.shape))
     x = jnp.concatenate([obs, actions], axis=-1).reshape(n * b, -1)
@@ -50,25 +50,25 @@ class ConservativeQ(Extension):
     """CQL(H)'s critic term (Kumar, Zhou, Tucker and Levine, NeurIPS 2020,
     eq. 4), in the importance-sampled form of the authors' code
     (aviralkumar2907/CQL@d67dbe9, d4rl/rlkit/torch/sac/cql.py:234-264,
-    ``min_q_version`` 3)::
+    min_q_version 3)::
 
         alpha * mean( logsumexp_j [Q(s, a_j) - log density(a_j)] - Q(s, a) )
 
-    over the critics and the batch, with ``a`` the row's action and the
-    ``a_j`` ``n_actions`` uniform actions in ``[-1, 1]^A`` and ``n_actions``
-    of the policy at ``s`` and at ``s'``, all scored at ``s``. It pushes the
+    over the critics and the batch, with a the row's action and the
+    a_j n_actions uniform actions in [-1, 1]^A and n_actions
+    of the policy at s and at s', all scored at s. It pushes the
     critic down on actions away from the data's and up on the data's. The
     reference sums each critic's Bellman loss and term; Ajax's critics share
     one mean squared error, so the term is the mean over them, at the same
     ratio. It needs a policy with a density: a deterministic one (TD3's) is
     a point mass, whose samples are copies of one action and whose density
     is undefined. Deviations from the reference's SAC: its target keeps SAC's
-    entropy term (the reference's ``deterministic_backup`` drops it), and
-    there is no ``policy_eval_start`` warm start, during which the
+    entropy term (the reference's deterministic_backup drops it), and
+    there is no policy_eval_start warm start, during which the
     reference's actor maximises the data actions' log-likelihood in place of
     the critics' value (cql.py:184-191; 0 steps by default, :36, and 40,000
     in its examples, d4rl/examples/cql_mujoco_new.py:140). Logs
-    ``cql/term`` and ``cql/gap``, the logsumexp minus the data's value.
+    cql/term and cql/gap, the logsumexp minus the data's value.
     """
 
     alpha: float = 5.0
@@ -138,16 +138,16 @@ class ConservativeQ(Extension):
 @dataclass(frozen=True)
 class CalQL(ConservativeQ):
     """Cal-QL (Nakamoto, Zhai, Singh, Mark, Ma, Finn, Kumar and Levine,
-    NeurIPS 2023): :class:`ConservativeQ`'s term with the policy actions'
+    NeurIPS 2023): ConservativeQ's term with the policy actions'
     values floored at the row's Monte-Carlo return to go before the
     logsumexp (nakamotoo/Cal-QL@ac6eafe, JaxCQL/conservative_sac.py:227-240),
     so the critic is pushed down no further than the data's own return. The
-    return to go is the transition dataset's (``return_to_go``), at its
-    ``gamma``, in the env's reward units: the agent's ``gamma`` and a
-    ``reward_scale`` of 1 match it. Deviation: the reference computes a
+    return to go is the transition dataset's (return_to_go), at its
+    gamma, in the env's reward units: the agent's gamma and a
+    reward_scale of 1 match it. Deviation: the reference computes a
     collected episode's returns when it ends; collected rows here keep
-    ``-inf``, no floor. Also logs ``calql/bound_frac``, the share of policy
-    actions at ``s`` whose value the floor raised.
+    -inf, no floor. Also logs calql/bound_frac, the share of policy
+    actions at s whose value the floor raised.
     """
 
     name: str = "cal_ql"
@@ -168,15 +168,15 @@ class CalQL(ConservativeQ):
 class TargetBC(Extension):
     """ReBRAC's critic penalty (Tarasov, Kurenkov, Nikulin and Kolesnikov,
     NeurIPS 2023; tinkoff-ai/ReBRAC@694385b, src/algorithms/rebrac.py:
-    134-144): the bootstrap less ``beta`` times the squared distance from
-    the next actions the target scored (TD3's smoothed ``next_actions``) to
-    the dataset's next action ``a'`` (``next_action``)::
+    134-144): the bootstrap less beta times the squared distance from
+    the next actions the target scored (TD3's smoothed next_actions) to
+    the dataset's next action a' (next_action)::
 
         y -= gamma (1 - d) beta sum_i (next_actions_i - a'_i)^2
 
-    A row whose ``a'`` is unknown (an episode's last row, a collected one:
-    NaN) keeps its target. Logs ``target_bc/penalty``, the mean penalty, and
-    ``target_bc/known_frac``, the share of rows with an ``a'``.
+    A row whose a' is unknown (an episode's last row, a collected one:
+    NaN) keeps its target. Logs target_bc/penalty, the mean penalty, and
+    target_bc/known_frac, the share of rows with an a'.
     """
 
     unsweepable: ClassVar[Mapping[str, str]] = {"beta": NOT_SHOWN_TO_TRAIN}

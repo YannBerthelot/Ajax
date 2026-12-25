@@ -67,6 +67,22 @@ state, out = agent.train_offline(data, n_updates=1_000, seed=[0], logging_config
 print(out["Eval/episodic mean reward"])
 ```
 
+The paper trains on ExORL's exploration data, which
+`ajax.datasets.exorl.load` reads. The evaluation's task's rewards are
+relabelled into it, for evaluations to infer the task vector from:
+
+```python
+# doc: skip (needs ExORL's walker data and the gymnasium extra)
+from ajax import FB
+from ajax.datasets import exorl
+
+folder = "exorl/walker/rnd/buffer"
+rewards = exorl.relabel(folder, "walker", "run", n_episodes=5_000)
+data = exorl.load(folder, n_episodes=5_000, rewards=rewards)
+agent = FB("gymnasium:dmc/walker-run-v0")
+state, out = agent.train_offline(data, n_updates=1_000_000, seed=[0])
+```
+
 ## Reading a trained model
 
 A trained state's networks can be read on any batch, apart from training.

@@ -48,6 +48,22 @@ PyPI as `ajax-rl`.
   trained in 4-tick pieces or shorter, each paying a piece's fixed cost: 0.5
   steps/s a run. A piece is now timed once its work is done, and grows back
   when it trains in under a quarter of its target.
+- **Docs, docstrings and errors brought in line with the code.** A review
+  of the whole library rewrote the docs, docstrings and comments that had
+  drifted from what the code does, and dropped one-machine timings from the
+  README and the installation page. No training numbers change.
+  - Clearer errors: an unknown Gymnasium MuJoCo id suggests its `mujoco:`
+    form; `ajax.compare.estimate` and the manifold embeddings name the
+    extra they need; DreamerV3 says it does not encode images yet; TD-MPC2
+    points terminating tasks at `episodic=True`; APG's `lr_schedule` error
+    names both accepted values.
+  - Three user-facing warnings now point at the caller's line.
+  - MC and Bellman pretraining no longer print debug lines during training.
+  - Removed `ajax.extensions.pretrain.collect_and_store_expert_transitions`,
+    which nothing called: call `collect_prefill_transitions`, then
+    `store_expert_transitions`.
+  - Removed the alias `sg` (for `jax.lax.stop_gradient`) from DreamerV3's
+    learner and world model modules.
 
 ## 0.9.0
 

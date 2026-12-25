@@ -1,8 +1,8 @@
 """Shared JAX-pure performance helpers for Ajax agents.
 
-Patterns the perf audits found across agents (``PERFORMANCE_LOG.md``),
+Patterns the perf audits found across agents (PERFORMANCE_LOG.md),
 written once so a fix lands in one place instead of in every agent's
-``train_*.py``.
+training files.
 """
 
 import math
@@ -37,13 +37,13 @@ TickLayout = tuple
 
 
 def plan_ticks(updates: np.ndarray, size: int) -> Optional[TickLayout]:
-    """The layout of a run of ticks updating where ``updates`` (a bool per
-    tick) says, ``size`` the ticks from one update to the next: groups where
-    the updates come every ``size`` ticks, runs of ticks that collect only
+    """The layout of a run of ticks updating where updates (a bool per
+    tick) says, size the ticks from one update to the next: groups where
+    the updates come every size ticks, runs of ticks that collect only
     or that all update elsewhere. None where that takes more than
-    :data:`MOST_TICK_SEGMENTS` segments (updates at uneven intervals, as
+    MOST_TICK_SEGMENTS segments (updates at uneven intervals, as
     when n_envs does not divide the update period): the ticks then gate
-    their updates one by one, with a ``lax.cond`` each."""
+    their updates one by one, with a lax.cond each."""
     n = len(updates)
     updating, idle = np.flatnonzero(updates), np.flatnonzero(~updates)
 
@@ -95,14 +95,14 @@ def run_planned(
     after: Optional[Callable[[Any], None]] = None,
     keep_aux: bool = True,
 ) -> Tuple[Any, Any]:
-    """The ticks of ``layout`` from ``first_tick`` on, each segment a scan:
-    ``collect`` and ``update``, ``(agent_state, index, tick) ->
-    (agent_state, aux)``, for its ticks that collect only and those that
+    """The ticks of layout from first_tick on, each segment a scan:
+    collect and update, (agent_state, index, tick) ->
+    (agent_state, aux), for its ticks that collect only and those that
     also update. Returns the state and the last tick's aux (None without
-    ``keep_aux``). ``after(tick)`` runs after each tick (the progress
+    keep_aux). after(tick) runs after each tick (the progress
     reports).
 
-    A group's ticks before its update are an inner scan, or with ``unroll``
+    A group's ticks before its update are an inner scan, or with unroll
     one after another in its body: on a GPU the inner scan's loop runs from
     the host, the unrolled ticks in the group's CUDA graph, faster but
     compiled for longer. PERFORMANCE_REPORT.md, "Ticks in groups"."""
@@ -171,10 +171,10 @@ def run_planned(
 
 class PlannedTicks(NamedTuple):
     """Ticks whose updates are known before the run (TrainLoop.off_policy):
-    ``layout(begin, length)``, on the host, the layout of the call's ticks
-    ``begin`` to ``begin + length - 1``, counted from its first (None: tick
-    by tick, gating each update); ``run(agent_state, index, first_tick,
-    layout, after)`` those ticks (:func:`run_planned`)."""
+    layout(begin, length), on the host, the layout of the call's ticks
+    begin to begin + length - 1, counted from its first (None: tick
+    by tick, gating each update); run(agent_state, index, first_tick,
+    layout, after) those ticks (run_planned)."""
 
     layout: Callable[[int, int], Optional[TickLayout]]
     run: Callable[..., Tuple[Any, Any]]
@@ -188,8 +188,8 @@ def start_state(
     initial_state: Any,
     resume_from_state: bool,
 ) -> Any:
-    """A train call's first state: ``init_fn(key, index)`` on a fresh run;
-    on a resumed one, the state passed in, through ``resume_transform`` when
+    """A train call's first state: init_fn(key, index) on a fresh run;
+    on a resumed one, the state passed in, through resume_transform when
     given."""
     if not resume_from_state:
         return init_fn(key, index)
@@ -208,76 +208,76 @@ def build_resumable_train(
     carry_out: Callable[[Any, Any], Any] | None = None,
     run_ticks: Callable[[Any, Any, Any], Any] | None = None,
 ) -> Callable:
-    """Build the canonical init-or-resume + ``lax.scan`` inner train fn.
+    """Build the canonical init-or-resume + lax.scan inner train fn.
 
     Every Ajax agent shares this skeleton, written once here so it cannot
-    drift between agents: build a fresh ``agent_state`` with ``init_fn``
+    drift between agents: build a fresh agent_state with init_fn
     (its one-shot initialisation included, so a continued run does not
-    re-run it) or, with ``resume_from_state=True``, reuse the
-    ``initial_state`` handed in from a checkpoint; then ``jax.lax.scan``
-    the per-iteration body ``num_updates`` times, its input the iteration
-    index. Each agent's ``make_train`` keeps its own setup (networks,
+    re-run it) or, with resume_from_state=True, reuse the
+    initial_state handed in from a checkpoint; then jax.lax.scan
+    the per-iteration body num_updates times, its input the iteration
+    index. Each agent's make_train keeps its own setup (networks,
     optimisers, action pipeline, logging) and hands the pieces over.
 
-    The returned ``train`` function has the signature
+    The returned train function has the signature
 
         train(key, index=None, initial_state=None, resume_from_state=False,
               iteration_offset=0, shared=None)
 
-    and is jitted with ``resume_from_state`` static (the init-fresh vs
+    and is jitted with resume_from_state static (the init-fresh vs
     load-from-checkpoint branch is dead-code-eliminated) and
-    ``initial_state`` donated: XLA reuses the incoming agent-state buffers
+    initial_state donated: XLA reuses the incoming agent-state buffers
     on the resume path, saving one agent state of peak memory (donating
-    ``None``, the init path, is a no-op).
+    None, the init path, is a no-op).
 
-    The scan input is the iteration index ``iteration_offset +
-    arange(num_updates)``: a resumed run passes the number of iterations
+    The scan input is the iteration index iteration_offset +
+    arange(num_updates): a resumed run passes the number of iterations
     already done so the body sees *absolute* iteration indices and every
     schedule computed from them (seed phase, update bursts, static resets,
     logging cadence) continues instead of restarting. A passed offset is a
     traced scalar (one compilation serves every offset) and must be
-    unbatched -- pass it through ``jax.vmap`` with ``in_axes=None`` -- so
+    unbatched -- pass it through jax.vmap with in_axes=None -- so
     the index, and every predicate derived from it, stays unbatched under
     the seed vmap. The default (the Python int 0, not passed) adds nothing
     to the program.
 
-    ``shared`` is an optional pytree the body reads but never carries -- an
-    offline dataset, say -- handed to ``make_scan_fn`` as the keyword
-    argument ``shared`` (only when it is not ``None``, so builders that do
+    shared is an optional pytree the body reads but never carries -- an
+    offline dataset, say -- handed to make_scan_fn as the keyword
+    argument shared (only when it is not None, so builders that do
     not take it are unchanged). Pass it through the seed vmap with
-    ``in_axes=None``: it then enters the compiled program once, as an
+    in_axes=None: it then enters the compiled program once, as an
     argument shared by every seed. Closing over it instead would bake it into
     the program as a constant (HLO bloat, a recompilation per dataset), and
     a batched argument would copy it per seed.
 
     Args:
-        init_fn: ``(key, index) -> agent_state``. Builds a fresh agent
-            state. Called only on the fresh-init path. ``index`` is the
-            per-seed index (or ``None``); agents that don't need it
+        init_fn: (key, index) -> agent_state. Builds a fresh agent
+            state. Called only on the fresh-init path. index is the
+            per-seed index (or None); agents that don't need it
             simply ignore it.
         make_scan_fn: a *builder*
-            ``(agent_state, resume_from_state, key, index) -> body`` of
-            the per-iteration body ``(carry, x) -> (carry, aux)``, invoked
+            (agent_state, resume_from_state, key, index) -> body of
+            the per-iteration body (carry, x) -> (carry, aux), invoked
             once at trace time, after init/resume is resolved, so the body
             can be finished from the resolved state, branch on whether
-            this is a resume, or use the per-call ``key`` / per-seed
-            ``index`` or the ``shared`` input (passed as ``shared=`` when
+            this is a resume, or use the per-call key / per-seed
+            index or the shared input (passed as shared= when
             given).
         num_updates: number of scan iterations (static int).
-        resume_transform: optional one-shot ``(agent_state, key) ->
-            agent_state`` applied on the resume path only (e.g.
+        resume_transform: optional one-shot (agent_state, key) ->
+            agent_state applied on the resume path only (e.g.
             re-initialising the optimizer for a new curriculum stage while
             keeping the learned parameters).
-        carry_out: optional ``(agent_state, index) -> out``, the initial
+        carry_out: optional (agent_state, index) -> out, the initial
             value of an output the body writes into as it goes (in place)
             instead of stacking one per iteration. The body then maps
-            ``((agent_state, out), x)`` to ``((agent_state, out), None)``
-            and ``train`` returns the final ``(agent_state, out)``.
-        run_ticks: optional ``(agent_state, index, first_tick) ->
-            agent_state``, the call's iterations from ``first_tick`` on in
-            place of the scan of ``make_scan_fn``'s body: planned ticks
-            (:class:`PlannedTicks`). ``train`` then returns
-            ``(agent_state, None)``.
+            ((agent_state, out), x) to ((agent_state, out), None)
+            and train returns the final (agent_state, out).
+        run_ticks: optional (agent_state, index, first_tick) ->
+            agent_state, the call's iterations from first_tick on in
+            place of the scan of make_scan_fn's body: planned ticks
+            (PlannedTicks). train then returns
+            (agent_state, None).
     """
 
     @partial(
@@ -309,7 +309,7 @@ def build_resumable_train(
 
         # The body receives the (unbatched) iteration index as its scan input:
         # a body that gates periodic work on it gets a predicate that stays a
-        # real ``lax.cond`` under vmap, unlike anything derived from the
+        # real lax.cond under vmap, unlike anything derived from the
         # (possibly batched, on resume) agent state.
         iterations = jnp.arange(num_updates)
         if not (isinstance(iteration_offset, int) and iteration_offset == 0):
@@ -340,24 +340,24 @@ def build_chunked_train(
     stop: Optional[StopRequest] = None,
     check: Callable[[Any], None] = lambda _: None,
 ) -> Callable:
-    """:func:`build_resumable_train`'s train with the evaluations between
+    """build_resumable_train's train with the evaluations between
     chunks of ticks, as Brax trains: the ticks up to the next one that
-    evaluates are one jitted program of ``tick_fn``'s ticks, and ``log_fn``
+    evaluates are one jitted program of tick_fn's ticks, and log_fn
     runs on the state the chunk ends with, as a program of its own. The
     training program then holds no evaluation, which slowed every tick of it
     (about 4% for SAC on MuJoCo Warp, evaluations aside); the states, and so
     the evaluations, are those of one scan.
 
-    ``tick_fn(agent_state, index, tick) -> (agent_state, aux)`` is one tick,
-    ``tick`` its absolute, unbatched index. ``log_fn(agent_state, aux, out,
-    index, tick) -> (agent_state, out)`` evaluates after tick ``tick``,
-    reading the tick's ``aux``, and writes into ``out``, which starts as
-    ``carry_out(agent_state, index)``. ``due(ticks)``, of a NumPy array of
-    absolute ticks, marks those after which ``log_fn`` runs: it must be known
+    tick_fn(agent_state, index, tick) -> (agent_state, aux) is one tick,
+    tick its absolute, unbatched index. log_fn(agent_state, aux, out,
+    index, tick) -> (agent_state, out) evaluates after the tick it is given,
+    reading the tick's aux, and writes into out, which starts as
+    carry_out(agent_state, index). due(ticks), of a NumPy array of
+    absolute ticks, marks those after which log_fn runs: it must be known
     before the run, so the chunks are. A chunk is a scan of its ticks, and
     each chunk length compiles once; they are one or two when the
-    evaluations come every so many ticks or steps. ``loops`` True trains
-    every chunk with one program for any length (:func:`ticks_in_a_loop`),
+    evaluations come every so many ticks or steps. loops True trains
+    every chunk with one program for any length (ticks_in_a_loop),
     False with the scans; by default a call on CPU whose chunks have more
     than one length takes the loop, so that a last chunk shorter than the
     others compiles no program of its own while the earlier ones train, and
@@ -365,43 +365,43 @@ def build_chunked_train(
     donation, so a run updates one copy of it in place.
 
     The evaluation compiles once too: the start hands the first chunk its
-    state, and the first evaluation its ``out``, laid out as every later one
+    state, and the first evaluation its out, laid out as every later one
     gets them.
 
-    ``progress(done, index)``, when given, is called in the training process
-    as training goes on, about ``progress_reports`` times a call, with the
+    progress(done, index), when given, is called in the training process
+    as training goes on, about progress_reports times a call, with the
     fraction of the call's ticks done (1.0 after the last) and the member's
-    ``index`` (:func:`reporting_chunk`): after each piece of a chunk, the
+    index (reporting_chunk): after each piece of a chunk, the
     pieces of one length, the divisor of the chunk's length nearest the
-    call's ticks / ``progress_reports`` (the whole chunk when none is near,
-    a prime length). With ``reports_inside`` each chunk reports from inside
+    call's ticks / progress_reports (the whole chunk when none is near,
+    a prime length). With reports_inside each chunk reports from inside
     its program, else between its pieces, each piece trained as a chunk is
     without reports: by default inside on accelerators and between on CPU,
     where a program that calls the host runs synchronously. Between reports
-    ``loops`` then goes by the pieces' lengths. ``progress_reports``
-    defaults to :data:`PROGRESS_REPORTS` inside and
-    :data:`CPU_PROGRESS_REPORTS` between. Either way the ticks and the
+    loops then goes by the pieces' lengths. progress_reports
+    defaults to PROGRESS_REPORTS inside and
+    CPU_PROGRESS_REPORTS between. Either way the ticks and the
     evaluations stay those of the run without reports.
 
-    With ``planned`` (:class:`PlannedTicks`), a chunk or a piece of one
+    With planned (PlannedTicks), a chunk or a piece of one
     whose ticks it lays out runs them so, its layout compiled with its
-    length; the loop (:func:`ticks_in_a_loop`) runs ``tick_fn``'s ticks.
+    length; the loop (ticks_in_a_loop) runs tick_fn's ticks.
 
-    With ``stop`` (:class:`ajax.interrupt.StopRequest`) each chunk trains in
+    With stop (ajax.interrupt.StopRequest) each chunk trains in
     its pieces, each one waited for, and the train returns after the first
     piece the stop asks to stop after (a signal, a save due), its last tick
-    ``stop.stopped_at``, the evaluation due on that tick done: a call
+    stop.stopped_at, the evaluation due on that tick done: a call
     resuming the state goes on as the run would have.
 
-    ``check(agent_state)`` reads the state after each chunk (each piece with
-    ``stop``), before its evaluation and before a save could take it: it
+    check(agent_state) reads the state after each chunk (each piece with
+    stop), before its evaluation and before a save could take it: it
     raises to end a run that is no longer sound.
 
-    The train function has build_resumable_train's signature but ``shared``,
-    and returns ``(agent_state, out)``. It is a Python loop over jitted
+    The train function has build_resumable_train's signature but shared,
+    and returns (agent_state, out). It is a Python loop over jitted
     programs: vmap it over the seeds or call it per seed, as
-    ``ActorCritic.train`` does. Jitting it whole would put every chunk into
-    one program, and it reads ``iteration_offset`` as a number.
+    ActorCritic.train does. Jitting it whole would put every chunk into
+    one program, and it reads iteration_offset as a number.
     """
 
     @partial(
@@ -542,12 +542,12 @@ def build_chunked_train(
 def ticks_in_a_loop(
     tick_fn: Callable[[Any, Any, Any], Tuple[Any, Any]],
 ) -> Callable[[Any, Any, Any, Any], Tuple[Any, Any]]:
-    """``train_ticks(agent_state, index, first_tick, last_tick) ->
-    (agent_state, aux)``: ticks ``first_tick`` to ``last_tick`` of
-    ``tick_fn`` as one jitted program for any number of them, the state
-    donated. The ticks but the last run in a ``fori_loop`` with traced
+    """train_ticks(agent_state, index, first_tick, last_tick) ->
+    (agent_state, aux): ticks first_tick to last_tick of
+    tick_fn as one jitted program for any number of them, the state
+    donated. The ticks but the last run in a fori_loop with traced
     bounds, keeping no aux, and the last apart, keeping its own, as
-    :func:`final_aux_scan` lays out a scan.
+    final_aux_scan lays out a scan.
 
     A scan compiles once per length: a run whose last chunk was shorter than
     the others compiled it while the earlier chunks trained, Python tracing
@@ -584,24 +584,24 @@ def reporting_chunk(
     inside: bool,
     planned: Optional[PlannedTicks] = None,
 ) -> Callable:
-    """build_chunked_train's chunk as ``reporting(agent_state, index,
-    first_tick, last_tick, piece, call_first, train_ticks)``, calling
-    ``progress(done / num_updates, index)`` in the training process each time
-    ``piece`` more of its ticks have trained (``piece`` divides the chunk's
-    length), with ``done`` the call's ticks so far (from ``call_first``, its
+    """build_chunked_train's chunk as reporting(agent_state, index,
+    first_tick, last_tick, piece, call_first, train_ticks), calling
+    progress(done / num_updates, index) in the training process each time
+    piece more of its ticks have trained (piece divides the chunk's
+    length), with done the call's ticks so far (from call_first, its
     first tick). Under the seed vmap the members share each call to the
-    host, then ``progress`` is called once per member.
+    host, then progress is called once per member.
 
-    ``inside``: the chunk stays one scan of its ticks, as without reports,
+    inside: the chunk stays one scan of its ticks, as without reports,
     and a tick that ends a piece calls the host under a cond, in that tick's
     loop turn, so in order and up to a tick early. Otherwise each piece is
-    one program, ``train_ticks(agent_state, first_tick, last_tick) ->
-    (agent_state, aux)``, the caller's: the chunk's aux is its last piece's.
+    one program, train_ticks(agent_state, first_tick, last_tick) ->
+    (agent_state, aux), the caller's: the chunk's aux is its last piece's.
     A small program after the chunk, or after each piece, takes a leaf of
     the state that returns, so it reports once that has trained. Why the two
     ways, and not barriers or a call per member: "Evaluation and logging" in
-    docs/developer/architecture.md. Inside, a chunk ``planned`` lays out
-    (:class:`PlannedTicks`) runs its ticks so, each still reporting where it
+    docs/developer/architecture.md. Inside, a chunk planned lays out
+    (PlannedTicks) runs its ticks so, each still reporting where it
     ends a piece."""
 
     def reported(done: Any, index: Any) -> None:
@@ -692,14 +692,14 @@ def reporting_chunk(
 
 
 def callback_per_member(callback: Callable[..., None], *args: Any) -> None:
-    """``jax.debug.callback(callback, *args)``, with the leaves of ``args``
+    """jax.debug.callback applied to callback and args, with the leaves of args
     handed over as NumPy arrays and one call to the host however many members
-    a ``vmap`` batches: there ``callback`` runs once per member, in their
+    a vmap batches: there callback runs once per member, in their
     order, on the member's row of each batched leaf and on the other leaves
     whole, as under JAX's own rule. That rule calls the host once per member,
     each call on a GPU a sync of the device: at 50 seeds a chunk of SAC on
     Pendulum and its evaluation took 772 ms, against 732 ms with one call
-    (PERFORMANCE_REPORT.md, 2026-11-29). A vmap around another still calls
+    (PERFORMANCE_REPORT.md). A vmap around another still calls
     the host once per member of the outer one."""
 
     @jax.custom_batching.custom_vmap
@@ -718,8 +718,8 @@ def callback_per_member(callback: Callable[..., None], *args: Any) -> None:
 def call_each_member(
     callback: Callable[..., None], members: Optional[int], in_batched: Any, *args: Any
 ) -> None:
-    """In the host, ``callback(*args)`` once per member of ``members`` (None:
-    once, unbatched), with the member's row of each leaf ``in_batched`` marks
+    """In the host, callback applied to args once per member of members (None:
+    once, unbatched), with the member's row of each leaf in_batched marks
     and the other leaves whole."""
     leaves, structure = jax.tree.flatten(args)
     leaves = [np.asarray(leaf) for leaf in leaves]
@@ -736,9 +736,9 @@ def call_each_member(
 
 
 def nearest_divisor(n: int, target: float) -> int:
-    """The divisor of ``n`` nearest ``target`` by ratio, the larger on a tie,
+    """The divisor of n nearest target by ratio, the larger on a tie,
     among those of at least a quarter of it, so a chunk reports at most
-    about four times as often as it aims to; ``n`` when none is."""
+    about four times as often as it aims to; n when none is."""
     small = [d for d in range(1, math.isqrt(n) + 1) if n % d == 0]
     divisors = [d for d in small + [n // d for d in small] if d >= target / 4]
     if not divisors:
@@ -752,12 +752,12 @@ def final_aux_scan(
     length: int,
     xs: Any = None,
 ):
-    """``length`` steps of ``body(carry, x) -> (new_carry, aux)``, returning
-    the final carry and the last step's aux alone (``aux`` a pytree of
+    """length steps of body(carry, x) -> (new_carry, aux), returning
+    the final carry and the last step's aux alone (aux a pytree of
     arrays, any structure).
 
-    It replaces ``lax.scan`` and keeping ``ys[-1]``, which would stack every
-    step's aux, ``[seeds, length, *aux_shape]`` under the seed vmap, to throw
+    It replaces lax.scan and keeping ys[-1], which would stack every
+    step's aux, of shape seeds by length by the aux shape under the seed vmap, to throw
     all but one away. The steps before the last run in a scan that keeps no
     aux, so XLA computes none of it there (a training chunk's per-update
     logs, which only its last tick's evaluation reads); the last step runs
@@ -766,10 +766,10 @@ def final_aux_scan(
 
     Args:
         xs: optional pytree of per-step inputs; if None, the body
-            receives ``None`` as ``x`` each step (matches scan semantics).
+            receives None as x each step (matches scan semantics).
 
     Returns:
-        ``(final_carry, last_aux)``; with ``length`` 0, ``init_carry`` and
+        (final_carry, last_aux); with length 0, init_carry and
         an aux of zeros.
     """
     if length < 1:

@@ -50,7 +50,7 @@ src/ajax/
 ├── agents/base.py       ActorCritic: environment and network setup, extensions=, train()
 ├── agents/families.py   declared agents: fields as hyperparameters, the replay, incremental, on-policy, own-iteration and own-replay families
 ├── agents/loop.py       TrainLoop, the shared loop (brax's forced resets included)
-├── agents/update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, the target update
+├── agents/update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 ├── agents/minibatch.py  the on-policy minibatch schemes, minibatches and epochs
 ├── agents/critics.py    the Q-critics' regression (continuous and discrete actions)
 ├── agents/diagnostics.py  KL, explained variance, policy std
@@ -122,10 +122,10 @@ resumed one, then the iterations in `build_resumable_train`'s jitted scan.
 With logging, `build_chunked_train` runs them in chunks and evaluates and
 logs between chunks, every `log_frequency` steps (with `eval_metrics`). The
 world models (DreamerV3 and TDMPC2) give `off_policy` their own `collect`,
-`n_updates` (a train ratio, a burst) and `Evaluation`; UDRL runs its own
-iteration on `TrainLoop.train`, and APG and the offline `TDMPC2MultiTask`
-call `build_resumable_train` themselves, with `fresh_state` and the
-`post_update` fold.
+`n_updates` (a train ratio, a burst) and `Evaluation`; UDRL and APG run their
+own iteration on `TrainLoop.train`, and the offline `TDMPC2MultiTask` calls
+`build_resumable_train` itself, with `fresh_state` and the `post_update`
+fold.
 
 `ActorCritic.train` runs the seeds at once (`jax.vmap`) and returns
 `(state, evaluations)`: each logged key's values per seed and evaluation,
@@ -282,7 +282,7 @@ class FOO(FOOWiring):
         )
         batch, _ = sample_replay(agent_state, context.buffer, sample_key)
         target = compute_foo_target(agent_state, batch, self.gamma, self.reward_scale)
-        critic_state, critic_aux, _, critic_metrics = update_steps.critic_step(
+        agent_state, critic_aux, _, critic_metrics = update_steps.critic_step(
             agent_state, batch, target,
             partial(compute_foo_value_loss, agent_state.critic_state, batch),
             context.extensions, critic_key, context.total_timesteps,
@@ -296,7 +296,7 @@ class FOO(FOOWiring):
         )
         agent_state = agent_state.replace(
             actor_state=actor_state,
-            critic_state=critic_state.soft_update(tau=self.tau),
+            critic_state=agent_state.critic_state.soft_update(tau=self.tau),
             n_updates=agent_state.n_updates + 1,
         )
         metrics = merge_metrics(critic_metrics, actor_metrics)
@@ -529,8 +529,8 @@ CLAUDE.md ("Performance no-regression guardrail") sets the rule, and
 compare a change with the baseline:
 
 ```bash
-export JAX_PLATFORMS=cpu
-uv run python benchmarks/agent_bench.py --only TD3 --out benchmarks/my_change.jsonl
+export JAX_PLATFORMS=cpu AJAX_NO_COMPILE_CACHE=1
+uv run python benchmarks/agent_bench.py --only TD3 --tag my_change --out benchmarks/my_change.jsonl
 uv run python benchmarks/agent_bench.py --compare benchmarks/agent_baseline.jsonl benchmarks/my_change.jsonl
 ```
 

@@ -19,7 +19,7 @@ class TaskConditionedActor(nn.Module):
     App. G.2). It reads an observation with the task vector appended, phi
     held constant: TD-JEPA's phi is its state encoder's, which the training
     loop copies here (LoadedTrainState.shared_params); with no encoder
-    (``encoder_architecture=()``, FB's) phi is the observation itself."""
+    (encoder_architecture=(), FB's) phi is the observation itself."""
 
     encoder_architecture: tuple[str, ...]
     embedding: tuple[str, ...]

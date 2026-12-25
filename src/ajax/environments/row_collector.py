@@ -1,79 +1,79 @@
 """Row collector: one observation-aligned row per env per tick.
 
 The collector the world-model agents share (docs/world_models/DESIGN.md
-§5.2). Each call (one *tick*) emits one :class:`Row` per env and advances
+§5.2). Each call (one *tick*) emits one Row per env and advances
 the envs by at most one agent step. Rows are obs-aligned, DreamerV3's
-replay convention, which is also exactly TD-MPC2's ``T + 1`` rows per
-episode of ``T`` steps:
+replay convention, which is also exactly TD-MPC2's T + 1 rows per
+episode of T steps:
 
 ==============  ===========================================================
 field           meaning
 ==============  ===========================================================
-``obs``         observation acted on at this tick
-``reward``      reward received on entering ``obs`` (0 when ``is_first``)
-``is_first``    ``obs`` is the reset observation of an episode
-``is_last``     ``obs`` is the final observation of an episode
-``is_terminal`` the episode ended by a true termination (not a time limit)
-``action``      the agent's raw action at this tick, zeroed when ``is_last``
-``extras``      agent-defined per-row outputs returned by the policy
+obs         observation acted on at this tick
+reward      reward received on entering obs (0 when is_first)
+is_first    obs is the reset observation of an episode
+is_last     obs is the final observation of an episode
+is_terminal the episode ended by a true termination (not a time limit)
+action      the agent's raw action at this tick, zeroed when is_last
+extras      agent-defined per-row outputs returned by the policy
 ==============  ===========================================================
 
-Deferred reset. When ``env.step`` ends an episode, the *next* tick emits
-the terminal observation (``get_final_obs``) as ``is_last`` with
-``is_terminal = terminated``; on that tick the env is not stepped (it is
+Deferred reset. When env.step ends an episode, the *next* tick emits
+the terminal observation (get_final_obs) as is_last with
+is_terminal = terminated; on that tick the env is not stepped (it is
 *held*), and the tick after emits the reset observation with
-``is_first = 1`` and reward 0. The policy is called on every tick,
-including ``is_last`` ones (a recurrent policy filters the final
+is_first = 1 and reward 0. The policy is called on every tick,
+including is_last ones (a recurrent policy filters the final
 observation too); its action there is discarded.
 
 Two reset modes, chosen by the caller:
 
-* ``"static"`` -- fixed-length lockstep episodes of ``T`` agent steps.
-  The held tick is ``tick mod (T + 1) == T`` for every env, computed from
+* "static" -- fixed-length lockstep episodes of T agent steps.
+  The held tick is tick mod (T + 1) == T for every env, computed from
   the *unbatched* absolute tick index the caller passes in. On it a fresh
-  ``env.reset`` with a fresh key replaces the env state, inside a
-  ``lax.cond`` on that unbatched predicate (a real cond under the seed
-  ``vmap``, so the reset only runs on held ticks). Every episode therefore
+  env.reset with a fresh key replaces the env state, inside a
+  lax.cond on that unbatched predicate (a real cond under the seed
+  vmap, so the reset only runs on held ticks). Every episode therefore
   starts from a freshly randomised initial state on every backend,
-  including a mujoco_playground env built with ``fresh_reset=False``,
+  including a mujoco_playground env built with fresh_reset=False,
   whose auto-reset returns a cached first state (deviation E20). Episode
-  ends are the schedule's; a ``done`` the
+  ends are the schedule's; a done flag the
   env reports off the schedule is counted in
-  ``RowCollectorState.n_offschedule_dones`` (an error for the caller to
+  RowCollectorState.n_offschedule_dones (an error for the caller to
   surface: the env is then auto-reset mid-episode).
-* ``"dynamic"`` -- data-dependent episode ends (tasks with terminations).
+* "dynamic" -- data-dependent episode ends (tasks with terminations).
   Every env is stepped and the held envs are restored per env with
-  ``jnp.where`` from a snapshot of the env state taken before the step
-  (except the batch-shared reset seed of Ajax's brax ``AutoResetWrapper``,
-  which keeps its stepped value, see :func:`_dynamic_transition`).
+  jnp.where from a snapshot of the env state taken before the step
+  (except the batch-shared reset seed of Ajax's brax AutoResetWrapper,
+  which keeps its stepped value, see the dynamic-transition helper).
   The reset observation is the backend's auto-reset observation, stashed
   when the episode ended: fresh on gymnax, brax and mujoco_playground
-  (Ajax's default ``FreshAutoResetWrapper``), a cached first state on a
-  playground env built with ``fresh_reset=False`` (deviation E20; a
+  (Ajax's default FreshAutoResetWrapper), a cached first state on a
+  playground env built with fresh_reset=False (deviation E20; a
   warning is issued).
 
 Random-action phase. The caller may pass an *unbatched* boolean
-``random_phase`` (derived from the tick, so it stays a real ``lax.cond``
-under the seed ``vmap``); when it is set the policy is not called, the
-action is uniform (``U[-1, 1]^A`` continuous, ``randint`` discrete), the
+random_phase (derived from the tick, so it stays a real lax.cond
+under the seed vmap); when it is set the policy is not called, the
+action is uniform (U[-1, 1]^A continuous, randint discrete), the
 extras are zeros and the policy carry is left unchanged.
 
 The action sent to the env is mapped to the env's bounds
-(:func:`ajax.environments.utils.agent_action_to_env`); the row keeps the
+(ajax.environments.utils.agent_action_to_env); the row keeps the
 raw agent action.
 
-The tick is a pure function of ``(state, tick)``: usable inside
-``lax.scan``, jittable and vmappable over seeds. gymnax envs get one key
-per env (``vmap``) and may carry per-env (batched) params
-(:mod:`ajax.environments.system_class`); brax / playground envs are
+The tick is a pure function of (state, tick): usable inside
+lax.scan, jittable and vmappable over seeds. gymnax envs get one key
+per env (vmap) and may carry per-env (batched) params
+(ajax.environments.system_class); brax / playground envs are
 natively batched and take a single key, exactly as in
-:mod:`ajax.environments.interaction`.
+ajax.environments.interaction.
 
 Precondition: the env stack does not normalise observations or rewards
-(:func:`check_unnormalized_env`, enforced by
-:func:`init_row_collector_state`). Rows store the env's observations and
+(check_unnormalized_env, enforced by
+init_row_collector_state). Rows store the env's observations and
 rewards as stepped, the house return metric sums those rewards, and
-:func:`ajax.evaluate.evaluate_policy` evaluates the raw env.
+ajax.evaluate.evaluate_policy evaluates the raw env.
 """
 
 from functools import partial
@@ -121,12 +121,12 @@ TimestepUnit = Literal["rows", "env_steps"]
 
 
 class PolicyFn(Protocol):
-    """``(carry, obs, is_first, key) -> (action, carry, extras)``.
+    """(carry, obs, is_first, key) -> (action, carry, extras).
 
-    ``obs`` is ``[n_envs, *obs_shape]`` and ``is_first`` ``[n_envs]``; a
-    stateful policy resets its own carry where ``is_first`` is set. The
-    action is the agent's raw action (``[-1, 1]`` for continuous control);
-    ``extras`` is any pytree with a leading ``n_envs`` axis (``None`` for
+    obs has n_envs rows and is_first is one flag per env; a
+    stateful policy resets its own carry where is_first is set. The
+    action is the agent's raw action ([-1, 1] for continuous control);
+    extras is any pytree with a leading n_envs axis (None for
     none), stored on the row.
     """
 
@@ -137,7 +137,7 @@ class PolicyFn(Protocol):
 
 @struct.dataclass
 class Row:
-    """One obs-aligned row per env (leading axis ``n_envs``)."""
+    """One obs-aligned row per env (leading axis n_envs)."""
 
     obs: jax.Array
     reward: jax.Array
@@ -150,18 +150,18 @@ class Row:
 
 @struct.dataclass(kw_only=True)
 class RowCollectorState(CollectorState):
-    """:class:`CollectorState` plus the row collector's bookkeeping.
+    """CollectorState plus the row collector's bookkeeping.
 
     last_obs is the observation the next row emits, with its features
     (observer_states their states); reset_obs holds the env columns.
     reward / is_first / is_last / is_terminal are that
     row's flags.
-    ``timestep`` advances by the unit the caller chose (``"rows"``:
-    ``n_envs`` per tick, held ticks included; ``"env_steps"``: the number of
-    envs actually stepped). ``episodic_return_state`` /
-    ``episodic_mean_return`` follow the house rolling-mean convention
-    (``Train/episodic mean reward``); ``step_in_episode`` counts the agent
-    steps of each env's current episode and ``last_episode_length`` keeps
+    timestep advances by the unit the caller chose ("rows":
+    n_envs per tick, held ticks included; "env_steps": the number of
+    envs actually stepped). episodic_return_state /
+    episodic_mean_return follow the house rolling-mean convention
+    (Train/episodic mean reward); step_in_episode counts the agent
+    steps of each env's current episode and last_episode_length keeps
     the length of its last finished one. max_timesteps is the run's
     horizon where a feature reads the training progress (set by the
     training loop's with_horizon), else None.
@@ -180,11 +180,11 @@ class RowCollectorState(CollectorState):
 
 
 def check_unnormalized_env(env: Any, consumer: str) -> None:
-    """Raise if ``env``'s wrapper stack normalises observations or rewards.
+    """Raise if env's wrapper stack normalises observations or rewards.
 
     The row collector stores the env's observations and rewards as stepped
-    (and sums those rewards into the house ``Train/episodic mean reward``),
-    and :func:`ajax.evaluate.evaluate_policy` rebuilds and evaluates the raw
+    (and sums those rewards into the house Train/episodic mean reward),
+    and ajax.evaluate.evaluate_policy rebuilds and evaluates the raw
     env: with a normalising wrapper the rows and the training metric would
     be normalised while evaluation is not.
     """
@@ -284,21 +284,21 @@ def collect_row(
     """Emit one row per env and advance the envs by one tick.
 
     Args:
-        collector_state: from :func:`init_row_collector_state` or the
+        collector_state: from init_row_collector_state or the
             previous tick.
         tick: the *unbatched* absolute tick index (the scan input, offset
             on resume). Drives the static schedule.
-        policy_fn: see :class:`PolicyFn`; called with the carry stored on
+        policy_fn: see PolicyFn; called with the carry stored on
             the state.
         env_args: the training env (static).
-        reset_mode: ``"static"`` or ``"dynamic"`` (module docstring).
-        episode_length: ``T`` in agent steps, required in static mode
-            (:func:`ajax.environments.utils.agent_episode_length`).
+        reset_mode: "static" or "dynamic" (module docstring).
+        episode_length: T in agent steps, required in static mode
+            (ajax.environments.utils.agent_episode_length).
         random_phase: optional unbatched boolean; when true, act uniformly
-            at random instead of calling the policy. ``None`` (no random
+            at random instead of calling the policy. None (no random
             phase) does not trace the random branch at all.
-        timestep_unit: ``"rows"`` or ``"env_steps"``, what
-            ``collector_state.timestep`` counts.
+        timestep_unit: "rows" or "env_steps", what
+            collector_state.timestep counts.
     """
     if reset_mode not in ("static", "dynamic"):
         raise ValueError(
@@ -450,7 +450,7 @@ def _act(
 def _uniform_action(
     key: jax.Array, action_struct: jax.ShapeDtypeStruct, env_args: EnvironmentConfig
 ) -> jax.Array:
-    """``U[-1, 1]`` per dimension (continuous) or ``randint(0, n)`` (discrete),
+    """U[-1, 1] per dimension (continuous) or randint(0, n) (discrete),
     with the policy's action shape and dtype."""
     shape, dtype = action_struct.shape, action_struct.dtype
     if check_if_environment_has_continuous_actions(env_args.env, env_args.env_params):
@@ -571,8 +571,7 @@ def _restore_held(
 
     Leaves without a leading env axis take the stepped value. Batch-shared
     leaves whose leading axis is, or can be, as long as the env axis are put
-    back by :func:`_keep_batch_shared_seed` and
-    :func:`_keep_warp_contact_counters`.
+    back by the batch-shared-seed and Warp-contact-counter helpers.
     """
     if jnp.ndim(stepped_leaf) == 0 or jnp.shape(stepped_leaf)[0] != n_envs:
         return stepped_leaf
@@ -582,14 +581,14 @@ def _restore_held(
 def _keep_batch_shared_seed(env: Any, restored: Any, stepped: Any) -> Any:
     """Undo the per-env restore of a batch-shared reset seed.
 
-    Ajax's brax :class:`ajax.wrappers.AutoResetWrapper` keeps one reset seed
-    for the whole batch in ``info["rng"]``, tiled per row and read from row
+    Ajax's brax ajax.wrappers.AutoResetWrapper keeps one reset seed
+    for the whole batch in info["rng"], tiled per row and read from row
     0; it advances whenever any env's episode ends. That leaf belongs to the
     batch, not to a held env: restoring a held env 0's row would roll the
     seed back, and the next auto-reset would redraw the initial states it
     has already used (an env restarting from its previous initial state).
     It therefore keeps its stepped value. mujoco_playground's auto-reset
-    keeps one key per env (``AutoResetWrapper_rng``), restored per env like
+    keeps one key per env (AutoResetWrapper_rng), restored per env like
     the rest of the held env's state.
     """
     if not any(isinstance(layer, AutoResetWrapper) for layer in wrapper_chain(env)):
@@ -599,7 +598,7 @@ def _keep_batch_shared_seed(env: Any, restored: Any, stepped: Any) -> Any:
     return restored.replace(info=info)
 
 
-#: MuJoCo Warp's contact counters (``data._impl``): one for all the worlds of
+#: MuJoCo Warp's contact counters (data._impl): one for all the worlds of
 #: a batch, shaped (1,) whatever the batch.
 _WARP_CONTACT_COUNTERS = ("nacon", "ncollision")
 
@@ -612,7 +611,7 @@ def _keep_warp_contact_counters(restored: Any, stepped: Any) -> Any:
     their stepped value, as the brax reset seed does. With one env their
     shape matched the env axis: restored per env, they became batched over
     the seeds, and MuJoCo Warp's vmap rule then returned a leaked tracer in
-    their place (TD-MPC2's episodic mode on Hopper, 2026-11-20).
+    their place (TD-MPC2's episodic mode on Hopper).
     """
 
     def pick(path: Any, restored_leaf: Any, stepped_leaf: Any) -> Any:
@@ -630,8 +629,8 @@ def _keep_warp_contact_counters(restored: Any, stepped: Any) -> Any:
 def resume_tick(collector_state: Any, n_envs: int) -> int:
     """The absolute tick a resumed run starts at (host-side).
 
-    The :class:`RowCollectorState`'s ``rows`` (summed over envs, one per env per tick) over
-    ``n_envs``; every seed must be at the same tick, so that every schedule
+    The RowCollectorState's rows (summed over envs, one per env per tick) over
+    n_envs; every seed must be at the same tick, so that every schedule
     of the tick continues for all of them.
     """
     rows = np.asarray(jax.device_get(collector_state.rows)).reshape(-1)
@@ -646,11 +645,11 @@ def resume_tick(collector_state: Any, n_envs: int) -> int:
 def _fresh_containers(tree: Any) -> Any:
     """The same leaves in newly built containers.
 
-    brax and mujoco_playground wrappers update ``state.info`` *in place*
-    during ``step`` (e.g. the auto-reset wrappers' ``info.update(steps=...)``)
+    brax and mujoco_playground wrappers update state.info *in place*
+    during step (e.g. the auto-reset wrappers' info.update(steps=...))
     and brax states share that dict with their successors. Stepping a copy
     keeps the caller's env state -- the snapshot a held env is restored
-    from, the state a ``lax.cond`` branch closes over -- untouched.
+    from, the state a lax.cond branch closes over -- untouched.
     """
     return jax.tree.map(lambda leaf: leaf, tree)
 

@@ -1,6 +1,6 @@
 """Each network's hidden layers after its trunk (NetworkConfig.head_architecture).
 
-Contract (the owner's request, 2026-11-13; PureJaxRL @31756b1 ppo_rnn.py:51-79,
+Contract (PureJaxRL @31756b1 ppo_rnn.py:51-79,
 whose actor and critic share an embedding and a GRU, then each read the GRU
 through a Dense(128) + ReLU of its own before its output layer):
 
@@ -12,7 +12,7 @@ through a Dense(128) + ReLU of its own before its output layer):
 - each network, and each critic of an ensemble, has its own head layers,
   also when the actor and the critic share their encoder and memory;
 - ``()``, the default, reads the trunk's features linearly;
-- (owner, 2026-11-30) a Q-network's Q-values, both dueling streams
+- a Q-network's Q-values, both dueling streams
   included, read its encoder through the head layers, started as an
   actor's are; PQN's start at its reference's lecun_normal, else its own.
 """

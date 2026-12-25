@@ -12,8 +12,8 @@ state in proportion to P: in the data too the next state does not depend on the 
 random action a row, F can learn which next state each action led to, and the measure at another
 action is not P's).
 
-The tolerance: on seeds 0-15 at 3,000 updates the worst entry was 0.096 from M (2026-12-17,
-flanders, CPU). The nearest wrong answer, the measure with gamma squared, is 0.247 from M; the
+The tolerance: on seeds 0-15 at 3,000 updates the worst entry was 0.096 from M (on CPU).
+The nearest wrong answer, the measure with gamma squared, is 0.247 from M; the
 tolerance is half that gap, 0.12, and seeds 100-115 were then all within it (worst 0.112). The
 test runs seeds 100-103.
 """

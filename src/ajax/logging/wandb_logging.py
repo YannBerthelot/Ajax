@@ -36,15 +36,19 @@ class LoggingConfig:
 
     backends: the LoggingBackend objects every run logs to, such as
         TensorBoardBackend(folder) and WandbBackend(project, group), or one
-        of your own (see LoggingBackend); backends=() logs nowhere, and train
-        still returns the evaluations. Not given, use_wandb (on unless set
-        False) and use_tensorboard (off unless set True) name them, as
-        before; given, setting either flag as well is refused.
+        of your own (see LoggingBackend). When backends is not given and
+        neither flag below is set, each run writes TensorBoard files to
+        folder/tensorboard/RUN_ID/. Pass backends=() to keep the
+        evaluations in memory only: train still returns them. The deprecated
+        flags use_wandb (on unless set False, once either flag is set) and
+        use_tensorboard (off unless set True) still name backends; with
+        backends given, setting either flag is refused.
     config: stored with each run, with the agent's run configuration merged in.
     project_name, group_name: the W&B project and group of use_wandb.
-    run_name: the prefix of each run's name, "<run_name>_<run_id>".
+    run_name: the prefix of each run's name: a run's name is
+        the run_name, an underscore, then the run id.
     log_frequency: environment steps between evaluations.
-    folder: where use_tensorboard writes, folder/tensorboard/<run_id>/ (the
+    folder: where TensorBoard writes, folder/tensorboard/RUN_ID/ (the
         working directory when None).
     evaluate_last_fifth_only: evaluate only in the last fifth of training,
         for hyperparameter searches that read the final scores; with
@@ -137,7 +141,7 @@ class LoggingConfig:
     @property
     def run_backends(self) -> tuple:
         """The backends every run logs to: backends, else those the flags
-        name, else TensorBoard's (folder/tensorboard/<run_id>/)."""
+        name, else TensorBoard's (folder/tensorboard/RUN_ID/)."""
         if self.backends is not None:
             return tuple(self.backends)
         if self.use_wandb is None and self.use_tensorboard is None:
@@ -180,7 +184,7 @@ class LoggingConfig:
 
 
 def new_run_id() -> str:
-    """A fresh run id in W&B's format (``wandb.sdk.lib.runid.generate_id``:
+    """A fresh run id in W&B's format (wandb.sdk.lib.runid.generate_id:
     8 random base-36 digits), without importing wandb."""
     alphabet = string.ascii_lowercase + string.digits
     return "".join(secrets.choice(alphabet) for _ in range(8))
@@ -377,9 +381,9 @@ def init_logging(
     if it has one, runs here, before training (W&B creates the run, so it
     appears in the W&B UI immediately); the worker then opens the run.
 
-    When ``run_seed`` is given (one call per seed), it is recorded alongside the
+    When run_seed is given (one call per seed), it is recorded alongside the
     config so every run is reproducible and can be paired across conditions by
-    seed (see the per-run ``config.json`` written for TensorBoard runs).
+    seed (see the per-run config.json written for TensorBoard runs).
     """
     run = RunInfo(
         run_id=run_id,
@@ -425,7 +429,7 @@ def vmap_log(
 def iter_tfrecord(path):
     """
     Iterate raw record data from a TFRecord-style TensorBoard event file.
-    (Each record = ``[length][crc_len][data][crc_data]``)
+    (Each record is a length, its checksum, the data, then the data's checksum.)
     """
     with open(path, "rb") as f:
         while True:

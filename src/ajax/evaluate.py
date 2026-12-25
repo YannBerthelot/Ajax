@@ -65,14 +65,14 @@ _RATE_TRAJECTORIES = 10
 
 @dataclasses.dataclass(frozen=True)
 class ValueEstimate:
-    """An agent's critic, read for the value bias :func:`evaluate` returns:
-    ``value(agent_state, obs, action)`` is its estimate (one per env) of the
-    return from ``obs`` taking ``action``, of the rewards times
-    ``reward_scale`` discounted by ``gamma``, as its targets are.
+    """An agent's critic, read for the value bias evaluate returns:
+    value(agent_state, obs, action) is its estimate (one per env) of the
+    return from obs taking action, of the rewards times
+    reward_scale discounted by gamma, as its targets are.
 
-    The value function is part of the evaluation's program; ``gamma`` and
-    ``reward_scale`` are its arguments, since a sweep member's are traced
-    numbers (``ActorCritic.train``'s ``sweep``)."""
+    The value function is part of the evaluation's program; gamma and
+    reward_scale are its arguments, since a sweep member's are traced
+    numbers (ActorCritic.train's sweep)."""
 
     value: Callable[[Any, jax.Array, jax.Array], jax.Array]
     gamma: float
@@ -87,9 +87,9 @@ jax.tree_util.register_dataclass(
 def _value_bias(
     values: jax.Array, rewards: jax.Array, running: jax.Array, gamma: float
 ) -> jax.Array:
-    """The mean over the evaluated steps (``running``; each ``(steps,
-    envs)``) of the value estimate minus the return realised from the step:
-    its reward and the later ones, discounted by ``gamma``, to the episode's
+    """The mean over the evaluated steps (running; each (steps,
+    envs)) of the value estimate minus the return realised from the step:
+    its reward and the later ones, discounted by gamma, to the episode's
     end."""
 
     def back(later: jax.Array, step: tuple) -> tuple[jax.Array, jax.Array]:
@@ -113,7 +113,7 @@ def evaluation_physics(env: Any) -> str:
     """The physics engine the evaluation of env's task steps: the training
     env's, but MJX's pure-JAX physics in place of MuJoCo Warp on a device
     that is not a GPU (an asynchronous evaluator on the CPU,
-    ``LoggingConfig.evaluation_device``), where Warp cannot run. Both step
+    LoggingConfig.evaluation_device), where Warp cannot run. Both step
     the same model; tasks with contacts drift apart over an episode."""
     physics = _build_of(env).physics
     device = jax.config.jax_default_device  # set by the evaluator's thread
@@ -134,22 +134,22 @@ def setup_environment(
 ):
     """The training env's stack, rebuilt for evaluation (gymnax or brax).
 
-    Ajax's own layers come off (:func:`~ajax.environments.create.strip_ajax_wrappers`)
+    Ajax's own layers come off (ajax.environments.create.strip_ajax_wrappers)
     and go back on as training composed them
-    (:func:`~ajax.environments.create.add_ajax_wrappers`): the clip to a
+    (ajax.environments.create.add_ajax_wrappers): the clip to a
     continuous action space's bounds, the observation normaliser frozen at
-    ``norm_info`` (``None``: no normaliser) and applied to the observations
+    norm_info (None: no normaliser) and applied to the observations
     only where training applied it, rewards never normalised. The task
     under them -- the user's wrappers, the flattening -- is kept as trained
     on (gymnax).
 
-    brax / playground tasks are rebuilt from their id with ``num_episodes``
+    brax / playground tasks are rebuilt from their id with num_episodes
     parallel envs, and the wrappers over the stack the builder returned go
     back over the rebuilt one (_rebuild_for_evaluation, on the physics of
-    evaluation_physics). ``episode_length`` (simulator steps) and
-    ``action_repeat`` are the training env's; the defaults are ``None`` ->
+    evaluation_physics). episode_length (simulator steps) and
+    action_repeat are the training env's; the defaults are None ->
     the env's native episode length, falling back to 1000, and repeat 1.
-    gymnax envs do not support ``action_repeat > 1``.
+    gymnax envs do not support action_repeat > 1.
     """
     env, layers = strip_ajax_wrappers(env)
     mode = get_env_type(env)
@@ -183,7 +183,7 @@ def setup_environment(
 
 def _expert_obs(state, env, mode, env_params) -> jax.Array:
     """The observations an expert is given, as the collector gives them
-    (:func:`~ajax.environments.interaction.get_raw_obs`): the environment's
+    (ajax.environments.interaction.get_raw_obs): the environment's
     own under the run's env_params, before any observation normalisation; an
     expert is defined in the environment's units."""
     raw = get_raw_obs(state, env, mode, env_params)
@@ -211,7 +211,8 @@ class _EpisodeTally(NamedTuple):
 def _count_step(
     tally: Optional[_EpisodeTally], still_running: jax.Array, info: Any
 ) -> Optional[_EpisodeTally]:
-    """tally after a step, an env's steps past its first done left out."""
+    """Add this step to each env's tally, leaving out the steps after the
+    env's first done."""
     if tally is None:
         return None
     running = still_running.astype(jnp.float32)
@@ -221,11 +222,11 @@ def _count_step(
 
 def _reward_rate(rewards: jax.Array, ends: jax.Array) -> jax.Array:
     """The reward rate xtma/apo's evaluation reports, from each step's
-    ``(steps, envs)`` rewards and episode ends (a time limit's included:
+    (steps, envs) rewards and episode ends (a time limit's included:
     rlpyt keeps gym's done there, rlpyt/envs/gym.py:70-73). The envs step
     together, each restarting when its trajectory ends, until the step
-    after which ``_RATE_TRAJECTORIES`` have ended (rlpyt's serial rule,
-    rlpyt/samplers/serial/collectors.py:41-62); the rate is the mean over
+    after which the module's number of rate trajectories have ended (rlpyt's
+    serial rule, rlpyt/samplers/serial/collectors.py:41-62); the rate is the mean over
     those of return / length (apo/envs/traj_info.py:10). A trajectory
     still running at the last step is left out; none ended: NaN."""
 
@@ -248,8 +249,8 @@ def _reward_rate(rewards: jax.Array, ends: jax.Array) -> jax.Array:
 
 
 def _steps_taken(step_fn, carry, steps: int) -> tuple[jax.Array, jax.Array]:
-    """Each step's ``(rewards, episode ends)``, ``steps`` steps from
-    ``carry``."""
+    """Each step's (rewards, episode ends) over the number of steps given by the
+    steps argument, from carry."""
 
     def body(carry, _):
         carry = step_fn(carry)
@@ -315,7 +316,7 @@ def _init_eval_carry(
 
 
 def _init_expert_state(expert_policy, num_episodes: int):
-    """A stateful expert's (one with ``init_state``) initial state; a dummy
+    """A stateful expert's (one with init_state) initial state; a dummy
     without one."""
     if hasattr(expert_policy, "init_state"):
         return expert_policy.init_state(num_episodes)
@@ -336,12 +337,12 @@ def step_environment(
     command: Optional[Any] = None,
     norm_info: Optional[Any] = None,
 ):
-    """Return a pure function stepping the evaluation (an :class:`_EvalCarry`).
+    """Return a pure function stepping the evaluation (carrying an eval carry).
 
     Each step acts as the evaluated policy acts (ajax.policy.make_act: the
     controller, the actor, the expert in agent units and the choosers, on
     keys derived from the carry's), then steps the env on the executed
-    action mapped onto its bounds (:func:`agent_action_to_env`), as in
+    action mapped onto its bounds (agent_action_to_env), as in
     collection. The expert's state is tracked statefully, as collection
     tracks it, and restarts with each episode.
 
@@ -349,10 +350,10 @@ def step_environment(
     action collection stores, each step: the executed action in agent units,
     the actor's (the gains') under gain mode.
 
-    command: a command-conditioned actor's (see :func:`evaluate`): the
-    actor reads ``command.actor_input(obs, c)``, and each step's reward, in
-    the agent's units (``norm_info``, :func:`normalised_reward`), and end
-    update ``c``.
+    command: a command-conditioned actor's (see evaluate): the
+    actor reads command.actor_input(obs, c), and each step's reward, in
+    the agent's units (norm_info, normalised_reward), and end
+    update c.
     """
 
     controller = Controller() if controller is None else controller
@@ -478,11 +479,11 @@ def step_environment(
 
 def step_environment_expert(mode, env, env_params, expert_policy):
     """Step function for the expert's own rollout, called as the agent's
-    rollout calls it (:func:`step_environment`): a stateful expert (one with
-    ``init_state``) as ``expert_policy(state, obs) -> (action, state)``, a
-    stateless one as ``expert_policy(obs) -> action``, in agent units and
+    rollout calls it (step_environment): a stateful expert (one with
+    init_state) as expert_policy(state, obs) -> (action, state), a
+    stateless one as expert_policy(obs) -> action, in agent units and
     mapped onto the env's bounds. A discrete expert's action index comes as
-    an ``(n, 1)`` column, as a replay keeps it; the env takes ``(n,)``."""
+    an (n, 1) column, as a replay keeps it; the env takes (n,)."""
     continuous = check_if_environment_has_continuous_actions(env, env_params)
 
     def fn(carry: _EvalCarry) -> _EvalCarry:
@@ -527,9 +528,10 @@ def step_environment_expert(mode, env, env_params, expert_policy):
 def infer_episode_steps(env, env_params) -> int:
     """An upper bound on an episode's length, from the env's time limit.
 
-    Gymnax envs expose `max_steps_in_episode` via env_params; brax/playground
-    envs expose `episode_length` through the EpisodeWrapper (propagated by
-    __getattr__ through outer wrappers). That length counts simulator steps;
+    Gymnax envs expose max_steps_in_episode via env_params; brax/playground
+    envs expose episode_length through the EpisodeWrapper (propagated through
+    outer wrappers by their attribute-lookup hook). That length counts
+    simulator steps;
     with an action repeat an episode lasts ceil(episode_length / repeat)
     env.step calls (the length itself when the repeat is 1).
     """
@@ -541,10 +543,10 @@ def infer_episode_steps(env, env_params) -> int:
 
 
 def _reset_eval_env(env, env_params, num_episodes, norm_info, rng):
-    """The evaluation env, reset from ``rng``: ``(env, mode, continuous,
-    key, obs, state)``, ``key`` the rollout's.
+    """The evaluation env, reset from rng: (env, mode, continuous,
+    key, obs, state), key the rollout's.
 
-    The rebuild (:func:`setup_environment`) repeats each action as often as
+    The rebuild (setup_environment) repeats each action as often as
     the training env does (1 for every env built without a repeat: the
     default rebuild) and runs its time limit: brax / playground envs carry
     it on the EpisodeWrapper, gymnax envs in env_params.
@@ -565,8 +567,8 @@ def _reset_eval_env(env, env_params, num_episodes, norm_info, rng):
 
 
 def _reset_envs(env, mode, env_params, num_episodes, rng):
-    """``(key, obs, state)``: the ``num_episodes`` envs reset from one half
-    of ``rng`` (split per env on gymnax), ``key`` the other, the rollout's."""
+    """(key, obs, state): the num_episodes envs reset from one half
+    of rng (split per env on gymnax), key the other, the rollout's."""
     key, reset_key = jax.random.split(rng)
     reset_keys = env_keys(reset_key, mode, num_episodes)
     return (key, *reset(reset_keys, env, mode, env_params))
@@ -575,9 +577,9 @@ def _reset_envs(env, mode, env_params, num_episodes, rng):
 def _expert_rollout(
     mode, env, env_params, expert_policy, key, obs, state, num_episodes, length, tally
 ) -> _EvalCarry:
-    """The last carry of the expert's rollout of ``num_episodes`` episodes
-    from the reset ``(obs, state)``, ``length`` steps, each env's after its
-    first ``done`` masked."""
+    """The last carry of the expert's rollout of num_episodes episodes
+    from the reset (obs, state), length steps, each env's after its
+    first done masked."""
     carry = _init_eval_carry(
         num_episodes,
         key,
@@ -594,9 +596,9 @@ def _expert_rollout(
 
 
 class _PolicyRollout(NamedTuple):
-    """An evaluation's rollout, ready to scan ``steps`` steps of ``step_fn``
-    from ``carry``: the evaluation env, its mode, and the reset the expert's
-    rollout starts from too (the rollout's ``key``, ``obs``, ``state``)."""
+    """An evaluation's rollout, ready to scan a number of steps (the steps
+    argument) of step_fn from carry: the evaluation env, its mode, and the
+    reset the expert's rollout starts from too (the rollout's key, obs, state)."""
 
     env: Any
     mode: str
@@ -623,7 +625,7 @@ def _start_rollout(
     value_estimate: Optional[ValueEstimate],
     command: Optional[Any],
 ) -> _PolicyRollout:
-    """The evaluation env reset from ``rng`` and the policy's rollout on it,
+    """The evaluation env reset from rng and the policy's rollout on it,
     from fresh memory, features and expert state."""
     env, mode, continuous, key, obs, state = _reset_eval_env(
         env, env_params, num_episodes, norm_info, rng
@@ -690,11 +692,11 @@ def _start_rollout(
         norm_info=norm_info,
     )
 
-    # Main loop. We use `scan` with a fixed length rather than `while_loop`
+    # Main loop. We use scan with a fixed length rather than while_loop
     # because mjx-warp kernels (mujoco_playground's physics backend) fail
-    # `contact_dim` shape assertions under `vmap` + `while_loop` but compose
-    # cleanly under `vmap` + `scan`. The step_fn already done-masks via
-    # `still_running = 1 - done`, so iterating past the natural termination
+    # contact_dim shape assertions under vmap + while_loop but compose
+    # cleanly under vmap + scan. The step_fn already done-masks via
+    # still_running = 1 - done, so iterating past the natural termination
     # of every lane is a no-op on the accumulated reward/entropy/step_count.
     steps_bound = (
         int(max_eval_steps)
@@ -739,32 +741,33 @@ def evaluate(
     value_estimate: Optional[ValueEstimate] = None,
     command: Optional[Any] = None,
 ) -> tuple[jax.Array | float, ...]:
-    """Evaluate the actor's deterministic policy on ``num_episodes``
-    episodes; with ``expert_policy`` (the training expert, which builds the
-    actor's input) the expert's return too, that of ``eval_expert_policy``
+    """Evaluate the actor's deterministic policy on num_episodes
+    episodes; with expert_policy (the training expert, which builds the
+    actor's input) the expert's return too, that of eval_expert_policy
     when given, on the same episodes (the same reset and key). The experts
     speak env units: they are read in agent units here
-    (:class:`ExpertInAgentUnits`; an agent's are already).
+    (ExpertInAgentUnits; an agent's are already).
 
-    ``command`` evaluates a command-conditioned actor (UDRL's desired
-    return and horizon): ``command.initial(agent_state, num_episodes)`` is
-    each episode's first command, the actor reads ``command.actor_input(obs,
-    c)``, and ``command.update(c, reward, done)`` follows each step, the
+    command evaluates a command-conditioned actor (UDRL's desired
+    return and horizon): command.initial(agent_state, num_episodes) is
+    each episode's first command, the actor reads command.actor_input(obs,
+    c), and command.update(c, reward, done) follows each step, the
     reward in the agent's units, normalised as in training: the units of
     its targets.
 
-    Returns the mean return, entropy, average reward (``avg_reward_mode``),
-    value bias (``value_estimate``), episode length and expert's return,
-    each NaN without what it needs. The average reward is APO's reference's
-    (:func:`_reward_rate`), on 10 envs of 1,000 steps whatever
-    ``num_episodes`` is: these envs when there are 10, at no step more past
-    their time limit, 10 more otherwise. The value bias is the mean over the
-    evaluated steps of the critic's estimate (:class:`ValueEstimate`) minus
-    the discounted return realised from the step, in the critic's units:
-    the rewards normalised as in training (:func:`normalised_reward`) and
-    scaled. A recurrent critic's memory is not run here: NaN then. A
-    controller with choosers (step_environment) adds a seventh: the share of
-    the evaluated steps they handed the expert.
+    Returns the mean return, entropy, average reward (avg_reward_mode),
+    value bias (value_estimate), episode length and expert's return,
+    each NaN without what it needs. The average reward follows APO's
+    reference (_reward_rate) and always uses 10 envs for 1,000 steps each,
+    whatever num_episodes is. With num_episodes=10 it reuses the evaluated
+    envs, and steps them on past the evaluation when their time limit is
+    shorter than 1,000 steps; otherwise it starts 10 new envs. The value
+    bias is the mean over the evaluated steps of the critic's estimate
+    (ValueEstimate) minus the discounted return realised from the
+    step, in the critic's units: the rewards normalised as in training
+    (normalised_reward) and scaled. A recurrent critic's memory is
+    not run here: NaN then. A controller with choosers (step_environment)
+    adds a seventh: the share of the evaluated steps they handed the expert.
     """
     expert_policy = ExpertInAgentUnits.wrap(expert_policy, env, env_params)
     eval_expert_policy = ExpertInAgentUnits.wrap(eval_expert_policy, env, env_params)
@@ -892,14 +895,14 @@ def policy_episodes(
     agent_state: Any = None,
     controller: Optional[Controller] = None,
 ) -> EpisodeRecord:
-    """The record of each of ``num_episodes`` episodes, one per env, of the
-    policy :func:`evaluate` runs on ``rng``. A diverged episode, whose
+    """The record of each of num_episodes episodes, one per env, of the
+    policy evaluate runs on rng. A diverged episode, whose
     rewards went NaN, costs inf: what the policy did, where a NaN cost means
     a broken measurement.
 
-    The env's draws come from ``rng`` alone: the rollout splits its own key
+    The env's draws come from rng alone: the rollout splits its own key
     before it acts, and an action's draws derive from that key by name
-    (:func:`ajax.policy.make_act`), so a policy sampling its action moves
+    (ajax.policy.make_act), so a policy sampling its action moves
     none of them."""
     expert_policy = ExpertInAgentUnits.wrap(expert_policy, env, env_params)
     rollout = _start_rollout(
@@ -938,9 +941,9 @@ def expert_episodes(
     rng: jax.Array,
     env_params: Optional[EnvParams],
 ) -> EpisodeRecord:
-    """:func:`policy_episodes` of the expert alone, on the same reset and the
-    same steps for the same ``rng``; it speaks env units
-    (:class:`ExpertInAgentUnits`). Its NaN costs stay NaN: a reference that
+    """policy_episodes of the expert alone, on the same reset and the
+    same steps for the same rng; it speaks env units
+    (ExpertInAgentUnits). Its NaN costs stay NaN: a reference that
     diverged is a broken baseline, which the score refuses."""
     expert_policy = ExpertInAgentUnits.wrap(expert_policy, env, env_params)
     env, mode, _, key, obs, state = _reset_eval_env(
@@ -970,56 +973,37 @@ def evaluate_policy(
     key: jax.Array,
     agent_state: Any = None,
 ) -> tuple[jax.Array, jax.Array]:
-    """Mean return and mean length of one episode in each of ``num_episodes`` envs.
+    """Mean return and mean length of one episode in each of num_episodes envs.
 
     The evaluation protocol of the agents that own their collection (the
     world-model agents, DESIGN §5.4), for a *stateful* policy with the row
-    collector's protocol ``policy_fn(carry, obs, is_first, key) -> (action,
-    carry, extras)`` (extras ignored):
+    collector's protocol policy_fn(carry, obs, is_first, key) -> (action,
+    carry, extras) (extras ignored):
 
-    * the env is rebuilt through :func:`setup_environment` with
-      ``num_episodes`` parallel envs and the *training* ``action_repeat``
+    * the env is rebuilt through setup_environment with
+      num_episodes parallel envs and the *training* action_repeat
       and episode length; actions go through
-      :func:`ajax.environments.utils.agent_action_to_env`, as in the row
+      ajax.environments.utils.agent_action_to_env, as in the row
       collector, so train and eval act on the env identically (the env's
       clip to its bounds is then a no-op);
-    * the envs are reset with ``key`` (the same reset-key derivation as
-      :func:`evaluate`, so both see the same initial states for one key);
-    * the policy starts from ``init_carry_fn(num_episodes)`` (a zero carry)
-      with ``is_first`` set on the first step only;
+    * the envs are reset with key (the same reset-key derivation as
+      evaluate, so both see the same initial states for one key);
+    * the policy starts from init_carry_fn(num_episodes) (a zero carry)
+      with is_first set on the first step only;
     * every env runs exactly one episode: a scan over the episode length in
-      agent steps (:func:`ajax.environments.utils.agent_episode_length`)
+      agent steps (ajax.environments.utils.agent_episode_length)
       with rewards and lengths masked after each env's first done;
     * every observation carries its features (env_args.observers) at the
       progress the collector of agent_state holds, frozen as evaluate holds it.
 
     Preconditions (they raise): the training env does not normalise
     observations or rewards (the rebuild is the raw env, see
-    :func:`ajax.environments.row_collector.check_unnormalized_env`), and
-    ``env_params`` describes one system (per-env, batched params cannot be
-    rebuilt with ``num_episodes`` envs; evaluate a nominal system instead).
+    ajax.environments.row_collector.check_unnormalized_env), and
+    env_params describes one system (per-env, batched params cannot be
+    rebuilt with num_episodes envs; evaluate a nominal system instead).
     """
-    env, env_params = env_args.env, env_args.env_params
-    check_unnormalized_env(env, "evaluate_policy")
-    if env_params_is_batched(env_params):
-        raise ValueError(
-            "evaluate_policy evaluates one system: pass unbatched env_params"
-            " (e.g. a system class's nominal params), not per-env params."
-        )
-    # brax / playground envs carry their (simulator-step) episode length on
-    # the EpisodeWrapper; gymnax envs carry it in env_params.
-    train_episode_length = (
-        getattr(env, "episode_length", None) if get_env_type(env) == "brax" else None
-    )
-    env, mode, _ = setup_environment(
-        env,
-        env_params,
-        num_episodes,
-        norm_info=None,
-        action_repeat=env_args.action_repeat,
-        episode_length=train_episode_length,
-    )
-    horizon = agent_episode_length(env, env_params, env_args.action_repeat)
+    check_unnormalized_env(env_args.env, "evaluate_policy")
+    env, mode, env_params, horizon = _raw_evaluation_env(env_args, num_episodes)
 
     key, obs, env_state = _reset_envs(env, mode, env_params, num_episodes, key)
     observers, progress_now = env_args.observers, frozen_progress(agent_state)
@@ -1105,16 +1089,19 @@ def evaluate_policy(
 
 
 def _raw_evaluation_env(env_args: EnvironmentConfig, num_episodes: int) -> tuple:
-    """``(env, mode, env_params, horizon)``: ``env_args``' env rebuilt raw for
-    ``num_episodes`` envs (no normalisation: a policy's parts normalise as
+    """(env, mode, env_params, horizon): env_args' env rebuilt raw for
+    num_episodes envs (no normalisation: a policy's parts normalise as
     the agent does), with the training action repeat and episode length,
     and the agent steps an episode lasts at most."""
     env, env_params = env_args.env, env_args.env_params
     if env_params_is_batched(env_params):
         raise ValueError(
-            "agent.evaluate and agent.render run one system: pass unbatched"
-            " env_params, not per-env params."
+            "agent.evaluate, agent.render and evaluate_policy run one system:"
+            " pass unbatched env_params (e.g. a system class's nominal params),"
+            " not per-env params."
         )
+    # Brax and Playground envs carry their episode length, in simulator
+    # steps, on the EpisodeWrapper; gymnax envs carry it in env_params.
     train_episode_length = (
         getattr(env, "episode_length", None) if get_env_type(env) == "brax" else None
     )
@@ -1185,15 +1172,15 @@ def policy_episode(
     max_steps: Optional[int] = None,
     snapshot: Optional[Callable[[Any, Any], Any]] = None,
 ) -> tuple[Any, list, list[float]]:
-    """One episode under a trained policy's ``parts``, kept step by step for
-    drawing: the env it ran on (:func:`policy_returns`' rebuilt one, a
+    """One episode under a trained policy's parts, kept step by step for
+    drawing: the env it ran on (policy_returns' rebuilt one, a
     single copy), that env's state at the reset and after every step but
     the one ending the episode (whose state is already the next episode's),
     each with its leading axis of one env, and every step's reward. It
-    stops at the episode's end, or after ``max_steps`` steps. The steps run
+    stops at the episode's end, or after max_steps steps. The steps run
     one by one from Python, each compiled: the states are kept, which a
     compiled loop would have to hold for the longest episode possible.
-    ``snapshot(env, state)`` replaces each kept state by what it returns,
+    snapshot(env, state) replaces each kept state by what it returns,
     taken when the env stands there: a Gymnasium env's state lives in its
     simulator, which the next step moves."""
     env, mode, env_params, horizon = _raw_evaluation_env(env_args, 1)
@@ -1237,14 +1224,14 @@ class _ReturnsCarry(NamedTuple):
 def policy_returns(
     env_args: EnvironmentConfig, parts: Any, num_episodes: int, key: jax.Array
 ) -> tuple[jax.Array, jax.Array]:
-    """The return and the length of one episode in each of ``num_episodes``
-    envs, under a trained policy's ``parts`` (``ajax.policy.PolicyParts``,
-    from ``agent.policy_parts()`` on one seed's state): what
-    ``agent.evaluate`` runs.
+    """The return and the length of one episode in each of num_episodes
+    envs, under a trained policy's parts (ajax.policy.PolicyParts,
+    from agent.policy_parts() on one seed's state): what
+    agent.evaluate runs.
 
     The env is rebuilt raw (no normalisation: the parts normalise as the
     agent does) with the training action repeat and episode length, and
-    reset from ``key``. The parts act in the env's units from the env's own
+    reset from key. The parts act in the env's units from the env's own
     observations, starting an episode on the first step; every env runs one
     episode, its rewards and steps counted until its first end.
     """

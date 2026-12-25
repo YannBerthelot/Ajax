@@ -20,8 +20,8 @@ code (the paper's Alg. 1), each line one function below::
     phi-, psi-, T- <- EMA                                             update_targets
 
 phi and psi are trained by their own losses only; the actor reads phi after
-its step and trains nothing else. Without a task encoder (``psi_architecture
-=None``) phi is both, with one predictor: the paper's symmetric variant
+its step and trains nothing else. Without a task encoder (psi_architecture
+=None) phi is both, with one predictor: the paper's symmetric variant
 (Sec. 3.1, Alg. 2). TD-JEPA trains offline only (train_offline): acting
 needs a task vector, which the replay's rewards give an evaluation.
 
@@ -90,6 +90,10 @@ class TDJEPA(TDJEPAWiring):
         predictor_architecture: The predictors' layers after the embeddings.
         actor_architecture: The policy's layers after the embeddings.
         n_predictors: Predictors per encoder, their predictions averaged.
+        phi_learning_rate: Adam step size of phi.
+        psi_learning_rate: Adam step size of psi.
+        predictor_learning_rate: Adam step size of the predictors.
+        actor_learning_rate: Adam step size of the policy.
         phi_orthonormality: Weight of phi's orthonormality term.
         psi_orthonormality: Weight of psi's orthonormality term.
         encoder_tau: EMA rate of the target encoders.
@@ -528,7 +532,7 @@ def merge_predictor_metrics(phi: dict, psi: dict) -> dict:
     """The on_target metrics of both predictors' folds in one dict. A name
     both log is their mean, as an update logs its minibatches' folds (PPO);
     an extension naming a metric by its batch's "predictor" logs each."""
-    shared = {name: (phi[name] + psi[name]) / 2 for name in set(phi) & set(psi)}
+    shared = {name: (phi[name] + psi[name]) / 2 for name in set(phi).intersection(psi)}
     return {**phi, **psi, **shared}
 
 

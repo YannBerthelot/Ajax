@@ -113,7 +113,7 @@ from . import readouts as R
 # callback_per_member's fault: faults/ + 1, this + 2 (this note, the budget's).
 # PQN's image divided by 255 (two faults): faults/ + 2, this + 2 (this note, the budget's).
 # UDRL's command before its hidden layers on images: faults/ + 1, this + 2.
-# UDRL's episode loop: agents.py + 1, test_extensions + 4, this + 1 (12-01).
+# UDRL's episode loop: agents.py + 1, test_extensions + 4, this + 1.
 # UDRL's paper batch, its replay, layers and evaluation: faults/ + 16, this + 1.
 # EVarEst's critics pooled into one variance: faults/ + 1, this + 1.
 # The critic objective bound to a neighbour's state: faults/ + 1, this + 1.
@@ -130,17 +130,17 @@ CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 # A Gymnasium copy's MuJoCo model left unrestored: faults/ + 1, this + 2.
 # The behaviour distribution a replay row records (seven faults): faults/ + 7, this + 2.
 # FB's preset and six faults: agents.py + 14, faults/ + 6, this + 4.
-# The hyperparameter search's twenty faults (12-17): faults/ + 20, this + 2.
-# A converted checkpoint's dropped final observation (12-18): faults/ + 1, this + 2.
-# A converted checkpoint's final observations left without room (12-18): faults/ + 1, this + 2.
-# Rounded replay observations read at the wrong scale (12-18): faults/ + 1, this + 2.
-# float16 replay observations stored without their clamp (12-18): faults/ + 1, this + 2.
+# The hyperparameter search's twenty faults: faults/ + 20, this + 2.
+# A converted checkpoint's dropped final observation: faults/ + 1, this + 2.
+# A converted checkpoint's final observations left without room: faults/ + 1, this + 2.
+# Rounded replay observations read at the wrong scale: faults/ + 1, this + 2.
+# float16 replay observations stored without their clamp: faults/ + 1, this + 2.
 CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 600})
-# A host replay split or joined out of its one copy (12-19): faults/ + 2, this + 2.
+# A host replay split or joined out of its one copy: faults/ + 2, this + 2.
 # DQN's target refreshed one update late (its CleanRL conformance): faults/ + 1, this + 1.
-# A save timer counting a resumed call's compile (12-24): faults/ + 1, this + 3.
-# Pieces timed by their dispatch, or never grown back (12-25): faults/ + 2, this + 3.
-# A resume's abstract trace timing the stop (12-25): faults/ + 1, this + 2.
+# A save timer counting a resumed call's compile: faults/ + 1, this + 3.
+# Pieces timed by their dispatch, or never grown back: faults/ + 2, this + 3.
+# A resume's abstract trace timing the stop: faults/ + 1, this + 2.
 # REINFORCE's time limits read as terminations (its VPG conformance): faults/ + 1, this + 1.
 # IQL's critics' target on V before its step (its conformance): faults/ + 1, this + 1.
 # DAgger's fit keeping a short last minibatch (its conformance): faults/ + 1, this + 1.
@@ -312,7 +312,7 @@ def test_every_file_keeps_to_its_cap() -> None:
 def test_the_directory_keeps_to_its_budget() -> None:
     """The harness (not the trainings moved to tests/probing/<area>/), every file
     git tracks or would track: 7,000, plus 400 for the offline-learning and
-    imitation probes (2026-10-20: DAgger, offline mode, TD3+BC, IQL, CQL/Cal-QL,
+    imitation probes (DAgger, offline mode, TD3+BC, IQL, CQL/Cal-QL,
     ReBRAC, GAIL), 12 for PQN's and APO's original rules, 17 for CrossQ's cells, 15
     for TQC's, 160 for residual RL and gain mode, 1 each for the context rename
     and APG's vector rate, 21 for the scratch copy's cleanup, 19 for SAC's former
@@ -344,41 +344,40 @@ def test_the_directory_keeps_to_its_budget() -> None:
     their recalibration, 74 for q2-cue's cell and P0b's one-step first episode, 2
     for TD3's memory cells at Ni's rate, 3 for SAC's windows of two at 6000, and
     3 for these notes.
-    The shipped defaults' cells, faults and notes (2026-11-14): 61 for PPO's,
+    The shipped defaults' cells, faults and notes: 61 for PPO's,
     35 for APO's, 21 for DAgger's, 24 for DQN's, 33 for PQN's, 84 for the
-    shared encoder's. 44 for the source files that had no fault (2026-11-15).
+    shared encoder's. 44 for the source files that had no fault.
     124 for RLPD's and CHEQ's cells and their two faults; 6 for options' faults.
-    14 for REINFORCE's cells and five faults (11-25), 5 for its resume check.
-    3 for callback_per_member's fault and notes, 2 for planned ticks' (11-29).
-    4 for PQN's image divided by 255: two faults and their notes (12-01).
-    3 for UDRL's command before its hidden layers on images (12-01).
-    6 for the DeepMind Control tasks' five faults (12-01).
+    14 for REINFORCE's cells and five faults, 5 for its resume check.
+    3 for callback_per_member's fault and notes, 2 for planned ticks'.
+    4 for PQN's image divided by 255: two faults and their notes.
+    3 for UDRL's command before its hidden layers on images.
+    6 for the DeepMind Control tasks' five faults.
     134 for TD-JEPA's zero-shot cell, its preset, three faults and resume
-    entry (12-01).
-    7 for the faults TD-JEPA's conformance check catches and this line (12-02).
-    3 for an extension's optimiser settings' fault and its notes (12-09).
-    7 for the host replay's five faults and their notes (12-11).
-    4 for the replay ring sized to its call, two faults and notes (12-12).
-    2 for the sweep's traced check: a rate its optimiser keeps (12-13).
-    75 for FB's zero-shot cell, its preset, five faults and resume entry (12-16).
-    2 for the fault only FB's five-update conformance record sees, and this (12-17).
-    4 for CHEQ's masks drawn on a row's replay slot: two faults, two notes (12-13).
-    4 for a replay agent's gradient steps: two faults, two notes (12-14).
-    5 for TD-JEPA's predictor hooks: three faults, two notes (12-14).
-    3 for a Gymnasium copy's MuJoCo model left unrestored: a fault, two notes (12-15).
-    9 for the behaviour distribution a replay row records: seven faults, two notes (12-15).
-    13 for SAC's exact split at its learning_starts and this line (12-09).
-    7 for a run saved on a signal or periodically: 5 faults, 2 notes (12-14).
-    22 for the hyperparameter search's twenty faults and their notes (12-17).
-    3 for a converted checkpoint's dropped final observation, two notes (12-18).
-    3 for a converted checkpoint's final observations left without room (12-18).
-    3 for rounded replay observations read at the wrong scale, two notes (12-18).
-    3 for float16 replay observations stored without their clamp (12-18).
-    5 for the replay's share of final observations: three faults, two notes
-    (12-19), and 4 for a host replay split and joined: two faults, two notes
-    (12-19), and 3 for a save timer counting a compile (12-24), and 5 for
-    pieces timed by their dispatch or never grown back (12-25), and 3 for a
-    resume's abstract trace timing the stop (12-25)."""
+    entry.
+    7 for the faults TD-JEPA's conformance check catches and this line.
+    3 for an extension's optimiser settings' fault and its notes.
+    7 for the host replay's five faults and their notes.
+    4 for the replay ring sized to its call, two faults and notes.
+    2 for the sweep's traced check: a rate its optimiser keeps.
+    75 for FB's zero-shot cell, its preset, five faults and resume entry.
+    2 for the fault only FB's five-update conformance record sees, and this.
+    4 for CHEQ's masks drawn on a row's replay slot: two faults, two notes.
+    4 for a replay agent's gradient steps: two faults, two notes.
+    5 for TD-JEPA's predictor hooks: three faults, two notes.
+    3 for a Gymnasium copy's MuJoCo model left unrestored: a fault, two notes.
+    9 for the behaviour distribution a replay row records: seven faults, two notes.
+    13 for SAC's exact split at its learning_starts and this line.
+    7 for a run saved on a signal or periodically: 5 faults, 2 notes.
+    22 for the hyperparameter search's twenty faults and their notes.
+    3 for a converted checkpoint's dropped final observation, two notes.
+    3 for a converted checkpoint's final observations left without room.
+    3 for rounded replay observations read at the wrong scale, two notes.
+    3 for float16 replay observations stored without their clamp.
+    5 for the replay's share of final observations: three faults, two notes,
+    4 for a host replay split and joined: two faults, two notes, 3 for a save
+    timer counting a compile, 5 for pieces timed by their dispatch or never
+    grown back, and 3 for a resume's abstract trace timing the stop."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True

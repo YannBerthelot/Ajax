@@ -8,8 +8,8 @@ runs after the critics' optimizer step and, on that torch, reads the stepped cri
 TQC takes the same update from the same state with the same batch and noises (tqc_original.py) and
 still differentiates the actor's loss at the critics before their step: every leaf of the 5 critics,
 their targets, the temperature and their Adams changes as the authors' do within the float32-rounding
-tolerance, and the actor's Adam moments differ. Ajax's TQC is to read the stepped critics too (owner,
-2026-10-24) once its file is converted; the test then asks every leaf to conform. A planted fault
+tolerance, and the actor's Adam moments differ. Ajax's TQC is to read the stepped critics too once
+its file is converted; the test then asks every leaf to conform. A planted fault
 (gamma 0.991 instead of 0.99) must fail the check.
 """
 

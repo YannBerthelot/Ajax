@@ -78,15 +78,8 @@ from ajax.networks.memory import MemoryConfig, parse_memory_config, with_default
 from ajax.state import EnvironmentConfig
 from ajax.types import EnvType
 
-# Identity at initialisation (K_P=1, K_I=K_D=0). The reference code
-# initialises all three coefficients to 1.0 on an unbounded output; under
-# Ajax's tanh-bounded action that init trained markedly worse (pendulum
-# tracking, fresh-system M-RMSE 0.33 vs 0.25 for the identity init). These
-# runs, and the deviations of contextual_controller, predate the map of
-# actions onto the env's bounds: the torque was capped at +-1 of +-2.
-_DEFAULT_PID = PIDHeadConfig()
 # contextual_controller's: also the reference's first step, with no derivative
-# term (PIDOutputHead.zero_first_derivative; owner's decision 2026-12-10).
+# term (PIDOutputHead.zero_first_derivative).
 _CONTEXTUAL_PID = PIDHeadConfig(zero_first_derivative=True)
 
 
@@ -104,11 +97,12 @@ class APG(APGWiring):
             warmup_steps updates, then cosine decay to learning_rate *
             lr_end_fraction at the call's last update, for the parameters of
             two or more dimensions; the others keep learning_rate, as in the
-            reference (see contextual_controller). When train keeps the
-            optimiser (reset_optimizer_on_resume=False), a resumed call runs
-            the schedule of the call that built it, the run's first or a
-            checkpoint's skeleton: given that flag, that call decays to the
-            run's last update, at its total_timesteps.
+            reference (see contextual_controller). By default each train
+            call restarts the schedule over its own updates. With
+            reset_optimizer_on_resume=False the optimiser is kept, and the
+            first call (or the checkpoint skeleton's call) builds the
+            schedule: pass that call reset_optimizer_on_resume=False and the
+            run's total_timesteps, and the schedule spans the whole run.
         warmup_steps: The schedule's warmup, in updates.
         lr_end_fraction: The schedule's final rate, a fraction of the peak.
         max_grad_norm: Global-norm gradient clipping, on by default: BPTT
@@ -168,10 +162,6 @@ class APG(APGWiring):
     objective: str = "return"
 
     def __post_init__(self) -> None:
-        if self.objective not in ("return", "reference_mse"):
-            raise ValueError(
-                f"objective must be 'return' or 'reference_mse', got {self.objective!r}."
-            )
         # Resolved before the run config records them: the log keeps what runs.
         self.memory = with_default_init(
             parse_memory_config(self.memory), APG_MEMORY_INITS

@@ -4,8 +4,7 @@
 critic_value_readers; actor_step; apply_gradients_clipped_together for two
 networks clipped together), the extensions' target and post-update phases,
 the gates (run_if, run_actor_if) and keys (derive_extensions_key) around
-them, which ajax.agents.loop re-exports, and the target critics' Polyak
-update (update_target_networks).
+them, and the target critics' Polyak update (update_target_networks).
 """
 
 from __future__ import annotations
@@ -218,7 +217,7 @@ def run_actor_if(
     agent_state is unchanged and the metrics are those of the actor's last
     step that ran, which the state keeps (last_actor_metrics, whose slot
     the training loop gives it): a skipped update logs the last real step,
-    not NaN or zeros (owner, 2026-10-24), and NaN, which the logger drops,
+    not NaN or zeros, so curves show no gaps, and NaN, which the logger drops,
     before the first. Without a gate (condition the Python True) update
     runs as it is, its metrics kept only with keep: an agent that keeps
     them (keeps_actor_metrics) and whose gate is open at every update
@@ -267,10 +266,10 @@ def compute_gradients(
     Seeds training together compute these gradients one seed after another
     when a convolution in them runs per seed (min_multiply_adds a call,
     ajax.networks.convolution): batched, every layer's outputs would be
-    stacked and split again for the next layer. On octax's network (one
-    L40S, 2026-12-02) that took PPO at 50 seeds from 79k to 97k env steps/s
-    and PQN from 96k to 120k. Other gradients stay batched: one seed at a
-    time, MinAtar's small network ran 29% (PPO) to 56% (PQN) slower.
+    stacked and split again for the next layer. On octax's network that was
+    faster for PPO and PQN, while MinAtar's small network ran slower one seed
+    at a time, so other gradients stay batched (figures in
+    PERFORMANCE_REPORT.md).
     """
     return one_seed_at_a_time(
         jax.grad(loss, has_aux=True), params, min_multiply_adds=min_multiply_adds
@@ -569,7 +568,7 @@ def clip_global_norm(grads: Any, max_norm: Optional[float], eps: float = 0.0) ->
     global norm taken over every leaf at once; None leaves them.
 
     With eps 0 it is tf.clip_by_global_norm, ppo2's (baselines
-    ea25b9e ppo2/model.py:105-107); torch's clip_grad_norm_, which APO's
+    ppo2/model.py:105-107); torch's clip_grad_norm_, which APO's
     reference code calls, adds 1e-6 to the norm (torch 1.5.1,
     torch/nn/utils/clip_grad.py:33-37). max_norm +inf, a sweep's "no clip",
     scales them by exactly 1, a zero norm included; only a norm past
@@ -588,10 +587,11 @@ def apply_gradients_clipped_together(
     max_grad_norm: Optional[float],
     norm_eps: float = 0.0,
 ) -> tuple[Any, Any, jax.Array, jax.Array]:
-    """One Adam step of each network, their gradients first clipped together
-    to one global norm (clip_global_norm), as ppo2's single optimiser and
-    APO's reference code clip every parameter's gradient at once. Adam works
-    per coordinate, so the two Adams act as one over the whole model.
+    """One step of each network's optimiser, their gradients first clipped
+    together to one global norm (clip_global_norm), as ppo2's single
+    optimiser and APO's reference code clip every parameter's gradient at
+    once. With Adam (PPO, APO), which works per coordinate, the two
+    optimisers act as one over the whole model.
 
     Returns the stepped actor and critic, then each one's gradient norm
     before the clip."""

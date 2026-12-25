@@ -1,12 +1,12 @@
 """Evaluation in a thread of its own, on a device of its own, while training
-goes on: ``LoggingConfig(evaluation_device=...)``.
+goes on: LoggingConfig(evaluation_device=...).
 
 A logged run evaluates between chunks of training
-(:func:`ajax.perf_utils.build_chunked_train`). With an evaluation device, the
+(ajax.perf_utils.build_chunked_train). With an evaluation device, the
 evaluation program still computes what it reads of training (the update's
 metrics, the extensions' metrics, the evaluation count) and hands the host
 the rest: the state without its replay, the key of its timestep
-(:func:`ajax.log.evaluation_keys`) and those metrics. Training continues at
+(ajax.log.evaluation_keys) and those metrics. Training continues at
 once. A thread scores every seed's policy of that timestep together on the
 device, then sends each seed's row to the logging worker under its own
 timestep. The train call waits for the last one and writes the scores into
@@ -15,7 +15,7 @@ same step, on the same keys, up to floating-point rounding.
 
 On a GPU, two programs of one process run one after the other, so the device
 is another GPU or the CPU. On the CPU, a MuJoCo Warp run is evaluated on MJX's
-pure-JAX physics (:func:`ajax.evaluate.evaluation_physics`).
+pure-JAX physics (ajax.evaluate.evaluation_physics).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ REPLAY_FIELDS = ("buffer_state", "replay_state", "last_rollout", "rollout")
 
 
 def without_replay(agent_state: Any) -> Any:
-    """``agent_state`` with its replay and stored rollouts set to ``None``, on
+    """agent_state with its replay and stored rollouts set to None, on
     the state and on its collector: an evaluation reading one fails as it
     traces instead of scoring on a stand-in."""
 
@@ -54,9 +54,9 @@ def without_replay(agent_state: Any) -> Any:
 
 
 class AsyncEvaluator:
-    """Scores the evaluations of one train call of ``n_seeds`` seeds on
-    ``device``, in a thread, and logs each seed's row through ``log_fn(row,
-    seed index)``. An evaluation is scored once every seed's has come."""
+    """Scores the evaluations of one train call of n_seeds seeds on
+    device, in a thread, and logs each seed's row through log_fn(row,
+    seed index). An evaluation is scored once every seed's has come."""
 
     def __init__(self, device: Any, n_seeds: int, log_fn: Callable) -> None:
         self.device = device
@@ -79,11 +79,11 @@ class AsyncEvaluator:
         index: Any,
         *also: Any,
     ) -> None:
-        """In the evaluation program, in place of logging ``metrics``: when
-        ``flag`` is set, hand the host what ``scores(agent_state, key,
-        *also)`` reads, and the metrics to log with its scores. Under the
-        seed vmap the seeds share one call to the host, which hands over each
-        seed's (:func:`ajax.perf_utils.callback_per_member`)."""
+        """In the evaluation program, in place of logging metrics: when
+        flag is set, hand the host what the scores function reads (it takes the
+        agent state, a key and any extra arguments), and the metrics to log with
+        its scores. Under the seed vmap the seeds share one call to the host,
+        which hands over each seed's (ajax.perf_utils.callback_per_member)."""
         receive = functools.partial(self.receive, scores)
         callback_per_member(
             receive, flag, without_replay(agent_state), key, metrics, index, *also
@@ -148,8 +148,8 @@ class AsyncEvaluator:
 
     def wait(self) -> dict:
         """Wait for every evaluation handed over (after the programs that
-        hand them over have run: :func:`jax.effects_barrier`), then return
-        their scores, each ``(seeds, evaluations)``, and start afresh."""
+        hand them over have run: jax.effects_barrier), then return
+        their scores, each (seeds, evaluations), and start afresh."""
         if self.thread is not None:
             self.jobs.put(None)
             self.thread.join()

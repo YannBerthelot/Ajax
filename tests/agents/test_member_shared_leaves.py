@@ -8,8 +8,7 @@ state train returns holds leaves without a row per seed.
 Contract (ajax.agents.devices.member_batched, ActorCritic.train, policy):
 
 - a packed run on such an env resumes: seed_shared_leaves took row 0 of every
-  leaf, an IndexError on a zero-size one (5 packed Meta-World seeds on bob,
-  2026-12-15);
+  leaf, an IndexError on a zero-size one (5 packed Meta-World seeds on bob);
 - a run in parts (runs_at_once, devices) returns a state shaped as the run of
   every member at once, one shared buffer whole, and resumes in parts;
 - policy(state, seed_index) acts with that seed's rows, the shared leaves
@@ -89,8 +88,7 @@ def test_a_warp_run_in_parts_holds_one_shared_buffer_and_resumes(
     """Catches the parts' results joined leaf by leaf, and the members cut
     row by row: two parts of one seed stacked the contact buffer every world
     shares into one twice its size, and the resume cut it by seed, which
-    MuJoCo Warp refused ("does not match naconmax"; SAC on Hopper on bob,
-    2026-12-15)."""
+    MuJoCo Warp refused ("does not match naconmax"; SAC on Hopper on bob)."""
     packed = trained(warp_reacher_ppo)
 
     first, _ = warp_reacher_ppo.train(

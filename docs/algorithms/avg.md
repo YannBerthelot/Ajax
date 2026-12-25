@@ -109,9 +109,10 @@ Where each default comes from. Paths are in `gauthamvasan/avg`, at
 - **TD-error scale.** The critic minimises the squared TD error divided by
   `sqrt(max(var(r) + E[G^2] var(gamma), 1e-4))`, where `r` is the
   entropy-regularised reward, `gamma` the per-step discount (zero at a
-  termination) and `G` the returns of the episodes that terminated, as
-  the authors' `TDErrorScaler` does. The scale is 1 while that variance is
-  at most 0.01 and no episode has terminated; on a task without
+  termination) and `G` the soft return accumulated since the last
+  termination (it spans time-limited episodes, as the authors' `self.G`
+  does); this is the authors' `TDErrorScaler`. The scale is 1 while that
+  variance is at most 0.01 and no episode has terminated; on a task without
   terminations it follows the reward's variance alone. The statistics are
   updated after every step, warm-up included, and shared by all the
   environments.

@@ -18,8 +18,9 @@ or one of the equations under it::
 
 The critic's and the actor's steps both read the networks from before
 either; alpha stays at its initial value. AVG has no memory option: its
-single-step updates give length-1 BPTT, so memory weights could not learn
-temporal structure without eligibility traces or RTRL.
+one-transition updates backpropagate through a single time step, so a
+recurrent block could not learn anything temporal without eligibility
+traces or real-time recurrent learning.
 
 What AVG shares with other agents (its declarations, state and metrics) is
 in wiring.py; docs/algorithms/avg.md gives each default's source.
@@ -139,8 +140,10 @@ class AVG(AVGWiring):
         )
         new_return = agent_state.G_return.value + soft_reward
         ended = transition.terminated.astype(bool)
-        # The statistics read the returns of the episodes that ended (NaN
-        # marks the others); those restart at 0, the others accumulate.
+        # The statistics read the soft return accumulated since the last
+        # termination, at a termination only (NaN marks the other steps). The
+        # return restarts at 0 only at a termination, so it spans
+        # time-limited episodes, as the authors' self.G does.
         scaling_coef, reward, gamma, G_return = compute_td_error_scaling(
             reward,
             gamma,
@@ -305,10 +308,11 @@ def compute_td_error_scaling(
 ) -> tuple[jax.Array, RunningMoments, RunningMoments, RunningMoments]:
     """AVG's TD-error scale, the authors' TDErrorScaler (after Schaul et
     al. 2021): sqrt(max(var(r) + E[G^2] var(gamma), 1e-4)), or 1 while
-    that variance is at most 0.01 and no return has been seen. The reward, discount and
-    squared-return statistics are updated first. G_return.value is NaN
-    unless an episode just ended: only the returns of the episodes that
-    ended count, however many envs run."""
+    that variance is at most 0.01 and no return has been seen. The reward,
+    discount and squared-return statistics are updated first. G_return.value
+    is the soft return accumulated since the last termination (it spans
+    time-limited episodes, as the authors' self.G does), and NaN unless the
+    step terminated: only those returns count, however many envs run."""
     reward = _add_to_moments(reward, reward.value)
     gamma = _add_to_moments(gamma, gamma.value)
     G_return = _add_to_moments(G_return, jnp.square(G_return.value))
@@ -359,10 +363,12 @@ def compute_avg_td_target(
     reward_scale: float,
     map_next_actions: Callable[[jax.Array], jax.Array] = leave_unchanged,
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
-    """AVG's Bellman target, from the current critic (no target network),
-    at the next action the critic scores (map_next_actions: a residual
-    policy's executed one), its log-probs, that next action and the value
-    bootstrapped, min_i Q_i(s', a') - alpha log pi(a'|s')."""
+    """AVG's Bellman target, from the current critic (no target network), at
+    the next action the critic scores (map_next_actions: a residual policy's
+    executed one).
+
+    Returns: the target; the next action's log-probs; that next action; the
+    bootstrapped value min_i Q_i(s', a') - alpha log pi(a'|s')."""
     sample_key, _ = jax.random.split(key)
     next_actions, next_log_probs = sample_next_actions(
         actor_state,

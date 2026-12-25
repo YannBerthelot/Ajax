@@ -1,37 +1,37 @@
-"""TD-MPC2 multi-task mechanisms, paper-era ``nicklashansen/tdmpc2@5f6fade``.
+"""TD-MPC2 multi-task mechanisms, paper-era nicklashansen/tdmpc2.
 
 The multi-task machinery of the paper (Hansen et al., ICLR 2024, Sec. 3.3,
-App. A; ``docs/world_models/DESIGN.md`` §7; tdmpc2_spec 1.21-1.23, 2.18, 2.20,
+App. A; docs/world_models/DESIGN.md §7; tdmpc2_spec 1.21-1.23, 2.18, 2.20,
 3.9, 3.25, 4.15-4.20) as data indexed by task id, built on the single-task
 functions (the lineage rule):
 
-* the **task set** (:class:`TaskSet`): per-task observation and action dims,
+* the **task set** (TaskSet): per-task observation and action dims,
   episode lengths (agent steps) and discounts, in task-id order. Observations
-  are zero-padded *at the end* to the largest dim (``MultitaskWrapper._pad_obs``,
-  ``envs/wrappers/multitask.py:44-47``; :func:`pad_observation`); actions
-  live in the largest action space, task ``i`` using its ``action_dims[i]``
-  *leading* dims (prefix masks, ``world_model.py:21-23``), and the env gets
-  that prefix (``multitask.py:55-57``). The discount table holds each task's
-  ``discount_from_episode_length(T_i)`` (``tdmpc2.py:32-34``, spec 2.20);
-* the **embedding table** ``[num_tasks, task_dim]``, a world-model parameter
-  (``wm_params[core.TASK_EMB]``, created by :func:`create_update_state`),
-  ``U(-0.02, 0.02)``, ``task_dim = 96`` (paper Table 8-9; deviation T14:
+  are zero-padded *at the end* to the largest dim (MultitaskWrapper._pad_obs,
+  envs/wrappers/multitask.py:44-47; pad_observation); actions
+  live in the largest action space, task i using its action_dims[i]
+  *leading* dims (prefix masks, world_model.py:21-23), and the env gets
+  that prefix (multitask.py:55-57). The discount table holds each task's
+  discount_from_episode_length(T_i) (tdmpc2.py:32-34, spec 2.20);
+* the **embedding table** [num_tasks, task_dim], a world-model parameter
+  (wm_params[core.TASK_EMB], created by create_update_state),
+  U(-0.02, 0.02), task_dim = 96 (paper Table 8-9; deviation T14:
   the code's 64 for mt30 at 5/19/48M only serves the released checkpoints),
   max-norm 1 by look-up-time renorm with write-back
-  (:func:`ajax.agents.TDMPC2.core.renorm_task_embedding`);
+  (ajax.agents.TDMPC2.core.renorm_task_embedding);
 * the **task context** of a batch or decision
-  (:class:`ajax.agents.TDMPC2.core.TaskContext`: task ids and their action
-  masks, :meth:`TaskSet.context`), which :func:`update` and
-  :func:`task_planner_policy` pass to the single-task
-  :func:`ajax.agents.TDMPC2.core.update` and
-  :func:`ajax.agents.TDMPC2.planner.plan` together with the per-task
+  (ajax.agents.TDMPC2.core.TaskContext: task ids and their action
+  masks, TaskSet.context), which update and
+  task_planner_policy pass to the single-task
+  ajax.agents.TDMPC2.core.update and
+  ajax.agents.TDMPC2.planner.plan together with the per-task
   discounts.
 
-Multi-task TD-MPC2 is offline only at the paper era (``train.py:52``; spec
-3.25, 4.1): it trains from a dataset (:mod:`ajax.agents.TDMPC2.dataset`) with
-the offline trainer (:class:`ajax.agents.TDMPC2.TDMPC2MultiTask.TDMPC2MultiTask`)
+Multi-task TD-MPC2 is offline only at the paper era (train.py:52; spec
+3.25, 4.1): it trains from a dataset (ajax.agents.TDMPC2.dataset) with
+the offline trainer (ajax.agents.TDMPC2.TDMPC2MultiTask.TDMPC2MultiTask)
 and plans only to evaluate, each task in its own env
-(:func:`task_planner_policy`).
+(task_planner_policy).
 """
 
 from __future__ import annotations
@@ -58,15 +58,15 @@ PAPER_TASK_DIM = 96
 class TaskSet:
     """The tasks of a multi-task run, in task-id order (static, hashable).
 
-    Build it with :meth:`create`, which derives the discounts from the
+    Build it with create, which derives the discounts from the
     episode lengths as the reference does.
 
     Attributes:
         obs_dims: each task's observation dim; the model sees them
-            zero-padded to :attr:`obs_dim`.
+            zero-padded to obs_dim.
         action_dims: each task's action dim, the leading dims of the
-            :attr:`action_dim`-dim padded action space.
-        episode_lengths: each task's episode length ``T`` in agent steps.
+            action_dim-dim padded action space.
+        episode_lengths: each task's episode length T in agent steps.
         discounts: each task's discount (TD targets and planning).
         names: task names (logging).
     """
@@ -110,9 +110,9 @@ class TaskSet:
     ) -> TaskSet:
         """The task set with the reference's per-task discounts.
 
-        ``discount_from_episode_length(T_i, denom, min, max)`` per task
-        (``tdmpc2.py:32-49``, spec 2.20; e.g. DMC at action repeat 2,
-        ``T = 500``: 0.99). ``names`` default to ``task0``, ``task1``, ...
+        discount_from_episode_length(T_i, denom, min, max) per task
+        (tdmpc2.py:32-49, spec 2.20; e.g. DMC at action repeat 2,
+        T = 500: 0.99). names default to task0, task1, ...
         """
         lengths = tuple(int(t) for t in episode_lengths)
         return cls(
@@ -138,42 +138,42 @@ class TaskSet:
 
     @property
     def obs_dim(self) -> int:
-        """The padded observation dim, ``max(obs_dims)``."""
+        """The padded observation dim, max(obs_dims)."""
         return max(self.obs_dims)
 
     @property
     def action_dim(self) -> int:
-        """The padded action dim, ``max(action_dims)``; the planner's
+        """The padded action dim, max(action_dims); the planner's
         iteration rule uses it (spec 3.1: 6 iterations for mt30 / mt80)."""
         return max(self.action_dims)
 
     @property
     def action_masks(self) -> np.ndarray:
-        """``float32 [num_tasks, action_dim]``: ``M[i, :action_dims[i]] = 1``
-        (``world_model.py:21-23``)."""
+        """float32 [num_tasks, action_dim]: M[i, :action_dims[i]] = 1
+        (world_model.py:21-23)."""
         dims = np.asarray(self.action_dims)[:, None]
         return (np.arange(self.action_dim)[None] < dims).astype(np.float32)
 
     @property
     def discount_table(self) -> np.ndarray:
-        """``float32 [num_tasks]``, the reference's ``torch.tensor`` of the
-        per-task discounts (``tdmpc2.py:32-34``)."""
+        """float32 [num_tasks], the reference's torch.tensor of the
+        per-task discounts (tdmpc2.py:32-34)."""
         return np.asarray(self.discounts, np.float32)
 
     def context(self, task: IntLike) -> core.TaskContext:
-        """The :class:`~ajax.agents.TDMPC2.core.TaskContext` of task ids
-        ``task`` (``[B]`` for a batch, a scalar for one decision)."""
+        """The ajax.agents.TDMPC2.core.TaskContext of task ids
+        task ([B] for a batch, a scalar for one decision)."""
         ids = jnp.asarray(task, jnp.int32)
         return core.TaskContext(ids=ids, mask=jnp.asarray(self.action_masks)[ids])
 
     def discount(self, task: IntLike) -> jax.Array:
-        """The discounts of task ids ``task``: ``discount[task]``, float32."""
+        """The discounts of task ids task: discount[task], float32."""
         return jnp.asarray(self.discount_table)[jnp.asarray(task, jnp.int32)]
 
 
 def pad_observation(obs: jax.Array, obs_dim: int) -> jax.Array:
-    """``obs [..., d]`` zero-padded *at the end* to ``[..., obs_dim]``
-    (``MultitaskWrapper._pad_obs``, ``envs/wrappers/multitask.py:44-47``)."""
+    """obs [..., d] zero-padded *at the end* to [..., obs_dim]
+    (MultitaskWrapper._pad_obs, envs/wrappers/multitask.py:44-47)."""
     pad = obs_dim - obs.shape[-1]
     if pad < 0:
         raise ValueError(f"cannot pad an observation of {obs.shape[-1]} to {obs_dim}")
@@ -193,8 +193,8 @@ def create_update_state(
     pi_eps: float = 1e-5,
     weight_decay: float = 0.0,
 ) -> core.TDMPC2UpdateState:
-    """:func:`ajax.agents.TDMPC2.core.create_update_state` for ``tasks``:
-    padded input widths, the ``[num_tasks, task_dim]`` embedding table in the
+    """ajax.agents.TDMPC2.core.create_update_state for tasks:
+    padded input widths, the [num_tasks, task_dim] embedding table in the
     world-model parameters."""
     return core.create_update_state(
         key,
@@ -223,13 +223,13 @@ def update(
     tasks: TaskSet,
 ) -> tuple[S, dict[str, jax.Array]]:
     """One multi-task update: the single-task update conditioned on the
-    batch's tasks (``tdmpc2.py:218-290`` with ``task``).
+    batch's tasks (tdmpc2.py:218-290 with task).
 
-    ``batch`` holds padded observations and actions (zero on each sample's
-    invalid dims), ``task [B]`` each slice's task id; the TD targets use
-    ``discount[task]`` per sample (``tdmpc2.py:215``); the embedding rows of
+    batch holds padded observations and actions (zero on each sample's
+    invalid dims), task [B] each slice's task id; the TD targets use
+    discount[task] per sample (tdmpc2.py:215); the embedding rows of
     the batch are renormed and written back before the TD target and after
-    the world-model step (:func:`ajax.agents.TDMPC2.core.update`). ``noise``
+    the world-model step (ajax.agents.TDMPC2.core.update). noise
     is drawn for the padded action dim.
     """
     return core.update(
@@ -255,15 +255,15 @@ def task_planner_policy(
     task: int,
     eval_mode: bool,
 ) -> tuple[jax.Array, jax.Array, None]:
-    """The planner acting in task ``task``'s own env, for
-    :func:`ajax.evaluate.evaluate_policy` (the row-collector protocol).
+    """The planner acting in the given task's own env, for
+    ajax.evaluate.evaluate_policy (the row-collector protocol).
 
-    The single-task :func:`ajax.agents.TDMPC2.planner.plan_for_envs` with
-    the task's context and discount: ``obs [m, obs_dims[task]]`` is
-    zero-padded, each env plans with its own draws and warm start ``carry =
-    prev_mean [m, H, A_max]`` (``t0 = is_first``), and the env gets the
-    prefix ``action[:, :action_dims[task]]`` (``MultitaskWrapper.step``,
-    ``envs/wrappers/multitask.py:55-57``).
+    The single-task ajax.agents.TDMPC2.planner.plan_for_envs with
+    the task's context and discount: obs [m, obs_dims[task]] is
+    zero-padded, each env plans with its own draws and warm start carry =
+    prev_mean [m, H, A_max] (t0 = is_first), and the env gets the
+    prefix action[:, :action_dims[task]] (MultitaskWrapper.step,
+    envs/wrappers/multitask.py:55-57).
     """
     action, prev_mean, _ = plan_for_envs(
         carry,

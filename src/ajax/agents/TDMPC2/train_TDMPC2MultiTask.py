@@ -1,7 +1,7 @@
 """TD-MPC2 multi-task offline training: the paper-era offline trainer, on device.
 
-The reference (``nicklashansen/tdmpc2@b67b21c:tdmpc2/trainer/offline_trainer.py
-:41-92``, the same at 5f6fade; tdmpc2_spec 4.19, 4.20) loads the pooled
+The reference (nicklashansen/tdmpc2, first commit, tdmpc2/trainer/offline_trainer.py
+:41-92, the same at the paper-era commit; tdmpc2_spec 4.19, 4.20) loads the pooled
 dataset into its episode buffer and runs::
 
     for i in range(steps):
@@ -10,21 +10,21 @@ dataset into its episode buffer and runs::
             eval()  # every task: 10 episodes, act(t0=(t == 0), eval_mode=True)
 
 There is no planning, no env and no collection during training. Ajax runs the
-updates as one ``lax.scan`` per chunk of updates (:func:`make_train`, through
-``build_resumable_train``), one seed per vmap lane, with the dataset an
-*unbatched* argument shared by every seed (the ``shared`` input of
-``build_resumable_train``, never closed over: :class:`~ajax.agents.TDMPC2.
-dataset.MultiTaskDataset` can be gigabytes); evaluation runs on the host
-between chunks, task after task, each task a jitted
-:func:`~ajax.evaluate.evaluate_policy` of the masked, padded planner in that
-task's env (:func:`evaluate_task`;
-:class:`~ajax.agents.TDMPC2.TDMPC2MultiTask.TDMPC2MultiTask` drives the
+updates as one lax.scan per chunk of updates (make_train, through
+build_resumable_train), one seed per vmap lane, with the dataset an
+*unbatched* argument shared by every seed (the shared input of
+build_resumable_train, never closed over: a
+ajax.agents.TDMPC2.dataset.MultiTaskDataset can be gigabytes); evaluation
+runs on the host between chunks, task after task, each task a jitted
+ajax.evaluate.evaluate_policy of the masked, padded planner in that
+task's env (evaluate_task;
+ajax.agents.TDMPC2.TDMPC2MultiTask.TDMPC2MultiTask drives the
 chunks).
 
-One update (:func:`update_step`)::
+One update (update_step)::
 
     batch, task = dataset.sample(key)   # uniform episode x uniform crop over
-                                        # the pooled episodes (b67b21c)
+                                        # the pooled episodes
     multitask.update(state, batch, task, noise)
     extensions.post_update(step = updates done)
 """
@@ -137,12 +137,12 @@ def make_init(
     extensions: Sequence[Extension] = (),
     total_timesteps: int = 0,
 ) -> Callable[[jax.Array, Any], TDMPC2MultiTaskState]:
-    """``(key, index) -> state``: a fresh run's state.
+    """(key, index) -> state: a fresh run's state.
 
-    :func:`init_TDMPC2MultiTask`, then the extensions' ``init_state`` and
-    ``pretrain`` (step 0) folds, ``total_timesteps`` being their
-    ``total_steps`` (:func:`ajax.agents.loop.fresh_state`, as every agent
-    does). The fresh path of :func:`make_train`, and the agent's separate
+    init_TDMPC2MultiTask, then the extensions' init_state and
+    pretrain (step 0) folds, total_timesteps being their
+    total_steps (ajax.agents.loop.fresh_state, as every agent
+    does). The fresh path of make_train, and the agent's separate
     initialisation program (one program then serves every chunk of a run,
     fresh or resumed).
     """
@@ -180,15 +180,15 @@ def make_train(
     extensions: Sequence[Extension] = (),
     total_timesteps: int = 0,
 ) -> Callable:
-    """The per-seed train function of ``num_updates`` updates
-    (``build_resumable_train``).
+    """The per-seed train function of num_updates updates
+    (build_resumable_train).
 
-    Call it with the dataset as ``shared=`` (vmapped with ``in_axes=None``
-    over seeds). A fresh run starts from :func:`make_init`'s state (the
-    extensions' ``init_state`` and ``pretrain`` folded); a resumed run
-    continues from ``initial_state``. The scan carries the state only; the
-    last update's quantities are ``state.update_metrics``.
-    ``total_timesteps`` is the extensions' ``total_steps``.
+    Call it with the dataset as shared= (vmapped with in_axes=None
+    over seeds). A fresh run starts from make_init's state (the
+    extensions' init_state and pretrain folded); a resumed run
+    continues from initial_state. The scan carries the state only; the
+    last update's quantities are state.update_metrics.
+    total_timesteps is the extensions' total_steps.
     """
     extension_stack = ExtensionStack(extensions)
     init = make_init(
@@ -239,15 +239,15 @@ def evaluate_task(
     task: int,
     num_episodes: int,
 ) -> tuple[jax.Array, jax.Array]:
-    """Mean return and length of ``num_episodes`` episodes of task ``task``.
+    """Mean return and length of num_episodes episodes of the given task.
 
-    The offline trainer's evaluation (``offline_trainer.py:22-39``, spec
-    4.20; deviation T16): :func:`~ajax.evaluate.evaluate_policy` in the
-    task's own env (``env_args``, its training action repeat and episode
-    length) with the planner in ``eval_mode``, ``t0`` on each episode's
-    first step and a zero warm start (:func:`multitask.task_planner_policy`:
-    padded observations, the task's prefix of the padded action). ``key``,
-    fresh at each evaluation (:func:`ajax.log.evaluation_keys`), is folded
+    The offline trainer's evaluation (offline_trainer.py:22-39, spec
+    4.20; deviation T16): ajax.evaluate.evaluate_policy in the
+    task's own env (env_args, its training action repeat and episode
+    length) with the planner in eval_mode, t0 on each episode's
+    first step and a zero warm start (multitask.task_planner_policy:
+    padded observations, the task's prefix of the padded action). key,
+    fresh at each evaluation (ajax.log.evaluation_keys), is folded
     with the task id: each task's episodes start from their own initial
     states.
     """
@@ -271,9 +271,9 @@ def evaluate_task(
 
 
 def train_metrics(agent_state: TDMPC2MultiTaskState) -> dict[str, Any]:
-    """The update count (the run's clock, ``timestep``) and the last update's
-    quantities (``offline_trainer.py:78-84``: ``iteration`` and
-    ``train_metrics``)."""
+    """The update count (the run's clock, timestep) and the last update's
+    quantities (offline_trainer.py:78-84: iteration and
+    train_metrics)."""
     metrics: dict[str, Any] = {
         "timestep": agent_state.n_updates,
         "Train/n_updates": agent_state.n_updates,

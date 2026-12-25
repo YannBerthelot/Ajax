@@ -1,62 +1,62 @@
 """TD-MPC2 MPPI planner as pure functions (tdmpc2_spec §3, paper-era code).
 
-Reproduces ``TDMPC2.act()`` with ``mpc = true`` of
-``nicklashansen/tdmpc2@5f6fade`` (``tdmpc2/tdmpc2.py:70-171``: ``act``,
-``_estimate_value`` and ``plan``; the agent algorithm is identical to b67b21c,
-the commit behind the paper's curves) for one environment. Every function is
+Reproduces TDMPC2.act() with mpc = true of
+nicklashansen/tdmpc2 at the paper-era commit (tdmpc2/tdmpc2.py:70-171: act,
+the value estimate and plan; the agent algorithm is identical to the first
+commit, the one behind the paper's curves) for one environment. Every function is
 pure, jittable and vmappable over a leading environment axis (per-env
-observation, ``t0``, warm-start mean and noise); all shapes are static.
+observation, t0, warm-start mean and noise); all shapes are static.
 
-One decision (:func:`plan`, spec 3.3-3.21; ``DESIGN.md`` §4.3):
+One decision (plan, spec 3.3-3.21; DESIGN.md §4.3):
 
-1. ``z = h(obs)``; ``num_pi_trajs`` (24) policy-prior trajectories, each a
+1. z = h(obs); num_pi_trajs (24) policy-prior trajectories, each a
    *stochastic* prior sample at every step rolled through the deterministic
-   dynamics (``H - 1`` dynamics steps, ``H`` samples; ``tdmpc2.py:119-126``).
-   They fill candidate columns ``[:24]`` and are never resampled, but they are
+   dynamics (H - 1 dynamics steps, H samples; tdmpc2.py:119-126).
+   They fill candidate columns [:24] and are never resampled, but they are
    re-scored every iteration.
-2. ``mean = 0``, except ``mean[:-1] = prev_mean[1:]`` when not ``t0`` (the
-   last row stays 0); ``std = max_std``: only the mean is warm-started
-   (``tdmpc2.py:129-133``).
-3. ``config.planning_iterations(A)`` MPPI iterations (6, +2 when ``A >= 20``;
-   ``lax.scan`` over the per-iteration draws, the horizon unrolled in Python):
-   columns ``[24:]`` sampled as ``clip(mean + std * eps, -1, 1)``, clamped
-   *before* evaluation; value :func:`estimate_value`, ``nan_to_num``; top-k
-   elites; ``score = softmax(temperature * V_elite)`` written as the reference
+2. mean = 0, except mean[:-1] = prev_mean[1:] when not t0 (the
+   last row stays 0); std = max_std: only the mean is warm-started
+   (tdmpc2.py:129-133).
+3. config.planning_iterations(A) MPPI iterations (6, +2 when A >= 20;
+   lax.scan over the per-iteration draws, the horizon unrolled in Python):
+   columns [24:] sampled as clip(mean + std * eps, -1, 1), clamped
+   *before* evaluation; value estimate (estimate_value), nan_to_num; top-k
+   elites; score = softmax(temperature * V_elite) written as the reference
    writes it; weighted mean and biased weighted std around the new mean,
-   std clamped to ``[min_std, max_std]`` (:func:`mppi_step`,
-   ``tdmpc2.py:139-159``).
-4. An elite drawn from ``Categorical(score)`` of the last iteration
-   (:func:`sample_elite`); the action is its first action, plus
-   ``std[0] * eps`` unless ``eval_mode``, clipped to ``[-1, 1]``. The new warm
-   start is the last iteration's mean (``tdmpc2.py:164-171``).
+   std clamped to [min_std, max_std] (mppi_step,
+   tdmpc2.py:139-159).
+4. An elite drawn from Categorical(score) of the last iteration
+   (sample_elite); the action is its first action, plus
+   std[0] * eps unless eval_mode, clipped to [-1, 1]. The new warm
+   start is the last iteration's mean (tdmpc2.py:164-171).
 
 Paper-era specifics (deviations.md §2): no RunningScale, no target network and
 no termination masking in planning; the Q ensemble's dropout is active in the
-terminal Q pass (5f6fade's ``combine_state_for_ensemble`` ensemble ignores
-``eval()``, spec §0.5 item 10), so every iteration takes a dropout key. The
-episodic mode (``config.episodic``, deviation T29) masks the value estimate
-with the termination head, as the latest code (:func:`estimate_value`).
+terminal Q pass (the paper-era combine_state_for_ensemble ensemble ignores
+eval(), spec §0.5 item 10), so every iteration takes a dropout key. The
+episodic mode (config.episodic, deviation T29) masks the value estimate
+with the termination head, as the latest code (estimate_value).
 
-Randomness is an explicit input (``DESIGN.md`` §4.2): one decision consumes a
-:class:`PlanNoise` drawn by :func:`draw_plan_noise`, so a test can inject the
+Randomness is an explicit input (DESIGN.md §4.2): one decision consumes a
+PlanNoise drawn by draw_plan_noise, so a test can inject the
 draws recorded from the reference
-(``docs/world_models/parity/tdmpc2_plan_fixtures.py``). The elite draw is one
+(docs/world_models/parity/tdmpc2_plan_fixtures.py). The elite draw is one
 uniform number turned into an index by the inverse CDF, the algorithm of the
-reference's ``np.random.choice(p=score)``.
+reference's np.random.choice(p=score).
 
-Multi-task (``tdmpc2.py:94-171`` with ``task``, tdmpc2_spec 3.9, 3.12):
-every function takes an optional :class:`~ajax.agents.TDMPC2.core.TaskContext`
-of one task (``ids`` a scalar, ``mask [A]``; ``None``, the default, is the
+Multi-task (tdmpc2.py:94-171 with task, tdmpc2_spec 3.9, 3.12):
+every function takes an optional ajax.agents.TDMPC2.core.TaskContext
+of one task (ids a scalar, mask [A]; None, the default, is the
 single-task computation, unchanged). The task embedding conditions every
 network call; the policy samples are masked; all candidates are masked after
 sampling in every iteration, and the mean and std after the std clamp, so the
 invalid dims are exactly 0 in the candidates, the warm start and the
 executed action (in the first iteration they are sampled with the unmasked
-``max_std`` and then zeroed, as in the reference). ``gamma`` is the task's
-discount (a float32 scalar in the reference, ``discount[task]``). The
-iteration rule uses the padded action dim (``cfg.action_dim``,
-``tdmpc2.py:31``). :func:`plan` renorms the task's embedding row as the
-reference's look-up does (``nn.Embedding(max_norm=1)``), on a copy of the
+max_std and then zeroed, as in the reference). gamma is the task's
+discount (a float32 scalar in the reference, discount[task]). The
+iteration rule uses the padded action dim (cfg.action_dim,
+tdmpc2.py:31). The plan function renorms the task's embedding row as the
+reference's look-up does (nn.Embedding(max_norm=1)), on a copy of the
 parameters: the decision sees the renormed row, but the renorm is not
 persisted (deviation T15; the reference writes it into its parameters).
 """
@@ -89,26 +89,26 @@ _SCORE_EPS = 1e-9
 
 @struct.dataclass
 class PlanNoise:
-    """The random draws of one decision (``DESIGN.md`` §4.2 randomness seam).
+    """The random draws of one decision (DESIGN.md §4.2 randomness seam).
 
-    ``H`` is the horizon, ``P = num_pi_trajs``, ``N = num_samples``,
-    ``I = config.planning_iterations(A)``. In the reference's draw order:
+    H is the horizon, P = num_pi_trajs, N = num_samples,
+    I = config.planning_iterations(A). In the reference's draw order:
 
     Attributes:
-        pi_eps: ``[H, P, A]`` standard normal noise of the policy-prior
-            trajectories' samples (``tdmpc2.py:124, 126`` via
-            ``world_model.py:134``).
-        candidate_eps: ``[I, H, N - P, A]`` standard normal noise of the
-            Gaussian candidates of each iteration (``tdmpc2.py:142-144``).
-        terminal_eps: ``[I, N, A]`` noise of each iteration's terminal policy
-            sample in the value estimate (``tdmpc2.py:103``).
-        q_pair: ``int32[I, 2]``, each iteration's distinct pair of online Q
-            heads (``world_model.py:170``).
-        q_dropout: ``[I, 2]`` dropout keys of each iteration's Q pass.
-        elite_uniform: ``[]`` uniform in ``[0, 1)``, the elite draw
-            (``tdmpc2.py:166``; see :func:`sample_elite`).
-        action_eps: ``[A]`` standard normal exploration noise
-            (``tdmpc2.py:170``); unused in ``eval_mode``.
+        pi_eps: [H, P, A] standard normal noise of the policy-prior
+            trajectories' samples (tdmpc2.py:124, 126 via
+            world_model.py:134).
+        candidate_eps: [I, H, N - P, A] standard normal noise of the
+            Gaussian candidates of each iteration (tdmpc2.py:142-144).
+        terminal_eps: [I, N, A] noise of each iteration's terminal policy
+            sample in the value estimate (tdmpc2.py:103).
+        q_pair: int32[I, 2], each iteration's distinct pair of online Q
+            heads (world_model.py:170).
+        q_dropout: [I, 2] dropout keys of each iteration's Q pass.
+        elite_uniform: [] uniform in [0, 1), the elite draw
+            (tdmpc2.py:166; see sample_elite).
+        action_eps: [A] standard normal exploration noise
+            (tdmpc2.py:170); unused in eval_mode.
     """
 
     pi_eps: jax.Array
@@ -124,21 +124,21 @@ class PlanNoise:
 class PlanInfo:
     """What one decision computed, for tests and diagnostics.
 
-    ``E = num_elites``; per-iteration fields have a leading ``[I]`` axis and
+    E = num_elites; per-iteration fields have a leading [I] axis and
     hold the iteration's statistics after its update.
 
     Attributes:
-        init_mean: ``[H, A]`` warm-started mean before the first iteration.
-        pi_actions: ``[H, P, A]`` policy-prior trajectories (columns ``[:P]``).
-        value: ``[I, N]`` candidate values after ``nan_to_num``.
-        elite_idx: ``int32[I, E]`` candidate indices of the elites, by
+        init_mean: [H, A] warm-started mean before the first iteration.
+        pi_actions: [H, P, A] policy-prior trajectories (columns [:P]).
+        value: [I, N] candidate values after nan_to_num.
+        elite_idx: int32[I, E] candidate indices of the elites, by
             decreasing value.
-        elite_value: ``[I, E]`` their values.
-        score: ``[I, E]`` normalised MPPI scores.
-        mean: ``[I, H, A]`` mean after each iteration; ``mean[-1]`` is the new
+        elite_value: [I, E] their values.
+        score: [I, E] normalised MPPI scores.
+        mean: [I, H, A] mean after each iteration; mean[-1] is the new
             warm start.
-        std: ``[I, H, A]`` clamped std after each iteration.
-        elite_rank: ``int32[]`` rank (in the last iteration's elite order) of
+        std: [I, H, A] clamped std after each iteration.
+        elite_rank: int32[] rank (in the last iteration's elite order) of
             the elite whose first action is executed.
     """
 
@@ -154,12 +154,12 @@ class PlanInfo:
 
 
 def draw_plan_noise(key: jax.Array, config: TDMPC2Config, action_dim: int) -> PlanNoise:
-    """Every random draw of one :func:`plan` decision for ``action_dim`` actions.
+    """Every random draw of one plan decision for action_dim actions.
 
     Vmap it over keys for several environments. The Q pairs are uniform over
-    ordered distinct pairs (:func:`ajax.agents.TDMPC2.core.draw_q_pair`, the
-    distribution of the reference's ``np.random.choice(num_q, 2,
-    replace=False)``).
+    ordered distinct pairs (ajax.agents.TDMPC2.core.draw_q_pair, the
+    distribution of the reference's np.random.choice(num_q, 2,
+    replace=False)).
     """
     horizon, n, p = config.horizon, config.num_samples, config.num_pi_trajs
     iterations = config.planning_iterations(action_dim)
@@ -180,12 +180,12 @@ def draw_plan_noise(key: jax.Array, config: TDMPC2Config, action_dim: int) -> Pl
 
 
 def _discount_powers(gamma: Union[float, jax.Array], horizon: int) -> list[Any]:
-    """``gamma^t`` for ``t = 0 .. horizon`` by repeated multiplication.
+    """gamma^t for t = 0 .. horizon by repeated multiplication.
 
-    The reference multiplies a Python float (``discount *= self.discount``,
-    ``tdmpc2.py:97-102``), i.e. in float64, rounded to float32 when it scales
-    a tensor. The products are in ``gamma``'s own precision: a Python float
-    reproduces the reference, a float32 array (traced under ``jit``)
+    The reference multiplies a Python float (discount *= self.discount,
+    tdmpc2.py:97-102), i.e. in float64, rounded to float32 when it scales
+    a tensor. The products are in gamma's own precision: a Python float
+    reproduces the reference, a float32 array (traced under jit)
     multiplies in float32.
     """
     powers: list[Any] = [1.0]
@@ -207,29 +207,29 @@ def estimate_value(
     gamma: Union[float, jax.Array],
     task: Optional[TaskContext] = None,
 ) -> jax.Array:
-    """Values ``[N]`` of the action sequences ``actions [H, N, A]`` from ``z [N, L]``.
+    """Values [N] of the action sequences actions [H, N, A] from z [N, L].
 
-    ``_estimate_value`` (``tdmpc2.py:94-103``; tdmpc2_spec 3.10, 3.13, 3.14):
-    ``G = sum_t gamma^t R(z_t, a_t)`` with ``z_{t+1} = d(z_t, a_t)``, each
-    reward decoded from its two-hot logits; then ``a_H`` a *stochastic*
-    policy sample at ``z_H`` (noise ``terminal_eps [N, A]``) and
-    ``G + gamma^H (Q_i + Q_j) / 2`` over the online heads ``q_pair``, each
+    The reference's value estimate (tdmpc2.py:94-103; tdmpc2_spec 3.10, 3.13, 3.14):
+    G = sum_t gamma^t R(z_t, a_t) with z_{t+1} = d(z_t, a_t), each
+    reward decoded from its two-hot logits; then a_H a *stochastic*
+    policy sample at z_H (noise terminal_eps [N, A]) and
+    G + gamma^H (Q_i + Q_j) / 2 over the online heads q_pair, each
     decoded before averaging, the pair shared by all candidates. Only the two
-    drawn heads are evaluated (:func:`~ajax.agents.TDMPC2.core.q_pair_logits`;
-    the reference runs all ``num_q`` and keeps two). Q dropout is on (paper
-    era; key ``q_dropout``, a no-op when ``config.dropout == 0``). No target
+    drawn heads are evaluated (ajax.agents.TDMPC2.core.q_pair_logits;
+    the reference runs all num_q and keeps two). Q dropout is on (paper
+    era; key q_dropout, a no-op when config.dropout == 0). No target
     network, no RunningScale, no termination masking (paper era). Multi-task:
-    ``task`` conditions every network call and masks the terminal policy
-    sample; ``gamma`` is the task's discount (``tdmpc2.py:102``).
+    task conditions every network call and masks the terminal policy
+    sample; gamma is the task's discount (tdmpc2.py:102).
 
-    Episodic mode (``config.episodic``; ``e9f5932:tdmpc2.py:113-125``, single
+    Episodic mode (config.episodic; the latest code's tdmpc2.py:113-125, single
     task): a candidate's trajectory has terminated once the termination head
-    predicts ``sigmoid(T(z_{t+1})) > 0.5`` at a predicted latent; the rewards
-    after it and the terminal Q are dropped. The reward ``R(z_t, a_t)`` of
-    the step that terminates still counts: the prediction reads ``z_{t+1}``.
-    ``alive`` is the latest code's ``1 - termination``.
+    predicts sigmoid(T(z_{t+1})) > 0.5 at a predicted latent; the rewards
+    after it and the terminal Q are dropped. The reward R(z_t, a_t) of
+    the step that terminates still counts: the prediction reads z_{t+1}.
+    alive is the latest code's 1 - termination.
 
-    It is :func:`model_rollout` then :func:`terminal_value`; :func:`plan`
+    estimate_value is model_rollout then terminal_value; the plan function
     calls the two apart, so that the policy-prior candidates, whose rollout
     is the same in every iteration, roll out once per decision.
     """
@@ -250,13 +250,13 @@ def estimate_value(
 
 
 class ModelRollout(NamedTuple):
-    """The deterministic part of :func:`estimate_value` for ``N`` candidates.
+    """The deterministic part of estimate_value for N candidates.
 
     Attributes:
-        partial_return: ``[N]`` ``sum_t gamma^t alive_t R(z_t, a_t)`` over
+        partial_return: [N] sum_t gamma^t alive_t R(z_t, a_t) over
             the horizon.
-        latent: ``[N, L]`` the last predicted latent ``z_H``.
-        alive: ``[N]`` 0 or 1 in the episodic mode, else the Python float 1.
+        latent: [N, L] the last predicted latent z_H.
+        alive: [N] 0 or 1 in the episodic mode, else the Python float 1.
     """
 
     partial_return: jax.Array
@@ -265,7 +265,7 @@ class ModelRollout(NamedTuple):
 
 
 def join_rollouts(first: ModelRollout, second: ModelRollout) -> ModelRollout:
-    """The rollouts of ``first``'s candidates, then ``second``'s."""
+    """The rollouts of first's candidates, then second's."""
     # Outside the episodic mode both hold the Python float 1, kept as is.
     alive: Any
     if isinstance(first.alive, float):
@@ -288,8 +288,8 @@ def model_rollout(
     gamma: Union[float, jax.Array],
     task: Optional[TaskContext] = None,
 ) -> ModelRollout:
-    """The rewards and latents of ``actions [H, N, A]`` from ``z [N, L]``
-    through the dynamics (:func:`estimate_value`, without the terminal Q)."""
+    """The rewards and latents of actions [H, N, A] from z [N, L]
+    through the dynamics (estimate_value, without the terminal Q)."""
     wm_apply: Callable[..., Any] = make_world_model(config).apply
     two_hot = config.two_hot
     emb = task_embedding(wm_params, task)
@@ -322,8 +322,8 @@ def terminal_value(
     gamma: Union[float, jax.Array],
     task: Optional[TaskContext] = None,
 ) -> jax.Array:
-    """:func:`estimate_value` from its :func:`model_rollout`: the terminal
-    policy sample at ``z_H`` and the average of the Q pair, discounted and
+    """estimate_value from its model_rollout: the terminal
+    policy sample at z_H and the average of the Q pair, discounted and
     added to the rollout's return."""
     pi_apply = make_policy_prior(config, terminal_eps.shape[-1]).apply
     emb = task_embedding(wm_params, task)
@@ -350,11 +350,11 @@ def policy_trajectories(
     config: TDMPC2Config,
     task: Optional[TaskContext] = None,
 ) -> jax.Array:
-    """The policy-prior candidates ``[H, P, A]`` from the latent ``z [L]``.
+    """The policy-prior candidates [H, P, A] from the latent z [L].
 
-    ``tdmpc2.py:119-126`` (tdmpc2_spec 3.5, 3.6): ``P`` copies of ``z``; for
-    ``t < H - 1`` a stochastic prior sample (noise ``eps[t] [P, A]``) and a
-    dynamics step; then the last sample at ``z_{H-1}``. Multi-task: the
+    tdmpc2.py:119-126 (tdmpc2_spec 3.5, 3.6): P copies of z; for
+    t < H - 1 a stochastic prior sample (noise eps[t] [P, A]) and a
+    dynamics step; then the last sample at z_{H-1}. Multi-task: the
     samples are masked (zero on the invalid dims) and every call conditioned
     on the task.
     """
@@ -376,26 +376,26 @@ def policy_trajectories(
 
 
 def warm_start_mean(prev_mean: jax.Array, t0: Union[bool, jax.Array]) -> jax.Array:
-    """``[H, A]`` initial mean: zeros if ``t0``, else ``prev_mean`` shifted by one.
+    """[H, A] initial mean: zeros if t0, else prev_mean shifted by one.
 
-    ``tdmpc2.py:130-133`` (tdmpc2_spec 3.7): ``mean[:-1] = prev_mean[1:]``,
-    the last row 0. At ``t0`` the previous mean is ignored (not cleared).
+    tdmpc2.py:130-133 (tdmpc2_spec 3.7): mean[:-1] = prev_mean[1:],
+    the last row 0. At t0 the previous mean is ignored (not cleared).
     """
     shifted = jnp.concatenate([prev_mean[1:], jnp.zeros_like(prev_mean[:1])], axis=0)
     return jnp.where(t0, jnp.zeros_like(prev_mean), shifted)
 
 
 class MPPIStep(NamedTuple):
-    """One MPPI iteration's statistics (:func:`mppi_step`).
+    """One MPPI iteration's statistics (mppi_step).
 
     Attributes:
-        value: ``[N]`` candidate values after ``nan_to_num``.
-        elite_idx: ``int32[E]`` elite candidate indices, by decreasing value.
-        elite_value: ``[E]`` their values.
-        elite_actions: ``[H, E, A]`` their action sequences.
-        score: ``[E]`` normalised scores.
-        mean: ``[H, A]`` the new mean.
-        std: ``[H, A]`` the new std, clamped.
+        value: [N] candidate values after nan_to_num.
+        elite_idx: int32[E] elite candidate indices, by decreasing value.
+        elite_value: [E] their values.
+        elite_actions: [H, E, A] their action sequences.
+        score: [E] normalised scores.
+        mean: [H, A] the new mean.
+        std: [H, A] the new std, clamped.
     """
 
     value: jax.Array
@@ -413,15 +413,15 @@ def mppi_step(
     config: TDMPC2Config,
     mask: Optional[jax.Array] = None,
 ) -> MPPIStep:
-    """One MPPI update from candidate values ``[N]`` and actions ``[H, N, A]``.
+    """One MPPI update from candidate values [N] and actions [H, N, A].
 
-    ``tdmpc2.py:149-159`` (tdmpc2_spec 3.15-3.17):
+    tdmpc2.py:149-159 (tdmpc2_spec 3.15-3.17):
 
-    * ``value = nan_to_num(value, 0)``: NaN to 0 and +-inf to the largest /
-      smallest finite float32 (torch's ``nan_to_num_`` defaults, which
-      ``jnp.nan_to_num`` shares);
-    * the ``num_elites`` best candidates by ``lax.top_k``, by decreasing value.
-      Ties: ``lax.top_k`` puts the lower index first. torch's CPU ``topk``
+    * value = nan_to_num(value, 0): NaN to 0 and +-inf to the largest /
+      smallest finite float32 (torch's in-place nan_to_num defaults, which
+      jnp.nan_to_num shares);
+    * the num_elites best candidates by lax.top_k, by decreasing value.
+      Ties: lax.top_k puts the lower index first. torch's CPU topk
       does not: when tied values straddle the top-k boundary it selects a
       different *subset* of them (not only a different order). Ajax
       reproduces torch only for a fully tied vector, as at a zero-initialised
@@ -429,13 +429,13 @@ def mppi_step(
       (recorded by the plan parity fixture). Other ties arise only from
       degenerate values (NaN -> 0, +-inf, saturated decodes), where either
       choice is arbitrary;
-    * ``score = exp(temperature (V - max V))``, normalised to sum 1;
-    * ``mean = sum_k score_k a_k / (sum score + 1e-9)`` and the biased
-      weighted ``std`` around the new mean with the same denominator,
-      clamped to ``[min_std, max_std]``;
-    * multi-task, ``mean`` and ``std`` multiplied by the task's action
-      ``mask [A]`` *after* the clamp (``tdmpc2.py:160-162``, spec 3.17): a
-      masked std is 0, below ``min_std``, deliberately.
+    * score = exp(temperature (V - max V)), normalised to sum 1;
+    * mean = sum_k score_k a_k / (sum score + 1e-9) and the biased
+      weighted std around the new mean with the same denominator,
+      clamped to [min_std, max_std];
+    * multi-task, mean and std multiplied by the task's action
+      mask [A] *after* the clamp (tdmpc2.py:160-162, spec 3.17): a
+      masked std is 0, below min_std, deliberately.
     """
     value = jnp.nan_to_num(value, nan=0.0)
     elite_value, elite_idx = jax.lax.top_k(value, config.num_elites)
@@ -461,13 +461,13 @@ def mppi_step(
 
 
 def sample_elite(score: jax.Array, uniform: jax.Array) -> jax.Array:
-    """Index ``k ~ Categorical(score)`` from one ``uniform`` in ``[0, 1)``.
+    """Index k ~ Categorical(score) from one uniform in [0, 1).
 
-    The algorithm of the reference's ``np.random.choice(arange(E), p=score)``
-    (``tdmpc2.py:166``; numpy ``mtrand.pyx``, ``RandomState.choice``): the
-    cumulative sum of ``score`` normalised by its last entry, then the first
+    The algorithm of the reference's np.random.choice(arange(E), p=score)
+    (tdmpc2.py:166; numpy mtrand.pyx, RandomState.choice): the
+    cumulative sum of score normalised by its last entry, then the first
     index whose cumulative probability exceeds the uniform
-    (``searchsorted(side='right')``). numpy computes the CDF in float64,
+    (searchsorted(side='right')). numpy computes the CDF in float64,
     Ajax in float32. A zero score is never drawn. The latest code's Gumbel
     max has the same distribution (tdmpc2_spec 3.19); the inverse CDF lets a
     test replay the reference's own uniform.
@@ -478,16 +478,16 @@ def sample_elite(score: jax.Array, uniform: jax.Array) -> jax.Array:
 
 
 def check_plan_noise(noise: PlanNoise, config: TDMPC2Config, action_dim: int) -> None:
-    """Raise ``ValueError`` unless ``noise`` has the shapes
-    :func:`draw_plan_noise` draws for one decision of ``config`` with
-    ``action_dim`` actions.
+    """Raise ValueError unless noise has the shapes
+    draw_plan_noise draws for one decision of config with
+    action_dim actions.
 
-    In particular it must hold ``config.planning_iterations(action_dim)``
-    rows of per-iteration draws: :func:`plan` runs one MPPI iteration per row,
+    In particular it must hold config.planning_iterations(action_dim)
+    rows of per-iteration draws: the plan function runs one MPPI iteration per row,
     so noise drawn for another action dimension would otherwise run the wrong
     number of iterations without error (the +2 rule, spec 3.1). The shapes
-    are static, so the check costs nothing under ``jit`` and sees one
-    environment's shapes under ``vmap``.
+    are static, so the check costs nothing under jit and sees one
+    environment's shapes under vmap.
     """
 
     def shapes(draws: PlanNoise) -> dict[str, tuple[int, ...]]:
@@ -519,9 +519,9 @@ def plan_from_latent(
     eval_mode: bool,
     task: Optional[TaskContext] = None,
 ) -> tuple[jax.Array, jax.Array, PlanInfo]:
-    """MPPI from the latent ``z [L]`` (the reference's ``plan(z)``,
-    ``tdmpc2.py:105-171``); see :func:`plan`. Multi-task, ``wm_params``
-    must already hold the renormed embedding row (:func:`plan` does it)."""
+    """MPPI from the latent z [L] (the reference's plan(z),
+    tdmpc2.py:105-171); see the plan function. Multi-task, wm_params
+    must already hold the renormed embedding row (the plan function does it)."""
     horizon, action_dim = prev_mean.shape
     if horizon != config.horizon:
         raise ValueError(
@@ -610,35 +610,35 @@ def plan(
 ) -> tuple[jax.Array, jax.Array, PlanInfo]:
     """One paper-era TD-MPC2 MPPI decision for one environment.
 
-    ``TDMPC2.act(obs, t0, eval_mode)`` with ``mpc = true``
-    (``5f6fade:tdmpc2/tdmpc2.py:70-171``; tdmpc2_spec §3; module docstring).
-    Vmap it over a leading environment axis of ``obs``, ``prev_mean``,
-    ``t0`` and ``noise``.
+    TDMPC2.act(obs, t0, eval_mode) with mpc = true
+    (tdmpc2/tdmpc2.py:70-171; tdmpc2_spec §3; module docstring).
+    Vmap it over a leading environment axis of obs, prev_mean,
+    t0 and noise.
 
     Args:
-        wm_params: world-model parameters (``encoder``, ``dynamics``,
-            ``reward``, ``q``: the *online* Q ensemble).
+        wm_params: world-model parameters (encoder, dynamics,
+            reward, q: the *online* Q ensemble).
         pi_params: policy-prior parameters.
-        obs: ``[obs_dim]`` observation.
-        prev_mean: ``[H, A]`` the previous decision's returned mean.
+        obs: [obs_dim] observation.
+        prev_mean: [H, A] the previous decision's returned mean.
         t0: first step of an episode (a bool or a bool array): the warm start
             is ignored.
-        noise: the decision's draws (:func:`draw_plan_noise`).
+        noise: the decision's draws (draw_plan_noise).
         config: static hyperparameters; the number of iterations is
-            ``config.planning_iterations(A)``, and ``noise`` must have been
-            drawn for it (:func:`check_plan_noise`, else ``ValueError``).
+            config.planning_iterations(A), and noise must have been
+            drawn for it (check_plan_noise, else ValueError).
         gamma: the discount, a Python float or a scalar array (multi-task:
             the task's discount).
         eval_mode: static; True drops only the final exploration noise.
             Everything else stays stochastic (spec 3.20).
-        task: multi-task, the task's :class:`~ajax.agents.TDMPC2.core.TaskContext`
-            (scalar ``ids``, ``mask [A]``); ``obs`` is then zero-padded and
-            ``A`` is the padded action dim (module docstring).
+        task: multi-task, the task's ajax.agents.TDMPC2.core.TaskContext
+            (scalar ids, mask [A]); obs is then zero-padded and
+            A is the padded action dim (module docstring).
 
     Returns:
-        ``(action [A], new_prev_mean [H, A], info)``: the executed action in
-        ``[-1, 1]``, the last iteration's mean (stored before the exploration
-        noise, in both modes; spec 3.21) and a :class:`PlanInfo`.
+        (action [A], new_prev_mean [H, A], info): the executed action in
+        [-1, 1], the last iteration's mean (stored before the exploration
+        noise, in both modes; spec 3.21) and a PlanInfo.
     """
     if task is not None:
         # act()'s look-up renorms the row (world_model.py:86); here on a
@@ -676,12 +676,12 @@ def plan_for_envs(
 ) -> tuple[jax.Array, jax.Array, None]:
     """The row collector's policy: one MPPI decision per env.
 
-    :func:`plan` vmapped over the leading env axis of ``obs [m, obs_dim]``,
-    ``is_first [m]`` (the reference's ``t0``) and the warm-start carry
-    ``prev_mean [m, H, A]``, each env with its own draws. Returns
-    ``(action [m, A], new prev_mean, None)``. ``task`` is the multi-task
+    The plan function vmapped over the leading env axis of obs [m, obs_dim],
+    is_first [m] (the reference's t0) and the warm-start carry
+    prev_mean [m, H, A], each env with its own draws. Returns
+    (action [m, A], new prev_mean, None). task is the multi-task
     conditioning of one task shared by the envs
-    (:func:`ajax.agents.TDMPC2.multitask.task_planner_policy`); ``None`` is
+    (ajax.agents.TDMPC2.multitask.task_planner_policy); None is
     the single-task planner.
     """
     n_envs, action_dim = carry.shape[0], carry.shape[-1]

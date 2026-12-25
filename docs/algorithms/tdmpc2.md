@@ -106,7 +106,10 @@ does not list. A task that terminates also needs `episodic=True`, as in
 
 Where each default comes from. Unless noted, paths are in
 nicklashansen/tdmpc2 at `5f6fade` (the agent) or `b67b21c` (the trainers),
-under `tdmpc2/`; "spec" is the [TD-MPC2 specification](../world_models/tdmpc2_spec.md)
+under `tdmpc2/`. In the code's comments, "the paper-era commit" is `5f6fade`,
+"the first commit" is `b67b21c`, "the episodic-support commit" is `eece801`
+and "the latest code" is `e9f5932`. "Spec" is the
+[TD-MPC2 specification](../world_models/tdmpc2_spec.md)
 and "DESIGN" the [design notes](../world_models/DESIGN.md).
 
 | Choice | Source |

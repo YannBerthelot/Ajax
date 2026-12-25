@@ -1,23 +1,23 @@
 """TD-MPC2 static configuration, learner state and the multi-task agent's state.
 
-:class:`TDMPC2Config` holds the static hyperparameters of the world model, of
+TDMPC2Config holds the static hyperparameters of the world model, of
 one training update, of the MPPI planner (tdmpc2_spec §1-§3) and of the online
 loop's replay (§4), with the paper-era defaults of
-``nicklashansen/tdmpc2@5f6fade:tdmpc2/config.yaml``: the agents' maths and
-planner configuration (their ``model_config``). Its fields are all static
-(``pytree_node=False``), so it is hashable and jitted functions take it as a
+nicklashansen/tdmpc2 at the paper-era commit (tdmpc2/config.yaml): the agents' maths and
+planner configuration (their model_config). Its fields are all static
+(pytree_node=False), so it is hashable and jitted functions take it as a
 static argument. Not in it: the learning rates, which are schedulable
-(``float | Callable``) and live in the optimizers
-(:func:`ajax.agents.TDMPC2.core.create_update_state`), and the two values the
-reference derives from the episode length (the discount and ``seed_steps``,
+(float | Callable) and live in the optimizers
+(ajax.agents.TDMPC2.core.create_update_state), and the two values the
+reference derives from the episode length (the discount and seed_steps,
 tdmpc2_spec 2.20 and 4.3), which the agent resolves once it knows its env
-(:class:`ajax.agents.TDMPC2.TDMPC2.TDMPC2`).
+(ajax.agents.TDMPC2.TDMPC2.TDMPC2).
 
-:class:`TDMPC2UpdateState` is the part of the agent state one update reads and
-writes. :func:`ajax.agents.TDMPC2.core.update` only accesses these four
-attributes and ``replace``, so the agent state carries them as fields of its
-own (:class:`~ajax.agents.TDMPC2.TDMPC2.TDMPC2State`, ``DESIGN.md`` §4.5)
-and is passed to ``update`` directly.
+TDMPC2UpdateState is the part of the agent state one update reads and
+writes. ajax.agents.TDMPC2.core.update only accesses these four
+attributes and the replace method, so the agent state carries them as fields of its
+own (ajax.agents.TDMPC2.TDMPC2.TDMPC2State, DESIGN.md §4.5)
+and is passed to the update function directly.
 """
 
 from __future__ import annotations
@@ -46,12 +46,12 @@ def _static(default: Any) -> Any:
 class TDMPC2Config(Replaceable):
     """Static TD-MPC2 hyperparameters (defaults: the 5M single-task model).
 
-    Architecture (tdmpc2_spec 1.20; prefer :meth:`from_model_size`):
+    Architecture (tdmpc2_spec 1.20; prefer from_model_size):
         latent_dim, enc_dim, mlp_dim, num_enc_layers, num_q: widths, encoder
             depth and number of Q members.
         simnorm_dim: SimNorm group size V (8).
-        num_bins, vmax: two-hot bins ``linspace(-vmax, vmax, num_bins)`` in
-            symlog space (101, 10; the reference's ``vmin = -vmax``, T24).
+        num_bins, vmax: two-hot bins linspace(-vmax, vmax, num_bins) in
+            symlog space (101, 10; the reference's vmin = -vmax, T24).
         dropout: dropout rate of each Q member's first layer (0.01).
         log_std_min, log_std_max: policy log-std range (-10, 2).
 
@@ -64,28 +64,28 @@ class TDMPC2Config(Replaceable):
         grad_clip_norm: global-norm clip of each optimizer (20).
         tau: target-Q EMA rate and RunningScale rate (0.01).
 
-    Episodic mode (the latest code's, ``nicklashansen/tdmpc2@eece801``;
+    Episodic mode (the latest code's, from the episodic-support commit;
     deviation T29), single task:
         episodic: terminating tasks (False: the paper-era agent, T10).
         termination_coef: the termination loss coefficient (1).
 
-    Planning (tdmpc2_spec §3; :mod:`ajax.agents.TDMPC2.planner`):
-        iterations: MPPI iterations (6); :meth:`planning_iterations` adds the
+    Planning (tdmpc2_spec §3; ajax.agents.TDMPC2.planner):
+        iterations: MPPI iterations (6); planning_iterations adds the
             reference's +2 for action dimensions >= 20.
         num_samples: candidate action sequences per iteration, policy-prior
             trajectories included (512).
         num_elites: elites kept by top-k (64).
         num_pi_trajs: policy-prior trajectories among the candidates (24; 0
             is the reference's "planning without policy" ablation).
-        min_std, max_std: clamp of the sampling std; ``max_std`` is also its
+        min_std, max_std: clamp of the sampling std; max_std is also its
             value at the start of every decision (0.05, 2).
         temperature: multiplies the elite values in the MPPI score
-            ``exp(temperature (V - max V))`` (0.5).
+            exp(temperature (V - max V)) (0.5).
 
-    Online loop (tdmpc2_spec §4; :class:`ajax.agents.TDMPC2.TDMPC2.TDMPC2`):
-        batch_size: sub-trajectories of ``horizon + 1`` rows per update (256).
+    Online loop (tdmpc2_spec §4; ajax.agents.TDMPC2.TDMPC2.TDMPC2):
+        batch_size: sub-trajectories of horizon + 1 rows per update (256).
         buffer_size: replay capacity in env steps (1,000,000), clamped to the
-            run length (:func:`ajax.agents.TDMPC2.buffer.replay_capacity`).
+            run length (ajax.agents.TDMPC2.buffer.replay_capacity).
     """
 
     latent_dim: int = _static(512)
@@ -160,12 +160,12 @@ class TDMPC2Config(Replaceable):
 
     @classmethod
     def from_model_size(cls, model_size: int = 5, **kwargs: Any) -> TDMPC2Config:
-        """Config of a ``model_size`` preset (:data:`~ajax.agents.TDMPC2.
-        networks.MODEL_SIZE`): its widths, each overridden by the field of
-        the same name in ``kwargs`` that is not ``None`` (``DESIGN.md``
-        §4.1); ``kwargs`` are the fields. The reference lets the preset
-        overwrite the config instead (``common/parser.py:43-49``); its
-        ``mt30`` / 19M latent of 512 only serves the released checkpoints
+        """Config of a model_size preset (the table
+        ajax.agents.TDMPC2.networks.MODEL_SIZE): its widths, each overridden by
+        the field of the same name in kwargs that is not None (DESIGN.md
+        §4.1); kwargs are the fields. The reference lets the preset
+        overwrite the config instead (common/parser.py:43-49); its
+        mt30 / 19M latent of 512 only serves the released checkpoints
         and is not reproduced.
         """
         if model_size not in MODEL_SIZE:
@@ -178,8 +178,8 @@ class TDMPC2Config(Replaceable):
 
     @classmethod
     def from_arguments(cls, arguments: Mapping[str, Any]) -> TDMPC2Config:
-        """:meth:`from_model_size` of an agent constructor's arguments:
-        ``model_size`` and every field they name (the constructors name
+        """from_model_size of an agent constructor's arguments:
+        model_size and every field they name (the constructors name
         their hyperparameters as the fields); the other fields keep their
         defaults."""
         names = inspect.signature(cls).parameters  # the fields
@@ -188,24 +188,24 @@ class TDMPC2Config(Replaceable):
 
     def resolved(self, action_dim: int) -> dict[str, int]:
         """What the preset and the planner's heuristic resolve, for the
-        loggers' run config: ``resolved_iterations`` and every width."""
+        loggers' run config: resolved_iterations and every width."""
         return {
             "resolved_iterations": self.planning_iterations(action_dim),
             **{f"resolved_{k}": getattr(self, k) for k in MODEL_SIZE[5]},
         }
 
     def planning_iterations(self, action_dim: int) -> int:
-        """MPPI iterations for ``action_dim``: ``iterations + 2`` when it is >= 20.
+        """MPPI iterations for action_dim: iterations + 2 when action_dim is >= 20.
 
         The reference's heuristic for large action spaces, applied once to its
-        config in ``TDMPC2.__init__`` (``5f6fade:tdmpc2/tdmpc2.py:31``;
+        config in the TDMPC2 constructor (tdmpc2/tdmpc2.py:31;
         tdmpc2_spec 3.1): 8 iterations for dog (A = 38) and humanoid (A = 21).
         """
         return self.iterations + 2 * int(action_dim >= 20)
 
     @property
     def two_hot(self) -> TwoHot:
-        """The reward / value two-hot codec (``TwoHot.tdmpc2``)."""
+        """The reward / value two-hot codec (TwoHot.tdmpc2)."""
         return TwoHot.tdmpc2(num_bins=self.num_bins, limit=self.vmax)
 
 
@@ -215,8 +215,8 @@ class TDMPC2UpdateState(Replaceable):
 
     Attributes:
         world_model_state: encoder, dynamics, reward head and Q ensemble
-            (``params = {"encoder", "dynamics", "reward", "q"}``) with their
-            Adam state; ``target_params`` is the target Q ensemble (the ``q``
+            (params = {"encoder", "dynamics", "reward", "q"}) with their
+            Adam state; target_params is the target Q ensemble (the q
             subtree only, tdmpc2_spec 1.12).
         actor_state: the policy prior and its Adam state.
         q_scale: the RunningScale of the policy loss (tdmpc2_spec 2.13).
@@ -233,23 +233,23 @@ class TDMPC2UpdateState(Replaceable):
 
 @struct.dataclass(kw_only=True)
 class TDMPC2MultiTaskState(BaseAgentState):
-    """The offline multi-task TD-MPC2 state (``DESIGN.md`` §7).
+    """The offline multi-task TD-MPC2 state (DESIGN.md §7).
 
-    :class:`~ajax.agents.TDMPC2.TDMPC2.TDMPC2State` without the env interaction: the dataset is not part
-    of the state (it is shared by every seed, an argument of the jitted
-    program), and nothing is collected. Carries the four
-    :class:`TDMPC2UpdateState` attributes, so
-    :func:`ajax.agents.TDMPC2.core.update` takes it directly.
+    ajax.agents.TDMPC2.TDMPC2.TDMPC2State without the env interaction: the
+    dataset is not part of the state (it is shared by every seed, an argument of
+    the jitted program), and nothing is collected. Carries the four
+    TDMPC2UpdateState attributes, so
+    ajax.agents.TDMPC2.core.update takes it directly.
 
     Attributes:
-        critic_state: ``None``; the Q ensemble belongs to the world model.
-        collector_state: ``None``; offline training collects nothing.
+        critic_state: None; the Q ensemble belongs to the world model.
+        collector_state: None; offline training collects nothing.
         world_model_state: encoder, dynamics, reward head, Q ensemble and the
-            task-embedding table (``params[core.TASK_EMB]``) with their Adam
-            state; ``target_params`` is the target Q ensemble.
+            task-embedding table (params[core.TASK_EMB]) with their Adam
+            state; target_params is the target Q ensemble.
         q_scale: the RunningScale of the policy loss (one for all tasks).
         update_metrics: the last update's logged quantities.
-        n_updates: updates done, the run's clock (``n_timesteps`` counts
+        n_updates: updates done, the run's clock (n_timesteps counts
             updates, as the reference's offline iterations).
     """
 

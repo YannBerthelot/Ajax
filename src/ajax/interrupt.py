@@ -57,7 +57,8 @@ class StopRequest:
     counting that compile would save after every piece. ``stopped_at`` is then the last tick trained (None: it
     trained the whole call). ``piece`` is the piece length in ticks: chosen
     once, then kept, by the resumed calls too (stored with the state), so
-    every piece of a chunk of the usual length is one program."""
+    every piece of a chunk of the usual length is one program; chosen again
+    only when a piece trains in over twice its target or under a quarter."""
 
     def __init__(
         self,
@@ -124,16 +125,23 @@ class StopRequest:
         """Wait for the piece of ``length`` ticks begun last to train, time
         it (the first run of a length compiles: untimed), and whether to stop
         after it."""
-        jax.block_until_ready(state)
+        jax.block_until_ready(_wrapped_arrays(state))
         took = self.clock() - self._started
         # Timed again when a piece runs past twice its target: ticks slow
         # down once updates start (learning_starts), and a piece chosen from
-        # the faster ticks would outlast the grace. Pieces only shrink.
-        if length in self._compiled and (
-            self.piece is None or took > 2 * self.piece_seconds
-        ):
+        # the faster ticks would outlast the grace. And when a piece of the
+        # usual length trains in under a quarter of it: a length chosen from
+        # a slow timing, or brought by a resumed call, would keep paying each
+        # piece's fixed cost (250 packed SAC Hopper runs, bob, 12-25: 4-tick
+        # pieces for a 1 s target, 0.5 steps/s a run).
+        if length in self._compiled:
             chosen = self._choose(took / length)
-            self.piece = chosen if self.piece is None else min(chosen, self.piece)
+            if self.piece is None:
+                self.piece = chosen
+            elif took > 2 * self.piece_seconds:
+                self.piece = min(chosen, self.piece)
+            elif length == self.piece and took < self.piece_seconds / 4:
+                self.piece = max(chosen, self.piece)
         self._compiled.add(length)
         if self._saved is None:
             self._saved = self.clock()
@@ -144,6 +152,20 @@ class StopRequest:
         """A save was made: the next is due save_every of training after the
         next call's first piece."""
         self._saved, self.stopped_at = None, None
+
+
+def _wrapped_arrays(state: Any) -> Any:
+    """``state`` with each vmap tracer replaced by the array it wraps. Packed
+    runs train in a Python loop under jax.vmap, where block_until_ready on a
+    tracer returns at once: a piece was timed by its dispatch, and the work
+    of the pieces before it fell into a later piece's timing."""
+
+    def unwrap(leaf: Any) -> Any:
+        while isinstance(leaf, jax.core.Tracer) and hasattr(leaf, "val"):
+            leaf = leaf.val
+        return leaf
+
+    return jax.tree.map(unwrap, state)
 
 
 @contextlib.contextmanager

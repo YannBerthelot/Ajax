@@ -330,3 +330,49 @@ def test_a_save_slower_than_the_grace_allows_warns(tmp_path, monkeypatch):
             checkpoint_path=str(tmp_path / "run.ckpt"),
             checkpoint_every=0.0,
         )
+
+
+def test_pieces_grow_back_when_they_train_well_under_their_target():
+    """Catches a piece length kept although its pieces train far faster than
+    the target: chosen from a slow timing, or brought by a resumed call,
+    4-tick pieces of 250 packed SAC Hopper runs (bob, 12-25) each paid a
+    piece's fixed cost, and the search trained at 0.5 steps/s a run."""
+    clock = TickClock(tick_seconds=0.0)
+    stop = StopRequest(piece_seconds=1.0, piece=4, clock=clock)
+    stop.plan([64])
+    piece_taking(stop, clock, 4, seconds=30.0)  # compiles
+    piece_taking(stop, clock, 4, seconds=0.0625)  # 1/64 s a tick
+    # 1 s at 1/64 s a tick: 64 ticks, the chunk itself.
+    assert stop.piece == 64
+
+
+def test_a_piece_is_timed_by_its_training_not_its_dispatch_under_vmap():
+    """Catches a piece timed by when its work was sent rather than done:
+    packed runs train in a Python loop under jax.vmap, where waiting on a
+    tracer returns at once, so the work of earlier pieces fell into later
+    timings and the piece length came out of noise (4 ticks for a 1 s target
+    on bob, 12-25). Once trained() returns, the piece's work is done: little
+    is left to wait for outside the vmap."""
+    import time
+
+    @jax.jit
+    def piece(x):  # about a tenth of a second of work on a CPU
+        return jax.lax.fori_loop(0, 150, lambda i, y: jnp.tanh(y @ y.T), x)
+
+    returned = []
+
+    def run(x):
+        stop = StopRequest()
+        stop.begin()
+        state = piece(x)
+        stop.trained(state, 1)
+        returned.append(time.perf_counter())
+        return state
+
+    x = jnp.ones((2, 300, 300))
+    jax.block_until_ready(jax.vmap(run)(x))  # compiles
+    start = time.perf_counter()
+    jax.block_until_ready(jax.vmap(run)(x))
+    end = time.perf_counter()
+    left = end - returned[-1]
+    assert left < 0.25 * (end - start), (left, end - start)

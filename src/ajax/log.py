@@ -520,16 +520,25 @@ def evaluate_and_log(
     evaluator: Optional["AsyncEvaluator"] = None,
     command: Optional[Any] = None,
 ) -> tuple[BaseAgentState, Optional[dict]]:
-    """Evaluate and log every ``log_frequency`` collected steps (offline:
-    updates, ``phase``), each evaluation from the keys of its timestep
-    (:func:`evaluation_keys`), with ``command`` for a command-conditioned
-    actor (:func:`ajax.evaluate.evaluate`); returns the
-    state (one more ``n_logs`` per evaluation) and the logged metrics, or
-    the same structure filled with NaN (``-1``: the timestep) between
-    evaluations. An ``evaluator`` scores the policy later, on a device of its
-    own (:mod:`ajax.async_evaluation`). Without logging (``log`` false) the evaluation is not even
-    traced (tracing alone rebuilds the evaluation env) and the metrics are
-    ``None``."""
+    """Evaluate and log every log_frequency collected steps (offline runs
+    count updates instead, as phase says).
+
+    Each evaluation draws its keys from its own timestep (evaluation_keys),
+    and passes command on to a command-conditioned actor (see
+    ajax.evaluate.evaluate). Returns the agent state and the logged
+    metrics; between evaluations the metrics keep the same structure,
+    filled with NaN (and -1 for the timestep).
+
+    The counter n_logs counts the log_frequency marks passed, evaluated or
+    not: with last_fifth_only, a mark before the last fifth of the run skips
+    the evaluation but still advances n_logs, which keeps the cadence on the
+    same marks. maybe_eval_and_log differs here, since its n_logs advances
+    only on an evaluation.
+
+    An evaluator scores the policy later, on a device of its own (see
+    ajax.async_evaluation). Without logging (log false) the evaluation is
+    not even traced, because tracing alone rebuilds the evaluation
+    environment, and the metrics are None."""
     if not log:
         return agent_state, None
     timestep = agent_state.collector_state.timestep

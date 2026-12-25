@@ -84,7 +84,7 @@ agent = SAC(env, n_envs=4)
 | `build_env_from_id` argument | Default | What it does |
 | --- | --- | --- |
 | `n_envs` | `1` | the copies to build |
-| `episode_length`, `action_repeat` | `None`, `1` | as the agent's arguments; `None` is 1,000 steps, or a `mujoco:` task's own time limit |
+| `episode_length`, `action_repeat` | `None`, `1` | as the agent's arguments; `None` is 1,000 steps, a `mujoco:` task's own time limit, or octax's 4,500 for an `octax:` game |
 | `fresh_reset` | `True` | Playground: a new initial state for every episode, as dm_control draws; `False` restarts each copy's episodes from one cached state |
 | `physics` | `"auto"` | Playground and `mujoco:`: MuJoCo Warp on an NVIDIA GPU where it can run, else MJX's pure-JAX physics; `"jax"` or `"warp"` to choose ([below](#mujoco-warp-on-a-gpu)) |
 | `episode_keys` | `True` | key each copy's resets by episode ([below](#episode-keys)) |
@@ -101,6 +101,15 @@ from ajax.environments.create import register_brax_builder, register_playground_
 A builder takes `(n_envs, episode_length)`, returns the fully wrapped
 environment and sets its `_ajax_env_id` attribute to the id. To support
 action repeat it also accepts an `action_repeat` keyword.
+
+!!! note "ReacherEasy and ReacherHard on MuJoCo 3.10 and later"
+    MuJoCo Playground 0.2 compares MuJoCo versions as strings when it builds
+    the Reacher model, so from MuJoCo 3.10 it calls a function MuJoCo has
+    removed. Playground fixed this upstream in commit
+    [`33f1b284`](https://github.com/google-deepmind/mujoco_playground/commit/33f1b284),
+    which no 0.x release holds yet. Until one does, Ajax builds the Reacher
+    model with that fix whenever the installed Playground still compares
+    strings.
 
 !!! warning "HopperHop, HopperStand and the finger tasks with several seeds"
     `HopperHop`, `HopperStand`, `FingerSpin`, `FingerTurnEasy` and
@@ -282,7 +291,8 @@ over the raw environment. gymnax environments do not get this guard.
 
 ### Episode keys
 
-Every environment's resets are keyed by episode: copy `i`'s `k`-th episode
+Resets are keyed by episode, except on Gymnasium environments (`gymnasium:`)
+and on Playground with `fresh_reset=False`: copy `i`'s `k`-th episode
 starts on a key of `(i, k)` alone, and on gymnax its steps draw on keys of
 `(i, k, step)`. Two runs that differ by an option, an extension or their
 updates then start each copy's `k`-th episode from the same state, even
@@ -678,14 +688,16 @@ and 1. Their resets, steps, observations and rewards equal dm_control's
 exactly: `tests/conformance/test_dmc_tasks.py` compares them with recorded
 dm_control steps. `ajax.datasets.exorl.relabel` computes a task's rewards from
 ExORL's recorded simulator states, so an agent trains offline on that task
-and is evaluated on it:
+and is evaluated on it. ExORL's data downloads from
+[its repository](https://github.com/denisyarats/exorl); the example below
+reads the walker domain's `rnd` buffer, extracted into `exorl/walker/rnd/buffer`:
 
 ```python
 # doc: skip (needs ExORL's walker data and the gymnasium extra)
 from ajax import IQL
 from ajax.datasets import exorl
 
-folder = "~/Documents/dataset/exorl/walker/rnd/buffer"
+folder = "exorl/walker/rnd/buffer"
 rewards = exorl.relabel(folder, "walker", "run", n_episodes=5_000)
 data = exorl.load(folder, n_episodes=5_000, rewards=rewards)
 agent = IQL("gymnasium:dmc/walker-run-v0", buffer_size=5_000_000)

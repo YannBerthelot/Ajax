@@ -36,15 +36,18 @@ class LoggingConfig:
 
     backends: the LoggingBackend objects every run logs to, such as
         TensorBoardBackend(folder) and WandbBackend(project, group), or one
-        of your own (see LoggingBackend); backends=() logs nowhere, and train
-        still returns the evaluations. Not given, use_wandb (on unless set
-        False) and use_tensorboard (off unless set True) name them, as
-        before; given, setting either flag as well is refused.
+        of your own (see LoggingBackend). When backends is not given and
+        neither flag below is set, each run writes TensorBoard files to
+        folder/tensorboard/<run_id>/. Pass backends=() to keep the
+        evaluations in memory only: train still returns them. The deprecated
+        flags use_wandb (on unless set False, once either flag is set) and
+        use_tensorboard (off unless set True) still name backends; with
+        backends given, setting either flag is refused.
     config: stored with each run, with the agent's run configuration merged in.
     project_name, group_name: the W&B project and group of use_wandb.
     run_name: the prefix of each run's name, "<run_name>_<run_id>".
     log_frequency: environment steps between evaluations.
-    folder: where use_tensorboard writes, folder/tensorboard/<run_id>/ (the
+    folder: where TensorBoard writes, folder/tensorboard/<run_id>/ (the
         working directory when None).
     evaluate_last_fifth_only: evaluate only in the last fifth of training,
         for hyperparameter searches that read the final scores; with

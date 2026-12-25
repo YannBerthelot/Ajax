@@ -190,7 +190,8 @@ discount of its own episode length. Training does no planning, and
 `n_timesteps` counts updates. Build the dataset from single-task runs with
 `export_episodes` (one run's replay), `concatenate_episodes` (several seeds of
 a task) and `pool_tasks`; `save_dataset` and `load_dataset` store it as an
-`.npz` file.
+`.npz` file. `export_episodes` takes fixed-length (`episodic=False`) runs
+only.
 
 ```python
 # doc: skip (about five minutes on a CPU; tests/agents/TDMPC2/test_TDMPC2MultiTask.py covers this path)
@@ -231,7 +232,7 @@ rather than the paper's numbers (T17).
 ## Results
 
 On a CPU, with `model_size=1` and every other setting at the paper's
-default, two seeds: Pendulum reaches -143 and -124 after 6,000 steps (a
+default, two seeds (a first check, not a benchmark): Pendulum reaches -143 and -124 after 6,000 steps (a
 random policy scores about -1,200), and Playground's CartpoleBalance
 (action repeat 2) reaches 810 and 854 after 10,000 steps, still improving
 ([PERFORMANCE_REPORT.md](https://github.com/YannBerthelot/Ajax/blob/main/PERFORMANCE_REPORT.md)).

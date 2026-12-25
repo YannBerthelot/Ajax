@@ -50,8 +50,6 @@ from ajax.latent.losses import symlog_mse
 #: reward, continue, dynamics and representation.
 LOSS_TERMS = ("rec", "rew", "con", "dyn", "rep")
 
-sg = jax.lax.stop_gradient
-
 
 class ReplayContextBatch(NamedTuple):
     """A replay batch of ``T + 1`` rows whose first is context, and the
@@ -91,8 +89,9 @@ class ReplayContextBatch(NamedTuple):
 class PosteriorEntries(NamedTuple):
     """Fresh posterior latents of the trained steps, for the replay write-back.
 
-    ``deter [B, T, D]`` float32 and ``stoch [B, T, S]`` int32 class indices of
-    the sampled ``z`` (dreamerv3_spec 5.7, 5.9; ``agent.py:197-202``).
+    ``deter [B, T, D]`` in the model's compute dtype and ``stoch [B, T, S]``
+    int32 class indices of the sampled ``z`` (dreamerv3_spec 5.7, 5.9;
+    ``agent.py:197-202``).
     """
 
     deter: jax.Array
@@ -149,16 +148,16 @@ def kl_losses(
     :class:`DreamerV3Config` field), so this is a trace-time branch. Returns
     ``(dyn, rep, kl)`` with ``kl`` the unclamped KL, without gradient.
     """
-    dyn_kl = OneHot.from_logits(sg(post_logits), unimix).kl(
+    dyn_kl = OneHot.from_logits(jax.lax.stop_gradient(post_logits), unimix).kl(
         OneHot.from_logits(prior_logits, unimix)
     )
     rep_kl = OneHot.from_logits(post_logits, unimix).kl(
-        OneHot.from_logits(sg(prior_logits), unimix)
+        OneHot.from_logits(jax.lax.stop_gradient(prior_logits), unimix)
     )
     dyn, rep = dyn_kl, rep_kl
     if free_nats:
         dyn, rep = jnp.maximum(dyn_kl, free_nats), jnp.maximum(rep_kl, free_nats)
-    return dyn, rep, sg(dyn_kl)
+    return dyn, rep, jax.lax.stop_gradient(dyn_kl)
 
 
 def draw_posterior_noise(
@@ -190,7 +189,8 @@ def world_model_loss(
     * ``rew``: two-hot cross-entropy of the raw reward
       (:meth:`ajax.distributional.TwoHot.dreamerv3`);
     * ``con``: logistic loss of the soft label ``(1 - 1 / return_horizon) *
-      (1 - is_terminal)`` (time-limit truncations keep 0.997);
+      (1 - is_terminal)`` (time-limit truncations keep 1 - 1 / return_horizon,
+      0.997 by default);
     * ``dyn = max(KL(sg(post) || prior), free_nats)`` and ``rep =
       max(KL(post || sg(prior)), free_nats)`` (:func:`kl_losses`); the prior
       is computed from the same ``h_t`` as the posterior, which is not

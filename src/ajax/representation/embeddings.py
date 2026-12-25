@@ -18,6 +18,11 @@ INTERSLICE_NEIGHBOURS = 25
 PCA_COMPONENTS = 100
 #: The fewest units per checkpoint worth embedding: below it, checkpoints go.
 MIN_UNITS = 32
+#: The error an embedding raises when its library is missing.
+_MANIFOLDS_HINT = (
+    "Embedding a run's activations needs {package}, which the manifolds extra"
+    ' installs: pip install "ajax-rl[manifolds]"'
+)
 
 
 def evenly_spaced(n_items: int, at_most: int) -> np.ndarray:
@@ -30,7 +35,10 @@ def aligned_umap(activations: np.ndarray, n_neighbours: int = 15, seed: int = 0)
     as ``(n_probes, n_states, 2)``. Each probe gets an embedding of its own,
     tied to the next by the states they share (Aligned UMAP): a joint
     embedding would have to treat one unit at two checkpoints as one axis."""
-    import umap
+    try:
+        import umap
+    except ImportError as error:
+        raise type(error)(_MANIFOLDS_HINT.format(package="umap-learn")) from error
 
     same_states = {state: state for state in range(activations.shape[1])}
     model = umap.AlignedUMAP(
@@ -55,7 +63,10 @@ def mphate(activations: np.ndarray, seed: int = 0) -> Any:
     """Hidden units through training, ``(n_probes, n_units, n_states)``, one
     point per unit and probe, ``(n_probes * n_units, 2)`` (M-PHATE, Gigante
     et al., NeurIPS 2019)."""
-    import m_phate
+    try:
+        import m_phate
+    except ImportError as error:
+        raise type(error)(_MANIFOLDS_HINT.format(package="m-phate")) from error
 
     n_probes, n_units = activations.shape[:2]
     model = m_phate.M_PHATE(

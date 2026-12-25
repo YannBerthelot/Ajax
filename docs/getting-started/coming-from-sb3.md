@@ -44,7 +44,10 @@ images reach an MLP.
 Ajax implements each algorithm as its paper or its authors' code does, and
 keeps their defaults, which each [algorithm page](../algorithms/index.md)
 cites. SB3 sets some of its own (here those of its 2.9.0 constructors), so
-the same call does not train the same thing in both libraries.
+the same call does not train the same thing in both libraries. Below, ppo2
+is OpenAI Baselines' PPO, the code behind PPO's MuJoCo and Atari results,
+and CleanRL is the single-file implementation whose settings Ajax's DQN
+follows.
 
 | Agent | Ajax, as the original | SB3 |
 | --- | --- | --- |
@@ -90,7 +93,7 @@ For DQN, SB3's Huber loss is `td_loss_fn=compute_huber_1_td_loss`
 | `make_vec_env(env_id, n_envs=8)` | `PPO(env_id, n_envs=8)` | [Training an agent](../guide/training.md#parallel-environments) |
 | `VecNormalize(venv)` | `normalize_observations=True`, `normalize_rewards=True` (PPO's defaults; off by default elsewhere) | [Environments](../guide/environments.md#normalisation) |
 | `policy_kwargs=dict(net_arch=[64, 64])` | `actor_architecture=("64", "tanh", "64", "tanh")`, and `critic_architecture`: each width is followed by its activation | [Networks](../guide/networks.md) |
-| `learning_rate=3e-4` | `actor_learning_rate=3e-4, critic_learning_rate=3e-4`, one per network, and `alpha_learning_rate` for SAC's temperature; DQN, PQN and CrossQ take one `learning_rate` | [Algorithms](../algorithms/index.md) |
+| `learning_rate=3e-4` | `actor_learning_rate=3e-4, critic_learning_rate=3e-4`, one per network, and `alpha_learning_rate` for SAC's temperature; some agents differ: see [Training an agent](../guide/training.md) | [Algorithms](../algorithms/index.md) |
 | `EvalCallback(eval_env, eval_freq=...)` | nothing: `train` evaluates and returns the evaluations; `LoggingConfig(log_frequency=...)` sets how often | [Logging](../guide/logging.md) |
 | `model.learn(..., progress_bar=True)` | nothing: on a terminal or in a notebook, `train` draws a progress bar with the time left | [Quickstart](quickstart.md#train-an-agent) |
 | `evaluate_policy(model, env, n_eval_episodes=10)` | `agent.evaluate(state, episodes=10)`, one row of returns per seed | [Quickstart](quickstart.md#use-the-trained-policy) |

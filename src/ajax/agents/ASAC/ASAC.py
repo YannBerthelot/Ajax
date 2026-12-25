@@ -146,8 +146,9 @@ class ASAC(ASACWiring):
         self, agent_state: ASACState, context: TrainContext
     ) -> tuple[ASACState, AuxiliaryLogs]:
         """One update on a replay batch: the termination penalty, then the
-        critic, actor, temperature, theta and target steps, the actor's and
-        the temperature's kept from their starts."""
+        critic, actor, temperature, theta and target steps. The actor's step
+        applies only from policy_update_start on, the temperature's only from
+        alpha_update_start on."""
         sample_key, agent_state = agent_state.get_keys_and_new_state()
         batch, carries = sample_replay(
             agent_state,
@@ -297,10 +298,12 @@ def compute_episode_termination_penalty(
     p_0: float,
     tau: float,
 ) -> jax.Array:
-    """Move the penalty by tau towards p_0 times the largest reward
-    gather(rewards, 0, terminated) reads, as the authors' code (with 20
-    for p_0): a row reads the reward of the flattened batch's row 0 when it
-    did not terminate, of row 1 when it did. Their comment means the mean non-terminal reward."""
+    """Move the penalty by tau towards p_0 times the largest reward the rows
+    read, as the authors' code computes it (with 20 for p_0). A row that did
+    not terminate reads the flattened batch's row-0 reward and a row that
+    terminated reads the row-1 reward, so the target is p_0 times the larger
+    of those two rewards when the batch holds both kinds of row. Their
+    comment means the mean non-terminal reward."""
     rows = terminated.reshape(-1).astype(jnp.int32)
     p_bar = p_0 * jnp.max(rewards.reshape(-1)[rows])
     episode_termination_penalty = episode_termination_penalty * (1 - tau) + tau * p_bar
@@ -338,9 +341,10 @@ def compute_asac_td_target(
 
     As the authors' code: a termination drops the next value and is charged
     the penalty; the origin shift applies to every row. a' is the one the
-    critics score (map_next_actions: a residual policy's executed one). Returns the target, no gradient flowing back
-    through it, the next actions' log-probs, the next actions and the value
-    bootstrapped before the cut.
+    critics score (map_next_actions: a residual policy's executed one).
+    Returns the target, no gradient flowing back through it, the next
+    actions' log-probs, the next actions and the value bootstrapped before
+    the cut.
     """
     rewards = rewards * reward_scale
     sample_key, _ = jax.random.split(key)

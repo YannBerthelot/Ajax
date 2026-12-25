@@ -1,9 +1,9 @@
 """Per-agent speed benchmark — the no-regression guardrail.
 
 Times a fixed, standardized train run for every Ajax agent and splits
-compile+warmup wall-clock from steady-state throughput (steps/s). Used to
-capture a baseline before the agent-architecture refactor and to check,
-after it, that no agent regressed beyond tolerance.
+compile+warmup wall-clock from steady-state throughput (steps/s). Used with
+--compare to check a change against benchmarks/agent_baseline.jsonl (the
+guardrail in docs/developer/performance.md).
 
 Modes
 -----

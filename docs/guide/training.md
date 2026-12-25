@@ -25,7 +25,9 @@ agent = SAC(
 The defaults are each paper's or its reference implementation's; the
 [algorithm pages](../algorithms/index.md) list them and every deviation.
 Most agents take the arguments below. Some take one `learning_rate` instead
-of two (CrossQ, APG, DQN, PQN and the world models); DQN and PQN take one
+of two (CrossQ, APG, DQN, PQN and the world models); UDRL and DAgger take
+`actor_learning_rate` only; IQL adds `value_learning_rate`; FB and TD-JEPA
+take one rate per network (see their algorithm pages). DQN and PQN take one
 `architecture` for their Q-network, and CrossQ an `actor_width` and a
 `critic_width`.
 
@@ -357,7 +359,7 @@ else). APG returns its per-update metrics instead
 | `actor_state`, `critic_state` | the networks: their parameters and optimiser states. DQN's and PQN's Q-network is in `actor_state`, and their `critic_state` holds no parameters |
 | `collector_state` | the environments, the replay buffer, the observation statistics and the step counter `timestep` |
 | `rng`, `eval_rng` | the training and evaluation keys |
-| `n_logs` | the number of evaluations so far |
+| `n_logs` | the number of `log_frequency` marks passed, evaluated or not (`evaluate_last_fifth_only` skips the evaluation but still advances it, which keeps the cadence) |
 | `ext_state` | each extension's state |
 
 To see the networks an agent built, print the shapes of their parameters
@@ -522,13 +524,16 @@ repeat:     collect one step per environment (off-policy)
 Collection, the `learning_starts` gate, the extensions, evaluation, logging
 and resuming then behave the same for every agent, and an extension written
 for one works on the others. The world models plug their planner or latent
-policy into the same loop, and UDRL its own iteration; APG and the offline
-TDMPC2MultiTask reuse the loop's pieces (the fresh state, the extensions,
-the evaluation) rather than the loop itself.
+policy into the same loop, and UDRL and APG their own iteration
+(`TrainLoop.train`); only the offline TDMPC2MultiTask reuses the loop's
+pieces (the fresh state, the extensions, the evaluation) rather than the
+loop itself.
 
-The whole loop is one `jax.lax.scan` inside one `jax.jit`, vmapped over the
-seeds. Python runs once, to build the program; the CPU or GPU then runs the
-entire training, handing only the logs back to the
-[logging worker](logging.md#the-logging-worker).
+A run without logging is one `jax.lax.scan` inside one `jax.jit`, vmapped
+over the seeds: Python runs once, to build the program, and the CPU or GPU
+then runs the entire training. A logging run trains in chunks, each a
+jitted scan, with an evaluation program between them that hands the logs to
+the [logging worker](logging.md#the-logging-worker)
+([Architecture](../developer/architecture.md) gives the details).
 [Architecture](../developer/architecture.md) describes the loop for
 contributors.

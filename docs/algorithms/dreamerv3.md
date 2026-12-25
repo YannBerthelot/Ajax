@@ -29,7 +29,7 @@ it with [TD-MPC2](tdmpc2.md), which plans with its model at every step.
 | Continuous actions | yes, a Gaussian around a `tanh`-bounded mean, clipped and mapped onto the environment's bounds |
 | Memory | built in: the world model is recurrent (`memory=` is not accepted) |
 | Environments | gymnax, Brax, MuJoCo Playground, Gymnasium (`"gymnasium:"`) |
-| Observations | flat vectors only; the environment must not normalise observations or rewards |
+| Observations | vector observations (rank 1, or rank 2 flattened); images are not supported yet; the environment must not normalise observations or rewards |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Extension phases | `pretrain`, `post_update`, `eval_metrics`, `observe` (the features join the observation the encoder reads and the decoder reconstructs; [which extensions run](../guide/compatibility.md)) |
 | Resume and checkpoints | yes; a resumed run continues the schedules and the replay, and equals the run left whole |
@@ -89,8 +89,8 @@ observations (its defaults block has the 200m widths and a ratio of 32).
 | `episode_length`, `action_repeat` | `1000`, `1` | simulator steps per episode and per agent step, on Brax and Playground ([Environments](../guide/environments.md#brax-and-playground)) |
 
 The other arguments (network depths, `bins`, `unimix`, the other loss
-scales, the slow critic, the return normaliser) are in the [API](#api)
-below.
+scales, the slow critic, the return normaliser) are described in
+[DreamerV3Config](#ajax.agents.DreamerV3.state.DreamerV3Config) below.
 
 ## Presets
 
@@ -128,8 +128,9 @@ replay-context fix).
 Each is in [deviations.md](../world_models/deviations.md), under its
 number.
 
-- **Synchronous, in float32** (D1, D3, D4). The reference acts and trains
-  asynchronously, and computes in bfloat16.
+- **Synchronous, float32 by default** (D1, D3, D4). The reference acts and
+  trains asynchronously and computes in bfloat16; Ajax offers bfloat16
+  through `train(precision="bfloat16")`.
 - **One decoder head** for the flat observation vector (D5), where the
   reference has one per observation key; the loss is the same.
 - **Everything checkpointed and seeded** (D2, D6).
@@ -173,12 +174,12 @@ number.
 ## Results
 
 On a CPU, with the 1M preset and 20,000 rows, Pendulum swings up from
-12,000 rows on (final evaluation -222, against about -1,200 at the start).
-On CartPole, Ajax was compared with the reference code itself on the same
-protocol, over three pre-registered rounds. Once both used the same
-two-hot expectation, the training statistics' seed ranges overlapped the
-reference's in at least 52 of 58 windows, and all five Ajax seeds passed
-the CartPole check that followed, as did all five of the reference's.
+12,000 rows on (a random policy scores about -1,200). On CartPole, Ajax
+was run against the reference code itself on the same protocol. Once both
+used the same two-hot expectation, Ajax's training statistics agreed with
+the reference's within their seed ranges in most measurement windows, and
+all five Ajax seeds passed the CartPole check that followed, as did all
+five of the reference's.
 [PERFORMANCE_REPORT.md](https://github.com/YannBerthelot/Ajax/blob/main/PERFORMANCE_REPORT.md)
 has the full account. The GPU validation against the published DMC curves
 is specified in [VALIDATION.md](../world_models/VALIDATION.md) and has not
@@ -191,3 +192,5 @@ safe choice it can only weigh in imagination.
 ## API
 
 ::: ajax.agents.DreamerV3.DreamerV3.DreamerV3
+
+::: ajax.agents.DreamerV3.state.DreamerV3Config

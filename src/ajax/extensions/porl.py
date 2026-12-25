@@ -63,8 +63,9 @@ class EpsilonGreedyPresample(Extension):
     own action. A uniform warm-up keeps its actions. The replay stores the
     action taken.
 
-    The observation statistics hold where pretraining left them through those
-    steps, to the one row each step counts before it acts. Frozen weights alone
+    The observation statistics stay where pretraining left them through those
+    steps, including the row each step adds to them before it acts. Frozen
+    weights alone
     are no frozen policy: the random actions reach states the clone's rollouts
     did not, and those rows would move the statistics the weights read."""
 

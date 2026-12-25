@@ -32,7 +32,7 @@ transition gradients and the reference-tracking wrapper.
 | Families of systems | yes, `system_class=` |
 | Several seeds in one call | yes, `train(seed=[...])` |
 | Extension phases | `pretrain`, `optimizer_settings`, `post_update`, `eval_metrics`, `observe`, `actor_loss`, `transform_action`, `actuate` ([which extensions run](../guide/compatibility.md)) |
-| Resume and checkpoints | yes; a run split by a checkpoint equals the run left whole |
+| Resume and checkpoints | yes; a resume restarts the optimiser by default (each call is a curriculum stage), and with `reset_optimizer_on_resume=False` a run split by a checkpoint equals the run left whole ([Checkpoints](../guide/checkpoints.md#things-to-know)) |
 
 Brax and Playground environments are not supported: they take no per-step
 parameters and have their own gradient path. An environment that cannot
@@ -58,7 +58,9 @@ print(aux.matching_loss[:, ::20])  # minus the closed-loop return
 `train` returns `(state, aux)` whatever the logging. `aux` holds every
 update's `loss`, `matching_loss` (minus the mean closed-loop return),
 `m_rmse`, `grad_norm` (the gradient's global norm, before clipping) and
-`timestep`. With a `logging_config`, every `log_frequency` steps it also
+`timestep`. `m_rmse` is `sqrt(max(matching_loss, 0) / horizon)`: on a
+`ModelReferenceWrapper` task it is the tracking RMSE, on other tasks a
+rescaled cost, and it reads 0 where the mean return is positive. With a `logging_config`, every `log_frequency` steps it also
 evaluates the controller on `num_episode_test` systems, drawn afresh at
 each evaluation, and sends `Eval/episodic mean reward` and `Eval/m_rmse` to
 the logging backend. `aux.evaluations` then holds what each update logged,

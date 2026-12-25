@@ -109,14 +109,15 @@ def _gymnasium_mjx() -> Any:
     return gymnasium_mjx
 
 
-# External callers (e.g. SafetyExperiments) can register a custom builder for
-# a playground env id here, overriding the default wrapper stack below. The
-# builder signature is (n_envs, episode_length) -> env with `_ajax_env_id`
-# set. Used when the caller needs extra wrappers (safety termination,
-# observation augmentation, narrowed reset distribution) that must persist
-# through eval's env rebuild. A builder that supports action repeat also
-# accepts an ``action_repeat`` keyword; it is only passed when > 1, so the
-# two-argument builders registered so far keep working unchanged.
+# Code outside Ajax can register a custom builder for a playground or brax env
+# id here, in place of the default wrapper stack below. A builder takes
+# (n_envs, episode_length) and returns an env whose _ajax_env_id is the id.
+# It serves callers that need extra wrappers (a safety termination, extra
+# observations, a narrower reset distribution) which must survive the env
+# rebuild evaluation does from the id. A builder that supports action repeat
+# also accepts an action_repeat keyword. That keyword is passed only when the
+# repeat is above 1, so builders that take only (n_envs, episode_length)
+# keep working.
 _PLAYGROUND_BUILDERS: dict = {}
 _BRAX_BUILDERS: dict = {}
 #: The MJX implementations a Playground task can run on.
@@ -158,11 +159,16 @@ def _unknown_env(env_id: str) -> ValueError:
     if close:
         names = ", ".join(repr(by_lower_case[name]) for name in close)
         message += f" Did you mean {names}?"
+    # A Gymnasium MuJoCo id such as HalfCheetah-v4 most likely wants the JAX
+    # version of the task, so that suggestion comes before the Python one.
+    jax_ids = _jax_mujoco_ids(env_id)
+    if jax_ids:
+        message += f" For JAX physics use {' or '.join(map(repr, jax_ids))}."
     # An id copied from Gymnasium (HalfCheetah-v4, ALE/Pong-v5) needs a prefix,
     # whichever ids its spelling resembles.
     example = "CartPole-v1" if ":" in env_id else env_id
     message += (
-        f" The prefixes are {GYMNASIUM_PREFIX!r} for a Gymnasium environment,"
+        f"\nThe prefixes are {GYMNASIUM_PREFIX!r} for a Gymnasium environment,"
         f" stepped in Python ({GYMNASIUM_PREFIX + example!r}),"
         f" {MUJOCO_PREFIX!r} for Gymnasium's MuJoCo tasks in JAX, and"
         f" {OCTAX_PREFIX!r} for octax's arcade games ({OCTAX_PREFIX + 'brix'!r})."
@@ -173,8 +179,34 @@ def _unknown_env(env_id: str) -> ValueError:
         if _installed(package) is None
     ]
     if missing:
-        message += f" Not installed: {', '.join(missing)}."
+        message += f"\nNot installed: {', '.join(missing)}."
     return ValueError(message)
+
+
+def _jax_mujoco_ids(env_id: str) -> tuple[str, ...]:
+    """The mujoco: ids that run the Gymnasium MuJoCo task env_id names in
+    JAX, read from the comparison table in ajax.environments.gymnasium; empty
+    when env_id names no such task or Gymnasium is not installed (the table's
+    module imports Gymnasium)."""
+    try:
+        from ajax.environments.gymnasium import COUNTERPARTS
+    except ImportError:
+        return ()
+    # The base name, without a prefix, a namespace or a version:
+    # HalfCheetah-v4 and gymnasium:HalfCheetah-v5 both give HalfCheetah.
+    name = env_id.rpartition(":")[2].rpartition("/")[2]
+    base, separator, version = name.rpartition("-v")
+    if separator and version.isdigit():
+        name = base
+    if name not in COUNTERPARTS:
+        return ()
+    _, counterparts = COUNTERPARTS[name]
+    return tuple(
+        task_id
+        for counterpart in counterparts
+        if counterpart.backend == "Ajax"
+        for task_id in counterpart.env_ids
+    )
 
 
 def _builder_accepts_action_repeat(builder: Callable) -> bool:
@@ -233,28 +265,30 @@ def _call_registered_builder(
 
 
 def register_brax_builder(env_id: str, builder) -> None:
-    """Register a custom brax env builder for `env_id`.
+    """Register a custom brax env builder for env_id.
 
-    Mirrors `register_playground_builder` for brax-stack envs. The builder
-    takes (n_envs, episode_length) and must return a fully wrapped env
-    whose `_ajax_env_id` attribute equals `env_id`. Subsequent calls to
-    `_build_brax_env(env_id, ...)` delegate to this builder. Used when a
-    safety-experiments-style env wraps a stock brax robot with custom
-    termination/observation-augmentation that must survive eval's rebuild.
-    To support ``action_repeat > 1`` the builder must also accept an
-    ``action_repeat`` keyword (passed only when > 1).
+    The brax counterpart of register_playground_builder. The builder takes
+    (n_envs, episode_length) and returns a fully wrapped env whose
+    _ajax_env_id attribute equals env_id. Every build from env_id (an agent
+    given the id, build_env_from_id, and evaluation's rebuild) uses this
+    builder. A typical use is an env that wraps a stock brax robot with
+    custom layers, such as an extra termination or extra observations, which
+    must survive evaluation's rebuild. To support an action repeat above 1,
+    the builder also accepts an action_repeat keyword, which is passed only
+    when the repeat is above 1.
     """
     _BRAX_BUILDERS[env_id] = builder
 
 
 def register_playground_builder(env_id: str, builder) -> None:
-    """Register a custom playground env builder for `env_id`.
+    """Register a custom MuJoCo Playground env builder for env_id.
 
-    The builder takes (n_envs, episode_length) and must return a fully
-    wrapped env whose `_ajax_env_id` attribute equals `env_id`. Subsequent
-    calls to `_build_playground_env(env_id, ...)` delegate to this builder.
-    To support ``action_repeat > 1`` the builder must also accept an
-    ``action_repeat`` keyword (passed only when > 1).
+    The builder takes (n_envs, episode_length) and returns a fully wrapped
+    env whose _ajax_env_id attribute equals env_id. Every build from env_id
+    (an agent given the id, build_env_from_id, and evaluation's rebuild)
+    uses this builder. To support an action repeat above 1, the builder also
+    accepts an action_repeat keyword, which is passed only when the repeat
+    is above 1.
     """
     _PLAYGROUND_BUILDERS[env_id] = builder
 
@@ -263,15 +297,17 @@ def register_playground_builder(env_id: str, builder) -> None:
 #: builder (dm_control_suite/reacher.py, _make_model) compares MuJoCo versions
 #: as strings: "3.10.0" sorts before "3.3.0", so from MuJoCo 3.10 it calls
 #: MjSpec.find_body, which MuJoCo removed, and ReacherEasy and ReacherHard
-#: fail to build. Playground fixed it in commit 33f1b284 (compare
-#: mj_version() as a number), which no 0.x release holds. Until one does,
-#: the builder is replaced by a copy with that fix, only while the installed
-#: Playground still compares strings; remove this once it does not.
+#: fail to build. Playground's fix compares mj_version() as a number, and it
+#: is in no 0.x release yet (docs/guide/environments.md names the upstream
+#: change). Until a release holds it, the builder is replaced by a copy with
+#: that fix, only while the installed Playground still compares strings;
+#: remove this once it does not.
 _PLAYGROUND_STRING_VERSION_CHECK = 'mujoco.__version__ >= "3.3.0"'
 
 
 def _make_reacher_model(xml_path: Any, target_size: float, assets: dict) -> Any:
-    """Playground's reacher._make_model with upstream's fix (33f1b284)."""
+    """Playground's reacher._make_model with upstream's fix, which compares
+    MuJoCo versions as numbers."""
     import mujoco
 
     spec = mujoco.MjSpec.from_string(xml_path.read_text(), assets)
@@ -594,7 +630,8 @@ def build_env_from_id(
     episode_keys: bool = True,
     physics: str = "auto",
 ) -> tuple[EnvType, Optional[EnvParams]]:
-    """Build a wrapped env from its id (gymnax, mujoco_playground or brax).
+    """Build a wrapped env from its id (gymnax, Brax, MuJoCo Playground,
+    mujoco:, octax: or gymnasium:).
 
     ``"mujoco:<id>"`` builds Gymnasium's MuJoCo task ``<id>`` (such as
     ``"mujoco:Reacher-v5"``) on MJX, from the gymnasium-mjx package (the
@@ -960,6 +997,29 @@ def prepare_env(
     gamma: Optional[float] = None,  # Discount factor for reward normalization
     action_repeat: int = 1,
 ) -> Tuple[EnvType, Optional[EnvParams], Union[str, EnvType], bool]:
+    """The env an agent trains on, with Ajax's wrappers on top.
+
+    The env_id parameter takes either an id or an env object, despite its
+    name. An id is built with build_env_from_id, at its default physics,
+    fresh_reset, episode_keys and differentiable_reset; to set those, build
+    the env yourself and pass the object. Given env_params with a gymnax id
+    are kept, and the id's defaults fill in when none are given; given
+    env_params with a Brax or Playground id are refused, because those envs
+    are configured by their builders. Given env_params with an env object
+    are returned unchanged. An env object that is a bare MuJoCo Playground
+    env is wrapped as one built from an id would be. Any other env object is
+    used as it is, and refuses an action repeat, because evaluation's
+    rebuild could not keep that repeat.
+
+    Every env then gets Ajax's own layers (add_ajax_wrappers): the
+    normaliser that normalize_obs, normalize_reward and gamma configure, and
+    on a continuous action space the clip to the action bounds.
+
+    Returns the tuple (env, env_params, env_id, continuous): the wrapped env,
+    its params (the given ones, else a gymnax id's defaults; None for a Brax
+    or Playground id, and whatever was given for an env object), env_id as
+    given, and whether the actions are continuous.
+    """
     check_action_repeat(action_repeat)
     if isinstance(env_id, str):
         env, default_params = build_env_from_id(

@@ -96,8 +96,8 @@ class MemoryConfig:
     expand: int = 2
     # transformer, mamba: end with the final LayerNorm their references
     # have. False rebuilds the network Ajax had before it, only to restore
-    # a checkpoint saved then (ajax.checkpoint names it); to be removed once
-    # none remains (CLAUDE.md, refactoring rule 10: expand, then contract).
+    # a checkpoint saved then (ajax.checkpoint names it): kept to restore
+    # old checkpoints, and removed once none remain.
     final_norm: bool = True
     # The block's initialisation, one of MEMORY_INITS[kind]; None is "flax",
     # flax's defaults: lecun_normal kernels, orthogonal recurrent kernels

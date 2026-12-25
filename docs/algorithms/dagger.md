@@ -101,12 +101,13 @@ The network starts as the reference's (SB3's `ActorCriticPolicy`): hidden
 layers orthogonal with gain √2, the output layer with gain 0.01.
 
 `fit=OnlineFit()` is an online learner instead. Once the replay holds a
-batch, each step makes one gradient step on a replay batch. The policy is
-deterministic, tanh-bounded for continuous actions, and acts with that
-action. The loss is the squared error between the policy's action and the
-expert's (both in `[-1, 1]`), or the cross-entropy of the expert's action
-for discrete actions. The paper's analysis holds for any no-regret online
-learner (Sec. 4), and an online fit costs one step per environment step,
+batch, each collection step (one step of all `n_envs` environments) makes
+one gradient step on a replay batch. The policy is deterministic,
+tanh-bounded for continuous actions, and acts with that action. The loss is
+the squared error between the policy's action and the expert's (both in
+`[-1, 1]`), or the cross-entropy of the expert's action for discrete actions.
+The paper's analysis holds for any no-regret online learner (Sec. 4), and an
+online fit costs one gradient step per collection step of all environments,
 where each `IterationFit` fit costs more as the replay grows.
 
 The default `beta` schedule is the reference code's. The paper prefers its

@@ -21,8 +21,8 @@ in the target by the members' mean or each critic's own value, in the
 actor's loss by the mean; critic_prior_scale adds a fixed random prior to
 each critic, online and in the target (Osband et al., 2018).
 
-The actor's and the temperature's steps are kept from their starts
-(policy_update_start, alpha_update_start). The steps follow one another:
+The actor's step applies only from policy_update_start on, the
+temperature's only from alpha_update_start on. The steps follow one another:
 the actor reads the stepped critics, the temperature a fresh sample of the
 stepped actor, where the reference code computes every gradient from the
 parameters before the update. A residual policy makes the critics score the
@@ -161,8 +161,9 @@ class SAC(SACWiring):
         self, agent_state: SACState, context: TrainContext
     ) -> tuple[SACState, AuxiliaryLogs]:
         """num_critic_updates critic steps on one replay batch, then the
-        actor's and the temperature's steps on it, each kept from its start,
-        then the target critics' Polyak update."""
+        actor's and the temperature's steps on it, then the target critics'
+        Polyak update. The actor's step applies only from policy_update_start
+        on, the temperature's only from alpha_update_start on."""
         sample_key, agent_state = agent_state.get_keys_and_new_state()
         # Sequence replay burns the carries in (R2D2-style); a run with
         # memory refuses an expert (make_context), so the expert's stored
@@ -540,9 +541,10 @@ def compute_alpha_temperature_loss(
     log_probs: jax.Array,
     target_entropy: jax.Array,
 ) -> tuple[jax.Array, TemperatureAuxiliaries]:
-    """alpha (H - H_target), H = -mean log pi: the temperature's loss in
-    CrossQ's authors' SBX fork, alpha in place of log alpha, so its gradient
-    is alpha times compute_temperature_loss's (SBX later took the log)."""
+    """alpha (H - H_target), H = -mean log pi: the temperature's loss of
+    CrossQ's authors' SBX fork, Ni et al.'s recurrent SAC and Hisaki and
+    Ono's RVI-SAC, alpha in place of log alpha, so its gradient is alpha
+    times compute_temperature_loss's (SBX later took the log)."""
     log_alpha = log_alpha_params["log_alpha"]
     alpha = jnp.exp(log_alpha)
     loss = alpha * jax.lax.stop_gradient(-log_probs.mean() - target_entropy)

@@ -191,7 +191,9 @@ def compute_q_loss(
     """TD loss between Q(s, a) at the taken action and a pre-computed target.
 
     loss_fn(q_taken, target_q) -> scalar selects the error norm
-    (compute_huber_1_td_loss, DQN's default, or compute_mse_td_loss).
+    (compute_mse_td_loss or compute_huber_1_td_loss; DQN's default is the
+    squared error on vector observations and the Huber loss on images, see
+    default_td_loss in ajax/agents/dqn/wiring.py).
     """
     q_all = predict_q(q_state, q_params, observations)
     # actions is (batch, 1) int32 -> gather one Q-value per row.

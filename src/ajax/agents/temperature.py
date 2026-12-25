@@ -159,7 +159,7 @@ def update_temperature_when_due(
     fixed_alpha: bool = False,
 ) -> tuple[AgentState, TemperatureAuxiliaries]:
     """update_temperature towards the agent's target entropy at the
-    timestep, kept from its alpha_update_start (temperature_update_due);
+    timestep, applied only from its alpha_update_start on (temperature_update_due);
     agent is the soft actor-critic (EntropyTemperature). With fixed_alpha
     the loss is computed for its logs and the step dropped, so alpha stays at
     alpha_init; the flag is static, so that run compiles no gate."""

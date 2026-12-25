@@ -33,7 +33,9 @@ class CenteringInputs:
     """What a rule may read: the next values V'(s') the target bootstrapped
     (before gamma and the mask), its TD errors (the centred target minus the
     critics' mean prediction), and target_value_at(observation, action), the
-    target critics' mean value at one row (None: zeros)."""
+    target critics' mean value at one row (zeros where the observation or
+    action is None); None for an agent with no target-critic reader, which
+    ReferencePoint refuses."""
 
     next_values: jax.Array
     td_errors: Optional[jax.Array] = None

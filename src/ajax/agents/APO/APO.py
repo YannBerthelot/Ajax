@@ -174,9 +174,8 @@ class APO(APOWiring):
         the lambda-carry is cut there; a time-limited row then leaves the
         loss.
         """
-        del (
-            agent_state_at_rollout_start
-        )  # a feedforward policy: nothing to replay from it
+        # A feedforward policy: nothing to replay from it.
+        del agent_state_at_rollout_start
         critic = agent_state.critic_state
         values = predict_value(critic, critic.params, rollout.obs).squeeze(0)
         next_values = predict_value(critic, critic.params, rollout.next_obs).squeeze(0)

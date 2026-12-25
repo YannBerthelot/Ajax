@@ -29,47 +29,14 @@ Design contract
   own, derived from its name and occurrence (extension_key_names), so
   adding, removing or moving another extension changes none of its keys.
   Where its pretrain or post_update runs the agent's own steps, the stack
-  lends it a key off the agent's and takes the agent's back after.
+  lends it a key off the agent's and takes the agent's back after. The
+  exception is action_noise_key, which receives the collector's step key,
+  so that the policy's sample stays the agent's.
 
 Phases
 ------
-``init_state``   build the extension's pytree state (once, on fresh init)
-``pretrain``     one-shot, before the training loop (MC/BC pre-training)
-``reward``       replace a rollout's rewards before the agent's targets read
-                 them (PPO)
-``on_target``    transform the TD / value target
-``critic_loss``  extra additive critic-loss term (summed over extensions)
-``critic_objective`` the critics' regression loss in place of the agent's
-                 mean squared error (one extension of a stack at most), at
-                 its state as the previous update left it
-``actor_loss``   extra additive actor-loss term (summed over extensions)
-``action``       override the collection-time action (``None`` = defer;
-                 the last non-None proposal in the stack wins)
-``eval_action``  override the evaluation-time action (same rule)
-``transform_action`` make the executed action a function of the policy's
-                 and the expert's (residual RL), in collection, the
-                 losses and evaluation; the replay stores the executed one
-``actuate``      execute the chosen action through the expert (gain mode:
-                 it sets the expert's gains); the replay stores the chosen
-``post_update``  hook after the update step (φ-refresh, schedules, …)
-``eval_metrics`` extra metrics, merged into the eval log
-``observe``      columns appended to every observation (an expert's action,
-                 the training progress), stored with it
-``choose_warmup_action`` the actions of a warm-up step (ExpertWarmup's
-                 expert mix), uniform by default
-``choose_replay_action`` the action a replay row stores (StorePolicyAction:
-                 the policy's), the executed one by default
-``track_memory`` the agent's expert's memory after a step that executed
-                 another's action (BumplessTracking); its own step by default
-``network_settings`` NetworkConfig fields it sets, read when the agent is
-                 built and when a train call binds the stack (GSDE's actor
-                 head); none by default
-``optimizer_settings`` OptimizerConfig fields it sets per network ("actor",
-                 "critic"), read as ``network_settings`` is (a critic-only
-                 Adam eps, a rate_scales path); none by default
-``action_noise_key`` the key a collection step's policy sample draws its
-                 noise with (GSDE: one key per exploration period); the
-                 collector's own by default
+The phases, their call sites and folds: PHASES below and
+docs/developer/extension-phases.md.
 
 ``on_target``, ``critic_loss`` and ``actor_loss`` may return ``(value,
 metrics)`` instead of their value: ``metrics``, a dict of scalars named
@@ -84,10 +51,10 @@ Phase batches
 -------------
 The ``batch`` dict of a phase holds the keys :data:`COMMON_BATCH_KEYS`
 lists, on every agent that folds it, and those the agent declares in its
-``phase_batch_keys`` (on the shared steps: their sets in
-``ajax.agents.loop``, ``TARGET_KEYS`` and the others). An extension raises
-on a key it needs and does not find, rather than return a no-op. ``gamma`` is ``None`` for an average-reward
-agent, ``dones`` is where the target cut the bootstrap and ``targets`` the
+``phase_batch_keys`` (on the shared steps: TARGET_KEYS, CRITIC_LOSS_KEYS
+and the others in ajax.agents.update_steps). An extension raises on a key
+it needs and does not find, rather than return a no-op. ``gamma`` is
+``None`` for an average-reward agent, ``dones`` is where the target cut the bootstrap and ``targets`` the
 target, held constant; the critic (DQN's and PQN's ``q_state``) and the
 actor come at the differentiated parameters. The replay agents'
 ``raw_observations`` is None in a run without an expert, whose replay
@@ -200,8 +167,10 @@ def check_extensions(
     (:func:`~ajax.extensions.capabilities.check_capabilities`), or that call
     a stateful expert without its state (:func:`check_extension_experts`).
 
-    Raises a ``ValueError`` naming every offending extension: one whose phase
-    an agent never folds would otherwise be silently ignored. Agents call it
+    Raises a ValueError naming the offending extensions of the first failing
+    check (missing capabilities, then unwired phases, then expert state): an
+    extension whose phase an agent never folds would otherwise be silently
+    ignored. Agents call it
     at construction (``ActorCritic.__init__``).
     """
     stack = tuple(stack)
@@ -315,8 +284,8 @@ class Extension:
     #: The capabilities it gives the other extensions of its stack (MCPretrain:
     #: ``phi_star``).
     provides: ClassVar[frozenset[str]] = frozenset()
-    #: The fields a sweep may vary in one program, as ``"<class>.<field>"``
-    #: (``ajax.agents.sweep``): numbers its phases read while training, from
+    #: The field names a sweep may vary in one program (a sweep names them
+    #: "<class>.<field>", ajax.agents.sweep): numbers its phases read while training, from
     #: which construction keeps nothing. Each is covered by a test that a
     #: sweep trains as separate runs of its configurations would. Every field
     #: annotated as a number is one (``sweep.number_settings``); a subclass
@@ -342,6 +311,21 @@ class Extension:
     #: Whether the extension reads each env's step within its episode
     #: (``CollectorState.step_in_episode``), which an agent counts only then.
     reads_step_in_episode: ClassVar[bool] = False
+    #: Where the extension's action phase sits relative to the warm-up
+    #: (ajax.environments.action_stage.ACTION_SLOTS: "pre_warmup" or
+    #: "post_warmup"); None for an extension that does not choose actions.
+    action_slot: ClassVar[Optional[str]] = None
+    #: Whether the extension reads the action executed before each
+    #: observation (ObserveInputs.previous_action), which the collector then
+    #: computes.
+    reads_previous_action: ClassVar[bool] = False
+    #: Whether the extension reads the reward paid for the action executed
+    #: before each observation (ObserveInputs.previous_reward), which the
+    #: collector then computes.
+    reads_previous_reward: ClassVar[bool] = False
+    #: Whether the extension reads the training progress, whose horizon the
+    #: collector then keeps (max_timesteps).
+    reads_progress: ClassVar[bool] = False
     #: Whether the extension reads the agent's last rollout
     #: (``agent_state.last_rollout``), which an on-policy or incremental
     #: agent then keeps.

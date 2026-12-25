@@ -62,7 +62,12 @@ import jax.numpy as jnp
 import numpy as np
 from flax import struct
 
-from ajax.agents.TDMPC2.buffer import EpisodeBuffer, EpisodeBufferState, slice_batch
+from ajax.agents.TDMPC2.buffer import (
+    EpisodeBuffer,
+    EpisodeBufferState,
+    EpisodicBufferState,
+    slice_batch,
+)
 from ajax.agents.TDMPC2.core import TDMPC2Batch
 
 if TYPE_CHECKING:
@@ -166,7 +171,14 @@ def export_episodes(
         ValueError: on a missing or extraneous ``seed_index``, when no
             episode is complete, or when episodes were evicted (unless
             ``allow_evicted``).
+        ValueError: on an episodic=True run.
     """
+    if isinstance(state.buffer_state, EpisodicBufferState):
+        raise ValueError(
+            "export_episodes covers fixed-length runs only; this run used"
+            " episodic=True, whose replay holds per-env rows, not"
+            " fixed-length episodes"
+        )
     obs = _host(state.buffer_state.obs)
     action = _host(state.buffer_state.action)
     reward = _host(state.buffer_state.reward)

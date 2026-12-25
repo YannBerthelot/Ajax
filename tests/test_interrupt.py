@@ -375,6 +375,24 @@ def test_a_rerun_of_the_same_script_resumes_from_a_new_agent(tmp_path):
     np.testing.assert_array_equal(out.timesteps, [64, 128, 192])
 
 
+def test_periodic_saves_keep_the_default_evaluation_points(tmp_path):
+    """Catches each save restarting the default logging from what is left:
+    its about ten evaluations were then spread over the remainder, off the
+    points of the run that never saved."""
+    agent = PPO(**TINY_PPO, batch_size=32)
+    _, out = agent.train(
+        seed=[0, 1],
+        n_timesteps=32 * 12,
+        num_episode_test=1,
+        checkpoint_path=str(tmp_path / "run.ckpt"),
+        checkpoint_every=0.0,  # a save at every stop point
+    )
+    # The default evaluates about every tenth of the 384 steps, 39, rounded
+    # up to whole iterations of 2 envs x 16 steps: 64. A piece trained after
+    # a save from 320 steps left or fewer would evaluate every 32.
+    np.testing.assert_array_equal(out.timesteps, np.arange(64, 385, 64))
+
+
 def test_a_save_slower_than_the_grace_allows_warns(tmp_path, monkeypatch):
     """Catches a save too slow for a reboot's grace passing silently: the
     user then learns only after a reboot that the run was lost."""

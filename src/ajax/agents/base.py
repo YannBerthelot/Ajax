@@ -1660,39 +1660,66 @@ class ActorCritic:
                 )
                 options["initial_state"] = restore_into(skeleton, path)
                 out, stop.piece = saved["out"], saved["piece"]
+            printer = None
+            if logging_config == "default" and options["n_timesteps"] >= 1:
+                # Resolved once, from the whole call: each piece after a save
+                # evaluates where the call that never saved does, under one
+                # printer, not ten times over what is left.
+                seeds = call["seeds"]
+                configurations = sweep_configurations(options["sweep"]) or [{}]
+                options["logging_config"], printer = run_logging(
+                    logging_config,
+                    type(self).__name__,
+                    [run_seed for _ in configurations for run_seed in seeds],
+                    options["n_timesteps"],
+                    end,
+                    together=True,
+                    iteration_steps=self.smallest_evaluation_spacing(),
+                    groups=[
+                        configuration_label(c) for c in configurations for _ in seeds
+                    ],
+                )
             # Each stop saves the run over the one file; a save that came
             # due (no signal) goes on from the state it saved.
-            while True:
-                state = options["initial_state"]
-                if state is not None and not isinstance(state, tuple):
-                    timestep = int(shared_counters(state, per_seed)["timestep"])
-                    options.update(n_timesteps=end - timestep, total_timesteps=horizon)
-                self.stops_on = stop
-                try:
-                    state, new = self.train(**options, **kwargs)
-                finally:
-                    self.stops_on = None
-                out = joined_evaluations(out, new)
-                if stop.stopped_at is None:
-                    break
-                record = {
-                    "call": call,
-                    "evaluation": evaluation,
-                    "out": out,
-                    "piece": stop.piece,
-                }
-                began = time.monotonic()
-                save_checkpoint(state, path, self, call=record)
-                if time.monotonic() - began > SLOW_SAVE_SECONDS:
-                    warn_user(
-                        f"Saving {path} took {time.monotonic() - began:.0f} s: a"
-                        " stop on SIGTERM may not finish within a reboot's grace"
-                        " (systemd's default is 90 s)."
-                    )
-                if stop.signum is not None:
-                    raise TrainingInterrupted(path, stop.signum)
-                stop.saved()
-                options["initial_state"] = state
+            try:
+                while True:
+                    state = options["initial_state"]
+                    if state is not None and not isinstance(state, tuple):
+                        timestep = int(shared_counters(state, per_seed)["timestep"])
+                        options.update(
+                            n_timesteps=end - timestep, total_timesteps=horizon
+                        )
+                    self.stops_on = stop
+                    try:
+                        state, new = self.train(**options, **kwargs)
+                    finally:
+                        self.stops_on = None
+                    out = joined_evaluations(out, new)
+                    if stop.stopped_at is None:
+                        break
+                    record = {
+                        "call": call,
+                        "evaluation": evaluation,
+                        "out": out,
+                        "piece": stop.piece,
+                    }
+                    began = time.monotonic()
+                    save_checkpoint(state, path, self, call=record)
+                    if time.monotonic() - began > SLOW_SAVE_SECONDS:
+                        warn_user(
+                            f"Saving {path} took {time.monotonic() - began:.0f} s: a"
+                            " stop on SIGTERM may not finish within a reboot's grace"
+                            " (systemd's default is 90 s)."
+                        )
+                    if stop.signum is not None:
+                        raise TrainingInterrupted(path, stop.signum)
+                    stop.saved()
+                    options["initial_state"] = state
+            except BaseException:
+                stopped(printer)
+                raise
+        if printer is not None:
+            printer.close(out)
         for leftover in (path, path + ".tmp"):
             if os.path.exists(leftover):
                 os.remove(leftover)

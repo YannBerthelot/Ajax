@@ -462,12 +462,18 @@ def run_logging(
                 " come back empty. Pass LoggingConfig(log_frequency=...) of at"
                 f" most {end_timestep}."
             )
+        # The default's config, resolved once for a call trained in pieces
+        # (checkpoint_path), printed its first line already.
+        announced = isinstance(
+            getattr(logging_config, "on_evaluation", None), ProgressPrinter
+        )
         if isinstance(logging_config, LoggingConfig) and n_timesteps >= 1:
-            print(
-                announce_logged_run(
-                    logging_config, run_title(agent_name, seeds, n_timesteps)
+            if not announced:
+                print(
+                    announce_logged_run(
+                        logging_config, run_title(agent_name, seeds, n_timesteps)
+                    )
                 )
-            )
         return logging_config, None
     if logging_config != "default":
         raise ValueError(

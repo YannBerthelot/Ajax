@@ -116,7 +116,10 @@ schedule, a prebuilt environment) cannot be stored, so they are not
 compared: pass them again unchanged. `checkpoint_path` takes no
 `runs_at_once`, `devices` or Gymnasium environment, whose members train
 apart and would stop apart, and no APG, which trains in one program.
-Logging backends file the resumed part under new run ids.
+Under the default logging the evaluations stay where the uninterrupted call
+puts them, under one printer. Logging backends file each part of the call
+after a periodic save or a resume under new run ids; the evaluations `train`
+returns are joined whole.
 
 ## Saving by hand
 

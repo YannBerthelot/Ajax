@@ -3788,6 +3788,13 @@ PyPI as <code>ajax-rl</code>.</p>
   Hopper runs on Warp: 15 min) trained one tick and saved, over and over.
   The timer now starts after a call's first piece, and that piece no longer
   sets the piece length.</li>
+<li><strong>Fixed: packed runs saving checkpoints trained in tiny pieces.</strong> Packed
+  runs train under <code>jax.vmap</code>, where waiting on a value returns at once, so
+  <code>train(checkpoint_path=...)</code> timed each piece by its dispatch and picked
+  its length from noise, then never let it grow. 250 SAC Hopper runs on Warp
+  trained in 4-tick pieces or shorter, each paying a piece's fixed cost: 0.5
+  steps/s a run. A piece is now timed once its work is done, and grows back
+  when it trains in under a quarter of its target.</li>
 </ul>
 <h2 id="090">0.9.0<a class="headerlink" href="#090" title="Permanent link">&para;</a></h2>
 <p>2026-12-19. What a user of 0.8.0 meets:</p>

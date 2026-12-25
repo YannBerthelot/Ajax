@@ -1,62 +1,63 @@
 """DreamerV3's stream replay: per-env rings of rows, windows, online queue, write-back.
 
-The paper-era replay (``danijar/dreamerv3@2411f7d:embodied/replay/replay.py``,
-built by ``dreamerv3/main.py:136-162`` with ``length = batch_length = 65``,
-``online = True`` and a uniform selector) as a fixed-shape, on-device
-structure (``docs/world_models/DESIGN.md`` section 6.3; dreamerv3_spec 5.1-5.9
+The paper-era replay (embodied/replay/replay.py of danijar/dreamerv3,
+built by dreamerv3/main.py:136-162 with length = batch_length = 65,
+online = True and a uniform selector) as a fixed-shape, on-device
+structure (docs/world_models/DESIGN.md section 6.3; dreamerv3_spec 5.1-5.9
 and Algorithm J):
 
-* **Storage.** One ring of ``C`` rows per env, ``[n_envs, C, ...]``, written
-  in lockstep: the rows of tick ``i`` go to slot ``i mod C`` of every env's
-  ring. A row is the row collector's (:class:`ajax.environments.row_collector.
-  Row`: ``obs``, ``reward``, ``is_first``, ``is_last``, ``is_terminal`` and the
-  raw action, zeroed at ``is_last``) plus the posterior latent of that row as
-  the policy computed it (``deter`` in the model's compute dtype, ``stoch`` as class indices, uint8
-  when ``classes <= 256``; dreamerv3_spec 5.7). The reference's stream per
-  worker (``replay.py:97-144``) is the same sequence of rows; its chunks are
+* **Storage.** One ring of C rows per env, [n_envs, C, ...], written
+  in lockstep: the rows of tick i go to slot i mod C of every env's
+  ring. A row is the row collector's (the Row of
+  ajax.environments.row_collector: obs, reward, is_first, is_last,
+  is_terminal and the raw action, zeroed at is_last) plus the posterior
+  latent of that row as the policy computed it (deter in the model's compute
+  dtype, stoch as class indices, uint8 when classes <= 256; dreamerv3_spec
+  5.7). The reference's stream per
+  worker (replay.py:97-144) is the same sequence of rows; its chunks are
   storage detail. Its capacity counts items over all workers; here it counts
   rows per env, overwritten in lockstep (deviation D27; never binding in the
   paper protocols).
-* **Items** are the windows of ``L = batch_length + 1`` consecutive rows of
+* **Items** are the windows of L = batch_length + 1 consecutive rows of
   one env (stride 1, crossing episode boundaries freely: dreamerv3_spec 5.2)
   that are fully written and not yet overwritten -- they never cross the
-  write head. After ``r`` rows per env, the stored rows are ``max(0, r - C)
-  .. r - 1`` and the items start at ``max(0, r - C) .. r - L``; the reference
-  inserts the item ending at every added row (``replay.py:130-138``).
-* **Physical indices** are ``(start + k) mod C``: windows are read with
-  ``take`` and written with modular scatters, never with ``dynamic_slice`` on
+  write head. After r rows per env, the stored rows are max(0, r - C)
+  .. r - 1 and the items start at max(0, r - C) .. r - L; the reference
+  inserts the item ending at every added row (replay.py:130-138).
+* **Physical indices** are (start + k) mod C: windows are read with
+  take and written with modular scatters, never with dynamic_slice on
   the ring (which would clamp, not wrap).
-* **Online queue** (``replay.py:140-144``, ``:178-182``; dreamerv3_spec 5.4).
-  Worker ``w`` pushes the item it inserts when its earlier row count is a
-  multiple of ``L``: rows ``n = L, 2L, ...`` insert the items starting at
-  ``1, 1 + L, ...``. With lockstep envs added in env order the queue is
-  item ``q`` = env ``q mod n_envs``, start ``1 + L (q div n_envs)``, so a
+* **Online queue** (replay.py:140-144, :178-182; dreamerv3_spec 5.4).
+  Worker w pushes the item it inserts when its earlier row count is a
+  multiple of L: rows n = L, 2L, ... insert the items starting at
+  1, 1 + L, .... With lockstep envs added in env order the queue is
+  item q = env q mod n_envs, start 1 + L (q div n_envs), so a
   counter of popped items is the whole queue state. A training batch pops
-  the pending items first (at most ``B``) and draws the rest uniformly over
-  all items with replacement (``replay.py:263-272``). A pending item the ring
-  has already overwritten is skipped, as the reference's ``KeyError`` retry
-  skips an evicted one (``replay.py:178-191``).
-* **Annotation** (``replay.py:302-317``): ``is_first[:, 0] = True`` and
-  ``is_last |= next is_first`` (the last column excluded).
-* **Replay context** (Algorithm J; ``29eb964:dreamerv3/agent.py:172-183``,
-  the upstream fix of 2411f7d's first previous action): the carry is the
-  latent stored with row 0 of the window, the trained rows are ``1..L-1``
-  and their previous actions are ``action[0 : L-1]``
-  (:class:`~ajax.agents.DreamerV3.world_model.ReplayContextBatch` holds the
+  the pending items first (at most B) and draws the rest uniformly over
+  all items with replacement (replay.py:263-272). A pending item the ring
+  has already overwritten is skipped, as the reference's KeyError retry
+  skips an evicted one (replay.py:178-191).
+* **Annotation** (replay.py:302-317): is_first[:, 0] = True and
+  is_last |= next is_first (the last column excluded).
+* **Replay context** (Algorithm J; dreamerv3/agent.py:172-183,
+  the upstream fix of the paper-era code's first previous action): the carry is the
+  latent stored with row 0 of the window, the trained rows are 1..L-1
+  and their previous actions are action[0 : L-1]
+  (ajax.agents.DreamerV3.world_model.ReplayContextBatch holds the
   whole window and the context latent; the world-model loss slices it).
-* **Write-back** (``replay.py:146-167``, ``29eb964:dreamerv3/agent.py:197-
-  202``; dreamerv3_spec 5.9): the training step's posterior latents of rows
-  ``1..L-1`` overwrite the stored ones, row by row in batch order, so where
+* **Write-back** (replay.py:146-167, dreamerv3/agent.py:197-202;
+  dreamerv3_spec 5.9): the training step's posterior latents of rows
+  1..L-1 overwrite the stored ones, row by row in batch order, so where
   two sampled windows overlap the later row wins, as in the reference's
   sequential loop. The context row 0 is never written.
 
-The ring's length ``C`` and every count derived from the tick are static or
+The ring's length C and every count derived from the tick are static or
 unbatched; only the stored rows and the popped-item counter are per seed.
 
-**Latents on the host.** The ``deter`` ring is almost all of the replay's
-bytes (``2048`` float32 per row in the 12m model, 8 GB per seed at ``2**20``
-rows). With ``latents_on_host`` it lives in pinned host memory
-(:mod:`ajax.buffers.host`), the stored rows bitwise those of a device ring.
+**Latents on the host.** The deter ring is almost all of the replay's
+bytes (2048 float32 per row in the 12m model, 8 GB per seed at 2^20
+rows). With latents_on_host it lives in pinned host memory
+(ajax.buffers.host), the stored rows bitwise those of a device ring.
 """
 
 from __future__ import annotations
@@ -89,14 +90,15 @@ class ReplayState(Replaceable):
     """The per-env rings and the online-queue counter (one seed).
 
     Attributes:
-        obs: ``[n_envs, C, O]`` float32.
-        action: ``[n_envs, C, A]`` float32 (continuous) or ``[n_envs, C]``
+        obs: [n_envs, C, O] float32.
+        action: [n_envs, C, A] float32 (continuous) or [n_envs, C]
             int32 (discrete): the agent's raw action, as the collector
             emitted it.
-        reward, is_first, is_last, is_terminal: ``[n_envs, C]``.
-        deter: ``[n_envs, C, D]`` in the model's compute dtype, the posterior ``h`` of each row.
-        stoch: ``[n_envs, C, S]`` class indices of its posterior ``z``.
-        popped: ``[]`` int32, online-queue items consumed so far.
+        reward, is_first, is_last, is_terminal: [n_envs, C].
+        deter: [n_envs, C, D] in the model's compute dtype, the posterior h of
+            each row.
+        stoch: [n_envs, C, S] class indices of its posterior z.
+        popped: [] int32, online-queue items consumed so far.
     """
 
     obs: jax.Array
@@ -111,10 +113,10 @@ class ReplayState(Replaceable):
 
 
 class BatchIndex(NamedTuple):
-    """Where the ``B`` windows of a batch come from.
+    """Where the B windows of a batch come from.
 
-    ``env [B]`` and ``start [B]`` (the absolute row index of the window's
-    first row in that env's stream) as int32; ``online [B]`` marks the rows
+    env [B] and start [B] (the absolute row index of the window's
+    first row in that env's stream) as int32; online [B] marks the rows
     popped from the online queue.
     """
 
@@ -129,18 +131,18 @@ class StreamReplay:
 
     Attributes:
         n_envs: number of env streams.
-        capacity: ``C``, rows kept per env (resolved by
-            :meth:`~ajax.agents.DreamerV3.DreamerV3.DreamerV3.prepare_replay`).
-        batch_size: ``B``, windows per batch.
-        batch_length: ``T``, trained rows per window; a window has ``L = T +
-            1`` rows, the first being context (2411f7d ``batch_length: 65``
-            with ``replay_context: 1``).
-        latents_on_host: :meth:`init` puts the ``deter`` ring in pinned
+        capacity: C, rows kept per env (resolved by
+            ajax.agents.DreamerV3.DreamerV3.DreamerV3.prepare_replay).
+        batch_size: B, windows per batch.
+        batch_length: T, trained rows per window; a window has L = T +
+            1 rows, the first being context (paper-era batch_length: 65
+            with replay_context: 1).
+        latents_on_host: the init method puts the deter ring in pinned
             host memory.
-        deter_dtype: the ``deter`` ring's dtype, the model's compute dtype:
+        deter_dtype: the deter ring's dtype, the model's compute dtype:
             latents computed in bfloat16 are stored without loss, in half
             the bytes (the reference stores float32 copies of them,
-            ``2411f7d:dreamerv3/agent.py:122-123``).
+            dreamerv3/agent.py:122-123).
     """
 
     n_envs: int
@@ -162,7 +164,7 @@ class StreamReplay:
 
     @property
     def length(self) -> int:
-        """``L = batch_length + 1``: rows per window, context included."""
+        """L = batch_length + 1: rows per window, context included."""
         return self.batch_length + 1
 
     def init(
@@ -176,7 +178,7 @@ class StreamReplay:
     ) -> ReplayState:
         """Empty rings: zeros everywhere, nothing popped.
 
-        ``action_dim`` is the action's dimension; a discrete action is
+        action_dim is the action's dimension; a discrete action is
         stored as its int32 index.
         """
         n, c = self.n_envs, self.capacity
@@ -202,12 +204,12 @@ class StreamReplay:
         )
 
     def add(self, state: ReplayState, row: Row, tick: jax.Array) -> ReplayState:
-        """Write tick ``tick``'s row of every env at slot ``tick mod C``.
+        """Write every env's row of the given tick, at slot tick mod C.
 
-        ``row.extras`` is the posterior latent the policy filtered the row's
-        observation into, ``(deter [n_envs, D], stoch [n_envs, S])``
-        (class indices). ``tick`` is the absolute, unbatched tick index: the
-        row is the ``tick``-th of every env's stream (0-indexed).
+        row.extras is the posterior latent the policy filtered the row's
+        observation into, (deter [n_envs, D], stoch [n_envs, S])
+        (class indices). tick is the absolute, unbatched tick index: the
+        row is the tick-th of every env's stream (0-indexed).
         """
         slot = jnp.asarray(tick, jnp.int32) % self.capacity
         deter, stoch = row.extras
@@ -230,33 +232,37 @@ class StreamReplay:
         )
 
     def oldest(self, rows: jax.Array) -> jax.Array:
-        """First row index still stored after ``rows`` rows per env."""
+        """First row index still stored once each env has written the given
+        number of rows."""
         return jnp.maximum(rows - self.capacity, 0)
 
     def items_per_env(self, rows: jax.Array) -> jax.Array:
-        """Windows per env after ``rows`` rows: ``max(0, min(rows, C) - L +
-        1)`` (``len(replay) = n_envs`` times this)."""
+        """Windows per env once each env has written the given number of rows.
+
+        It is max(0, min(rows, C) - L + 1); len(replay) is n_envs times this.
+        """
         return jnp.maximum(jnp.minimum(rows, self.capacity) - self.length + 1, 0)
 
     def online_pushed(self, rows: jax.Array) -> jax.Array:
-        """Online-queue items pushed after ``rows`` rows per env.
+        """Online-queue items pushed once each env has written the given number
+        of rows.
 
-        Each env pushes at its rows ``n = L, 2L, ...`` (0-indexed), so after
-        ``rows`` rows it has pushed ``floor((rows - 1) / L)`` items
-        (``replay.py:140-144``: ``lengths[worker] % length == 0``).
+        Each env pushes at its rows n = L, 2L, ... (0-indexed), so after
+        that many rows it has pushed floor((rows - 1) / L) items
+        (replay.py:140-144: lengths[worker] % length == 0).
         """
         per_env = jnp.maximum(rows - 1, 0) // self.length
         return self.n_envs * per_env
 
     def online_item(self, q: jax.Array) -> tuple[jax.Array, jax.Array]:
-        """``(env, start)`` of online-queue item ``q``."""
+        """(env, start) of online-queue item q."""
         return q % self.n_envs, 1 + self.length * (q // self.n_envs)
 
     def first_live_online_item(self, rows: jax.Array) -> jax.Array:
         """Smallest queue position whose window is still stored.
 
-        Item ``q`` starts at ``1 + L (q div n_envs)``; it is live when that
-        start is ``>= oldest(rows)``.
+        Item q starts at 1 + L (q div n_envs); it is live when that
+        start is >= oldest(rows).
         """
         oldest = self.oldest(rows)
         per_env = jnp.maximum(oldest + self.length - 2, 0) // self.length
@@ -265,15 +271,15 @@ class StreamReplay:
     def sample(
         self, state: ReplayState, rows: jax.Array, key: jax.Array
     ) -> tuple[ReplayState, BatchIndex]:
-        """Choose the ``B`` windows of one batch; pops the online queue.
+        """Choose the B windows of one batch; pops the online queue.
 
-        ``rows`` is the (unbatched) number of rows per env written so far;
-        the replay must hold at least one item. Rows ``b < n_online`` take
-        the pending online items in queue order, ``n_online = min(B,
-        pending)``; the others are uniform over the ``n_envs *
-        items_per_env(rows)`` items, with replacement (2411f7d
-        ``Replay._sample``, ``replay.py:169-191``, called once per batch row
-        by ``dataset``, ``:263-272``; ``selectors.Uniform``).
+        rows is the (unbatched) number of rows per env written so far;
+        the replay must hold at least one item. Rows b < n_online take
+        the pending online items in queue order, n_online = min(B,
+        pending); the others are uniform over the n_envs *
+        items_per_env(rows) items, with replacement (the paper-era code's
+        Replay._sample, replay.py:169-191, called once per batch row
+        by dataset, :263-272; selectors.Uniform).
         """
         b = jnp.arange(self.batch_size, dtype=jnp.int32)
         rows = jnp.asarray(rows, jnp.int32)
@@ -296,23 +302,23 @@ class StreamReplay:
         return state.replace(popped=head + n_online), index
 
     def physical(self, start: jax.Array, offsets: jax.Array) -> jax.Array:
-        """Ring slots ``(start + offsets) mod C``, broadcast ``[B, len(offsets)]``."""
+        """Ring slots (start + offsets) mod C, broadcast [B, len(offsets)]."""
         return (start[:, None] + offsets[None, :]) % self.capacity
 
     def gather(
         self, state: ReplayState, index: BatchIndex, num_actions: Optional[int]
     ) -> ReplayContextBatch:
         """The learner's batch (Algorithm J) of the annotated windows of
-        ``index`` (``replay.py:280-317``).
+        index (replay.py:280-317).
 
-        Rows are read with ``take`` on the ``[n_envs * C, ...]`` flattened
-        rings at ``env * C + (start + k) mod C``; the stored latents only at
-        ``k = 0``, the replay context (the other rows' are recomputed by the
-        training step: ``29eb964:dreamerv3/agent.py:175-176`` keeps ``[:,
-        :K]`` only). Then ``is_first[:, 0] = True`` and ``is_last |=`` the
-        next row's ``is_first`` (last column excluded). Discrete actions
-        (``num_actions`` given) are one-hot encoded, continuous ones pass
-        through raw (:func:`~ajax.agents.DreamerV3.networks.encode_action`).
+        Rows are read with take on the [n_envs * C, ...] flattened
+        rings at env * C + (start + k) mod C; the stored latents only at
+        k = 0, the replay context (the other rows' are recomputed by the
+        training step: dreamerv3/agent.py:175-176 keeps [:,
+        :K] only). Then is_first[:, 0] = True and is_last |= the
+        next row's is_first (last column excluded). Discrete actions
+        (num_actions given) are one-hot encoded, continuous ones pass
+        through raw (ajax.agents.DreamerV3.networks.encode_action).
         """
         c = self.capacity
         slots = self.physical(index.start, jnp.arange(self.length, dtype=jnp.int32))
@@ -342,14 +348,14 @@ class StreamReplay:
     def write_back(
         self, state: ReplayState, index: BatchIndex, entries: PosteriorEntries
     ) -> ReplayState:
-        """Store a training step's posterior latents of rows ``1..L-1``.
+        """Store a training step's posterior latents of rows 1..L-1.
 
-        ``entries.deter [B, T, D]`` and ``entries.stoch [B, T, S]`` (class
-        indices) were computed on the windows of ``index``; batch row ``b``
-        writes its ``T`` latents at slots ``(start_b + 1 + k) mod C`` of env
-        ``env_b``, never its context row. Where windows overlap the later
+        entries.deter [B, T, D] and entries.stoch [B, T, S] (class
+        indices) were computed on the windows of index; batch row b
+        writes its T latents at slots (start_b + 1 + k) mod C of env
+        env_b, never its context row. Where windows overlap the later
         batch row wins, deterministically, as in the reference's sequential
-        ``for i, stepid in enumerate(stepid)`` (``replay.py:158-167``): an
+        for i, stepid in enumerate(stepid) (replay.py:158-167): an
         entry that a later batch row overwrites is dropped, and the others,
         all at distinct slots, are written by one scatter. A loop writing
         the rows one after the other stores the same values, but costs
@@ -385,7 +391,7 @@ class StreamReplay:
         )
 
 
-#: The per-row fields of :class:`ReplayState`, ``[..., n_envs, C, ...]``.
+#: The per-row fields of ReplayState, [..., n_envs, C, ...].
 RING_FIELDS = tuple(f for f in ReplayState.__dataclass_fields__ if f != "popped")
 
 
@@ -396,15 +402,15 @@ def count_held_rows(state: ReplayState) -> int:
 
 
 def grow_rings(state: ReplayState, rows: int, capacity: int) -> ReplayState:
-    """``state``'s rings lengthened to ``capacity`` rows per env.
+    """state's rings lengthened to capacity (the argument) rows per env.
 
-    Valid while no row has been overwritten, ``rows <= C`` (``rows`` written
-    per env so far, ``C`` the current ring length): row ``a`` then sits at
-    slot ``a`` of either ring, so the longer ring is the shorter one followed
-    by empty slots -- exactly the ring a run with ``capacity`` rows per env
+    Valid while no row has been overwritten, rows <= C (rows written
+    per env so far, C the current ring length): row a then sits at
+    slot a of either ring, so the longer ring is the shorter one followed
+    by empty slots -- exactly the ring a run with that capacity per env
     holds after the same rows. The online-queue counter is unchanged.
-    Leading batch axes (the seed ``vmap``) are kept: the ring axis follows
-    the env axis, after ``popped``'s axes. Host-side, before a resumed run.
+    Leading batch axes (the seed vmap) are kept: the ring axis follows
+    the env axis, after popped's axes. Host-side, before a resumed run.
     """
     axis = jnp.ndim(state.popped) + 1
     current = count_held_rows(state)
@@ -435,10 +441,10 @@ def place_latents(state: ReplayState, on_host: bool) -> ReplayState:
 
 
 def with_deter_dtype(state: ReplayState, dtype: str) -> ReplayState:
-    """state with its deter ring in ``dtype``, for a run resumed in another
+    """state with its deter ring in the given dtype, for a run resumed in another
     precision; state itself when it already is. The cast runs on the CPU
     when JAX has one, so a host ring never visits the accelerator
-    (:func:`place_latents` then puts it where the replay keeps it)."""
+    (place_latents then puts it where the replay keeps it)."""
     if state.deter.dtype == jnp.dtype(dtype):
         return state
     try:
@@ -457,8 +463,8 @@ def count_row_bytes(
     classes: int,
     deter_itemsize: int = 4,
 ) -> int:
-    """Bytes one stored row takes (all envs' rings: times ``n_envs * C``);
-    ``deter_itemsize``: 2 for latents stored in bfloat16."""
+    """Bytes one stored row takes (all envs' rings: times n_envs * C);
+    deter_itemsize: 2 for latents stored in bfloat16."""
     action = 4 if discrete else 4 * action_dim
     flags = 3  # is_first, is_last, is_terminal (bool)
     stoch_bytes = stoch * stoch_dtype(classes).itemsize

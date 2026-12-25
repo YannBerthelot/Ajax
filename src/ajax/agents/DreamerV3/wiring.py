@@ -282,7 +282,7 @@ class DreamerV3Wiring(OwnReplayAgent):
         episodes' returns, the reference's score. env_frames, rows times the
         action repeat, is the reference's x-axis: its step clock counts reset
         rows too, so it runs one row per episode above the simulator's
-        frames. Train/<metric> is each training metric's mean over the
+        frames. Train/METRIC is each training metric's mean over the
         updates since the last log.
         """
         del aux

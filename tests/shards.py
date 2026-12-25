@@ -54,7 +54,8 @@ def assign_groups(
     """The shard of each node id when the tests of a group (``groups``, one
     per node id: the slow tier's probe cases, tests/conftest.py) stay
     together: a probe's tests read one cached training, which a shard holding
-    one of them trains again (2026-11-26: 1,075 s of 6,726 s of probes). A
+    one of them trains again (1,075 s of 6,726 s of probes in one measured run;
+    see docs/developer/testing.md). A
     group counts its tests' recorded seconds."""
     seconds: dict[str, float] = {}
     for nodeid, group in zip(nodeids, groups, strict=True):

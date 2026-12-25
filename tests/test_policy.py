@@ -1,6 +1,6 @@
 """agent.policy and agent.predict (ajax.policy).
 
-Contract (owner's design, 2026-10-27; the user-facing fixes plan, section 3):
+Contract (the user-facing fixes plan, section 3):
 
 - policy = agent.policy(state, seed_index); carry = policy.reset(n_envs);
   action, carry = policy.act(obs, carry, done, reward, key) acts on the

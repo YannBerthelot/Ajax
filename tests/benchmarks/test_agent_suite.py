@@ -1,7 +1,7 @@
 """``benchmarks/suite/agent_suite.py``, the agent benchmark the cloud sessions
 run.
 
-The contract, from the task that ordered it (owner, 2026-11-02) and the
+The contract, from the task that ordered it and the
 module's docstring:
 
 - every public agent is benchmarked or excluded with a reason; a benchmarked
@@ -132,7 +132,7 @@ def test_every_benchmark_builds_and_chunks_on_whole_iterations(label):
 
 
 def test_a_label_on_a_further_task_runs_its_benchmark_on_that_env():
-    # The owner's request (2026-11-03): the same agents, with the same
+    # The request was the same agents, with the same
     # settings, on more tasks.
     base = agent_suite.BENCHMARKS["PPO-MinAtar"]
     further = agent_suite.on_more_tasks(("PPO-MinAtar",), ("Asterix-MinAtar",))
@@ -155,9 +155,9 @@ def test_a_gymnasium_mujoco_task_is_labelled_without_its_prefix():
 
 def test_tdmpc2_runs_the_terminating_gymnasium_mujoco_tasks_in_episodic_mode():
     # Paper-era TD-MPC2 refuses episodes that end before the time limit, as
-    # Hopper's do when it falls: the owner chose (2026-11-20) to run those
-    # tasks in the latest code's episodic mode. HalfCheetah's episodes always
-    # run to the limit, so the paper-era agent runs them.
+    # Hopper's do when it falls: the benchmark
+    # runs those tasks in the latest code's episodic mode. HalfCheetah's episodes
+    # always run to the limit, so the paper-era agent runs them.
     assert agent_suite.build("TDMPC2-Hopper-v5").episodic
     assert not agent_suite.build("TDMPC2-HalfCheetah-v5").episodic
 

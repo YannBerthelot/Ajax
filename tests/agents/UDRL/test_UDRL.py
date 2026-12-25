@@ -296,7 +296,7 @@ def test_on_images_the_command_moves_each_states_action_scores_its_own_way():
     bilinear output layer reads the command as the weights of the image's
     features. Catches the command joined at a plain output layer, where it
     moves every image's scores by the same amount up to rounding (UDRL's
-    MinAtar runs before 2026-12-01)."""
+    MinAtar runs of earlier versions)."""
     agent = UDRL(env_id="Breakout-MinAtar", replay_size=2)
     state = agent.init(jax.random.PRNGKey(0), agent.make_context(64)[1])
     images = jax.random.bernoulli(jax.random.PRNGKey(1), 0.2, (2, 400))

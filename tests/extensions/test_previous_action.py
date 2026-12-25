@@ -1,6 +1,6 @@
 """PreviousAction: the action executed just before each observation.
 
-Contract (owner's design, 2026-11-13; ajax.extensions.observe.PreviousAction,
+Contract (ajax.extensions.observe.PreviousAction,
 ajax.controller.previous_action_input):
 
 - At every observation it appends the action the environment executed just
@@ -269,7 +269,7 @@ def _embedded_widths(params: Any) -> dict[str, int]:
 def test_a_recurrent_q_critic_reads_the_previous_action_once(with_feature):
     """Pendulum: 3 observation columns and 1 action. A run with memory
     observes the previous action whether or not it was given the feature (its
-    networks read it, as Ni et al.'s do; owner, 2026-11-13): the critic and
+    networks read it, as Ni et al.'s do): the critic and
     the actor embed it once, from the observation, which the replay does
     not append to."""
     agent = _recurrent_sac((PreviousAction(),) if with_feature else ())

@@ -2,7 +2,7 @@
 (train's sweep; ActorCritic.sweepable): PPO's, and those every agent on the
 shared training loop takes.
 
-Contract (the agents' docstrings; the owner's design of 2026-12-07): a bound's
+Contract (the agents' docstrings): a bound's
 "none" is +inf and an on/off setting's "off" is 0, and each is today's off
 exactly, as a separate run builds it with None or False:
 

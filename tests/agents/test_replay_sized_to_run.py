@@ -1,6 +1,6 @@
 """A flat replay sized to its run (ReplayAgent.replay_length, ajax.buffers.ring).
 
-Contract (the owner's plan of 2026-10-27, section 4, buffer_size's
+Contract (the replay-sizing plan, section 4, buffer_size's
 docstring and ajax.buffers.ring): a run's replay holds, per env, the rows
 the run writes up to its horizon (train's total_timesteps) plus one, at
 most buffer_size // n_envs and at least the rows it holds before it can
@@ -172,7 +172,7 @@ def test_a_run_told_its_horizon_keeps_one_ring_and_its_calls_one_shape(
     """Catches a ring sized to each call again: every resumed call of a run
     in calls would then grow the ring, and a state of new shapes is a new
     program to compile (EVarEst's calls of 1e4 steps compiled theirs anew,
-    about 45 s each on bob's L40S, 2026-12-12)."""
+    about 45 s each on bob's L40S)."""
     assert ring(sac["half"]) == ring(sac["resumed"]) == 2 * TICKS + 1
 
     def shapes(state: Any) -> Any:
@@ -239,7 +239,7 @@ def test_the_rows_written_before_training_count_in_the_ring() -> None:
 def test_a_wrapped_ring_refuses_a_larger_buffer_size() -> None:
     """A ring that has overwritten rows cannot hold what the uninterrupted
     run of a larger buffer_size would: the resumed run refuses, naming
-    buffer_size, rather than keep the smaller ring (owner, 2026-10-28)."""
+    buffer_size, rather than keep the smaller ring."""
     wrapped = train(build("SAC", N_ENVS * 8), 12)  # 8 rows an env, 12 written
     with pytest.raises(ValueError, match="buffer_size"):
         train(build("SAC", HUGE), 4, initial_state=wrapped)

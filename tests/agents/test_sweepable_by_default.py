@@ -2,7 +2,7 @@
 why not (ajax.agents.sweep, ActorCritic.sweepable, Extension.sweepable), and
 train checks a sweep by tracing its members before compiling them.
 
-Contract (owner's decision of 2026-12-13 on the design note "Sweepable by
+Contract (the design note "Sweepable by
 default"):
 
 - a setting typed as a number (float, or a number or a schedule of the
@@ -256,7 +256,7 @@ def test_a_sweep_may_stop_before_its_first_update_however_its_ticks_run(
     the updates read, its ticks planned before the run as on a GPU: 0 steps
     make the state a checkpoint is restored into. Catches a sweep that
     trains on a GPU and is refused when it resumes, its setting said to
-    reach nothing (12-19: EVarEst's runs after a GPU fault)."""
+    reach nothing (EVarEst's runs after a GPU fault)."""
     agent = tiny(SAC)
     agent.plans_ticks = True
     state, _ = agent.train(

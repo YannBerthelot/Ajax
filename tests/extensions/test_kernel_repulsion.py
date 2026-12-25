@@ -67,8 +67,8 @@ def test_the_kernel_is_the_mean_rbf_of_the_critics_squared_distances() -> None:
     """mean over critic pairs of exp(-d_ij^2 / h), h the median heuristic
     (Liu & Wang 2016), worked in NumPy from the critics' predictions. A
     kernel growing with the distance (a lost minus sign) would pull the
-    critics together; the step test below passed with that fault planted
-    (2026-11-15). float32: 1e-5 relative."""
+    critics together; the step test below passed with that fault
+    planted. float32: 1e-5 relative."""
     params = {"w": jnp.array([1.0, 1.5, 3.0, 4.0])}
     _, metrics = _phase(params)
     feats = np.asarray(_apply(params, jnp.concatenate((OBS, ACTIONS), axis=-1)))

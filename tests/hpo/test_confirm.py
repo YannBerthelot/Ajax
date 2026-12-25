@@ -1,7 +1,7 @@
 """Confirmation on fresh seeds, and the pilot of early ranks.
 
-Contract (confirm's and pilot's docstrings, the owner's explore-then-confirm
-rule of 2026-12-16):
+Contract (confirm's and pilot's docstrings, the explore-then-confirm
+rule):
 
 - confirmation trains on seeds no search tunes on, the same seeds in every
   arm, n per arm and interim;

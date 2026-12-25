@@ -3,7 +3,7 @@ fresh call, then three resumed calls of the same length, the run's horizon
 fixed (total_timesteps) so its replay keeps its size. Prints how many
 programs each call compiled, as JSON: the persistent cache's misses (Ajax
 caches every compile, ajax._compile_cache). The second resume, the first
-from a resumed state, compiles a few again (2 on Pendulum, 2026-12-16);
+from a resumed state, compiles a few again (2 on Pendulum);
 the third repeats it exactly. Run with AJAX_JAX_COMPILE_CACHE_DIR set to an empty
 folder: a warm cache would answer the second call with programs another
 process compiled, as a Warp run's fresh process repeats its call_ids.

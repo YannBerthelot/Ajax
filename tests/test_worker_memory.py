@@ -11,8 +11,8 @@ def test_the_next_file_builds_again_what_the_last_one_compiled(tmp_path) -> None
     """Two files call one jitted function: with the programs released at the
     file boundary, the second traces it again, so a trace counter reads 2.
     Catches the release no longer running (a renamed or shadowed hook), which
-    shows only as workers growing until a 16 GB runner dies (compatibility,
-    lowest, shard 4, 2026-11-26)."""
+    shows only as workers growing until a 16 GB runner dies (seen in the
+    compatibility job; docs/developer/testing.md)."""
     (tmp_path / "shared.py").write_text(
         textwrap.dedent(
             """

@@ -107,7 +107,7 @@ def test_flax_conv_gives_the_same_layer_with_it():
 def test_seeds_with_their_own_kernels_compile_to_dense_convolutions():
     """The reason it exists: jax.vmap over seeds makes one grouped
     convolution (feature_group_count = seeds), which ran 4.4 times as slow
-    per frame on an L40S (2026-12-02). Catches a JAX change that skips the
+    per frame on an L40S. Catches a JAX change that skips the
     batching rule, in the forward pass or in the gradients."""
     x, w = frames_and_kernels(2)
     for grouped, dense in zip(
@@ -163,7 +163,7 @@ def test_a_small_forward_pass_keeps_the_batched_program():
 
 def test_minatar_sized_convolutions_stay_the_lax_convolution_by_default():
     """MinAtar's layer on PPO's minibatch of 256 frames: below the
-    threshold, where grouped convolutions were faster (2026-12-02), so the
+    threshold, where grouped convolutions were faster, so the
     program is the lax convolution's, unchanged."""
     x = jnp.zeros((2, 256, 10, 10, 4))
     w = jnp.zeros((2, 3, 3, 4, 16))

@@ -1,13 +1,13 @@
 """The fixed-gain PID policy learns the set-point task's deadbeat gains.
 
-Calibration (2026-10-11, macOS CPU, seeds 0-9, these settings): the worst
+Calibration (macOS CPU, seeds 0-9, these settings): the worst
 error over Kp, Ki, Kd was 0.011 for PPO (50k steps) and 0.012 for SAC (40k
 steps); the initial zero gains are 0.25 off. The 0.03 tolerance leaves 2.5
 times the worst error and still rejects SAC at 10k steps, whose Kp of about
 0.285 compensates the shrinkage its wide exploration noise causes through
 ``tanh``.
 
-Recalibrated 2026-10-19 once SAC's critic started as its reference code's
+Recalibrated once SAC's critic started as its reference code's
 (xavier_uniform, zero biases): at 40k steps SAC's Kp reads 0.034 off on
 seeds 0-4; at 80k the worst error is 0.0117 (Kp), so 0.03 leaves 2.6 times
 it again (60k: 0.017 on Ki, 1.8 times).

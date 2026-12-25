@@ -11,7 +11,7 @@ docs/guide/deploy.md, "Watch the policy"):
   - a path with another ending is refused before anything runs, as is a
     gymnax task gymnax does not draw, naming ``draw``;
   - a Gymnasium environment is drawn with its own pictures, a frame per
-    state (owner's decision of 2026-11-22: before, it was refused);
+    state (before, it was refused);
   - with ``draw``, any environment is saved as a GIF of what ``draw``
     returns for each state, one environment's, in order; a picture is
     ``(height, width, 3)``, 8-bit or floats in [0, 1], and another shape is

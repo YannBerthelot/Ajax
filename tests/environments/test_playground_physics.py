@@ -1,8 +1,8 @@
 """Which physics a Playground task runs on.
 
 Contract (from the task: Ajax crashed on a GPU, and the CPU benchmark's
-numbers all come from MJX's pure-JAX physics; since 2026-11-28 the owner's
-"Make Warp the default physics on NVIDIA GPUs", falling back to pure JAX
+numbers all come from MJX's pure-JAX physics; the task
+was "Make Warp the default physics on NVIDIA GPUs", falling back to pure JAX
 where Warp cannot run):
 
 - by default, an NVIDIA GPU gets Warp wherever Warp can run, and every

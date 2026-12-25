@@ -1,11 +1,9 @@
 """Which slow-tier runs count (.github/scripts/slow_runs.py).
 
-Contract (the owner, 2026-11-01): a run counts by its shard jobs, never by
-its own conclusion. A run whose shards were skipped concludes "success" but
-tested nothing: it is neither green for the release gate nor the last run
-for the daily skip. The job lists are those of real runs on main: the daily
-runs of 2026-10-31 and 11-01 skipped their shards, the one of 10-30 had a
-shard fail, the one of 10-29 passed.
+Contract: a run counts by its shard jobs, never by its own conclusion. A
+run whose shards were skipped concludes "success" but tested nothing: it is neither green for the release gate nor the last run
+for the daily skip. The job lists are those of real runs on main: some
+daily runs skipped their shards, one had a shard fail, one passed.
 """
 
 import os
@@ -48,7 +46,7 @@ def test_a_shard_cancelled_or_timed_out_is_not_a_pass() -> None:
 
 
 def test_skipped_runs_hide_neither_the_last_red_nor_the_last_green() -> None:
-    # Main's history from 2026-11-01 back: two skipped runs, a red, a green.
+    # Main's history, newest first: two skipped runs, a red, a green.
     runs = [
         ("eefc88c", "not run"),
         ("eefc88c", "not run"),

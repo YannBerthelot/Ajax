@@ -1,7 +1,7 @@
 """FB's options that train the forward members apart: separate networks, the
 ensemble's target and randomized priors.
 
-Contract (the ensemble-diversity study's request of 2026-12-24, from the
+Contract (the ensemble-diversity study's request, from the
 papers and FB's docstrings):
 
 - share_forward_embeddings False: each member of F is a whole network of its

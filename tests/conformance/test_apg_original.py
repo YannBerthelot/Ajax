@@ -8,8 +8,8 @@ repository has no licence, so only its records are committed). Its starting stat
 embeddings, which Ajax replaces by relative positions, and a zero integral gain, which keeps its
 controls inside the [-1, 1] Ajax clips them to. From the same state, on the same plant, reference
 signal and reference model, Ajax's contextual_controller makes the same update (apg_original.py): the
-reference's loss (objective="reference_mse"), exact GELU, no derivative term at the first step, as the
-owner chose on 2026-12-10. Every weight but the two position encodings, and AdamW's moments and steps,
+reference's loss (objective="reference_mse"), exact GELU, no derivative term at the first step, by
+design. Every weight but the two position encodings, and AdamW's moments and steps,
 must change as the reference's within the float32-rounding tolerance (submaps). A planted fault (the
 return as the objective, over every output) must fail the check.
 """

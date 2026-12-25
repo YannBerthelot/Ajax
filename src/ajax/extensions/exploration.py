@@ -178,7 +178,7 @@ def edge_lcb_argmax_gate(score_expert: jax.Array, score_policy: jax.Array) -> ja
     Compared to ``edge_lcb_gate`` (softmax), this collapses the gate to
     a hard threshold while preserving the LCB scoring (mu - beta*sigma)
     so the (gating form, scoring rule) ablation can vary one axis at
-    a time. Used by the ``argmax_lcb`` corner of the 2x2.
+    a time. EDGEExploration's gate "argmax_lcb" uses this function.
     """
     return score_expert > score_policy
 
@@ -239,9 +239,8 @@ def edge_thompson_gate(
     Treat each candidate's Q as Gaussian(mu, (temperature * sigma)^2),
     draw one sample per side, pick whichever is larger. Equivalent to
     p(use_expert) = Phi((mu_e - mu_p) / (T * sqrt(sigma_e^2 + sigma_p^2)))
-    in expectation, but stochastic per-step (which is what we want for
-    exploration: the gate itself injects noise rather than deferring to a
-    fixed rule).
+    in expectation, but stochastic per step: the gate itself injects
+    exploration noise rather than deferring to a fixed rule.
 
     Symmetric: high uncertainty on either side widens the gate, never
     biasing it. Confident estimates dominate. With both sigmas → 0 we
@@ -252,8 +251,9 @@ def edge_thompson_gate(
     sigmas (Phi -> 1 -> Thompson never picks the policy -> the critic
     never sees policy actions in its updates -> Q for policy actions
     stays stale -> the gate can never flip even if the policy improves).
-    Set carefully on brittle envs: too high crashes the agent, too low
-    starves the policy of evaluation data. ~0.001-0.05 is a sane range.
+    A higher floor hands more steps to the policy, and a brittle env may
+    not survive those steps; a lower floor gives the critic fewer policy
+    actions to evaluate.
     """
     key_e, key_p, key_floor = jax.random.split(rng, 3)
     scale = jnp.maximum(temperature, 1e-6)
@@ -282,7 +282,8 @@ class EDGEExploration(Extension):
     gate selects the substitution rule (see the module docstring). The
     other fields:
 
-    * decay_frac: the value-gap gates decay to 0 over this fraction.
+    * decay_frac: the fixed and value-gap gates fade to 0 over this fraction
+      of the run; 0 keeps them on throughout.
     * tau: the Boltzmann temperature on the value gap.
     * fixed_prob: the substitution probability of the fixed gate.
     * lcb_beta_init, lcb_beta_decay_k: the LCB pessimism schedule.
@@ -328,7 +329,7 @@ class EDGEExploration(Extension):
     epsilon_floor: float = 0.0
     name: str = "edge_exploration"
     # Its gates score an action at the critic's input beside the observation,
-    # and it has no published form for discrete actions (owner, 10-25).
+    # and it has no published form for discrete actions.
     requires: ClassVar[frozenset[str]] = frozenset(
         {"agent_expert", "continuous_actions"}
     )
@@ -562,8 +563,7 @@ class SUNRISEExploration(Extension):
                 continue
             phases = other.implemented_phases()
             if phases.intersection({"transform_action", "actuate"}) or (
-                "action" in phases
-                and getattr(other, "action_slot", None) == self.action_slot
+                "action" in phases and other.action_slot == self.action_slot
             ):
                 raise ValueError(
                     f"SUNRISEExploration executes the policy's samples, and"

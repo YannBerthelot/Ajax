@@ -41,9 +41,7 @@ from ajax.networks.networks import action_value_input, predict_value
 from ajax.state import network_variables
 from ajax.user_warnings import warn_user
 
-# Public metric keys — duplicated here so Ajax callers don't need to
-# import from EVAREST. The strings are identical so dashboards built on
-# EVAREST logs render Ajax-side runs without change.
+# Public metric keys, with the same names EVarEst logs, so the two read alike.
 COND_METRIC_KEYS: Tuple[str, ...] = (
     "Cond/critic_srank",
     "Cond/critic_dormant_frac",

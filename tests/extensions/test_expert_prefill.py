@@ -21,7 +21,8 @@ from ajax.extensions.observe import PIDTermsInput
 from ajax.extensions.pretrain import (
     EXPERT_PREFILL_KEY_TAG,
     ExpertPrefill,
-    collect_and_store_expert_transitions,
+    collect_prefill_transitions,
+    store_expert_transitions,
 )
 from ajax.extensions.retained import RetainedDemonstrations
 from tests.agents.test_agent_contract import CASES
@@ -45,9 +46,10 @@ def prefill(agent: Any = None, n_steps: int = 4, **fields: Any) -> dict:
     buffer = get_buffer(64, 8, n_envs=2)
     state = init_buffer(buffer, agent.env_args, include_expert_fields=True, **fields)
     key = jax.random.PRNGKey(0)
-    state = collect_and_store_expert_transitions(
-        agent.expert_policy, agent.env_args, buffer, state, key, n_steps
+    transitions = collect_prefill_transitions(
+        agent.expert_policy, agent.env_args, key, n_steps
     )
+    state = store_expert_transitions(transitions, agent.env_args, buffer, state)
     return {
         name: np.asarray(value)[:, :n_steps] for name, value in state.experience.items()
     }

@@ -1,28 +1,28 @@
 """A sweep: hyperparameter configurations trained with every seed, all in
-one compiled program (``ActorCritic.train``'s ``sweep``).
+one compiled program (ActorCritic.train's sweep).
 
 The seeds already train as one program, vmapped over their keys. A sweep
 puts its configurations on the same axis: each member, one configuration
 with one seed, builds its agent with the configuration's values while the
-program is traced (``ActorCritic.member``), so they are numbers the
+program is traced (ActorCritic.member), so they are numbers the
 program reads, one per member, instead of constants compiled into it.
-Members run configuration-major: member ``k * n_seeds + s`` is
-configuration ``k`` with seed ``s``, and draws the keys a run of that
-configuration with seed ``s`` draws.
+Members run configuration-major: member k * n_seeds + s is
+configuration k with seed s, and draws the keys a run of that
+configuration with seed s draws.
 
-Only an agent's sweepable fields (``ActorCritic.sweepable``) vary: numbers
+Only an agent's sweepable fields (ActorCritic.sweepable) vary: numbers
 its training reads as numbers. Every setting annotated as a number
-(:data:`NUMBERS`) is one unless its class refuses it with a reason
-(``unsweepable``). A setting that sets a shape, a loop's length or which code
+(NUMBERS) is one unless its class refuses it with a reason
+(unsweepable). A setting that sets a shape, a loop's length or which code
 is built needs a program of its own: one train call per value. An on/off
 setting can vary too when its two levels compute arrays of the same shapes:
-the program computes both and each member reads its own (``switch``); its
-class declares it. An extension's sweepable fields (``Extension.sweepable``)
+the program computes both and each member reads its own (switch); its
+class declares it. An extension's sweepable fields (Extension.sweepable)
 vary the same way, named by the extension's class and the field:
-``"MEW.speed"``.
+"MEW.speed".
 
 Before training, a sweep's members are traced, not compiled
-(:func:`traced_refusals`): a swept field must trace as a number, reach what
+(traced_refusals): a swept field must trace as a number, reach what
 the members train, and leave nothing of the agent's own value in their
 program. That catches a value construction keeps, in configurations no
 declaration foresaw (an n-step replay summing rewards with the built gamma).
@@ -62,8 +62,8 @@ NUMBERS = frozenset({"float", "FloatOrCallable", "Schedule", "LearningRate"})
 
 def number_settings(cls: type) -> frozenset[str]:
     """The constructor settings cls and its bases annotate as numbers
-    (:data:`NUMBERS`). Read from the annotations: while cls is created
-    (``__init_subclass__``), @dataclass has not yet made fields of its own."""
+    (NUMBERS). Read from the annotations: while cls is created
+    (in the class-creation hook), @dataclass has not yet made fields of its own."""
     found: dict[str, bool] = {}
     for base in reversed(cls.__mro__):
         made = vars(base).get("__dataclass_fields__")
@@ -77,7 +77,7 @@ def number_settings(cls: type) -> frozenset[str]:
 
 def configurations(sweep: Optional[Sweep]) -> list[dict[str, float]]:
     """The sweep's configurations in order: a dict's grid (its last field
-    varying fastest, as ``itertools.product``) or the list given; none
+    varying fastest, as itertools.product) or the list given; none
     without a sweep."""
     if sweep is None:
         return []
@@ -120,7 +120,7 @@ def switch(flag: Any, on: Any, off: Any) -> Any:
 
 def extension_fields(extensions: Sequence[Any]) -> dict[str, tuple[int, str]]:
     """The extensions' fields a sweep may vary, by their names in a sweep
-    (``"MEW.speed"``), each with its extension's place in the stack. A
+    ("MEW.speed"), each with its extension's place in the stack. A
     class twice in the stack has none: the name could not say which."""
     classes = Counter(type(extension).__name__ for extension in extensions)
     return {
@@ -160,7 +160,7 @@ def check(
     reasons: Optional[Mapping[str, str]] = None,
 ) -> None:
     """Refuse the fields outside the agent's sweepable ones, naming them,
-    with the agent's own reason (``ActorCritic.unsweepable``) where it
+    with the agent's own reason (ActorCritic.unsweepable) where it
     gives one."""
     refused = sorted(set(names).difference(sweepable))
     if not refused:
@@ -177,7 +177,7 @@ def check(
 
 
 def member_row(configuration: Mapping[str, float], seed: int) -> dict[str, float]:
-    """A member's seed and values, as ``ActorCritic.members`` lists them."""
+    """A member's seed and values, as ActorCritic.members lists them."""
     row: dict[str, float] = {"seed": int(seed)}
     row.update(configuration)
     return row
@@ -191,9 +191,9 @@ def configuration_label(configuration: Mapping[str, float]) -> str:
 def by_configuration(
     members: Sequence[Mapping[str, float]], values: Any
 ) -> list[tuple[dict[str, float], np.ndarray]]:
-    """``values``, a row per member, as ``(configuration, rows)`` pairs in
-    the sweep's order: each configuration's rows, one per seed. ``members``
-    is ``ActorCritic.members``; without a sweep there is one pair, of an
+    """values, a row per member, as (configuration, rows) pairs in
+    the sweep's order: each configuration's rows, one per seed. members
+    is ActorCritic.members; without a sweep there is one pair, of an
     empty configuration."""
     rows = np.asarray(values)
     if len(rows) != len(members):
@@ -289,9 +289,9 @@ def traced_refusals(
     """The swept fields a sweep cannot vary in one program, each with why,
     found by tracing members, not compiling them.
 
-    ``program(names)`` traces a member with those fields as inputs.
-    ``program_built_with(changes, names)`` traces the same member of the
-    agent built with ``changes``, the values in ``built_with`` other than the
+    program(names) traces a member with those fields as inputs.
+    program_built_with(changes, names) traces the same member of the
+    agent built with changes, the values in built_with other than the
     agent's own
     (fields whose program differs with the built value by design, a
     normaliser built on, are left out of it). A field is refused when:

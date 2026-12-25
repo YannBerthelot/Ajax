@@ -1,7 +1,7 @@
 """Training a run's members (its seeds, or a sweep's configurations over the
 seeds) on several devices, each device training a slice of them as one
-device would train them all (``ActorCritic.train(devices=...)``), or in
-groups, one group after another (``ActorCritic.train(runs_at_once=...)``)."""
+device would train them all (ActorCritic.train(devices=...)), or in
+groups, one group after another (ActorCritic.train(runs_at_once=...))."""
 
 import os
 from collections.abc import Sequence
@@ -19,9 +19,9 @@ from ajax.buffers.host import is_on_host, rows_of
 def checked_devices(
     devices: Optional[Sequence[Any]], in_python: bool, logging_config: Any
 ) -> Optional[list]:
-    """``train``'s ``devices`` as a list (``None`` stays ``None``), refusing
+    """train's devices as a list (None stays None), refusing
     an empty one, an environment that steps in Python and an
-    ``evaluation_device``."""
+    evaluation_device."""
     if devices is None:
         return None
     devices = list(devices)
@@ -129,7 +129,7 @@ def cpu_device_count_chosen() -> bool:
 
 
 def member_slices(n_members: int, n_devices: int) -> list[slice]:
-    """Consecutive slices of ``n_members`` rows, one per device, whose sizes
+    """Consecutive slices of n_members rows, one per device, whose sizes
     differ by one at most, the larger first; fewer members than devices use
     as many devices as there are members."""
     if n_members < 1 or n_devices < 1:
@@ -150,14 +150,13 @@ def member_slices(n_members: int, n_devices: int) -> list[slice]:
 def train_on_devices(
     train: Callable, batched: tuple, devices: Optional[Sequence[Any]]
 ) -> Any:
-    """``train(*batched)``: on the default device without ``devices``, else
-    with the members of ``batched`` (pytrees whose leaves have the members on
-    their first axis) split over ``devices`` (:func:`member_slices`,
-    :func:`member_parts`), the members' results back in their order on
-    ``devices[0]``.
+    """Train applied to the batched arguments: on the default device without
+    devices, else with the members of batched (pytrees whose leaves have the
+    members on their first axis) split over devices (member_slices,
+    member_parts), the members' results back in their order on devices[0].
 
     The slices are cut before any trains. Each is put on its device, where
-    JAX then runs ``train``, in a thread of its own: a training program's
+    JAX then runs train, in a thread of its own: a training program's
     host-side steps (its logging callbacks, its evaluations between chunks)
     would otherwise make the devices take turns.
     """
@@ -190,7 +189,7 @@ def train_on_devices(
 def checked_runs_at_once(
     runs_at_once: Optional[int], devices: Optional[list], in_python: bool
 ) -> Optional[int]:
-    """``train``'s ``runs_at_once``, refusing a count below 1, ``devices``
+    """train's runs_at_once, refusing a count below 1, devices
     and an environment that steps in Python."""
     if runs_at_once is None:
         return None
@@ -212,8 +211,8 @@ def checked_runs_at_once(
 
 
 def member_groups(n_members: int, size: int) -> list[slice]:
-    """Consecutive slices of ``n_members`` rows, ``size`` each, the last
-    smaller when ``size`` does not divide ``n_members``."""
+    """Consecutive slices of n_members rows, size rows each, the last
+    smaller when size does not divide n_members."""
     return [
         slice(start, min(start + size, n_members))
         for start in range(0, n_members, size)
@@ -221,11 +220,11 @@ def member_groups(n_members: int, size: int) -> list[slice]:
 
 
 def train_in_groups(train: Callable, batched: tuple, size: int) -> Any:
-    """``train(*batched)``, ``size`` members at a time: each group of
-    consecutive rows trains at once, one group after another, and the
+    """Train applied to the batched arguments, size members at a time: each
+    group of consecutive rows trains at once, one group after another, and the
     results come back in the members' order. A group can fit a GPU cache
     that all the members overflow (docs/guide/performance.md, "Seeds in
-    groups"). ``batched``'s arrays are the call's: they are freed as the
+    groups"). batched's arrays are the call's: they are freed as the
     groups are cut from them."""
     n_members = int(jax.tree.leaves(batched)[0].shape[0])
     if size >= n_members:
@@ -238,9 +237,9 @@ def train_in_groups(train: Callable, batched: tuple, size: int) -> Any:
 
 
 def member_batched(tree: Any) -> list[bool]:
-    """Whether each leaf of ``tree`` (the members on its leaves' first axis)
+    """Whether each leaf of tree (the members on its leaves' first axis)
     holds a row per member, by vmap's own rule: what a member sees of the
-    leaf under ``jax.vmap`` is one dimension smaller. A pytree may keep
+    leaf under jax.vmap is one dimension smaller. A pytree may keep
     leaves every member shares, which vmap never batches: MuJoCo Warp's
     DataWarp keeps one contact buffer and its counters for all worlds
     (mujoco.mjx.warp.types.DATA_NON_VMAP)."""
@@ -259,11 +258,11 @@ def member_batched(tree: Any) -> list[bool]:
 def member_parts(
     batched: Any, parts: Sequence[int | slice], consume: bool = False
 ) -> list:
-    """``batched`` cut into the members of each part (a slice, or one member
+    """batched cut into the members of each part (a slice, or one member
     by its index): its rows of each leaf with a row per member
-    (:func:`member_batched`), and a copy of each leaf the members share,
+    (member_batched), and a copy of each leaf the members share,
     whole. Each part's training takes over the arrays it is given (a resumed
-    state is donated). With ``consume`` they replace ``batched``'s, which are
+    state is donated). With consume they replace batched's, which are
     freed: kept, the whole would hold the state a second time beside its
     parts. A ring in host memory stays there, and goes as soon as it is cut,
     before the next one is."""
@@ -290,7 +289,7 @@ def _free(arrays: Sequence[Any], successors: Any) -> None:
 
 
 def joined_rows(rows: Sequence[Any], join: Callable) -> Any:
-    """``join(rows)`` (a stack, a concatenation), rows in host memory freed
+    """join(rows) (a stack, a concatenation), rows in host memory freed
     once joined: a run's rings, joined leaf by leaf, are then never held
     twice whole."""
     whole = join(rows)
@@ -305,7 +304,7 @@ def joined(results: list) -> Any:
     Leaf by leaf, into the first result's structure: each call builds its own
     networks and optimisers, which a state carries as static fields that do
     not compare equal between calls. A leaf with a row per member
-    (:func:`member_batched`) joins the slices' rows; a leaf the members share
+    (member_batched) joins the slices' rows; a leaf the members share
     is the first slice's, one as in a run of all the members at once
     (MuJoCo Warp's contact buffer, which each step refills)."""
     rows = member_batched(results[0])

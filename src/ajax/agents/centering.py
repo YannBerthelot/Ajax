@@ -14,8 +14,8 @@ at its fixed point reads the reward rate:
   Q(0, 0) (Adamczyk et al., 2025) and RVI-SAC's reference variant.
 
 A rule turns the stored offset into the one the target subtracts
-(``offset_for_target``), then, once the target is built, into the one stored
-for the next update (``next_offset``).
+(offset_for_target), then, once the target is built, into the one stored
+for the next update (next_offset).
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class CenteringInputs:
 @dataclass(frozen=True)
 class RVIBatchMean:
     """offset <- (1 - rate) offset + rate gain mean_B V'(s') (Hisaki & Ono,
-    Eq. 18; yhisaki/average-reward-drl b5b0d31, rvi_sac.py:170, :188).
+    Eq. 18; yhisaki/average-reward-drl, rvi_sac.py:170, :188).
     0.005 is their Table 1's kappa and their runs' (rvi_sac.yaml)."""
 
     rate: float = 0.005

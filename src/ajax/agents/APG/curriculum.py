@@ -3,13 +3,13 @@
 Busetto et al. 2024 (Algorithm 2) train the contextual controller in
 stages of increasing diversity: a single system with a fixed reference,
 then the system class, then systems and references, then everything
-including initial conditions. Each stage is an :class:`APG` agent built
-on its own environment / system class; :func:`train_curriculum` chains
+including initial conditions. Each stage is an APG agent built
+on its own environment / system class; train_curriculum chains
 them through Ajax's resume path, carrying the learned parameters over
 and (by default) restarting the optimizer and its schedule per stage.
 
 The paper trains each stage to a loss tolerance; Ajax's training loop is
-a fixed-length scan, so each stage gets an explicit ``n_timesteps``.
+a fixed-length scan, so each stage gets an explicit n_timesteps.
 """
 
 from __future__ import annotations
@@ -57,10 +57,10 @@ def train_curriculum(
     logging_config: Optional[LoggingConfig] = None,
     reset_optimizer: bool = True,
 ) -> list[tuple[APGState, APGAuxiliaries]]:
-    """Train ``stages`` in order, each resumed from the previous one.
+    """Train stages in order, each resumed from the previous one.
 
-    Returns one ``(agent_state, aux)`` pair per stage (what ``train``
-    returns). ``reset_optimizer`` re-initialises the optimizer and its
+    Returns one (agent_state, aux) pair per stage (what train
+    returns). reset_optimizer re-initialises the optimizer and its
     learning-rate schedule at every stage boundary.
     """
     if not stages:

@@ -99,10 +99,10 @@ from ajax.user_warnings import warn_user
 def run_config(
     arguments: dict[str, Any], name: str, exclude: Sequence[str] = ()
 ) -> dict[str, Any]:
-    """The run config the loggers record (:meth:`ActorCritic.train`): an
-    agent constructor's ``arguments`` (its ``locals()``) but ``self``,
-    ``__class__`` (present once the constructor calls ``super()``) and
-    ``exclude``, and the agent's ``algo_name``."""
+    """The run config the loggers record (ActorCritic.train): an
+    agent constructor's arguments (its locals()) but self,
+    the implicit class cell (present once the constructor calls super()) and
+    exclude, and the agent's algo_name."""
     dropped = {"self", "__class__", *exclude}
     config = {k: v for k, v in arguments.items() if k not in dropped}
     config.update({"algo_name": name})
@@ -152,8 +152,8 @@ SB3_ONLY_ARGUMENTS = frozenset(
 
 
 def unknown_argument(owner: str, name: str, known: Iterable[str]) -> str:
-    """The message for an argument ``owner`` (an agent, or one of its
-    methods) does not take: the arguments holding its name (learning_rate:
+    """The message for an argument that the agent or method named by owner
+    does not take: the arguments holding its name (learning_rate:
     actor_learning_rate), then the closest spellings (n_step: n_steps). A
     Stable-Baselines3 argument gets where Ajax takes it, or the SB3 page."""
     known = sorted(known)
@@ -193,7 +193,7 @@ def extra_positional_arguments(
 
 
 def named_arguments(method: _Method) -> _Method:
-    """``method`` refusing a keyword it does not take, or a call without an
+    """The method given, refusing a keyword it does not take, or a call without an
     argument it needs, in the agent's name (PPO.render, not the class that
     defines it) and with the names it takes; Python's own message has
     neither."""
@@ -233,7 +233,7 @@ def named_arguments(method: _Method) -> _Method:
 
 def warn_widths_without_activation(owner: str, name: str, layers: Any) -> None:
     """Warn of an architecture that lists widths only, as SB3's
-    ``net_arch=[64, 64]`` does: Ajax names each layer's activation after its
+    net_arch=[64, 64] does: Ajax names each layer's activation after its
     width, and without one the layers compose to a single linear map."""
     if not isinstance(layers, (tuple, list)) or len(layers) < 2:
         return
@@ -254,13 +254,13 @@ def _seed_by_seed(
     env: Any,
     states: Any = None,
 ) -> Any:
-    """``jax.vmap(train)(keys, index)``, one seed after another, for an env
-    that steps in Python: JAX cannot batch its callback inside the ``cond``
+    """jax.vmap(train)(keys, index), one seed after another, for an env
+    that steps in Python: JAX cannot batch its callback inside the cond
     that gates evaluations ("IO effect not supported in vmap-of-cond").
     The seeds share the compilations of train's jitted programs, and the
     env's copies: each seed's run ends by saving them into its state
-    (``with_copies_saved``). ``states`` (a leading seed axis): each seed
-    resumes its own, its copies put back first (``restore_copies``). Their
+    (with_copies_saved). states (a leading seed axis): each seed
+    resumes its own, its copies put back first (restore_copies). Their
     arrays are the call's, as under the vmap: they are freed."""
     from ajax.environments.gymnasium import restore_copies, with_copies_saved
 
@@ -278,18 +278,18 @@ def _seed_by_seed(
 
 
 def shared_counters(state: Any, per_seed_updates: bool = False) -> dict[str, jax.Array]:
-    """The counters of a resumed ``state`` (leading seed axis) its seeds
+    """The counters of a resumed state (leading seed axis) its seeds
     share, as unbatched scalars: the collector's timestep, the number of
-    evaluations logged and the number of updates (``{}`` for a state
+    evaluations logged and the number of updates ({} for a state
     without them).
 
-    They gate the evaluations (:func:`ajax.log.evaluate_and_log`) and the
+    They gate the evaluations (ajax.log.evaluate_and_log) and the
     updates' schedules (TD3's policy delay, DQN's target refresh, PPO's
     forced resets). A fresh run computes them from constants, unbatched
     under the seed vmap; left batched, a resumed run's gate would turn
-    ``lax.cond`` into a select that runs both branches on every iteration,
-    so seeds standing at different points are refused. ``per_seed_updates``
-    (:attr:`ActorCritic.per_seed_update_counts`) keeps differing update
+    lax.cond into a select that runs both branches on every iteration,
+    so seeds standing at different points are refused. per_seed_updates
+    (ActorCritic.per_seed_update_counts) keeps differing update
     counts batched instead.
     """
     collector = getattr(state, "collector_state", None)
@@ -323,9 +323,9 @@ def shared_counters(state: Any, per_seed_updates: bool = False) -> dict[str, jax
 def run_horizon(
     start: int, n_timesteps: int, total_timesteps: Optional[int], unit: str = "timestep"
 ) -> int:
-    """The horizon of a ``train`` call that trains ``n_timesteps`` from
-    ``start`` (its ``unit``): the run's ``total_timesteps``, by default the
-    call's end, ``start + n_timesteps``. A horizon that ends before the call
+    """The horizon of a train call that trains n_timesteps from
+    start (its unit): the run's total_timesteps, by default the
+    call's end, start + n_timesteps. A horizon that ends before the call
     does is refused."""
     if n_timesteps < 0:
         raise ValueError(
@@ -346,7 +346,7 @@ def run_horizon(
 
 
 def checked_seeds(seed: Any) -> list[int]:
-    """``train``'s ``seed`` as the list of its integers; anything else is
+    """train's seed as the list of its integers; anything else is
     refused here, before a float or a string fails deep in the run's setup."""
     seeds = [seed] if np.ndim(seed) == 0 else list(seed)
     for one in seeds:
@@ -376,8 +376,9 @@ def check_seeded_env(in_python: bool, logging_config: Any) -> None:
 
 
 def one_member(state: Any, member: int) -> Any:
-    """Member ``member`` of a state train returned: its row of each leaf
-    with a row per member (member_batched), the others whole."""
+    """The state train returned, cut to one member (the argument member): its
+    row of each leaf with a row per member (member_batched), the others
+    whole."""
     leaves, structure = jax.tree.flatten(state)
     rows = member_batched(state)
     taken = [
@@ -387,7 +388,7 @@ def one_member(state: Any, member: int) -> Any:
 
 
 def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
-    """The leaves of a resumed ``state`` (leading seed axis) equal on every
+    """The leaves of a resumed state (leading seed axis) equal on every
     seed, by their index among its leaves, without the seed axis.
 
     A fresh run builds them from constants (a step count, an optimiser's
@@ -399,7 +400,7 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     Hopper: return 216 against 202, 5,000 steps later). Equal values alone
     do not make a leaf shared: one the training batches can be equal by
     chance (a MuJoCo Warp solver buffer, an episode's step), and train keeps only
-    those its program returns unbatched (:func:`kept_unbatched`). One seed
+    those its program returns unbatched (kept_unbatched). One seed
     alone tells nothing: none. A ring in host memory (replay_on_host) holds
     each seed's rows and stays where it is, uncompared; a leaf without a
     row per seed (member_batched) is shared already."""
@@ -423,14 +424,14 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
 
 
 def with_shared_leaves(state: Any, shared: dict[int, jax.Array]) -> Any:
-    """``state`` with the leaves of :func:`seed_shared_leaves`."""
+    """state with the leaves of seed_shared_leaves."""
     leaves, structure = jax.tree.flatten(state)
     leaves = [shared.get(i, leaf) for i, leaf in enumerate(leaves)]
     return jax.tree.unflatten(structure, leaves)
 
 
 def strongly_typed(state: Any) -> Any:
-    """``state`` with its weakly typed leaves made strong. A fresh run can
+    """state with its weakly typed leaves made strong. A fresh run can
     return some weakly typed (a value built from a Python number that its
     training keeps so); a resumed one, and a checkpoint read back as NumPy,
     returns them strong. Given weak, the first resume's program differed from
@@ -445,11 +446,12 @@ def strongly_typed(state: Any) -> Any:
 
 
 def kept_unbatched(train: Callable, *batched: Any) -> Optional[list[bool]]:
-    """Whether ``jax.vmap(train)(*batched)`` returns each leaf of its state
-    (the first of its outputs) unbatched, one value its members share, asked
-    of vmap itself in an abstract trace: each leaf passes through an identity
-    whose vmap rule runs for a leaf vmap batches only. None when the state
-    returned is laid out otherwise than ``batched[-1]``, the state given.
+    """Whether jax.vmap applied to train and the batched arguments returns
+    each leaf of its state (the first of its outputs) unbatched, one value
+    its members share, asked of vmap itself in an abstract trace: each leaf
+    passes through an identity whose vmap rule runs for a leaf vmap batches
+    only. None when the state returned is laid out otherwise than batched[-1],
+    the state given.
 
     A resume hands back unbatched the leaves its program keeps so: a leaf
     equal on every seed by chance alone, which the program batches, would
@@ -492,7 +494,7 @@ def kept_unbatched(train: Callable, *batched: Any) -> Optional[list[bool]]:
 
 
 def with_shared_counters(state: Any, counters: dict[str, jax.Array]) -> Any:
-    """``state`` with the counters of :func:`shared_counters`."""
+    """state with the counters of shared_counters."""
     for name in ("n_logs", "n_updates"):
         if name in counters:
             state = state.replace(**{name: counters[name]})
@@ -529,14 +531,14 @@ REWARD_NORMALIZATION_GAMMA = 0.99
 
 
 class ActorCritic:
-    #: The agent's name, its run config's ``algo_name``.
+    #: The agent's name, its run config's algo_name.
     name: str
     #: The run config the loggers record, from the constructor's arguments
-    #: (:func:`run_config`), with the values the agent resolves from them.
+    #: (run_config), with the values the agent resolves from them.
     config: dict[str, Any]
     # Agents that implement recurrent (memory-augmented) training set this
     # to True; every other agent gets a loud error instead of a silent
-    # misconfiguration when `memory` is provided.
+    # misconfiguration when memory is provided.
     supports_memory: bool = False
     # Agents whose losses run their networks in training, so that BatchRenorm
     # layers ("batchrenorm" in an architecture) learn their running
@@ -641,7 +643,7 @@ class ActorCritic:
     members: list[dict[str, float]]
     # Set, before this initialiser, by the agents that take an expert.
     expert_policy: Any
-    #: The agent's train module's ``make_train`` (:meth:`get_make_train`).
+    #: The agent's train module's make_train (get_make_train).
     make_train: Callable[..., Callable]
 
     def __init__(
@@ -691,31 +693,31 @@ class ActorCritic:
             critic_learning_rate (float | Callable[[int], float]): Learning
                 rate for the critic's optimizer, or its schedule.
             weight_decay (float): decoupled weight decay of the actor's and
-                the critic's optimizers (``OptimizerConfig.weight_decay``):
+                the critic's optimizers (OptimizerConfig.weight_decay):
                 on top of the Adam step, each step multiplies their
-                parameters by ``1 - lr * weight_decay``. It reaches the
+                parameters by 1 - lr * weight_decay. It reaches the
                 networks only: a scalar dual variable (SAC's temperature)
                 keeps its own plain Adam. 0 keeps plain Adam.
             memory: Pluggable memory block (MemoryConfig or its dict form);
                 None keeps the networks feedforward.
             normalize_rewards (bool): divide the rewards the agent learns
                 from by the running standard deviation of the discounted
-                return and clip them to +-10, as SB3's ``VecNormalize``
+                return and clip them to +-10, as SB3's VecNormalize
                 does (logged returns stay in the env's units).
             reward_normalization_gamma (Optional[float]): with
-                ``normalize_rewards``, that return's discount: the agent's
-                ``gamma`` if None (0.99 for an agent without one), 0 for
+                normalize_rewards, that return's discount: the agent's
+                gamma if None (0.99 for an agent without one), 0 for
                 the single-step reward's standard deviation.
             action_repeat (int): simulator steps per agent step on brax /
-                playground envs (``episode_length`` then counts simulator
-                steps); stored on ``env_args``. gymnax envs and prebuilt
+                playground envs (episode_length then counts simulator
+                steps); stored on env_args. gymnax envs and prebuilt
                 envs support only 1.
             action_units (str): the units of a continuous action. "unit"
-                (the default): ``[-1, 1]``, clipped there and mapped
+                (the default): [-1, 1], clipped there and mapped
                 affinely onto the env's box. "env": the env's own, only
                 clipped to its box, as stable-baselines3 steps an
                 unsquashed Gaussian policy; for an on-policy agent without
-                squash or an expert. Stored on ``env_args``.
+                squash or an expert. Stored on env_args.
         """
 
         self.network_args = NetworkConfig(
@@ -765,8 +767,8 @@ class ActorCritic:
             weight_decay=weight_decay,
         )
 
-        #: ``make_train``'s keyword arguments proper to the agent, beyond the
-        #: ones every agent's takes (:meth:`train`); each agent fills it.
+        #: make_train's keyword arguments proper to the agent, beyond the
+        #: ones every agent's takes (train); each agent fills it.
         self.train_kwargs: dict[str, Any] = {}
         self._set_up_extensions(extensions)
 
@@ -790,7 +792,7 @@ class ActorCritic:
 
     def _check_env_unit_actions(self, action_units: str, squash: bool) -> None:
         """Refuse action_units other than ACTION_UNITS, and "env" where some
-        action stays in ``[-1, 1]``: a squashed policy's, a replay's stored
+        action stays in [-1, 1]: a squashed policy's, a replay's stored
         rows, an expert's, or where there is no box to act in."""
         if action_units not in ACTION_UNITS:
             raise ValueError(
@@ -963,9 +965,9 @@ class ActorCritic:
             )
 
     def _in_agent_units(self, expert: Any) -> Any:
-        """``expert`` read in agent units (:class:`ExpertInAgentUnits`),
+        """expert read in agent units (ExpertInAgentUnits),
         one wrapper per expert: an extension holding the agent's expert
-        keeps holding the same object (``reads_stored_expert_actions``)."""
+        keeps holding the same object (reads_stored_expert_actions)."""
         if expert is None:
             return None
         if id(expert) not in self._experts_in_agent_units:
@@ -978,7 +980,7 @@ class ActorCritic:
 
     def run_capabilities(self) -> frozenset[str]:
         """The capabilities of this run
-        (:func:`~ajax.extensions.capabilities.run_capabilities`)."""
+        (ajax.extensions.capabilities.run_capabilities)."""
         return run_capabilities(
             self.capabilities,
             continuous=self.env_args.continuous,
@@ -991,7 +993,7 @@ class ActorCritic:
 
     def _check_extension_phases(self) -> None:
         """Reject extensions this agent cannot run
-        (:func:`~ajax.extensions.base.check_extensions`); without extensions
+        (ajax.extensions.base.check_extensions); without extensions
         there is nothing to check."""
         if not self.extension_stack:
             return
@@ -1013,8 +1015,8 @@ class ActorCritic:
     def resume_iteration_offset(self, initial_state: BaseAgentState) -> int:
         """Absolute index of the first scan iteration when resuming.
 
-        ``train`` feeds it to the inner train function so a resumed run
-        sees absolute iteration indices (see ``build_resumable_train``).
+        train feeds it to the inner train function so a resumed run
+        sees absolute iteration indices (see build_resumable_train).
         The default 0 restarts the indices at every train call; APG's
         per-stage cadence relies on this. Agents whose schedules follow the
         absolute tick (OwnReplayAgent) return their tick counter, a
@@ -1024,7 +1026,7 @@ class ActorCritic:
         return 0
 
     def resume_offset_kwargs(self, initial_state: BaseAgentState) -> dict:
-        """:meth:`resume_iteration_offset` as the train function's keyword.
+        """resume_iteration_offset as the train function's keyword.
         Only passed when non-zero, so the default call is unchanged."""
         offset = int(self.resume_iteration_offset(initial_state))
         return {"iteration_offset": jnp.asarray(offset, jnp.int32)} if offset else {}
@@ -1076,9 +1078,9 @@ class ActorCritic:
         cls.sweepable = frozenset(declared.difference(refused))
 
     def sweepable_fields(self) -> frozenset[str]:
-        """The fields this agent's sweep may vary: :attr:`sweepable`, less
+        """The fields this agent's sweep may vary: the sweepable attribute, less
         those this configuration captures when built, and its extensions'
-        (``"MEW.speed"``, :func:`~ajax.agents.sweep.extension_fields`)."""
+        ("MEW.speed", ajax.agents.sweep.extension_fields)."""
         return self.sweepable.union(extension_fields(self.extension_stack.extensions))
 
     def member(self, values: Mapping[str, Any]) -> "ActorCritic":
@@ -1090,8 +1092,8 @@ class ActorCritic:
 
         The copy is not constructed again: a sweepable field is one no
         construction check reads, and a traced value could not be checked.
-        The fields are set with object.__setattr__ because a built agent's
-        fields are frozen; the run config still logs what trains, since
+        The fields are set with the base object's attribute setter because a built
+        agent's fields are frozen; the run config still logs what trains, since
         each member logs its own values."""
         member = copy.copy(self)
         extensions = self.extension_stack.extensions
@@ -1206,10 +1208,10 @@ class ActorCritic:
             )
 
     def use_precision(self, precision: Optional[str], devices: Any = None) -> str:
-        """Set this call's compute dtype from train's ``precision`` (None:
-        :attr:`default_precision`) on ``devices``, record it in the run
-        config, and return it: ``"float32"`` or ``"bfloat16"``
-        (:func:`ajax.precision.resolve_precision`)."""
+        """Set this call's compute dtype from train's precision (None:
+        default_precision) on devices, record it in the run
+        config, and return it: "float32" or "bfloat16"
+        (ajax.precision.resolve_precision)."""
         dtype = resolve_precision(
             self.default_precision if precision is None else precision, devices
         )
@@ -1230,9 +1232,9 @@ class ActorCritic:
         runs_at_once: Optional[int] = None,
     ) -> Optional[list]:
         """This call's devices: those given, else every CPU device of a CPU
-        run that JAX shows as several (:func:`cpu_devices_to_split`), else
+        run that JAX shows as several (cpu_devices_to_split), else
         None. Members that share JAX's one CPU device hear how to split them
-        (:func:`cpu_split_hint`), once per line that calls train. The run
+        (cpu_split_hint), once per line that calls train. The run
         config records how many devices train the members."""
         if devices is None:
             backend = jax.default_backend()
@@ -1263,8 +1265,8 @@ class ActorCritic:
         return devices
 
     def set_compute_dtype(self, dtype: str) -> None:
-        """Build the networks of the next call to compute in ``dtype``: the
-        shared networks read it from :attr:`network_args`; an agent with
+        """Build the networks of the next call to compute in dtype: the
+        shared networks read it from network_args; an agent with
         networks of its own overrides this."""
         network_args = getattr(self, "network_args", None)
         if network_args is not None:
@@ -1273,8 +1275,8 @@ class ActorCritic:
             )
 
     def get_make_train(self) -> Callable:
-        """:attr:`make_train` with the agent's own arguments
-        (:attr:`train_kwargs`) and its extensions; :meth:`train` passes the
+        """make_train with the agent's own arguments
+        (train_kwargs) and its extensions; train passes the
         rest."""
         return partial(
             self.make_train,
@@ -1306,7 +1308,7 @@ class ActorCritic:
         **kwargs,
     ) -> tuple[BaseAgentState, Any]:
         """
-        Train the agent, every seed at once (or ``runs_at_once`` at a time).
+        Train the agent, every seed at once (or runs_at_once at a time).
 
         Args:
             seed: One seed, or several: each trains a run of its own, all
@@ -1317,85 +1319,85 @@ class ActorCritic:
                 least one, and warns when it is not a whole number of them.
             num_episode_test (int): Number of episodes for evaluation during training.
             logging_config: the evaluation and logging
-                (``ajax.logging.LoggingConfig``): the policy is evaluated
-                every ``log_frequency`` steps on ``num_episode_test``
+                (ajax.logging.LoggingConfig): the policy is evaluated
+                every log_frequency steps on num_episode_test
                 episodes, each run logs to the config's backends, and
-                ``out`` holds the evaluations. Not given (``"default"``):
+                the returned out holds the evaluations. Not given ("default"):
                 about ten evaluations over the call, a printed line for
-                each, no backend. ``None``: no evaluation, no log and
+                each, no backend. None: no evaluation, no log and
                 nothing printed.
             on_ids_ready: Called once before training with the runs'
                 identifiers, one per member, in order (an empty list
-                without a ``logging_config``): the ids its backends file
+                without a logging_config): the ids its backends file
                 each run under.
-            initial_state: a state (or ``(state, out)``) ``train`` returned,
+            initial_state: a state (or (state, out)) train returned,
                 to resume from: the run continues from its timestep.
             total_timesteps: the whole run's horizon, which every schedule
                 (training fraction, extensions, exploration, the logging's
-                end) runs over; ``None``: this call's end, its start (0, or
-                the resumed timestep) plus ``n_timesteps``. Pass the same
+                end) runs over; None: this call's end, its start (0, or
+                the resumed timestep) plus n_timesteps. Pass the same
                 horizon to every call of a run split into calls of whole
                 iterations to follow the schedules of one call and end
                 where it ends.
             sweep: hyperparameter configurations trained with every seed,
-                all in this one program (``ajax.agents.sweep``): a dict of
+                all in this one program (ajax.agents.sweep): a dict of
                 value lists, whose grid is trained, or a list of
                 configurations, over the agent's sweepable fields
-                (:meth:`sweepable_fields`), its extensions' named
-                ``"<class>.<field>"`` (``{"MEW.speed": [1e-6, 1e-4]}``). A
+                (sweepable_fields), its extensions' named
+                "CLASS.FIELD" ({"MEW.speed": [1e-6, 1e-4]}). A
                 sweep resumes with the same seed and sweep.
-            devices: JAX devices (``jax.devices()``) to split the members
+            devices: JAX devices (jax.devices()) to split the members
                 over, each training a slice of them at the same time; the
                 results come back on the first. A member trains as it does
-                on one device, but for rounding. ``None``: the default
+                on one device, but for rounding. None: the default
                 device trains them all, except on a CPU that JAX shows as
-                several devices (``JAX_NUM_CPU_DEVICES``, set before JAX
+                several devices (JAX_NUM_CPU_DEVICES, set before JAX
                 starts): several members then split over all of them, but
-                for a Gymnasium environment, an ``evaluation_device`` or
-                ``runs_at_once``.
+                for a Gymnasium environment, an evaluation_device or
+                runs_at_once.
                 The run config records how many devices trained
-                (``devices``).
-            precision: what the networks compute in (``ajax.precision``):
-                ``"float32"``; ``"bfloat16"``, mixed precision (parameters,
+                (devices).
+            precision: what the networks compute in (ajax.precision):
+                "float32"; "bfloat16", mixed precision (parameters,
                 optimiser, heads, losses and targets stay float32); or
-                ``"auto"``, bfloat16 where every device has bfloat16 units
+                "auto", bfloat16 where every device has bfloat16 units
                 (NVIDIA compute capability 8.0 or more, TPU), else float32.
-                ``None``: the agent's original code's precision
-                (:attr:`default_precision`). The run config records the
+                None: the agent's original code's precision
+                (default_precision). The run config records the
                 result; a run may resume in another precision.
             runs_at_once: the runs (the members) train in consecutive
                 groups of this many, one group after another, each as it
                 would with all of them at once, but for rounding: on a GPU,
-                a group can fit a cache that all the runs overflow. ``None``:
-                every run at once. Takes no ``devices``.
+                a group can fit a cache that all the runs overflow. None:
+                every run at once. Takes no devices option.
             unroll_ticks: for an agent updating every few steps (DQN's
-                ``train_frequency``), the steps between two updates are
+                train_frequency), the steps between two updates are
                 compiled one after another instead of as a loop: on a GPU
                 they then run in one CUDA graph, faster per step but longer
                 to compile (measurements in the performance guide). For long
                 runs on a GPU; nothing changes on a CPU or on other agents.
             checkpoint_path: a file the run saves itself to, over the one
-                file, every ``checkpoint_every`` seconds of training and on
+                file, every checkpoint_every seconds of training and on
                 SIGINT or SIGTERM (Ctrl-C, a job stopped, a reboot), each at
-                the end of a piece of ticks (``ajax.interrupt``). After a
+                the end of a piece of ticks (ajax.interrupt). After a
                 save that came due training goes on; after a signal it
-                raises ``ajax.interrupt.TrainingInterrupted``. The same call
+                raises ajax.interrupt.TrainingInterrupted. The same call
                 made again resumes from the file, returns what the call
                 would have returned uninterrupted (but for float32
                 rounding) and removes the file. A second signal stops at
-                once, saving nothing. Takes no ``runs_at_once``,
-                ``devices`` or Gymnasium environment
+                once, saving nothing. Takes no runs_at_once,
+                devices or Gymnasium environment
                 (docs/guide/checkpoints.md).
             checkpoint_every: seconds of training between two saves to
-                ``checkpoint_path`` (15 minutes).
+                checkpoint_path (15 minutes).
 
-        Returns ``(state, out)``, each leaf with a leading axis over the
+        Returns (state, out), each leaf with a leading axis over the
         members: the seeds, or the sweep's configurations, each over the
-        seeds, as :attr:`members` lists them. On the
-        shared loop (``ajax.agents.loop``) ``out`` is ``None`` with
-        ``logging_config=None``, else the evaluations
-        (``ajax.logging.progress.Evaluations``: the dict of every logged
-        name, with ``returns`` and ``timesteps``).
+        seeds, as the members attribute lists them. On the
+        shared loop (ajax.agents.loop) out is None with
+        logging_config=None, else the evaluations
+        (ajax.logging.progress.Evaluations: the dict of every logged
+        name, with returns and timesteps).
         """
         if checkpoint_path is not None:
             options = dict(locals())
@@ -1572,9 +1574,10 @@ class ActorCritic:
     def _train_with_checkpoint(
         self, path: str, every: float, options: dict, kwargs: dict
     ) -> tuple[Any, Any]:
-        """train(**options, **kwargs) through the file at path (train's
-        checkpoint_path): resumed from it when it is there, saved to it
-        every ``every`` seconds and on a signal."""
+        """train called with the same options and keyword arguments, through
+        the file at path (train's checkpoint_path): resumed from it when it
+        is there, saved to it every N seconds (the argument every) and on a
+        signal."""
         if options["runs_at_once"] is not None or options["devices"] is not None:
             raise ValueError(
                 "checkpoint_path stops every member at one tick: it takes no"
@@ -1676,7 +1679,7 @@ class ActorCritic:
                 " for a run without evaluations."
             )
 
-        # ``agent.train()`` returns ``(state, out)``: accept either form.
+        # agent.train() returns (state, out): accept either form.
         if isinstance(initial_state, tuple) and len(initial_state) == 2:
             initial_state = initial_state[0]
         return initial_state
@@ -1791,7 +1794,7 @@ class ActorCritic:
         call_options: Mapping[str, Any],
         train_options: Mapping[str, Any],
     ) -> Callable:
-        """run(key, index, values, seed, **options), one member's training:
+        """run(key, index, values, seed, then the options), one member's training:
         its train function takes the call's options and train's own. An env
         varying with the seed (takes_seed) trains each member on its own
         (with_seed)."""
@@ -1834,7 +1837,7 @@ class ActorCritic:
         return run
 
     def _check_train_options(self, options: Mapping[str, Any]) -> None:
-        """Refuse a keyword neither ``train`` nor this agent's train function
+        """Refuse a keyword neither train nor this agent's train function
         takes, before anything is built: left to the train function, the
         error comes after the logging has started and names an internal."""
         takes = inspect.signature(self.get_make_train()).parameters
@@ -1851,8 +1854,8 @@ class ActorCritic:
                 raise TypeError(unknown_argument(owner, name, own))
 
     def by_configuration(self, values: Any) -> list[tuple[dict, np.ndarray]]:
-        """The last train call's ``values``, a row per member (such as
-        ``evaluations.returns``), as ``(configuration, rows)`` pairs in the
+        """The last train call's values, a row per member (such as
+        evaluations.returns), as (configuration, rows) pairs in the
         sweep's order, each configuration's rows one per seed."""
         return by_configuration(self.members, values)
 
@@ -1874,9 +1877,9 @@ class ActorCritic:
 
     @named_arguments
     def save(self, state: BaseAgentState, path: str) -> None:
-        """Write ``state`` and this agent's class and plain constructor
-        arguments to ``path``, for :meth:`load` to build both again
-        (``ajax.checkpoint``)."""
+        """Write state and this agent's class and plain constructor
+        arguments to path, for the load method to build both again
+        (ajax.checkpoint)."""
         from ajax.checkpoint import save_checkpoint  # it imports the agents' modules
 
         save_checkpoint(state, path, agent=self)
@@ -1885,11 +1888,11 @@ class ActorCritic:
     def load(
         cls, path: str, train_options: Optional[dict] = None, **arguments: Any
     ) -> tuple["ActorCritic", BaseAgentState]:
-        """``(agent, state)`` from a file :meth:`save` wrote for an agent of
-        this class. ``arguments``: the constructor arguments the file could
+        """(agent, state) from a file the save method wrote for an agent of
+        this class. arguments: the constructor arguments the file could
         not store (objects: a prebuilt environment, extensions, an expert
         policy), passed again, and any to replace
-        (:func:`ajax.checkpoint.load`). train_options: train's options that
+        (ajax.checkpoint.load). train_options: train's options that
         shape the state or the update rule (APG's total_timesteps), passed
         to the 0-step train the restore runs (load_checkpoint)."""
         from ajax.checkpoint import load
@@ -1909,16 +1912,16 @@ class ActorCritic:
     ) -> tuple[BaseAgentState, Any]:
         """Train on a transition dataset alone, with no environment step.
 
-        ``n_updates`` of the agent's own update on a replay holding
-        ``dataset``'s rows (:meth:`ajax.agents.loop.TrainLoop.offline`),
-        evaluating every ``logging_config.log_frequency`` updates. Returns
-        ``(state, out)`` as :meth:`train` does, with the state's timestep
-        and evaluation count back at 0, so that ``train(initial_state=state,
-        ...)`` fine-tunes online from it, its replay keeping the dataset's
-        rows (with ``learning_starts=0``, from the first step). ``precision``
-        is :meth:`train`'s.
+        n_updates of the agent's own update on a replay holding
+        dataset's rows (ajax.agents.loop.TrainLoop.offline),
+        evaluating every logging_config.log_frequency updates. Returns
+        (state, out) as train does, with the state's timestep
+        and evaluation count back at 0, so that train(initial_state=state,
+        ...) fine-tunes online from it, its replay keeping the dataset's
+        rows (with learning_starts=0, from the first step). precision
+        is train's.
 
-        Raises ``ValueError`` on an agent without a transition replay.
+        Raises ValueError on an agent without a transition replay.
         """
         takes = inspect.signature(self.make_train).parameters
         if "offline_data" not in takes:

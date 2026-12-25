@@ -1,8 +1,8 @@
 """Per-task presets: the settings an agent's reference code tunes for one
 task, kept apart from the agent's defaults, which are its reference's general
-config. An agent's module keeps them in a ``PRESETS`` table, task name to
-:class:`Preset`, and ``Agent.preset(name, env_id, **overrides)``
-(:meth:`ajax.agents.families.DeclaredAgent.preset`) builds the agent from
+config. An agent's module keeps them in a PRESETS table, task name to
+Preset, and the preset method of the agent class
+(ajax.agents.families.DeclaredAgent.preset) builds the agent from
 one.
 
 A task goes by the name its reference gives it ("Hopper", "AntMaze",

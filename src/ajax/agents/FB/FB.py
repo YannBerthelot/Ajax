@@ -85,9 +85,9 @@ class FB(GradientClipping, ReplayAgent):
     equations). The defaults are the ICLR 2023 paper's (its Table 1) and
     its code's on DeepMind Control (sources in docs/algorithms/fb.md).
 
-    A trained state's networks are read with :meth:`backward`,
-    :meth:`forward` and :meth:`task_actions`, and a reward given at states with
-    :meth:`reward_vector` (its z_r, for values) and :meth:`infer_task` (its
+    A trained state's networks are read with backward,
+    forward and task_actions, and a reward given at states with
+    reward_vector (its z_r, for values) and infer_task (its
     policy's z).
 
     Args:
@@ -387,7 +387,7 @@ class FB(GradientClipping, ReplayAgent):
         (forward_prior_scale), at observations [N, obs_dim], actions
         [N, action_dim] (the policy's scale, in [-1, 1]) and task vectors
         tasks [N, d]. F(s, a, z)^T z_r is pi_z's value for the reward of
-        z_r (:meth:`reward_vector`), counted from the next state on; the
+        z_r (reward_vector), counted from the next state on; the
         agent's own estimate is the members' minimum (their mean unless
         ensemble_target is "min")."""
         fb = agent_state.critic_state
@@ -423,7 +423,7 @@ class FB(GradientClipping, ReplayAgent):
         rewards: jax.Array,
     ) -> jax.Array:
         """The task vector [d] whose policy pi(s, z) is the reward's:
-        :meth:`reward_vector` on the sphere of radius sqrt(d)
+        reward_vector on the sphere of radius sqrt(d)
         (ajax.zero_shot.infer_task_from_measure)."""
         return infer_task_from_measure(
             self.backward(agent_state, observations), rewards

@@ -1,28 +1,28 @@
 """Deterministic controller network for analytic policy gradient agents.
 
-``Controller`` maps an observation to an action deterministically:
+Controller maps an observation to an action deterministically:
 
-    encoder (optional MLP) -> memory (optional, any ``MemoryConfig`` kind)
+    encoder (optional MLP) -> memory (optional, any MemoryConfig kind)
     -> LayerNorm -> Dense(action_dim) -> PID head (optional) -> tanh (optional)
 
 The LayerNorm is the memory's own when it ends with one (transformer,
 mamba): Busetto et al.'s code (buswayne/in-context-controller,
-``transformer_onestep.py``) runs its blocks, their final LayerNorm, then
+transformer_onestep.py) runs its blocks, their final LayerNorm, then
 the output layer, with no second norm.
 
-With ``memory=MemoryConfig(kind="transformer", ...)`` and ``pid`` set this
+With memory=MemoryConfig(kind="transformer", ...) and pid set this
 is the *contextual controller* of Busetto et al. 2024 (arXiv:2411.06482,
 Fig. 1): a decoder-only transformer over the history of observations
-closed by a learnable PID layer. With ``memory=None`` and ``pid=None`` it
+closed by a learnable PID layer. With memory=None and pid=None it
 is a plain MLP controller.
 
-The network follows the recurrent-actor contract used by ``get_pi`` /
-``evaluate``: when it carries state (memory and/or PID) it is called with
-time-major ``(T, B, obs)`` inputs plus ``hidden_state`` / ``done`` and
-returns ``(distribution, new_hidden_state)``; otherwise ``(B, obs)`` in,
-distribution out. The distribution is ``distrax.Deterministic`` so
-``mean()``/``mode()``/``sample()`` all return the control action and
-``entropy()`` is zero.
+The network follows the recurrent-actor contract used by get_pi /
+evaluate: when it carries state (memory and/or PID) it is called with
+time-major (T, B, obs) inputs plus hidden_state / done and
+returns (distribution, new_hidden_state); otherwise (B, obs) in,
+distribution out. The distribution is distrax.Deterministic so
+mean()/mode()/sample() all return the control action and
+entropy() is zero.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from ajax.types import ActivationFunction
 @dataclass(frozen=True)
 class PIDHeadConfig:
     """Hyper-parameters of the controller's PID output layer (the fields of
-    :class:`~ajax.modules.pid_head.PIDOutputHead` but its width)."""
+    ajax.modules.pid_head.PIDOutputHead but its width)."""
 
     use_p: bool = True
     use_i: bool = True
@@ -64,9 +64,9 @@ ControllerCarry = Tuple[Any, Any]  # (memory carry | None, pid carry | None)
 
 
 class Controller(nn.Module):
-    """The controller of the module docstring. With ``cache_keys_values``, a
+    """The controller of the module docstring. With cache_keys_values, a
     transformer memory caches each layer's keys and values instead of its
-    inputs (``MemoryCell``): the same outputs and gradients, to rounding,
+    inputs (MemoryCell): the same outputs and gradients, to rounding,
     for a carry that starts fresh under the parameters that read it, as
     APG's rollouts and acting do; other memory kinds ignore it."""
 
@@ -159,17 +159,17 @@ def controller_params_with_final_norm(
     """A Controller's parameters saved before its transformer or mamba
     memory ended with a final LayerNorm, mapped onto the network built now.
 
-    The Controller then applied its own LayerNorm (``norm``) to the memory's
+    The Controller then applied its own LayerNorm (norm) to the memory's
     output, before the output layer; it now leaves that to the core's final
-    LayerNorm (``ln_f``). Both are the same LayerNorm at the same place, so
-    moving ``norm`` to ``memory_cell/core/ln_f`` keeps the outputs identical.
-    ``params`` is the variables dict as saved (``{"params": ...}``),
-    ``memory`` the new network's config. Only the parameters map: an
+    LayerNorm (ln_f). Both are the same LayerNorm at the same place, so
+    moving norm to memory_cell/core/ln_f keeps the outputs identical.
+    params is the variables dict as saved ({"params": ...}),
+    memory the new network's config. Only the parameters map: an
     optimizer state saved with them keeps the old tree, so a resumed
     training state must restart its optimizer.
 
     Expand-then-contract (CLAUDE.md, refactoring rule 10): goes with
-    ``MemoryConfig.final_norm``.
+    MemoryConfig.final_norm.
     """
     if not memory.ends_normalised:
         raise ValueError(

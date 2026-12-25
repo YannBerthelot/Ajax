@@ -38,7 +38,7 @@ them; without PreviousAction, the replay appends the action). The action a
 loss asks about (the taken one, or one the policy samples) enters after the
 memory, at a head between the memory and the output layer, so asking about
 another action never changes the memory (Critic.query_dim), as in Ni et al.
-(2022)'s recurrent critic (twni2016/pomdp-baselines at e7c19c3,
+(2022)'s recurrent critic (twni2016/pomdp-baselines,
 policies/models/recurrent_critic.py:129-139 and 165-186).
 """
 
@@ -81,7 +81,7 @@ from ajax.user_warnings import renamed_names
 
 # ----------------------------------------------------------------------------
 # Ni et al. (2022)'s recurrent networks, which the off-policy agents with
-# memory build (twni2016/pomdp-baselines @e7c19c3; its MuJoCo POMDP configs,
+# memory build (twni2016/pomdp-baselines; its MuJoCo POMDP configs,
 # configs/pomdp/{ant,cheetah,hopper,walker}_blt/{p,v}/rnn.yml, agree on
 # every setting below). SAC and TD3 are Ni et al.'s own; REDQ, ASAC, TQC and
 # RVI-SAC have no recurrent reference and take theirs by analogy.

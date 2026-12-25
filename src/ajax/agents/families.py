@@ -507,7 +507,7 @@ class ImageObservations:
         cnn_extra_obs_dim: The features after the image, read beside the
             encoder's output.
         cnn_spec: The encoder's layers (CNNSpec); None: the network the
-            environment declares for the agent (its ``reference_networks``,
+            environment declares for the agent (its reference_networks,
             as octax's games do), else the agent's own default.
     """
 
@@ -526,12 +526,12 @@ class NetworkHeads:
 
     Args:
         head_architecture: Those layers, written as an architecture is
-            (``("256", "relu")``); ``()`` reads the trunk's features
+            (("256", "relu")); () reads the trunk's features
             linearly. None: the network the environment declares for the
-            agent (``reference_networks``), else the agent's reference.
+            agent (reference_networks), else the agent's reference.
         head_kernel_init: Their kernel initializer, named as the other
-            ``*_kernel_init`` are. None: as head_architecture's default,
-            else the encoder's.
+            kernel initializer settings (the arguments ending in kernel_init)
+            are. None: as head_architecture's default, else the encoder's.
     """
 
     head_architecture: Optional[tuple[str, ...]] = None
@@ -559,9 +559,9 @@ class EncoderSharing:
     def reference_share_encoder(self) -> bool:
         """Whether the agent's reference code gives the actor and the critic
         one encoder, for the networks this agent builds. The model-free
-        references keep them apart (sfujim/TD3@34770cc TD3.py:81, :85;
-        xtma/rlpyt@e28bb20 models/pg/mujoco_ff_model.py:34-55; Ni et al.
-        2022's recurrent ones, twni2016/pomdp-baselines@e7c19c3
+        references keep them apart (sfujim/TD3 TD3.py:81, :85;
+        xtma/rlpyt models/pg/mujoco_ff_model.py:34-55; Ni et al.
+        2022's recurrent ones, twni2016/pomdp-baselines
         policies/learner.py:213); an agent whose reference shares overrides
         this, citing it."""
         return False
@@ -677,7 +677,7 @@ class PolicyUpdateStart:
 
 
 def _agents_acting_in(action_space: str) -> list[str]:
-    """The names of Ajax's agents acting in ``action_space``."""
+    """The names of Ajax's agents acting in action_space."""
     import ajax  # ajax imports this module: resolved at call time
 
     agents = [getattr(ajax, name) for name in ajax.__all__]
@@ -712,7 +712,7 @@ _Acting = TypeVar("_Acting", bound=Callable[..., Any])
 
 
 def acts_with_its_own_state(method: _Acting) -> _Acting:
-    """``method`` saying so when the state it is given was trained by another
+    """method saying so when the state it is given was trained by another
     agent or on another environment: its networks then meet inputs of
     another shape, which flax reports as a parameter of the wrong shape
     without naming the state."""
@@ -907,7 +907,7 @@ class DeclaredAgent(ActorCritic):
 
     def _use_the_reference_networks(self) -> None:
         """The network the environment declares for this agent (its
-        ``reference_networks``, ReferenceNetworks.for_agent; octax's games:
+        reference_networks, ReferenceNetworks.for_agent; octax's games:
         their authors' networks; MinAtar's: MinAtar's) over the agent's own
         reference, field by field, and the caller's cnn_spec, head_architecture and
         head_kernel_init over both. Read after the environment is built,
@@ -978,8 +978,8 @@ class DeclaredAgent(ActorCritic):
     @classmethod
     def preset(cls, name: str, env_id: Union[str, EnvType], **overrides: Any) -> Self:
         """The agent with the settings its reference tunes for the task
-        ``name``, from its module's PRESETS table (ajax.agents.presets), the
-        ``overrides`` given winning over them. Its run config records the
+        name, from its module's PRESETS table (ajax.agents.presets), the
+        overrides given winning over them. Its run config records the
         name under "preset"."""
         table = presets_of(cls)
         if name not in table:
@@ -1111,10 +1111,10 @@ class DeclaredAgent(ActorCritic):
     def evaluate(
         self, agent_state: Any, episodes: int = 10, seed: int = 0
     ) -> jax.Array:
-        """The return of ``episodes`` fresh episodes of each member's trained
-        policy: a row per member of agent_state (train's state, or its
+        """The returns of fresh episodes (their number is episodes) of each
+        member's trained policy: a row per member of agent_state (train's state, or its
         (state, out)), a column per episode. The policy acts as
-        agent.policy does, exactly as the agent's evaluation acts; ``seed``
+        agent.policy does, exactly as the agent's evaluation acts; the argument seed
         draws the episodes' starts. On a Gymnasium environment the episodes
         step in Python, a member after another. Its mean over a row is that
         member's score::
@@ -1153,17 +1153,17 @@ class DeclaredAgent(ActorCritic):
         draw: Optional[Callable[[Any], Any]] = None,
     ) -> str:
         """Saves one fresh episode of seed seed_index's trained policy as an
-        animation at ``path``, and returns the path. The policy acts as in
-        agent.evaluate; ``seed`` draws the episode's start, and
-        ``max_steps`` cuts a long episode short. The file is a ``.gif``, or
-        an ``.html`` page on Brax (ajax.render.animation_suffix)::
+        animation at path, and returns the path. The policy acts as in
+        agent.evaluate; the argument seed draws the episode's start, and
+        max_steps cuts a long episode short. The file is a .gif, or
+        an .html page on Brax (ajax.render.animation_suffix)::
 
             state, _ = agent.train(seed=0, n_timesteps=50_000)
             agent.render(state, "cartpole.gif")
 
-        ``draw`` draws an environment Ajax has no drawing for, such as one
+        The argument draw draws an environment Ajax has no drawing for, such as one
         of your own: a function from one environment state (its own
-        fields, without a leading axis) to a ``(height, width, 3)``
+        fields, without a leading axis) to a (height, width, 3)
         picture, 8-bit or floats in [0, 1]. Given, it is what draws."""
         path = str(path)
         suffix = animation_suffix(self.env_args.env, draw)
@@ -1473,11 +1473,11 @@ class ReplayAgent(
             (restore_into's replay_rounding_change converts it).
         replay_obs_float16: The same exploratory option, storing float
             observations as float16: the same memory, with a step relative
-            to the value (2**-11 of it) instead of a fixed one, so it keeps
+            to the value (2^-11 of it) instead of a fixed one, so it keeps
             observations int16 cannot hold at a useful step (Humanoid's
             contact forces, in the thousands). Not with replay_obs_decimals.
         replay_obs_clip: The bound observations are clamped to before
-            they are stored in 16 bits (clip * 10**decimals within int16);
+            they are stored in 16 bits (clip * 10^decimals within int16);
             None: 127 when rounding, float16's largest (65504) as float16.
             The train call warns, by dimension, when it clamped any.
     """

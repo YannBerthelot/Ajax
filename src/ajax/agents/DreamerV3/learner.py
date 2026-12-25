@@ -81,8 +81,6 @@ from ajax.normalizers import ReturnNormalizer
 from ajax.state import LoadedTrainState
 from ajax.types import Replaceable
 
-sg = jax.lax.stop_gradient
-
 #: The actor-critic terms, after the world model's :data:`LOSS_TERMS`: the
 #: reference's ``actor``, ``critic`` and ``replay_critic``.
 ACTOR_CRITIC_TERMS = ("actor", "critic", "repval")
@@ -299,8 +297,10 @@ def compute_loss(
         raise ValueError("the critic state has no slow critic (target_params)")
 
     # Replay rollout (agent.py:229-249).
-    wm = world_model_loss(model, params.world_model, batch, noise.posterior)
-    post = wm.posterior
+    world_model_output = world_model_loss(
+        model, params.world_model, batch, noise.posterior
+    )
+    post = world_model_output.posterior
     b, t = batch.reward.shape[0], batch.reward.shape[1] - 1
     reward = batch.reward[:, 1:]
     is_terminal, is_last = batch.is_terminal[:, 1:], batch.is_last[:, 1:]
@@ -312,7 +312,7 @@ def compute_loss(
     start = RSSMState(flat(post.deter), flat(post.stoch))
     start_feat = features(start.deter, start.stoch)
     start_action = actor(start_feat).sample(noise.action[:, 0])
-    traj = imagine(
+    trajectory = imagine(
         RSSM(config),
         params.world_model["rssm"],
         actor,
@@ -321,22 +321,26 @@ def compute_loss(
         noise.prior,
         noise.action[:, 1:],
     )
-    feat = jnp.concatenate([start_feat[:, None], features(traj.deter, traj.stoch)], 1)
-    action = sg(jnp.concatenate([start_action[:, None], traj.action], 1))
+    trajectory_features = jnp.concatenate(
+        [start_feat[:, None], features(trajectory.deter, trajectory.stoch)], 1
+    )
+    action = jax.lax.stop_gradient(
+        jnp.concatenate([start_action[:, None], trajectory.action], 1)
+    )
 
     # Annotate (agent.py:284-299).
-    inp = sg(feat)
-    imag_reward, imag_cont = heads(inp)
+    detached_features = jax.lax.stop_gradient(trajectory_features)
+    imag_reward, imag_cont = heads(detached_features)
     imag_reward = jnp.concatenate([flat(reward)[:, None], imag_reward[:, 1:]], 1)
     start_cont = flat(1 - is_terminal.astype(jnp.float32))
     imag_cont = jnp.concatenate([start_cont[:, None], imag_cont[:, 1:]], 1)
-    policy = actor(inp)
-    imag = imagination_loss(
+    policy = actor(detached_features)
+    imagination = imagination_loss(
         config,
         policy,
         action,
-        critic(params.critic, inp),
-        twohot.decode(critic(slow_params, inp)),
+        critic(params.critic, detached_features),
+        twohot.decode(critic(slow_params, detached_features)),
         imag_reward,
         imag_cont,
         state.retnorm,
@@ -348,24 +352,29 @@ def compute_loss(
         config,
         critic(params.critic, rep_feat),
         twohot.decode(critic(slow_params, rep_feat)),
-        imag.ret[:, 0].reshape(b, t),
+        imagination.ret[:, 0].reshape(b, t),
         reward,
         is_terminal,
         is_last,
     )
 
     # Combine (agent.py:392-394): scale each term, mean, sum over terms.
-    losses = {**wm.losses, "actor": imag.actor, "critic": imag.critic, "repval": repval}
+    losses = {
+        **world_model_output.losses,
+        "actor": imagination.actor,
+        "critic": imagination.critic,
+        "repval": repval,
+    }
     scales = config.loss_scales
     total = jnp.stack([jnp.mean(losses[k] * scales[k]) for k in ALL_TERMS]).sum()
 
     aux = LossAux(
         losses=losses,
-        entries=wm.entries,
-        imagination=imag,
+        entries=world_model_output.entries,
+        imagination=imagination,
         reward=imag_reward,
         action=action,
-        prior_stoch=traj.stoch,
+        prior_stoch=trajectory.stoch,
         replay_ret=replay_ret,
         metrics={},
     )
@@ -374,9 +383,9 @@ def compute_loss(
         aux,
         policy,
         reward,
-        wm.posterior.logits,
-        wm.prior_logits,
-        wm.tokens,
+        world_model_output.posterior.logits,
+        world_model_output.prior_logits,
+        world_model_output.tokens,
     )
     return total, aux._replace(metrics=metrics)
 
@@ -413,16 +422,18 @@ def _loss_metrics(
     the random ``*/dist`` subsamples and the ``rewstats`` / ``constats``
     diagnostics.
     """
-    imag = aux.imagination
+    imagination = aux.imagination
     metrics = {f"{k}_loss": jnp.mean(v) for k, v in aux.losses.items()}
     metrics.update({f"{k}_loss_std": jnp.std(v) for k, v in aux.losses.items()})
-    ret, value = imag.ret, imag.value
-    metrics.update(_stats(imag.adv, "adv"))
+    ret, value = imagination.ret, imagination.value
+    metrics.update(_stats(imagination.adv, "adv"))
     metrics.update(_stats(aux.reward, "rew"))
-    metrics.update(_stats(imag.weight, "weight"))
+    metrics.update(_stats(imagination.weight, "weight"))
     metrics.update(_stats(value, "val"))
     metrics.update(_stats(ret, "ret"))
-    metrics.update(_stats((ret - imag.retnorm.lo) / imag.scale, "ret_normed"))
+    metrics.update(
+        _stats((ret - imagination.retnorm.lo) / imagination.scale, "ret_normed")
+    )
     metrics.update(_stats(aux.replay_ret, "replay_ret"))
     metrics["td_error"] = jnp.abs(ret - value[:, :-1]).mean()
     metrics["ret_rate"] = (jnp.abs(ret) > 1.0).mean()
@@ -434,8 +445,8 @@ def _loss_metrics(
         assert isinstance(policy, BoundedNormal)
         lo, hi = BoundedNormal.entropy_range(action_dim, config.minstd, config.maxstd)
         metrics.update(_stats(aux.action, "act/action"))
-    metrics.update(_stats((imag.entropy - lo) / (hi - lo), "rand/action"))
-    metrics.update(_stats(imag.entropy, "ent/action"))
+    metrics.update(_stats((imagination.entropy - lo) / (hi - lo), "rand/action"))
+    metrics.update(_stats(imagination.entropy, "ent/action"))
     for name, logits in (("prior_ent", prior_logits), ("post_ent", post_logits)):
         entropy = OneHot.from_logits(logits, config.unimix).entropy()
         metrics.update(_stats(entropy, name))

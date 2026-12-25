@@ -1,6 +1,6 @@
 """What a layer's activations on a fixed set of states say about it.
 
-Pure functions of ``(n_states, n_units)`` arrays, compiled inside the
+Pure functions of (n_states, n_units) arrays, compiled inside the
 training loop at each probe.
 """
 
@@ -16,7 +16,7 @@ DEAD_UNIT_SPREAD = 1e-6
 
 
 def effective_rank(activations: jax.Array) -> jax.Array:
-    """``exp(H(p))``, with ``p`` the singular values normalised to sum to 1
+    """exp(H(p)), with p the singular values normalised to sum to 1
     (Roy & Vetterli, EUSIPCO 2007): k for k equal singular values, between 1
     and k when some dominate, 0 for a layer that is zero on every state."""
     singular_values = jnp.linalg.svd(activations, compute_uv=False)

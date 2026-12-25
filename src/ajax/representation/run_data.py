@@ -11,7 +11,7 @@ import numpy as np
 #: A probe's file in a run directory: the seed's index, then the probe's.
 PROBE_FILE = "seed{seed:03d}_probe{probe:05d}.npz"
 PROBE_FILE_PATTERN = re.compile(r"seed(\d+)_probe(\d+)\.npz")
-#: What :func:`save_evaluations` writes.
+#: What save_evaluations writes.
 EVALUATIONS_FILE = "evaluations.npz"
 
 
@@ -49,8 +49,8 @@ def load_steps(directory: str | os.PathLike, seed: int = 0) -> np.ndarray:
 def load_layer(
     directory: str | os.PathLike, layer: str, seed: int = 0, member: int = 0
 ) -> np.ndarray:
-    """One layer through training, ``(n_probes, n_states, n_units)``:
-    ``member``'s, on an ensemble."""
+    """One layer through training, (n_probes, n_states, n_units):
+    member's, on an ensemble."""
     probes = []
     for path in probe_paths(directory)[seed]:
         with np.load(path) as probe:
@@ -60,8 +60,8 @@ def load_layer(
 
 
 def load_values(directory: str | os.PathLike, seed: int = 0) -> np.ndarray | None:
-    """The critic's value of each state at each probe, ``(n_probes,
-    n_states)``; ``None`` for an agent without a critic ensemble."""
+    """The critic's value of each state at each probe, (n_probes,
+    n_states); None for an agent without a critic ensemble."""
     probes = []
     for path in probe_paths(directory)[seed]:
         with np.load(path) as probe:
@@ -73,7 +73,7 @@ def load_values(directory: str | os.PathLike, seed: int = 0) -> np.ndarray | Non
 
 def load_replay_observations(directory: str | os.PathLike, seed: int = 0) -> np.ndarray:
     """The training batches' observations at the probes that kept them,
-    ``(n_probes, replay_states, n_columns)``."""
+    (n_probes, replay_states, n_columns)."""
     probes = []
     for path in probe_paths(directory)[seed]:
         with np.load(path) as probe:
@@ -86,7 +86,7 @@ def load_parameters(
     directory: str | os.PathLike, network: str, seed: int = 0
 ) -> np.ndarray:
     """A network's parameters through training, flattened,
-    ``(n_probes, n_parameters)``."""
+    (n_probes, n_parameters)."""
     prefix = f"parameters/{network}/"
     rows = []
     for path in probe_paths(directory)[seed]:
@@ -97,7 +97,7 @@ def load_parameters(
 
 
 def load_metrics(directory: str | os.PathLike) -> dict[str, np.ndarray]:
-    """Every metric through training, ``(n_seeds, n_probes)``, by the name
+    """Every metric through training, (n_seeds, n_probes), by the name
     the logger shows it under."""
     columns: dict[str, list] = {}
     for paths in probe_paths(directory).values():
@@ -114,7 +114,7 @@ def load_metrics(directory: str | os.PathLike) -> dict[str, np.ndarray]:
 
 
 def save_evaluations(directory: str | os.PathLike, evaluations: dict) -> None:
-    """Keeps ``train``'s evaluations with the probes, so that an analysis can
+    """Keeps train's evaluations with the probes, so that an analysis can
     set the metrics against the returns."""
     arrays = {name: np.asarray(values) for name, values in evaluations.items()}
     with open(Path(directory) / EVALUATIONS_FILE, "wb") as file:
@@ -122,7 +122,7 @@ def save_evaluations(directory: str | os.PathLike, evaluations: dict) -> None:
 
 
 def load_evaluations(directory: str | os.PathLike) -> dict[str, np.ndarray] | None:
-    """What :func:`save_evaluations` kept; ``None`` when it was not called."""
+    """What save_evaluations kept; None when it was not called."""
     path = Path(directory) / EVALUATIONS_FILE
     if not path.exists():
         return None

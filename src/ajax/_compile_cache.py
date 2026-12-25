@@ -6,14 +6,15 @@ persistent cache directory lets later launches with identical shapes and
 code load the compiled executable instead of compiling it again.
 
 Behaviour:
-  * Root directory: ``~/.cache/ajax/jax_compile_cache``, overridden by
-    ``AJAX_JAX_COMPILE_CACHE_DIR``.
-  * Entries live in ``<root>/<fingerprint hash>``. The fingerprint is the
+  * Root directory: ~/.cache/ajax/jax_compile_cache, overridden by
+    AJAX_JAX_COMPILE_CACHE_DIR.
+  * Entries live in a subdirectory of the root named by the fingerprint
+    hash. The fingerprint is the
     CPU model (plus the CPU feature flags on Linux), the machine
     architecture, and the Python, JAX and jaxlib versions.
-  * ``AJAX_NO_COMPILE_CACHE=1`` disables the cache and leaves the disk
+  * AJAX_NO_COMPILE_CACHE=1 disables the cache and leaves the disk
     untouched.
-  * Nothing bounds its size on import. :func:`prune` trims a root to a
+  * Nothing bounds its size on import. prune trims a root to a
     size, least recently used entries first (CI runs it once per job).
 
 Why a fingerprint: JAX's cache key covers the HLO, the JAX/jaxlib
@@ -32,7 +33,7 @@ one subdirectory per fingerprint, never deleted, lets each environment
 keep its own warm cache.
 
 JAX 0.10 never writes a program that contains a host callback to this
-cache, so on 0.10 a run that logs through ``jax.debug.callback``
+cache, so on 0.10 a run that logs through jax.debug.callback
 recompiles on every launch. JAX 0.11 caches such programs like any other.
 """
 
@@ -47,8 +48,8 @@ _TRUTHY = ("1", "true", "yes")
 
 
 def _read_cpuinfo(lines: Iterable[str]) -> tuple[str, str]:
-    """The first model name in /proc/cpuinfo's ``lines`` and a hash of the
-    first feature list (``flags`` on x86, ``Features`` on ARM)."""
+    """The first model name in /proc/cpuinfo's lines and a hash of the
+    first feature list (flags on x86, Features on ARM)."""
     model, flags = "", ""
     for line in lines:
         key, _, value = line.partition(":")
@@ -65,7 +66,7 @@ def _read_cpuinfo(lines: Iterable[str]) -> tuple[str, str]:
 def _cpu_description() -> str:
     """The CPU model, plus its feature flags where the OS reports them.
 
-    ``platform.processor()`` is not enough: it returns ``"arm"`` on every
+    platform.processor() is not enough: it returns "arm" on every
     Apple Silicon Mac and is often empty on Linux.
     """
     if sys.platform == "darwin":
@@ -104,7 +105,7 @@ def host_fingerprint() -> str:
 
 
 def cache_dir_for(root: str, fingerprint: str) -> str:
-    """The subdirectory of ``root`` that holds this fingerprint's entries."""
+    """The subdirectory of root that holds this fingerprint's entries."""
     return os.path.join(root, hashlib.sha256(fingerprint.encode()).hexdigest()[:16])
 
 
@@ -133,10 +134,10 @@ def configure() -> None:
 
 
 def prune(root: str, max_bytes: int) -> int:
-    """Delete the least recently used files under ``root`` until those left
-    total at most ``max_bytes``; return the bytes deleted.
+    """Delete the least recently used files under root until those left
+    total at most max_bytes; return the bytes deleted.
 
-    JAX's own bound (``jax_compilation_cache_max_size``) lists and stats
+    JAX's own bound (jax_compilation_cache_max_size) lists and stats
     every entry under a file lock on every write, which doubled the CI test
     jobs (Ajax caches every compile); this runs once, when called. A file's
     last use is its last write or, where the filesystem records it, read.

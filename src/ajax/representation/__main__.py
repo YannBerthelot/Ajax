@@ -1,6 +1,6 @@
-"""A run's figures: ``python -m ajax.representation RUN_DIRECTORY FIGURES``.
+"""A run's figures: python -m ajax.representation RUN_DIRECTORY FIGURES.
 
-Needs the ``manifolds`` extra. See docs/guide/representations.md.
+Needs the manifolds extra. See docs/guide/representations.md.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """Embedding a run's activations and weights, offline.
 
-umap-learn and M-PHATE come with the ``manifolds`` extra, and only this
+umap-learn and M-PHATE come with the manifolds extra, and only this
 module's functions that need them import them.
 """
 
@@ -26,13 +26,13 @@ _MANIFOLDS_HINT = (
 
 
 def evenly_spaced(n_items: int, at_most: int) -> np.ndarray:
-    """At most ``at_most`` indices of ``n_items``, first and last included."""
+    """At most at_most indices of n_items, first and last included."""
     return np.unique(np.linspace(0, n_items - 1, min(n_items, at_most)).astype(int))
 
 
 def aligned_umap(activations: np.ndarray, n_neighbours: int = 15, seed: int = 0) -> Any:
-    """A layer's states through training, ``(n_probes, n_states, n_units)``,
-    as ``(n_probes, n_states, 2)``. Each probe gets an embedding of its own,
+    """A layer's states through training, (n_probes, n_states, n_units),
+    as (n_probes, n_states, 2). Each probe gets an embedding of its own,
     tied to the next by the states they share (Aligned UMAP): a joint
     embedding would have to treat one unit at two checkpoints as one axis."""
     try:
@@ -51,8 +51,8 @@ def fit_to_nodes(
     n_probes: int, n_units: int, max_nodes: int, seed: int = 0
 ) -> tuple[np.ndarray, np.ndarray]:
     """Which probes and units to keep so that their product, M-PHATE's nodes,
-    stays within ``max_nodes``: units go first (they are many and alike),
-    checkpoints only below :data:`MIN_UNITS` per checkpoint."""
+    stays within max_nodes: units go first (they are many and alike),
+    checkpoints only below MIN_UNITS per checkpoint."""
     kept_units = min(n_units, max(max_nodes // n_probes, MIN_UNITS))
     kept_probes = min(n_probes, max_nodes // kept_units)
     units = np.random.default_rng(seed).choice(n_units, kept_units, replace=False)
@@ -60,8 +60,8 @@ def fit_to_nodes(
 
 
 def mphate(activations: np.ndarray, seed: int = 0) -> Any:
-    """Hidden units through training, ``(n_probes, n_units, n_states)``, one
-    point per unit and probe, ``(n_probes * n_units, 2)`` (M-PHATE, Gigante
+    """Hidden units through training, (n_probes, n_units, n_states), one
+    point per unit and probe, (n_probes * n_units, 2) (M-PHATE, Gigante
     et al., NeurIPS 2019)."""
     try:
         import m_phate
@@ -79,7 +79,7 @@ def mphate(activations: np.ndarray, seed: int = 0) -> Any:
 
 
 def principal_path(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """A trajectory on its two principal components, ``(n_points, 2)``, and
+    """A trajectory on its two principal components, (n_points, 2), and
     the share of the variance each explains, none for a trajectory that
     never moved (an actor before its first update)."""
     centred = points - points.mean(axis=0)
@@ -91,7 +91,7 @@ def principal_path(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def matched_random_walk(points: np.ndarray, seed: int = 0) -> np.ndarray:
     """A random walk from the same start, step for step as long as
-    ``points``' steps, in random directions. PCA draws any high-dimensional
+    points' steps, in random directions. PCA draws any high-dimensional
     random walk as a smooth curve explaining most of its variance (Antognini
     and Sohl-Dickstein, NeurIPS 2018), so a smooth training curve means
     little until it stands apart from this one."""

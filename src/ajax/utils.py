@@ -95,10 +95,10 @@ def online_normalize(
 def online_denormalize(
     x_norm: jax.Array, count: Any, mean: Any, mean_2: Any, eps: float = 1e-8
 ) -> jax.Array:
-    """``online_normalize``'s input from its output and the statistics it
+    """online_normalize's input from its output and the statistics it
     returned (rows along the second-to-last axis, as it averages them).
     Raw columns, pinned at mean 0 and variance 1, return unchanged to
-    within ``eps``."""
+    within eps."""
     std = jnp.clip(jnp.sqrt(mean_2 / count + eps), 1e-6, 1e6)
     return x_norm * jnp.mean(std, axis=-2, keepdims=True) + jnp.mean(
         mean, axis=-2, keepdims=True

@@ -266,7 +266,10 @@ state; they are refused otherwise.
    critic, the *frozen expert critic* `φ*`, to its Monte-Carlo returns, and
    records the range of values it predicts. Unlike a Bellman target, a
    Monte-Carlo return does not lean on an untrained critic, so it is
-   unbiased. `BellmanPretrain` instead runs ordinary critic updates on the
+   unbiased. The extensions read `φ*` through the online critic's network,
+   without the agent's observation statistics or its randomized prior
+   (`critic_prior_scale`), as `φ*` is fitted with neither.
+   `BellmanPretrain` instead runs ordinary critic updates on the
    prefilled replay; it is kept for ablations.
 
 ### Warm-up

@@ -104,10 +104,13 @@ def phi_star_critic_state(critic_state: LoadedTrainState) -> LoadedTrainState:
     """The critic state the frozen expert critic phi*'s parameters
     (expert_critic_params) are applied with: the online critic's
     network without the agent's observation statistics, as MC pretraining
-    and PhiRefresh fit phi* on the observations as stored."""
-    if getattr(critic_state, "obs_norm_info", None) is None:
-        return critic_state
-    return critic_state.replace(obs_norm_info=None)
+    and PhiRefresh fit phi* on the observations as stored, and without its
+    randomized prior (critic_prior_scale), as phi* is fitted with none."""
+    if getattr(critic_state, "obs_norm_info", None) is not None:
+        critic_state = critic_state.replace(obs_norm_info=None)
+    if getattr(critic_state, "prior_variables", None) is not None:
+        critic_state = critic_state.replace(prior_variables=None)
+    return critic_state
 
 
 def predict_value(

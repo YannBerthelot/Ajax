@@ -139,7 +139,9 @@ Where each default comes from. Unless noted, paths are in
   code's `log_alpha` starting at 0. And the code then reads `alpha=0.2`
   until its first temperature step (its constructor sets the temperature
   twice), so the first update's critic targets and actor loss read 0.2 in
-  Ajax too.
+  Ajax too. Only the first update does: with the temperature held by a late
+  `alpha_update_start`, which the code does not have, the later updates read
+  `alpha_init` until the temperature's first step.
 
 ## Notes
 

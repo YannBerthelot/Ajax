@@ -18,8 +18,8 @@ method below or one of the equations under it::
                                                  compute_temperature_loss (SAC's)
 
 The actor reads the critics from before the last critic step, and the
-critic and actor steps read the temperature REDQ's code reads (0.2 before
-its first step, read_temperature). The SVGD variant's kernel repulsion
+critic and actor steps read the temperature REDQ's code reads (0.2 at the
+first update, read_temperature). The SVGD variant's kernel repulsion
 between the critics is the KernelRepulsion extension.
 
 What REDQ shares with other agents (its families, declarations, state and
@@ -92,7 +92,8 @@ class REDQ(REDQWiring):
             reads 0.2 until its first temperature step, on the last of the
             20 critic updates of the first env step that trains: those
             updates' targets and the first actor loss read 0.2, and so do
-            Ajax's (FIRST_ALPHA).
+            Ajax's (FIRST_ALPHA). Later updates read alpha_init until the
+            temperature's first step, should alpha_update_start delay it.
         target_entropy_per_dim: The target entropy per action dimension
             (-1, the official code's "auto"), a schedule of the timestep,
             or "mbpo" for MBPO's per-task target entropy
@@ -315,10 +316,17 @@ class REDQ(REDQWiring):
 
 # -- REDQ's equations, in the order update calls them ------------------------
 def read_temperature(agent_state: REDQState) -> REDQState:
-    """agent_state with the temperature REDQ's code reads: FIRST_ALPHA before
-    the first temperature step, exp(log_alpha) from it on."""
+    """agent_state with the temperature REDQ's code reads: FIRST_ALPHA at the
+    first update, exp(log_alpha) from the second on.
+
+    The code's first temperature step falls on its first update, so the
+    first update is the one its 0.2 reaches. Keying on the update rather
+    than on the temperature's step count keeps alpha_init when the
+    temperature is held past the first update (a late alpha_update_start):
+    the code has no such delay, and 0.2 is not a value the user chose."""
     log_alpha = agent_state.alpha.params["log_alpha"]
-    read = jnp.where(agent_state.alpha.step == 0, jnp.log(FIRST_ALPHA), log_alpha)
+    first_update = agent_state.critic_state.step == 0
+    read = jnp.where(first_update, jnp.log(FIRST_ALPHA), log_alpha)
     alpha = agent_state.alpha.replace(params=FrozenDict({"log_alpha": read}))
     return agent_state.replace(alpha=alpha)
 

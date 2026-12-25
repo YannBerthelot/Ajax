@@ -73,8 +73,8 @@ class AVG(AVGWiring):
         alpha_init: The entropy coefficient, which never steps.
         beta_1: Adam's first-moment decay (AVG uses 0).
         beta_2: Adam's second-moment decay.
-        num_critics: The critics, whose minimum the target and the actor
-            read.
+        num_critics: The critics; each regresses on the target, and the
+            target and the actor read their minimum.
     """
 
     actor_learning_rate: float = 6.3e-3
@@ -396,13 +396,17 @@ def compute_critic_loss(
     next_log_probs: jax.Array,
     scaling_coef: jax.Array,
 ) -> tuple[jax.Array, ValueAuxiliaries]:
-    """The squared TD error divided by its running scale."""
-    q_pred = jnp.min(
-        q_values(critic_states, critic_params, observations, actions), axis=0
-    )
+    """The squared TD error divided by its running scale. Every critic
+    regresses on the one target and their losses are summed, as TD3 sums
+    its critics'; regressing their minimum would train only the lower
+    critic on each sample. With one critic this is the authors' loss."""
+    q_all = q_values(critic_states, critic_params, observations, actions)
+    q_pred = jnp.min(q_all, axis=0)
     assert target_q.shape == q_pred.shape, f"{target_q.shape} != {q_pred.shape}"
-    scaled_delta = (q_pred - target_q) / scaling_coef
-    total_loss = jnp.mean(scaled_delta**2)
+    scaled_delta = (q_all - target_q) / scaling_coef
+    # Every critic sees the same batch, so the mean over all of them times
+    # their number is the sum of their mean losses.
+    total_loss = jnp.mean(scaled_delta**2) * q_all.shape[0]
     return total_loss, ValueAuxiliaries(
         critic_loss=total_loss,
         q_pred=q_pred.mean().flatten(),

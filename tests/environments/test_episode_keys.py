@@ -1,16 +1,15 @@
 """Resets keyed by episode.
 
-Contract, from the RNG-stability plan's step 8 (owner-approved 2026-10-25,
-after PEGASUS's fixed scenarios, Ng and Jordan 2000) and the owner's
-decisions of 2026-10-27:
+Contract, from the RNG-stability plan's step 8 (after PEGASUS's fixed
+scenarios, Ng and Jordan 2000) and the decisions that followed it:
 - env i's k-th episode starts the same in every variant of a run, whatever
   the actions, updates and extensions before it and the other envs' episodes;
   a gymnax env's steps in it draw alike too; so do the wrappers that draw an
-  episode's start (InitialStateWrapper, ModelReferenceWrapper; owner, Q3);
+  episode's start (InitialStateWrapper, ModelReferenceWrapper);
 - it is on by default, also for an env one built; episode_keys=False keeps
   the env's own auto-reset (gymnax's step), as runs before it did;
 - an env overriding gymnax's step or reset is refused, the error naming
-  episode_keys=False (owner, Q2);
+  episode_keys=False;
 - an env's episode counter advances only where its episode ends.
 Expected values are relations between runs (metamorphic), the env's own
 auto-reset (gymnax), or worked by hand; none recomputes a key.
@@ -203,7 +202,7 @@ def test_an_env_overriding_gymnax_step_is_refused_naming_the_way_out():
 
 
 def test_static_row_collector_starts_alike_whatever_the_actions():
-    """Static resets fall on ticks the schedule fixes (owner, Q4)."""
+    """Static resets fall on ticks the schedule fixes."""
     raw, params = gymnax.make("Pendulum-v1")
     env = prepare_env(raw)[0]
     env_args = EnvironmentConfig(env=env, env_params=params, n_envs=N, continuous=True)

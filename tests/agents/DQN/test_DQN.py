@@ -147,7 +147,7 @@ def test_dqn_updates_at_the_rule_s_steps_however_its_ticks_run(
 
 
 def test_an_evaluation_between_updates_logs_the_last_update_s_metrics():
-    """A skipped update logs the last real step, not NaN (owner, 2026-10-24).
+    """A skipped update logs the last real step, not NaN.
     Updating every 10 steps from step 10, epsilon falling from 1 by 0.95/30 a
     step: the evaluations at 15 and 25 log the updates' at 10 and 20 (0.6833,
     0.3667), not their own step's (0.525, 0.2083); the one at 5, before any

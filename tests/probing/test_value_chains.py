@@ -514,7 +514,7 @@ PILOT_CAL = {  # budget, tolerances in query order
     # 20k, its first rung within the ceiling; -backprop's worst error stays
     # 0.057 at 20k (over the 0.05 it needs); -value dies on 3/32 seeds from
     # 5k: a ReLU unit dead over a batch gives the authors' Batch Renorm a
-    # NaN gradient, which Ajax keeps (owner, 2026-10-22; UPSTREAM_BUGS.md).
+    # NaN gradient, which Ajax keeps (UPSTREAM_BUGS.md).
     # Certified 32/32 on 3000-3031.
     "CrossQ-discounting": (20_000, (0.072, 0.063)),
     # TQC on SAC's preset. The probes' returns are deterministic, so its

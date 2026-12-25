@@ -7,7 +7,7 @@ contract). A fast test trains nothing: the guard reads the gradient steps
 every train program a test runs has applied, off the states it returns, and
 times the test. A fast test past MAX_UPDATES fails (its teardown); the
 session's summary names it, and the fast tests past MAX_SECONDS, which it
-only reports (owner, 2026-10-22: compiles, not trainings, set the times).
+only reports (compiles, not trainings, set the times).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Any, Optional
 import numpy as np
 import pytest
 
-#: Gradient steps a fast test may take (owner, 2026-10-21): above it sat the
+#: Gradient steps a fast test may take: above it sat the
 #: trainings (a PID policy learned, whole-episode logs, the world models'
 #: smoke runs); below it, the contract tests' tiny runs.
 MAX_UPDATES = int(os.environ.get("AJAX_FAST_MAX_UPDATES", "128"))
@@ -112,9 +112,8 @@ def xdist_group(item: pytest.Item) -> Optional[str]:
     """The worker group of a test that shares a run with others, for xdist's
     ``--dist loadgroup`` (as CI runs): a group's tests go to one worker, which
     builds the run once, where spread over the workers each would build it
-    again (on bob, 2026-11-26, the nine costliest such files took 285 s
-    grouped against 369 s spread, 4 workers). A test shares through the
-    module-scoped fixtures it uses (the group: its file and their names) or,
+    again (measured timings: docs/developer/testing.md). A test shares through
+    the module-scoped fixtures it uses (the group: its file and their names) or,
     using none, through a run cached by its parameters: every probe under
     tests/probing (a case's tests read one training) and the tests of a file
     naming ``SHARED_RUNS = "case"``. Other tests spread as before."""
@@ -180,9 +179,9 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: Optional[pytest.Item]) 
     JAX keeps every program a process compiled, so a worker only grows: at
     the dependency floors (JAX 0.10) the three workers of the compatibility
     job's shard 4 reached 18.7 GB on bob and its 16 GB runner died twice
-    (2026-11-26); released between files, they held 14.1 GB over the same
-    tests, in no more time. A later file building the same program reads it
-    back from the persistent compile cache."""
+    (measured in docs/developer/testing.md); released between files, they
+    held 14.1 GB over the same tests, in no more time. A later file building the
+    same program reads it back from the persistent compile cache."""
     if nextitem is None or nextitem.path != item.path:
         import jax
 

@@ -42,7 +42,8 @@ def inputs_hash(recorder: str, project: str, root: pathlib.Path = REPO) -> str:
     """What a recorder's records depend on: the script, the helper modules of
     benchmarks/reference it imports (and theirs), the vendored originals it
     names and its env's lock. One key over every original's inputs re-recorded
-    all eleven when one changed (2026-11-25: Conformance 7 to 16 min)."""
+    all eleven when one changed (Conformance went from 7 to
+    16 min)."""
     ref = root / "benchmarks" / "reference"
     files, todo = [], [ref / recorder]
     while todo:

@@ -1,7 +1,7 @@
 """LoggingConfig(evaluation_device=...): the evaluations scored in a thread on
 a device of their own (ajax.async_evaluation).
 
-Contract (the owner's brief for the asynchronous evaluator, 2026-11-12):
+Contract (the brief for the asynchronous evaluator):
 - each evaluation scores the policy as it was at its timestep, on the same
   keys, so train returns the evaluations inline evaluation returns, up to
   floating-point rounding (the reference here: the same run evaluated inline);

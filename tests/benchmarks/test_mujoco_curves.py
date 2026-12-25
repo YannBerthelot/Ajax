@@ -1,9 +1,9 @@
 """``benchmarks/mujoco_curves.py train``, checkpointed in chunks.
 
-The contract (the owner's, 2026-12-09, after two reboots of bob lost runs
+The contract (after two reboots of bob lost runs
 without checkpoints): a run stopped after a chunk and run again goes on from
 that chunk's state and records the evaluations the run never interrupted
-records, on Gymnasium's side too (the owner, 2026-12-14: its simulators
+records, on Gymnasium's side too (its simulators
 resume with the run).
 """
 

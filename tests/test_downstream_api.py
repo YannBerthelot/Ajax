@@ -2,7 +2,7 @@
 
 Research code in sibling repositories imports the symbols below and calls
 them with the listed keyword arguments (inventory taken from an AST scan of
-those repositories on 2026-10-08). Removing or renaming one breaks that
+those repositories). Removing or renaming one breaks that
 code without any Ajax test noticing, so this test fails instead. To change
 one deliberately, migrate the downstream callers first, then update the
 inventory here. The last tests pin two behaviours downstream plans rely on:

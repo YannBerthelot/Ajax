@@ -26,8 +26,8 @@ Contract (docs/getting-started/quickstart.md, ``ActorCritic.train``,
     the evaluations too, gives the time left, which the lines
     then leave out, and ends at the call's steps; members trained side by
     side move it at the slowest one's pace, members trained one after
-    another add their steps; off a terminal nothing is drawn (owner,
-    2026-11-27: "Time left now, tqdm later").
+    another add their steps; off a terminal nothing is drawn (time left
+    now, a progress bar later).
 """
 
 import io

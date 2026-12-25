@@ -1,7 +1,7 @@
 """Each network's head layers as agent arguments (NetworkHeads).
 
 Contract (NetworkHeads' docstring and docs/guide/networks.md, "Layers per
-head"; owner, 2026-11-30: head_architecture becomes an argument of every
+head"; head_architecture becomes an argument of every
 agent whose networks Ajax assembles):
 
 - left out, each agent keeps its reference's heads: none for MLP and CNN

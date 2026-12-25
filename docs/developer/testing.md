@@ -263,6 +263,22 @@ reached a study before a test:
 An xfail names a bug that is not fixed yet. Its fix shows as an XPASS in the
 summary (`-rxX`): the fix's pull request then removes the mark.
 
+## Measured timings the test helpers cite
+
+Figures behind comments in `tests/`, measured in late 2026:
+
+- `tests/conftest.py`, `xdist_group`: on bob, the nine costliest files that
+  share a run took 285 s grouped on one worker and 369 s spread over four.
+- `tests/conftest.py`, the compiled-program release between files: at the
+  dependency floors (JAX 0.10) the three workers of the compatibility job's
+  shard 4 reached 18.7 GB and the 16 GB runner died twice; with the release
+  they held 14.1 GB over the same tests in no more time.
+- `tests/shards.py`, `assign_groups`: a shard holding one test of a probe
+  case trains it again, which cost 1,075 s of the 6,726 s of probe training in one
+  measured run.
+- `tests/test_worker_memory.py`: the worker memory growth of the second item,
+  seen in the compatibility job's shard 4.
+
 ## How CI splits the suite
 
 The tests come in two tiers. The *fast tier* is the tests not marked slow,

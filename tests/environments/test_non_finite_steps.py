@@ -1,6 +1,6 @@
 """A simulator can diverge; NonFiniteStepWrapper keeps that from an agent.
 
-The contract (the fix chosen for APO on HumanoidWalk, 2026-11-04):
+The contract (the fix chosen for APO on HumanoidWalk):
 
 * A step whose observation or reward holds a NaN or an infinity ends the
   episode as a termination, on a time limit's step too: reward 0, the

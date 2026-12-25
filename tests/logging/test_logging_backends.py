@@ -1,6 +1,6 @@
 """LoggingConfig's backends.
 
-Contract (the owner's design of 2026-10-28, ajax.logging.backends):
+Contract (ajax.logging.backends):
 - backends given: every run logs to exactly those. Each backend's start(run),
   if it has one, runs in the caller before training; in the logging worker
   one backend object opens every run before its first log, then gets each

@@ -1,6 +1,6 @@
 """Gymnasium environments, stepped in Python (ajax.environments.gymnasium).
 
-Contract (the owner's request of 2026-10-29, the approved plan, Gymnasium's
+Contract (the approved plan, Gymnasium's
 ``Env`` API and GymnasiumEnv's docstrings):
 
 - ``"gymnasium:<id>"`` builds the Gymnasium environment ``<id>``; an id
@@ -20,12 +20,12 @@ Contract (the owner's request of 2026-10-29, the approved plan, Gymnasium's
   limit.
 - A run cut, saved and resumed (in the same process, or through a checkpoint
   into a new agent whose copies were never stepped) computes the uncut run
-  exactly: the same evaluations and the same final state. The owner's request
-  of 2026-12-14: save what a resumed step reads, the simulator's state
-  (MuJoCo's integration state), each copy's generator and its wrappers'
-  counters (TimeLimit's elapsed steps); and (2026-12-15, a reviewer of the
-  metaworld-mjx comparison) the MuJoCo model's numbers a reset changed, as
-  Meta-World's resets move bodies and sites in the model.
+  exactly: the same evaluations and the same final state. The request was to
+  save what a resumed step reads: the simulator's state (MuJoCo's integration
+  state), each copy's generator and its wrappers' counters (TimeLimit's
+  elapsed steps); and (a reviewer of the metaworld-mjx comparison) the MuJoCo
+  model's numbers a reset changed, as Meta-World's resets move bodies and
+  sites in the model.
 - Agents train on it end to end, the seeds one after another, each seed the
   run it would be alone (slow tier).
 """

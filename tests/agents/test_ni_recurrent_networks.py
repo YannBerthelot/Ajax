@@ -1,6 +1,6 @@
 """The off-policy agents' networks with memory are Ni et al. (2022)'s.
 
-Contract (owner, 2026-11-13: SAC, TD3, REDQ and ASAC with memory= match
+Contract (SAC, TD3, REDQ and ASAC with memory= match
 twni2016/pomdp-baselines @e7c19c3; TQC and RVI-SAC by analogy), read from
 that code, not from Ajax's:
 

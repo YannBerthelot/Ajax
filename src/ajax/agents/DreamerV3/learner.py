@@ -1,35 +1,35 @@
 """One DreamerV3 training step: the joint loss, the optimizers, the slow critic.
 
-The paper-era ``Agent.train`` / ``Agent.loss`` (``danijar/dreamerv3@2411f7d``
-with the upstream replay-context fix ``29eb964``, whose line numbers are
-cited: ``29eb964:dreamerv3/agent.py:166-223`` and ``:225-399`` are 2411f7d's
-``:182-239`` and ``:241-420``), as pure, jittable float32 functions;
-dreamerv3_spec Algorithm J and section 3.20, ``docs/world_models/DESIGN.md``
+The paper-era Agent.train / Agent.loss (danijar/dreamerv3
+with the upstream replay-context fix, whose line numbers are
+cited: dreamerv3/agent.py:166-223 and :225-399 are the paper-era code's
+:182-239 and :241-420), as pure, jittable float32 functions;
+dreamerv3_spec Algorithm J and section 3.20, docs/world_models/DESIGN.md
 section 6.2. One step on a replay batch with its context row:
 
-1. **one forward pass** (:func:`compute_loss`): the world-model loss on the
-   replayed steps (:func:`~ajax.agents.DreamerV3.world_model.
-   world_model_loss`, Algorithm E), imagination from every posterior state
-   (:func:`~ajax.agents.DreamerV3.actor_critic.imagine`), the actor and
+1. **one forward pass** (compute_loss): the world-model loss on the
+   replayed steps (world_model_loss in
+   world_model.py, Algorithm E), imagination from every posterior state
+   (ajax.agents.DreamerV3.actor_critic.imagine), the actor and
    critic losses with the return normaliser updated then read (Algorithm F)
    and the replay critic (Algorithm G);
-2. **one gradient** of ``sum_k mean(scale_k loss_k)`` over the eight terms
+2. **one gradient** of sum_k mean(scale_k loss_k) over the eight terms
    with respect to the world model, actor and critic parameters together,
-   at their pre-update values (:func:`loss_and_grads`);
+   at their pre-update values (loss_and_grads);
 3. **three optimizer updates**, one LaProp instance per train state
-   (:mod:`~ajax.agents.DreamerV3.optim`), all fed that joint gradient: the
-   reference's single optimizer over all modules (``agent.py:83-91``,
-   ``:191-192``), since every step of the optimizer acts per tensor;
+   (ajax.agents.DreamerV3.optim), all fed that joint gradient: the
+   reference's single optimizer over all modules (agent.py:83-91,
+   :191-192), since every step of the optimizer acts per tensor;
 4. the **slow critic** update after the step: a hard copy of the critic
-   after the first update, then an EMA at ``slow_rate`` (2411f7d
-   ``SlowUpdater``, ``jaxutils.py:737-762``; ``agent.py:194``).
+   after the first update, then an EMA at slow_rate (the paper-era code's
+   SlowUpdater, jaxutils.py:737-762; agent.py:194).
 
-:func:`train_step` returns the new state, the fresh posterior latents of the
+train_step returns the new state, the fresh posterior latents of the
 replayed steps (computed with the pre-update parameters) for the replay
 write-back, and the reference's metrics. All randomness comes in through
-:class:`TrainNoise` (:func:`draw_train_noise`), so the parity tests can
+TrainNoise (draw_train_noise), so the parity tests can
 force the reference's own draws
-(``tests/agents/DreamerV3/test_dreamerv3_train_parity.py``).
+(tests/agents/DreamerV3/test_dreamerv3_train_parity.py).
 """
 
 from __future__ import annotations
@@ -81,11 +81,11 @@ from ajax.normalizers import ReturnNormalizer
 from ajax.state import LoadedTrainState
 from ajax.types import Replaceable
 
-#: The actor-critic terms, after the world model's :data:`LOSS_TERMS`: the
-#: reference's ``actor``, ``critic`` and ``replay_critic``.
+#: The actor-critic terms, after the world model's LOSS_TERMS: the
+#: reference's actor, critic and replay_critic.
 ACTOR_CRITIC_TERMS = ("actor", "critic", "repval")
-#: All loss terms in the reference's summation order (``agent.py:241-249``,
-#: ``:321``, ``:327``, ``:349``, ``:393-394``).
+#: All loss terms in the reference's summation order (agent.py:241-249,
+#: :321, :327, :349, :393-394).
 ALL_TERMS = LOSS_TERMS + ACTOR_CRITIC_TERMS
 
 
@@ -94,20 +94,20 @@ class LearnerState(Replaceable):
     """Everything a training step updates.
 
     The train states keep their module's parameters (applied as
-    ``apply_fn({'params': params}, ...)``) and their own LaProp instance
-    (:func:`~ajax.agents.DreamerV3.optim.make_optimizer`).
+    apply_fn({'params': params}, ...)) and their own LaProp instance
+    (ajax.agents.DreamerV3.optim.make_optimizer).
 
     Attributes:
-        world_model_state: :class:`~ajax.agents.DreamerV3.networks.
-            WorldModel` (``enc``, ``rssm``, ``dec``, ``rew``, ``con``; the
-            reference's ``dyn`` is ``rssm``).
-        actor_state: :class:`~ajax.agents.DreamerV3.networks.Actor`.
-        critic_state: the critic (:func:`~ajax.agents.DreamerV3.networks.
-            make_critic`); ``target_params`` is the slow critic.
+        world_model_state: the WorldModel of networks.py
+            (enc, rssm, dec, rew, con; the
+            reference's dyn is rssm).
+        actor_state: ajax.agents.DreamerV3.networks.Actor.
+        critic_state: the critic (make_critic in networks.py);
+            target_params is the slow critic.
         retnorm: the return normaliser.
 
     The step counters of the three train states advance together, one per
-    :func:`train_step`; the critic's also counts the slow critic's updates.
+    train_step; the critic's also counts the slow critic's updates.
     """
 
     world_model_state: LoadedTrainState
@@ -125,13 +125,13 @@ class Params(NamedTuple):
 
 
 class TrainNoise(NamedTuple):
-    """Every random draw of one training step (``B`` rows, ``T`` steps).
+    """Every random draw of one training step (B rows, T steps).
 
     Attributes:
-        posterior: ``[B, T, S, C]`` Gumbel noise of the posterior samples.
-        prior: ``[B T, H, S, C]`` Gumbel noise of the imagined prior samples,
-            start-major (start ``b T + t`` is replayed step ``(b, t)``).
-        action: ``[B T, H + 1, A]`` noise of the actions sampled at the start
+        posterior: [B, T, S, C] Gumbel noise of the posterior samples.
+        prior: [B T, H, S, C] Gumbel noise of the imagined prior samples,
+            start-major (start b T + t is replayed step (b, t)).
+        action: [B T, H + 1, A] noise of the actions sampled at the start
             state and at each imagined state: Gumbel for discrete actions,
             standard normal for continuous ones.
     """
@@ -149,8 +149,8 @@ def draw_train_noise(
     action_dim: int,
     discrete: bool,
 ) -> TrainNoise:
-    """The noise of one :func:`train_step` on ``batch_size`` rows of
-    ``length`` trained steps (the context row excluded); ``action_dim`` is
+    """The noise of one train_step on batch_size rows of
+    length trained steps (the context row excluded); action_dim is
     the action's dimension or the number of discrete actions."""
     post_key, prior_key, action_key = jax.random.split(key, 3)
     starts = batch_size * length
@@ -171,17 +171,17 @@ def init_learner(
 ) -> LearnerState:
     """Initial parameters, optimizers and normaliser.
 
-    ``action_dim`` is the action's dimension, or the number of actions of a
+    action_dim is the action's dimension, or the number of actions of a
     discrete space. Each train state gets its own LaProp instance with the
-    optimizer fields of ``config``. The slow critic starts as a copy of the
-    critic. 2411f7d initialises a separate module instead, but both critics
-    have a zero output layer, so the slow critic predicts exactly what a copy
-    predicts until the first update overwrites it with the critic
+    optimizer fields of config. The slow critic starts as a copy of the
+    critic. The paper-era code initialises a separate module instead, but both
+    critics have a zero output layer, so the slow critic predicts exactly what a
+    copy predicts until the first update overwrites it with the critic
     (deviations.md section 1, "Slow critic"; dreamerv3_spec 3.18).
 
     No two leaves of the returned state share a buffer (the slow critic is
     a copy, not an alias, of the critic), so the state can be donated to a
-    jitted :func:`train_step`.
+    jitted train_step.
     """
     wm_key, actor_key, critic_key = jax.random.split(key, 3)
     tx = make_optimizer(config)
@@ -208,22 +208,22 @@ def init_learner(
 
 
 class LossAux(NamedTuple):
-    """What :func:`compute_loss` returns next to the total loss.
+    """What compute_loss returns next to the total loss.
 
     Attributes:
-        losses: the unscaled per-element terms keyed by :data:`ALL_TERMS`:
-            the world model's ``[B, T]``, ``actor`` and ``critic`` ``[B T,
-            H]``, ``repval`` ``[B, T - 1]``.
+        losses: the unscaled per-element terms keyed by ALL_TERMS:
+            the world model's [B, T], actor and critic [B T,
+            H], repval [B, T - 1].
         entries: the posterior latents of the replayed steps, for the replay
             write-back.
         imagination: Algorithm F's outputs (returns, values, weights, the
             return normaliser after this step's update, ...).
-        reward: ``[B T, H + 1]`` the rewards of the imagined trajectories
+        reward: [B T, H + 1] the rewards of the imagined trajectories
             (index 0 from the replayed data).
-        action: ``[B T, H + 1, A]`` their actions.
-        prior_stoch: ``[B T, H, S, C]`` the one-hot samples of the imagined
+        action: [B T, H + 1, A] their actions.
+        prior_stoch: [B T, H, S, C] the one-hot samples of the imagined
             prior latents.
-        replay_ret: ``[B, T - 1]`` the replay critic's returns.
+        replay_ret: [B, T - 1] the replay critic's returns.
         metrics: the reference's loss-side metrics (scalars).
     """
 
@@ -245,26 +245,26 @@ def compute_loss(
     *,
     config: DreamerV3Config,
 ) -> tuple[jax.Array, LossAux]:
-    """The total loss ``sum_k mean(scale_k loss_k)`` and its parts (``Agent.loss``).
+    """The total loss sum_k mean(scale_k loss_k) and its parts (Agent.loss).
 
-    ``params`` are the differentiated parameters; ``state`` gives the
-    modules (``apply_fn``), the slow critic and the return normaliser. The
-    batch has ``B`` rows of ``T + 1`` steps, the first being context
-    (:class:`~ajax.agents.DreamerV3.world_model.ReplayContextBatch`).
+    params are the differentiated parameters; state gives the
+    modules (apply_fn), the slow critic and the return normaliser. The
+    batch has B rows of T + 1 steps, the first being context
+    (ajax.agents.DreamerV3.world_model.ReplayContextBatch).
 
-    Steps (dreamerv3_spec 3.20; ``29eb964:dreamerv3/agent.py:225-399``):
+    Steps (dreamerv3_spec 3.20; dreamerv3/agent.py:225-399):
 
-    * the world-model terms on the replayed steps ``1..T`` (Algorithm E);
-    * imagination from all ``N = B T`` posterior states, flattened
-      batch-major (``agent.py:260-266``, ``imag_start: all``): the start
-      action is sampled from the actor at the start state, then ``H``
-      imagined steps (:func:`~ajax.agents.DreamerV3.actor_critic.imagine`);
-    * the start state's reward and continuation are the replayed ``reward``
-      and ``1 - is_terminal`` (2411f7d, ``agent.py:258-259``); the imagined
+    * the world-model terms on the replayed steps 1..T (Algorithm E);
+    * imagination from all N = B T posterior states, flattened
+      batch-major (agent.py:260-266, imag_start: all): the start
+      action is sampled from the actor at the start state, then H
+      imagined steps (ajax.agents.DreamerV3.actor_critic.imagine);
+    * the start state's reward and continuation are the replayed reward
+      and 1 - is_terminal (the paper-era code, agent.py:258-259); the imagined
       states' are the reward head's prediction and the continue head's
-      probability (``agent.py:285-286``);
-    * every actor and critic input is stop-gradiented (``ac_grads: none``,
-      ``agent.py:287-299``), and so are the actions inside the
+      probability (agent.py:285-286);
+    * every actor and critic input is stop-gradiented (ac_grads: none,
+      agent.py:287-299), and so are the actions inside the
       log-probabilities (Algorithm F). The reference evaluates the reward
       and continue heads on the imagined features *before* the
       stop-gradient, but their outputs only reach stop-gradiented
@@ -273,7 +273,7 @@ def compute_loss(
       features here, with the same values;
     * the replay critic reads the replayed posterior features without a
       stop-gradient, so it trains the world model too (Algorithm G,
-      ``replay_critic_grad: True``).
+      replay_critic_grad: True).
     """
     model = WorldModel(config, batch.obs.shape[-1])
     twohot = config.two_hot
@@ -391,8 +391,8 @@ def compute_loss(
 
 
 def _stats(x: jax.Array, prefix: str) -> dict[str, jax.Array]:
-    """``jaxutils.tensorstats`` without the random subsample ``dist``
-    (``jaxutils.py:52-66``)."""
+    """jaxutils.tensorstats without the random subsample dist
+    (jaxutils.py:52-66)."""
     x = jnp.asarray(x, jnp.float32)
     return {
         f"{prefix}/mean": x.mean(),
@@ -412,14 +412,14 @@ def _loss_metrics(
     prior_logits: jax.Array,
     tokens: jax.Array,
 ) -> dict[str, jax.Array]:
-    """The scalar metrics of ``Agent.loss`` (``agent.py:354-390``) and of
-    ``RSSM.loss`` (``nets.py:106-109``).
+    """The scalar metrics of Agent.loss (agent.py:354-390) and of
+    RSSM.loss (nets.py:106-109).
 
-    ``{term}_loss`` and ``{term}_loss_std`` are of the unscaled terms (the
-    reference logs them before scaling, ``agent.py:355-356``), under Ajax's
-    names (``rec``, ``rew``, ``con``, ``repval`` for the reference's
-    ``vector``, ``reward``, ``cont``, ``replay_critic``). Not reproduced:
-    the random ``*/dist`` subsamples and the ``rewstats`` / ``constats``
+    {term}_loss and {term}_loss_std are of the unscaled terms (the
+    reference logs them before scaling, agent.py:355-356), under Ajax's
+    names (rec, rew, con, repval for the reference's
+    vector, reward, cont, replay_critic). Not reproduced:
+    the random subsamples logged under names ending in dist and the rewstats / constats
     diagnostics.
     """
     imagination = aux.imagination
@@ -461,7 +461,7 @@ def _loss_metrics(
 
 
 def learner_params(state: LearnerState) -> Params:
-    """The differentiated parameters of ``state``."""
+    """The differentiated parameters of state."""
     return Params(
         world_model=state.world_model_state.params,
         actor=state.actor_state.params,
@@ -476,10 +476,10 @@ def loss_and_grads(
     *,
     config: DreamerV3Config,
 ) -> tuple[tuple[jax.Array, LossAux], Params]:
-    """``((total, aux), grads)``: one ``jax.value_and_grad`` of
-    :func:`compute_loss` over the world model, actor and critic parameters
-    together, at their current values (the reference's ``nj.grad`` over
-    ``self.modules``, ``agent.py:89-91``; ``jaxutils.py:478-479``)."""
+    """((total, aux), grads): one jax.value_and_grad of
+    compute_loss over the world model, actor and critic parameters
+    together, at their current values (the reference's nj.grad over
+    self.modules, agent.py:89-91; jaxutils.py:478-479)."""
     return jax.value_and_grad(compute_loss, has_aux=True)(
         learner_params(state), state, batch, noise, config=config
     )
@@ -490,8 +490,8 @@ def apply_optimizer(
 ) -> tuple[LoadedTrainState, dict]:
     """One optimizer update; returns the new state and the applied updates.
 
-    ``params + updates`` (``optax.apply_updates``, ``jaxutils.py:526``) and
-    the step incremented; flax's ``TrainState.apply_gradients``, but the
+    params + updates (optax.apply_updates, jaxutils.py:526) and
+    the step incremented; flax's TrainState.apply_gradients, but the
     updates are returned too (for the metrics).
     """
     updates, opt_state = train_state.tx.update(
@@ -507,14 +507,14 @@ def apply_optimizer(
 def update_slow_critic(
     critic_state: LoadedTrainState, count: int | jax.Array, rate: float
 ) -> LoadedTrainState:
-    """The slow critic after an optimizer step (2411f7d ``SlowUpdater``).
+    """The slow critic after an optimizer step (the paper-era code's SlowUpdater).
 
-    ``slow <- mix critic + (1 - mix) slow``
-    (:meth:`~ajax.state.LoadedTrainState.soft_update`) with ``mix = 1`` when
-    ``count``, the number of earlier slow-critic updates, is 0 -- a hard
-    copy of the critic after the first optimizer step -- and ``rate`` after
-    it, every step (``29eb964:dreamerv3/jaxutils.py:737-762``: ``mix =
-    clip(1 [updates == 0] + fraction [updates % 1 == 0], 0, 1)``;
+    slow <- mix critic + (1 - mix) slow
+    (ajax.state.LoadedTrainState.soft_update) with mix = 1 when
+    count, the number of earlier slow-critic updates, is 0 -- a hard
+    copy of the critic after the first optimizer step -- and rate after
+    it, every step (dreamerv3/jaxutils.py:737-762: mix =
+    clip(1 [updates == 0] + fraction [updates % 1 == 0], 0, 1);
     dreamerv3_spec 3.18; deviations.md section 1, "Slow critic").
     """
     return critic_state.soft_update(
@@ -529,18 +529,18 @@ def train_step(
     *,
     config: DreamerV3Config,
 ) -> tuple[LearnerState, PosteriorEntries, dict[str, jax.Array]]:
-    """One DreamerV3 update (``Agent.train``, ``29eb964:dreamerv3/agent.py:166-223``).
+    """One DreamerV3 update (Agent.train, dreamerv3/agent.py:166-223).
 
-    ``config`` must be the configuration the state was built with
-    (:func:`init_learner`); jit it as a static argument.
+    config must be the configuration the state was built with
+    (init_learner); jit it as a static argument.
 
     Returns:
         The new state; the posterior latents of the replayed steps
-        ``1..T`` (pre-update parameters, ``agent.py:197-202``) for the
+        1..T (pre-update parameters, agent.py:197-202) for the
         replay write-back; the reference's metrics: the loss-side ones of
-        :func:`compute_loss` and the optimizer's ``opt_loss``,
-        ``opt_grad_norm``, ``opt_update_norm``, ``opt_param_norm`` (after
-        the update) and ``opt_grad_steps`` (``jaxutils.py:527-549``).
+        compute_loss and the optimizer's opt_loss,
+        opt_grad_norm, opt_update_norm, opt_param_norm (after
+        the update) and opt_grad_steps (jaxutils.py:527-549).
     """
     (total, aux), grads = loss_and_grads(state, batch, noise, config=config)
     wm_state, wm_updates = apply_optimizer(state.world_model_state, grads.world_model)

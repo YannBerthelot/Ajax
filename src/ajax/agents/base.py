@@ -40,7 +40,12 @@ from ajax.agents.sweep import (
 from ajax.agents.sweep import check as check_sweep
 from ajax.agents.sweep import configurations as sweep_configurations
 from ajax.buffers.host import is_on_host
-from ajax.checkpoint import read_call, restore_into, save_checkpoint
+from ajax.checkpoint import (
+    changed_arguments,
+    read_call,
+    restore_into,
+    save_checkpoint,
+)
 from ajax.controller import (
     observers_of,
     replay_action_choosers_of,
@@ -1610,6 +1615,16 @@ class ActorCritic:
             "seeds": list(checked_seeds(options["seed"])),
             "sweep": repr(options["sweep"]),
         }
+        # What decides the evaluations joined across a resume. Kept apart
+        # from the call, which files written before it was recorded lack.
+        logging_config = options["logging_config"]
+        evaluation = {
+            "num_episode_test": options["num_episode_test"],
+            "log_frequency": getattr(logging_config, "log_frequency", logging_config),
+            "evaluate_last_fifth_only": getattr(
+                logging_config, "evaluate_last_fifth_only", None
+            ),
+        }
         out = None
         with stop_on_signals(StopRequest(save_every=every)) as stop:
             if os.path.exists(path):
@@ -1618,6 +1633,21 @@ class ActorCritic:
                     raise ValueError(
                         f"{path} holds an interrupted call {saved['call']}, not this"
                         f" one {call}: remove it to train afresh."
+                    )
+                changed = (
+                    []
+                    if saved["agent"] is None
+                    else changed_arguments(saved["agent"], self)
+                )
+                for name, value in saved.get("evaluation", {}).items():
+                    if evaluation.get(name) != value:
+                        changed.append(
+                            f"{name}: saved {value!r}, new {evaluation.get(name)!r}"
+                        )
+                if changed:
+                    raise ValueError(
+                        f"{path} holds a run interrupted under other settings"
+                        f" ({'; '.join(changed)}): remove it to train afresh."
                     )
                 skeleton, _ = self.train(
                     seed=options["seed"],
@@ -1645,7 +1675,12 @@ class ActorCritic:
                 out = joined_evaluations(out, new)
                 if stop.stopped_at is None:
                     break
-                record = {"call": call, "out": out, "piece": stop.piece}
+                record = {
+                    "call": call,
+                    "evaluation": evaluation,
+                    "out": out,
+                    "piece": stop.piece,
+                }
                 began = time.monotonic()
                 save_checkpoint(state, path, self, call=record)
                 if time.monotonic() - began > SLOW_SAVE_SECONDS:

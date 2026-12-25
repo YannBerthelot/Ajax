@@ -183,7 +183,9 @@ def save_checkpoint(state: Any, path: str, agent: Any = None, call: Any = None) 
 
 
 def read_call(path: str) -> Any:
-    """The interrupted call's record save_checkpoint stored at path.
+    """The interrupted call's record save_checkpoint stored at path, with
+    the agent's record (agent_record) under "agent", None when the file
+    holds none.
 
     Raises ValueError on a file that holds no interrupted call, such as one
     agent.save wrote."""
@@ -195,7 +197,25 @@ def read_call(path: str) -> Any:
             " load_checkpoint and pass the state as initial_state, or give"
             " checkpoint_path a new file."
         )
-    return saved[CALL_KEY]
+    record = dict(saved[CALL_KEY])
+    record["agent"] = saved.get(AGENT_KEY)
+    return record
+
+
+def changed_arguments(record: dict, agent: Any) -> list[str]:
+    """Each constructor argument of agent whose value differs from the one
+    record (agent_record) stored, as "name: saved X, new Y". An argument
+    that is an object or a function is not compared: neither record holds
+    its value. Nor is one the record does not hold (a file written before
+    the agent took it)."""
+    now = agent_record(agent)
+    if record["class"] != now["class"]:
+        return [f"class: saved {record['class']}, new {now['class']}"]
+    return [
+        f"{name}: saved {value!r}, new {now['arguments'][name]!r}"
+        for name, value in record["arguments"].items()
+        if name in now["arguments"] and now["arguments"][name] != value
+    ]
 
 
 def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False) -> Any:

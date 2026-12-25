@@ -26,6 +26,7 @@ from typing import Any, Optional
 
 import numpy as np
 
+from ajax.logging.progress import RETURN
 from ajax.logging.wandb_logging import LoggingConfig
 
 
@@ -248,7 +249,7 @@ def compare(
                     num_episode_test=num_episode_test,
                     logging_config=logging,
                 )
-                new[name] = score(np.asarray(evals["Eval/episodic mean reward"]))
+                new[name] = score(np.asarray(evals[RETURN]))
                 seeds[name] += run_seeds
                 scores[name] += new[name].tolist()
         test.update(new)
@@ -419,7 +420,18 @@ def estimate(
         delta: the chance that any interval misses its mean.
         seed: the first run seed; the runs are ``seed, seed + 1, ...``.
     """
-    from adastop.confidence_sequences import Bounded_Confseq
+    try:
+        from adastop.confidence_sequences import Bounded_Confseq
+    except ImportError as error:
+        # Bounded_Confseq is in adastop's main branch but in no PyPI release
+        # yet, so the compare extra alone, installed by pip, lacks it.
+        raise type(error)(
+            "ajax.compare.estimate needs the compare extra (pip install"
+            ' "ajax-rl[compare]") and an adastop recent enough to hold'
+            " Bounded_Confseq, which no PyPI release has yet. Install adastop"
+            ' from its repository: pip install "adastop @'
+            ' git+https://github.com/TimotheeMathieu/adastop.git"'
+        ) from error
 
     logging = LoggingConfig(log_frequency=eval_every, backends=())
     sequences = {

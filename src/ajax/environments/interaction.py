@@ -108,19 +108,37 @@ def get_final_obs(info: Any, fallback: jax.Array) -> jax.Array:
     return fallback
 
 
+def normalisation_info(env_state: Any, mode: Optional[str] = None) -> Any:
+    """The running statistics the env normalisers keep in env_state (None
+    without one). A brax state keeps the statistics under a key of its info
+    dict, a gymnax state as a field of its own; a gymnax state whose own info
+    is a dict without that key still has the statistics read from its field.
+    The mode argument is accepted for older callers and not read: the state's
+    own layout decides where the statistics live."""
+    del mode
+    info = getattr(env_state, "info", None)
+    if isinstance(info, dict) and "normalization_info" in info:
+        return info["normalization_info"]
+    return getattr(env_state, "normalization_info", None)
+
+
+def with_normalisation_info(env_state: Any, stats: Any) -> Any:
+    """env_state holding the normaliser statistics stats, in the place
+    normalisation_info reads them from: the info dict when the dict already
+    holds the key, the state's own field otherwise."""
+    info = getattr(env_state, "info", None)
+    if isinstance(info, dict) and "normalization_info" in info:
+        return env_state.replace(info={**info, "normalization_info": stats})
+    return env_state.replace(normalization_info=stats)
+
+
 def reward_statistics(
     env_state: Any, swept: Optional[jax.Array] = None
 ) -> Optional[NormalizationInfo]:
-    """The env reward normaliser's current statistics (None without one): a
-    brax state keeps them in its info, a gymnax one as a field. swept, a
-    sweep member's normalize_rewards (CollectorState's), joins them, so
-    whatever divides by them reads it."""
-    info = getattr(env_state, "info", None)
-    stats = (
-        info.get("normalization_info")
-        if isinstance(info, dict)
-        else getattr(env_state, "normalization_info", None)
-    )
+    """The env reward normaliser's current statistics (None without one).
+    swept, a sweep member's normalize_rewards (CollectorState's), joins them,
+    so whatever divides by them reads it."""
+    stats = normalisation_info(env_state)
     if stats is None or stats.reward is None or swept is None:
         return None if stats is None else stats.reward
     return stats.reward.replace(swept=SweptNormalization(applied=swept))
@@ -129,12 +147,8 @@ def reward_statistics(
 def with_reward_statistics(env_state: Any, stats: NormalizationInfo) -> Any:
     """``env_state`` with its reward normaliser's statistics ``stats``,
     where :func:`reward_statistics` reads them."""
-    info = getattr(env_state, "info", None)
-    if isinstance(info, dict):
-        norm = info["normalization_info"].replace(reward=stats)
-        return env_state.replace(info={**info, "normalization_info": norm})
-    norm = env_state.normalization_info.replace(reward=stats)
-    return env_state.replace(normalization_info=norm)
+    norm = normalisation_info(env_state).replace(reward=stats)
+    return with_normalisation_info(env_state, norm)
 
 
 def non_finite_env_steps(env_state: Any) -> jax.Array:
@@ -629,7 +643,7 @@ class ActionPipelineResult(NamedTuple):
 def policy_pipeline(
     agent_state: BaseAgentState,
     acting: ActingState,
-    _raw_obs: jax.Array,
+    raw_obs: jax.Array,
     rng: jax.Array,
     uniform: jax.Array,
     mix_key: jax.Array,
@@ -680,9 +694,9 @@ def policy_pipeline(
     # An elementwise choice, as explore_pipeline's.
     if after_choice:
         action = jnp.where(uniform, uniform_action, action)
-        env_action = executed_action(transform, action, acting, _raw_obs)
+        env_action = executed_action(transform, action, acting, raw_obs)
     else:
-        executed = executed_action(transform, action, acting, _raw_obs)
+        executed = executed_action(transform, action, acting, raw_obs)
         env_action = jnp.where(uniform, uniform_action, executed)
     if warmups:
         # The warm-up flags the steps the expert took; no later step is.
@@ -1298,7 +1312,7 @@ def collect_experience(
     # the hidden state valid for last_obs (the transition's obs). Snapshot
     # it now — the action selection below advances the live carry.
     if store_hidden:
-        _pre_actor_carry_flat = jax.lax.stop_gradient(
+        actor_carry_before = jax.lax.stop_gradient(
             flatten_carry(agent_state.actor_state.hidden_state)
         )
 
@@ -1310,7 +1324,7 @@ def collect_experience(
         agent_state.collector_state.obs_norm_info is not None
         and not env_args.store_normalized_obs
     ):
-        _, _new_obs_norm = update_obs_norm(
+        _, new_obs_norm_info = update_obs_norm(
             agent_state.collector_state.last_obs,
             agent_state.collector_state.obs_norm_info,
             raw_obs_columns(env_args.env),
@@ -1318,10 +1332,10 @@ def collect_experience(
         agent_state = mirror_obs_norm(
             agent_state.replace(
                 collector_state=agent_state.collector_state.replace(
-                    obs_norm_info=_new_obs_norm
+                    obs_norm_info=new_obs_norm_info
                 )
             ),
-            _new_obs_norm,
+            new_obs_norm_info,
         )
 
     # Raw obs (needed by action_pipeline for expert policy). It is written
@@ -1389,6 +1403,10 @@ def collect_experience(
         applied = applied_action(info, env_action, env_args.env, env_args.env_params)
         new_expert_state = track_expert(acting, raw_obs, env_action, applied)
 
+    # The env's own reward: a reward normaliser in the env stack keeps it in
+    # info, and without one the step's reward is already the env's own.
+    own_reward = info.get(RAW_REWARD_KEY, reward).astype(reward.dtype)
+
     final_obs = get_final_obs(info, obsv).astype(obsv.dtype)
     # The same in the environment's own units, what an expert reads.
     raw_final_obs = get_raw_final_obs(info, final_obs)
@@ -1410,7 +1428,7 @@ def collect_experience(
             env_action,
             # The env's own reward, as an evaluation and a deployed policy
             # pass it: a normalised one would change scale with the statistics.
-            info.get(RAW_REWARD_KEY, reward).astype(reward.dtype),
+            own_reward,
             timestep=collector.timestep,
             horizon=collector.max_timesteps,
         )
@@ -1421,13 +1439,13 @@ def collect_experience(
     if env_args.store_normalized_obs:
         # The next observation counts in the statistics it is normalised
         # with, and so is the step's final one (the transition's next).
-        cols = raw_obs_columns(env_args.env)
-        obsv, obs_norm_info = update_obs_norm(obsv, obs_norm_info, cols)
-        final_obs = normalized_obs(final_obs, obs_norm_info, cols)
+        columns = raw_obs_columns(env_args.env)
+        obsv, obs_norm_info = update_obs_norm(obsv, obs_norm_info, columns)
+        final_obs = normalized_obs(final_obs, obs_norm_info, columns)
 
-    # The replay keeps the env's own reward, which a replayed batch divides
-    # by the normaliser's current statistics (get_batch_from_buffer).
-    own_reward = info.get(RAW_REWARD_KEY, reward).astype(reward.dtype)
+    # The replay keeps the env's own reward (own_reward, read above), which a
+    # replayed batch divides by the normaliser's current statistics
+    # (get_batch_from_buffer).
     normalizes_rewards = agent_state.collector_state.swept_reward_normalization
     if normalizes_rewards is not None:
         reward = jnp.where(normalizes_rewards, reward, own_reward)
@@ -1451,17 +1469,17 @@ def collect_experience(
     # Computed once for the buffer write and the on-policy Transition
     # below; zeros without an expert. The buffer keeps them only when its
     # schema has the fields (init_buffer's include_expert_fields).
-    _a_expert_for_buf = (
+    expert_action = (
         result.a_expert
         if result.a_expert is not None
         else jnp.zeros_like(buffer_action)
     )
     if next_expert_fn is not None:
-        _next_a_expert_for_buf = jax.lax.stop_gradient(
+        next_expert_action = jax.lax.stop_gradient(
             next_expert_fn(new_expert_state, raw_final_obs)
         )
     else:
-        _next_a_expert_for_buf = jnp.zeros_like(buffer_action)
+        next_expert_action = jnp.zeros_like(buffer_action)
 
     # The transition's next observation: the final one (where an episode
     # ended, the one before the reset).
@@ -1493,11 +1511,11 @@ def collect_experience(
             ),
             raw_obs=raw_obs,
             is_expert=is_expert_flag,
-            a_expert=_a_expert_for_buf,
-            next_a_expert=_next_a_expert_for_buf,
+            a_expert=expert_action,
+            next_a_expert=next_expert_action,
             raw_next_obs=raw_final_obs.astype(jnp.float32),
             policy_action=kept_choice,
-            actor_carry=_pre_actor_carry_flat if store_hidden else None,
+            actor_carry=actor_carry_before if store_hidden else None,
             behaviour=behaviour,
         )
         buffer_state = buffer.add(buffer_state, row)
@@ -1518,8 +1536,8 @@ def collect_experience(
         raw_obs=raw_obs,
         next_obs=next_observations,
         log_prob=log_probs,
-        a_expert=_a_expert_for_buf,
-        next_a_expert=_next_a_expert_for_buf,
+        a_expert=expert_action,
+        next_a_expert=next_expert_action,
         raw_next_obs=(
             raw_final_obs.astype(jnp.float32) if store_raw_next_obs else None
         ),
@@ -1528,7 +1546,10 @@ def collect_experience(
     )
 
     # The Train return sums what the env paid, in its own units (a reward
-    # normaliser keeps it in info), and the value box's bonus.
+    # normaliser keeps it in info), and the value box's bonus. Without a
+    # normaliser, reward already carries the bonus, added above. The raw
+    # reward is cast straight to float32 here rather than read from
+    # own_reward, whose cast to the reward's dtype could round it first.
     paid = (
         info[RAW_REWARD_KEY].astype(jnp.float32) + entry_bonus[..., 0]
         if RAW_REWARD_KEY in info
@@ -1542,15 +1563,15 @@ def collect_experience(
 
     # Per-env step counter for the JSRL curriculum, None unless the agent
     # initialised it (int32 zeros of shape (n_envs,)).
-    _prev_step_in_ep = agent_state.collector_state.step_in_episode
-    if _prev_step_in_ep is not None:
-        _ep_done = terminated.astype(jnp.bool_) | truncated.astype(jnp.bool_)
-        _ep_done = _ep_done.reshape(_prev_step_in_ep.shape)
-        _new_step_in_ep = jnp.where(
-            _ep_done, jnp.zeros_like(_prev_step_in_ep), _prev_step_in_ep + 1
+    step_in_episode = agent_state.collector_state.step_in_episode
+    if step_in_episode is not None:
+        episode_done = terminated.astype(jnp.bool_) | truncated.astype(jnp.bool_)
+        episode_done = episode_done.reshape(step_in_episode.shape)
+        next_step_in_episode = jnp.where(
+            episode_done, jnp.zeros_like(step_in_episode), step_in_episode + 1
         )
     else:
-        _new_step_in_ep = None
+        next_step_in_episode = None
 
     new_collector_state = agent_state.collector_state.replace(
         rng=rng,
@@ -1567,7 +1588,11 @@ def collect_experience(
         obs_norm_info=obs_norm_info,
         observer_states=observer_states,
         **({"expert_state": new_expert_state} if new_expert_state is not None else {}),
-        **({"step_in_episode": _new_step_in_ep} if _new_step_in_ep is not None else {}),
+        **(
+            {"step_in_episode": next_step_in_episode}
+            if next_step_in_episode is not None
+            else {}
+        ),
     )
 
     agent_state = agent_state.replace(collector_state=new_collector_state)
@@ -1771,14 +1796,6 @@ def should_use_uniform_sampling(timestep: jax.Array, learning_starts: int) -> ja
     return timestep < learning_starts
 
 
-def normalisation_info(env_state: Any, mode: str) -> Any:
-    """The running statistics an env normaliser keeps in ``env_state``
-    (``None`` without one)."""
-    if mode == "brax":
-        return (env_state.info or {}).get("normalization_info")
-    return getattr(env_state, "normalization_info", None)
-
-
 def force_reset(
     agent_state: Any,
     env_args: EnvironmentConfig,
@@ -1802,7 +1819,7 @@ def force_reset(
     # A key derived from the collection's, which neither stream advances:
     # forced resets on or off, every other draw stays.
     reset_key = derive_key(agent_state.collector_state.rng, "forced_reset")
-    saved = normalisation_info(agent_state.collector_state.env_state, mode)
+    saved = normalisation_info(agent_state.collector_state.env_state)
     if saved is not None and getattr(saved.reward, "returns", None) is not None:
         # The abandoned episodes' discounted returns end with them, as SB3's
         # VecNormalize.reset zeroes its own: the statistics stay.
@@ -1811,11 +1828,7 @@ def force_reset(
     reset_keys = env_keys(reset_key, mode, env_args.n_envs)
     new_obs, new_env_state = reset(reset_keys, env_args.env, mode, env_args.env_params)
     if saved is not None:
-        if mode == "brax":
-            info = {**new_env_state.info, "normalization_info": saved}
-            new_env_state = new_env_state.replace(info=info)
-        else:
-            new_env_state = new_env_state.replace(normalization_info=saved)
+        new_env_state = with_normalisation_info(new_env_state, saved)
     collector = agent_state.collector_state
     if NON_FINITE_STEPS_KEY in getattr(new_env_state, "info", {}):
         # The run's count, not the episode's: the reset restarts it too.

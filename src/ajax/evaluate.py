@@ -211,7 +211,8 @@ class _EpisodeTally(NamedTuple):
 def _count_step(
     tally: Optional[_EpisodeTally], still_running: jax.Array, info: Any
 ) -> Optional[_EpisodeTally]:
-    """tally after a step, an env's steps past its first done left out."""
+    """Add this step to each env's tally, leaving out the steps after the
+    env's first done."""
     if tally is None:
         return None
     running = still_running.astype(jnp.float32)
@@ -755,16 +756,17 @@ def evaluate(
 
     Returns the mean return, entropy, average reward (``avg_reward_mode``),
     value bias (``value_estimate``), episode length and expert's return,
-    each NaN without what it needs. The average reward is APO's reference's
-    (:func:`_reward_rate`), on 10 envs of 1,000 steps whatever
-    ``num_episodes`` is: these envs when there are 10, at no step more past
-    their time limit, 10 more otherwise. The value bias is the mean over the
-    evaluated steps of the critic's estimate (:class:`ValueEstimate`) minus
-    the discounted return realised from the step, in the critic's units:
-    the rewards normalised as in training (:func:`normalised_reward`) and
-    scaled. A recurrent critic's memory is not run here: NaN then. A
-    controller with choosers (step_environment) adds a seventh: the share of
-    the evaluated steps they handed the expert.
+    each NaN without what it needs. The average reward follows APO's
+    reference (_reward_rate) and always uses 10 envs for 1,000 steps each,
+    whatever num_episodes is. With num_episodes=10 it reuses the evaluated
+    envs, and steps them on past the evaluation when their time limit is
+    shorter than 1,000 steps; otherwise it starts 10 new envs. The value
+    bias is the mean over the evaluated steps of the critic's estimate
+    (:class:`ValueEstimate`) minus the discounted return realised from the
+    step, in the critic's units: the rewards normalised as in training
+    (:func:`normalised_reward`) and scaled. A recurrent critic's memory is
+    not run here: NaN then. A controller with choosers (step_environment)
+    adds a seventh: the share of the evaluated steps they handed the expert.
     """
     expert_policy = ExpertInAgentUnits.wrap(expert_policy, env, env_params)
     eval_expert_policy = ExpertInAgentUnits.wrap(eval_expert_policy, env, env_params)
@@ -999,27 +1001,8 @@ def evaluate_policy(
     ``env_params`` describes one system (per-env, batched params cannot be
     rebuilt with ``num_episodes`` envs; evaluate a nominal system instead).
     """
-    env, env_params = env_args.env, env_args.env_params
-    check_unnormalized_env(env, "evaluate_policy")
-    if env_params_is_batched(env_params):
-        raise ValueError(
-            "evaluate_policy evaluates one system: pass unbatched env_params"
-            " (e.g. a system class's nominal params), not per-env params."
-        )
-    # brax / playground envs carry their (simulator-step) episode length on
-    # the EpisodeWrapper; gymnax envs carry it in env_params.
-    train_episode_length = (
-        getattr(env, "episode_length", None) if get_env_type(env) == "brax" else None
-    )
-    env, mode, _ = setup_environment(
-        env,
-        env_params,
-        num_episodes,
-        norm_info=None,
-        action_repeat=env_args.action_repeat,
-        episode_length=train_episode_length,
-    )
-    horizon = agent_episode_length(env, env_params, env_args.action_repeat)
+    check_unnormalized_env(env_args.env, "evaluate_policy")
+    env, mode, env_params, horizon = _raw_evaluation_env(env_args, num_episodes)
 
     key, obs, env_state = _reset_envs(env, mode, env_params, num_episodes, key)
     observers, progress_now = env_args.observers, frozen_progress(agent_state)
@@ -1112,9 +1095,12 @@ def _raw_evaluation_env(env_args: EnvironmentConfig, num_episodes: int) -> tuple
     env, env_params = env_args.env, env_args.env_params
     if env_params_is_batched(env_params):
         raise ValueError(
-            "agent.evaluate and agent.render run one system: pass unbatched"
-            " env_params, not per-env params."
+            "agent.evaluate, agent.render and evaluate_policy run one system:"
+            " pass unbatched env_params (e.g. a system class's nominal params),"
+            " not per-env params."
         )
+    # Brax and Playground envs carry their episode length, in simulator
+    # steps, on the EpisodeWrapper; gymnax envs carry it in env_params.
     train_episode_length = (
         getattr(env, "episode_length", None) if get_env_type(env) == "brax" else None
     )

@@ -140,7 +140,7 @@ COUNTERPARTS: dict[str, tuple[str, tuple[JaxCounterpart, ...]]] = {
 }
 # fmt: on
 _EXTRAS = {
-    "Ajax": " (ajax-rl[playground])",
+    "Ajax": " (ajax-rl[gymnasium-mjx])",
     "Brax": " (ajax-rl[brax])",
     "MuJoCo Playground": " (ajax-rl[playground])",
 }

@@ -2,8 +2,8 @@
 
 ExORL (Yarats, Brandfonbrener, Liu, Laskin, Abbeel, Lazaric and Pinto,
 "Don't Change the Algorithm, Change the Data", arXiv 2201.13425;
-``denisyarats/exorl``, MIT) recorded unsupervised agents exploring DeepMind
-Control domains. Each episode is one ``.npz`` file of ``T + 1`` time steps::
+denisyarats/exorl, MIT) recorded unsupervised agents exploring DeepMind
+Control domains. Each episode is one .npz file of T + 1 time steps::
 
     observation [T + 1, O]   the observation at each step
     action      [T + 1, A]   the action that led to each step (step 0's is 0)
@@ -11,18 +11,18 @@ Control domains. Each episode is one ``.npz`` file of ``T + 1`` time steps::
     discount    [T + 1, 1]   0 where the episode terminated, else 1
     physics     [T + 1, P]   the simulator state at each step
 
-so step ``t``'s transition is ``(observation[t], action[t + 1],
-observation[t + 1])``, as ExORL's own loader and TD-JEPA's read it
-(``facebookresearch/td_jepa@840a745``, ``data_loading/base.py:28-61``).
+so step t's transition is (observation[t], action[t + 1],
+observation[t + 1]), as ExORL's own loader and TD-JEPA's read it
+(facebookresearch/td_jepa@840a745, data_loading/base.py:28-61).
 
-The files sit in ``<domain>/<algorithm>/buffer`` once ``rnd.zip`` (say) is
-extracted. :func:`load` reads the first ``n_episodes`` in file-name order:
+The files sit in DOMAIN/ALGORITHM/buffer once rnd.zip (say) is
+extracted. load reads the first n_episodes in file-name order:
 TD-JEPA reads the first 5,000 of a directory listing, whose order is the
 file system's and can differ from name order; a comparison with TD-JEPA's
 code should give both the same files, for example by sorting the listing on
 TD-JEPA's side too.
-:func:`relabel` computes a task's rewards from the recorded ``physics``, for
-:func:`load` to train on that task (``ajax.environments.dmc``'s tasks).
+relabel computes a task's rewards from the recorded physics, for
+load to train on that task (ajax.environments.dmc's tasks).
 """
 
 from __future__ import annotations
@@ -38,8 +38,8 @@ from ajax.buffers.dataset import TransitionDataset
 def episode_files(
     folder: Union[str, Path], n_episodes: Optional[int] = None
 ) -> list[Path]:
-    """The first ``n_episodes`` episode files of ``folder`` (all with None),
-    in file-name order; raises ``FileNotFoundError`` on a folder without
+    """The first n_episodes episode files of folder (all with None),
+    in file-name order; raises FileNotFoundError on a folder without
     any."""
     files = sorted(Path(folder).expanduser().glob("*.npz"))
     if not files:
@@ -54,12 +54,12 @@ def load(
     gamma: float = 0.99,
     env: str = "exorl",
 ) -> TransitionDataset:
-    """The transitions of ``folder``'s first ``n_episodes`` episodes.
+    """The transitions of folder's first n_episodes episodes.
 
-    ``rewards`` (``[n_episodes, T]``, an episode's row per file in
-    :func:`episode_files`' order) replaces the recorded rewards, which are
+    rewards ([n_episodes, T], an episode's row per file in
+    episode_files' order) replaces the recorded rewards, which are
     those of the task ExORL collected on: a task's rewards computed from the
-    recorded ``physics`` (relabelled), say. Each episode's last transition
+    recorded physics (relabelled), say. Each episode's last transition
     ends it, at a time limit unless the episode terminated there.
     """
     files = episode_files(folder, n_episodes)
@@ -96,11 +96,11 @@ def load(
 def relabel(
     folder: Union[str, Path], domain: str, task: str, n_episodes: Optional[int] = None
 ) -> np.ndarray:
-    """``task``'s rewards for :func:`load`'s ``rewards``: ``[n_episodes, T]``,
-    each episode's computed from its recorded ``physics`` at the steps its
-    transitions reach (:func:`ajax.environments.dmc.rewards_at`, ExORL's own
-    relabelling). ``domain`` and ``task`` name one of
-    ``ajax.environments.dmc.TASKS``. Needs MuJoCo (``ajax-rl[gymnasium]``)."""
+    """task's rewards for load's rewards: [n_episodes, T],
+    each episode's computed from its recorded physics at the steps its
+    transitions reach (ajax.environments.dmc.rewards_at, ExORL's own
+    relabelling). domain and task name one of
+    ajax.environments.dmc.TASKS. Needs MuJoCo (ajax-rl[gymnasium])."""
     from ajax.environments.dmc import rewards_at
 
     states, lengths = [], []

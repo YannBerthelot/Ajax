@@ -2,27 +2,27 @@
 
 Ajax compiles the environment and the agent into one program, which is why it
 trains on JAX environments. A Gymnasium environment steps in Python instead:
-``GymnasiumEnv`` gives it gymnax's interface, so every agent trains on it
-unchanged, and its ``reset`` and ``step`` leave the compiled program through
-``jax.experimental.io_callback`` (JAX's callback for code with side effects,
+GymnasiumEnv gives it gymnax's interface, so every agent trains on it
+unchanged, and its reset and step leave the compiled program through
+jax.experimental.io_callback (JAX's callback for code with side effects,
 which the compiler never skips, merges or repeats). EnvPool's XLA interface
 steps its C++ environments from compiled code the same way.
 
-One Python call steps every copy: a ``custom_vmap`` rule flattens each
-``vmap`` around the callback into one batch, and a copy's place in that batch
+One Python call steps every copy: a custom_vmap rule flattens each
+vmap around the callback into one batch, and a copy's place in that batch
 is its slot in the pool of Gymnasium environments. JAX cannot batch such a
-callback inside a ``lax.cond``, where Ajax's training runs its evaluations, so
-the seeds of a run train one after another (``ajax.agents.base``).
+callback inside a lax.cond, where Ajax's training runs its evaluations, so
+the seeds of a run train one after another (ajax.agents.base).
 
 The pool lives in Python, outside the JAX state: evaluation steps copies of
-its own (:func:`with_own_copies`), gradients cannot flow through a step, and
+its own (with_own_copies), gradients cannot flow through a step, and
 resets follow each copy's own Gymnasium generator, seeded at its reset from
 the run's key, rather than Ajax's episode keys. A train call ends by saving
-what each training copy's next step reads into its state's ``saved`` bytes
-(:func:`with_copies_saved`), and a resume puts it back first
-(:func:`restore_copies`), so a run cut, saved and resumed computes the uncut
+what each training copy's next step reads into its state's saved bytes
+(with_copies_saved), and a resume puts it back first
+(restore_copies), so a run cut, saved and resumed computes the uncut
 run: its wrappers' counters (TimeLimit's elapsed steps), its generator, the
-MuJoCo model's numbers that differ from the model ``make`` builds (Meta-World's
+MuJoCo model's numbers that differ from the model make builds (Meta-World's
 resets move bodies and sites in the model), and the MuJoCo simulator's
 integration state with the step that led there, replayed so that the
 quantities MuJoCo derives from it are the uncut run's too (Ant's reward reads
@@ -147,7 +147,7 @@ _EXTRAS = {
 
 
 def warning_text(env_id: str) -> str:
-    """What :class:`PythonEnvironmentWarning` says for ``env_id``."""
+    """What PythonEnvironmentWarning says for env_id."""
     text = (
         f"Gymnasium's {env_id} runs in Python, outside Ajax's compiled training"
         " program. Every step goes from the compiled program to Python and"
@@ -184,9 +184,9 @@ class GymnasiumParams(environment.EnvParams):
 
 
 def _one_call_per_batch(host_call: Callable, result_shapes: Callable) -> Callable:
-    """``host_call`` on a batch (a leading axis on every argument), as a
-    function whose every ``vmap`` level reaches it as that one batch, flattened.
-    ``result_shapes(batch_size)`` gives its results' shapes and dtypes."""
+    """host_call on a batch (a leading axis on every argument), as a
+    function whose every vmap level reaches it as that one batch, flattened.
+    result_shapes(batch_size) gives its results' shapes and dtypes."""
 
     @custom_vmap
     def call(*args):
@@ -210,7 +210,7 @@ def _is_mujoco(value: Any, name: str) -> bool:
 
 
 def _integration(model: Any, data: Any) -> np.ndarray:
-    """MuJoCo's integration state of ``data``: everything ``mj_step`` reads
+    """MuJoCo's integration state of data: everything mj_step reads
     that it does not derive (time, positions, velocities, actuator states,
     warm start, controls, applied forces, mocap bodies, user data)."""
     import mujoco
@@ -232,9 +232,9 @@ def _model_of(owner: Any) -> Any:
 
 
 def _model_fields(model: Any) -> dict[str, Any]:
-    """The numbers of a MuJoCo ``model`` a step reads, by name: its arrays
+    """The numbers of a MuJoCo model a step reads, by name: its arrays
     (views into it), and its options and statistics (the solver scales its
-    tolerance by ``stat.meaninertia``). Its sizes cannot change; ``vis``
+    tolerance by stat.meaninertia). Its sizes cannot change; vis
     only draws."""
     fields: dict[str, Any] = {
         name: value
@@ -258,7 +258,7 @@ def _same(a: Any, b: Any) -> bool:
 
 
 def _copied_fields(model: Any, baseline: Optional[dict] = None) -> dict:
-    """Copies of ``model``'s fields, or of those that differ from ``baseline``."""
+    """Copies of model's fields, or of those that differ from baseline."""
     return {
         name: np.copy(value) if isinstance(value, np.ndarray) else value
         for name, value in _model_fields(model).items()
@@ -267,7 +267,7 @@ def _copied_fields(model: Any, baseline: Optional[dict] = None) -> dict:
 
 
 def _baselines(env: Any) -> dict[int, dict]:
-    """The fields of each MuJoCo model of ``env`` as ``make`` built it
+    """The fields of each MuJoCo model of env as make built it
     (before any reset), by its signature, which models of other sizes do not
     share. A saved copy keeps only its model's fields that differ from these."""
     found: dict[int, dict] = {}
@@ -282,7 +282,7 @@ def _baselines(env: Any) -> dict[int, dict]:
 def _restore_model(
     model: Any, signature: int, changes: Optional[dict], baselines: dict
 ) -> None:
-    """Put back the fields a copy saved (its model's ``changes`` from its
+    """Put back the fields a copy saved (its model's changes from its
     baseline), and the baseline's in every other field the restored copy's
     own resets changed."""
     baseline = baselines.get(signature)
@@ -304,11 +304,11 @@ def _restore_model(
 
 
 def _object_state(owner: Any, seen: set, baselines: dict, nested: bool = True) -> dict:
-    """The attributes of ``owner`` a step may read and change: numbers,
+    """The attributes of owner a step may read and change: numbers,
     flags, None, arrays, NumPy generators, and MuJoCo data (its integration
-    state, with its model's changes from ``baselines``), also on an attribute
-    holding MuJoCo data of its own (``DMCEnv.simulation``). Other objects are
-    rebuilt alike by ``make``."""
+    state, with its model's changes from baselines), also on an attribute
+    holding MuJoCo data of its own (DMCEnv.simulation). Other objects are
+    rebuilt alike by make."""
     out: dict = {}
     for name, value in vars(owner).items():
         if value is None or isinstance(value, (bool, int, float, np.generic)):
@@ -337,9 +337,9 @@ def _object_state(owner: Any, seen: set, baselines: dict, nested: bool = True) -
 
 
 def _restore_object(owner: Any, saved: dict, baselines: dict) -> None:
-    """Put back what :func:`_object_state` took, arrays and generators in
+    """Put back what the object-state helper saved, arrays and generators in
     place (another attribute may view them), a MuJoCo model before its data
-    (``mj_forward`` reads it)."""
+    (mj_forward reads it)."""
     fields = vars(owner)
     for name, value in saved.items():
         current = fields.get(name)
@@ -379,7 +379,7 @@ def _restore_object(owner: Any, saved: dict, baselines: dict) -> None:
 
 
 def _layers(env: Any) -> list:
-    """``env``'s wrappers, outermost first, then the environment under them."""
+    """env's wrappers, outermost first, then the environment under them."""
     layers = [env]
     while isinstance(layers[-1], gymnasium.Wrapper):
         layers.append(layers[-1].env)
@@ -387,7 +387,7 @@ def _layers(env: Any) -> list:
 
 
 def _gymnasium_mujoco(env: Any) -> Any:
-    """``env``'s Gymnasium MuJoCo environment (MujocoEnv), or None."""
+    """env's Gymnasium MuJoCo environment (MujocoEnv), or None."""
     base = env.unwrapped
     if not all(hasattr(base, name) for name in ("model", "data", "frame_skip")):
         return None
@@ -397,10 +397,10 @@ def _gymnasium_mujoco(env: Any) -> Any:
 
 
 class _Copies:
-    """The Gymnasium environments one :class:`GymnasiumEnv` steps, by slot.
+    """The Gymnasium environments one GymnasiumEnv steps, by slot.
     For a Gymnasium MuJoCo copy it keeps the integration state before its
     last step (None after a reset), so that a restore replays that step.
-    ``baselines`` (:func:`_baselines`) are the MuJoCo models ``make`` builds,
+    baselines (made by the baselines helper) are the MuJoCo models make builds,
     which a copy saves its model's differences from."""
 
     def __init__(
@@ -456,14 +456,14 @@ class _Copies:
         )
 
     def save_one(self, slot: int) -> bytes:
-        """What copy ``slot``'s next step reads, pickled."""
+        """What copy slot's next step reads, pickled."""
         env = self.envs[slot]
         seen: set = set()
         layers = [_object_state(layer, seen, self.baselines) for layer in _layers(env)]
         return pickle.dumps((layers, self.before[slot]), protocol=5)
 
     def restore_one(self, slot: int, blob: bytes) -> None:
-        """Copy ``slot`` as :meth:`save_one` found it; a copy made here is
+        """Copy slot as save_one found it; a copy made here is
         reset first, so that its wrappers let it step."""
         if slot >= len(self.envs):
             self._grow(slot + 1)
@@ -502,11 +502,11 @@ class _Copies:
 
 
 def _replay_last_step(base: Any, before: Optional[np.ndarray]) -> None:
-    """Leave ``base``'s MuJoCo data as its last reset or step left it, not
+    """Leave base's MuJoCo data as its last reset or step left it, not
     only its integration state: MuJoCo derives the rest (body positions,
     contact forces) from the state before the step, which Gymnasium's
     rewards read before stepping again. The step is MujocoEnv's own
-    (``_step_mujoco_simulation``): frame_skip physics steps, then the
+    (its step-simulation method): frame_skip physics steps, then the
     constraint forces."""
     import mujoco
 
@@ -518,7 +518,7 @@ def _replay_last_step(base: Any, before: Optional[np.ndarray]) -> None:
         mujoco.mj_forward(model, data)
         return
     _set_integration(model, data, now)
-    ctrl = data.ctrl.copy()  # the step's control, set after `before` was taken
+    ctrl = data.ctrl.copy()  # the step's control, set after before was taken
     _set_integration(model, data, before)
     data.ctrl[:] = ctrl
     mujoco.mj_step(model, data, nstep=base.frame_skip)
@@ -547,10 +547,11 @@ def _missing_dependency(env_id: str, error: Exception) -> str:
 
 
 class GymnasiumEnv(environment.Environment):
-    """A Gymnasium environment, ``gymnasium.make(env_id, **make_kwargs)``,
-    with gymnax's interface. ``"gymnasium:<env_id>"`` builds one by id.
+    """A Gymnasium environment, as gymnasium.make builds it from env_id and
+    make_kwargs, with gymnax's interface. The id "gymnasium:" followed by
+    the Gymnasium id builds one.
 
-    It needs a time limit (``max_episode_steps``), a Box observation space
+    It needs a time limit (max_episode_steps), a Box observation space
     (flattened) and a Discrete or one-dimensional Box action space.
     """
 
@@ -563,8 +564,8 @@ class GymnasiumEnv(environment.Environment):
         self.env_id = env_id
 
         def make(**overrides: Any) -> gymnasium.Env:
-            """A copy; ``overrides`` replace this env's own make arguments
-            (rendering asks for ``render_mode``)."""
+            """A copy; overrides replace this env's own make arguments
+            (rendering asks for render_mode)."""
             arguments = dict(make_kwargs)
             arguments.update(overrides)
             try:
@@ -712,8 +713,8 @@ def _states(tree: Any) -> list:
 
 
 def with_copies_saved(env: Any, tree: Any) -> Any:
-    """``tree`` (one seed's state, as a train call returns it) with each
-    Gymnasium state's ``saved`` bytes what ``env``'s copies would read next,
+    """tree (one seed's state, as a train call returns it) with each
+    Gymnasium state's saved bytes what env's copies would read next,
     once the call has run to its end."""
     raw = get_raw_env(env)
     copies, capacity = raw._copies, raw.saved_bytes
@@ -729,8 +730,8 @@ def with_copies_saved(env: Any, tree: Any) -> Any:
 
 
 def restore_copies(env: Any, tree: Any) -> None:
-    """Put ``env``'s copies back where ``tree`` (one seed's state) saved
-    them (:func:`with_copies_saved`), before a train call resumes it."""
+    """Put env's copies back where tree (one seed's state) saved
+    them (with_copies_saved), before a train call resumes it."""
     copies = get_raw_env(env)._copies
     for state in _states(tree):
         saved = np.asarray(state.saved)
@@ -740,11 +741,11 @@ def restore_copies(env: Any, tree: Any) -> None:
 
 
 def with_own_copies(env: Any, **make_overrides: Any) -> Any:
-    """``env`` with every :class:`GymnasiumEnv` under its wrappers given a
-    pool of its own, so that stepping it (evaluation does) leaves ``env``'s
+    """env with every GymnasiumEnv under its wrappers given a
+    pool of its own, so that stepping it (evaluation does) leaves env's
     episodes where they are. Other environments come back as they are.
-    ``make_overrides`` replace the make arguments of the pool's copies
-    (``render_mode="rgb_array"``, to draw them)."""
+    make_overrides replace the make arguments of the pool's copies
+    (render_mode="rgb_array", to draw them)."""
     if isinstance(env, GymnasiumEnv):
         separate = copy.copy(env)
         pool = env._copies
@@ -761,8 +762,8 @@ def with_own_copies(env: Any, **make_overrides: Any) -> Any:
 
 
 def rendered_frame(env: GymnasiumEnv) -> np.ndarray:
-    """The picture of ``env``'s first copy where it stands, for a pool built
-    with ``render_mode="rgb_array"``."""
+    """The picture of env's first copy where it stands, for a pool built
+    with render_mode="rgb_array"."""
     copy_ = env._copies.envs[0]
     frame = copy_.render()
     if frame is None:
@@ -773,13 +774,13 @@ def rendered_frame(env: GymnasiumEnv) -> np.ndarray:
 
 
 def frames_per_second(env: GymnasiumEnv, default: float = 30.0) -> float:
-    """The speed ``env``'s copies say they are drawn at (``render_fps``)."""
+    """The speed env's copies say they are drawn at (render_fps)."""
     return float(env._copies.envs[0].metadata.get("render_fps", default))
 
 
 class DMCEnv(gymnasium.Env):
-    """A walker or cheetah task of :mod:`ajax.environments.dmc` as a
-    Gymnasium environment, ``"gymnasium:dmc/<domain>-<task>-v0"``. Its
+    """A walker or cheetah task of ajax.environments.dmc as a
+    Gymnasium environment, with the id "gymnasium:dmc/DOMAIN-TASK-v0". Its
     observations are float32, as TD-JEPA's evaluation casts them, and its
     actions lie in the actuators' range [-1, 1]. A seeded reset seeds the
     numpy RandomState its episode starts draw from, as dm_control's tasks
@@ -815,7 +816,7 @@ class DMCEnv(gymnasium.Env):
 
 
 def _register_dmc_tasks() -> None:
-    """``dmc/<domain>-<task>-v0`` for every task of ajax.environments.dmc,
+    """The id dmc/DOMAIN-TASK-v0 for every task of ajax.environments.dmc,
     ending at its step limit; MuJoCo is imported when one is made."""
     from ajax.environments.dmc import EPISODE_STEPS, TASKS
 

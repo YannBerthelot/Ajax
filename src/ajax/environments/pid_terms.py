@@ -53,12 +53,12 @@ def check_pid_terms(
 def tracking_error(
     flat_obs: jax.Array, current_idx: Sequence[int], target_idx: Sequence[int]
 ) -> jax.Array:
-    """``e = target - current`` from a flat observation's last axis."""
+    """e = target - current from a flat observation's last axis."""
     return flat_obs[..., jnp.array(target_idx)] - flat_obs[..., jnp.array(current_idx)]
 
 
 def clamp_integral(integral: jax.Array, integral_limit: Optional[float]) -> jax.Array:
-    """Clamping anti-windup; ``integral_limit`` None: no clamp."""
+    """Clamping anti-windup; integral_limit None: no clamp."""
     if integral_limit is None:
         return integral
     return jnp.clip(integral, -integral_limit, integral_limit)
@@ -67,7 +67,7 @@ def clamp_integral(integral: jax.Array, integral_limit: Optional[float]) -> jax.
 def start_terms(
     error: jax.Array, dt: float, integral_limit: Optional[float]
 ) -> tuple[jax.Array, jax.Array]:
-    """``(I_0, D_0)`` at an episode's first error ``e_0``."""
+    """(I_0, D_0) at an episode's first error e_0."""
     return clamp_integral(dt * error, integral_limit), jnp.zeros_like(error)
 
 
@@ -78,7 +78,7 @@ def advance_terms(
     dt: float,
     integral_limit: Optional[float],
 ) -> tuple[jax.Array, jax.Array]:
-    """``(I_t, D_t)`` from ``e_t``, ``e_{t-1}`` and ``I_{t-1}``."""
+    """(I_t, D_t) from e_t, e_{t-1} and I_{t-1}."""
     integral = clamp_integral(integral + dt * error, integral_limit)
     return integral, (error - last_error) / dt
 

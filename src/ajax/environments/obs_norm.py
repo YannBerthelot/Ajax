@@ -1,14 +1,14 @@
 """Agent-side running observation normalization.
 
-Lives inside ``CollectorState.obs_norm_info`` so stats are part of
-``agent_state`` and thread through naturally. Normalization is applied
-at every actor/critic ``apply_fn`` boundary; stats are updated only at
+Lives inside CollectorState.obs_norm_info so stats are part of
+agent_state and thread through naturally. Normalization is applied
+at every actor/critic apply_fn boundary; stats are updated only at
 collection time (online interaction and BC dataset prep). The replay
 buffer stores raw observations (their features included) so changing stats do not poison
 old samples; we re-normalize at sample time.
 
 Agent-side so that the statistics are the agent's, shipped with its policy,
-and cover its observation features (``ajax.controller``), which the env never
+and cover its observation features (ajax.controller), which the env never
 sees: the env's columns and the normalised features; the raw features (an
 expert's action) come last and stay raw.
 """
@@ -37,7 +37,7 @@ def seeded_obs_norm(
     mean: jnp.ndarray, std: jnp.ndarray, n_samples: int
 ) -> NormalizationInfo:
     """Agent-side statistics of n_samples rows, which read as dividing by std
-    (:func:`normaliser_std`'s, as cloning trained on them)."""
+    (normaliser_std's, as cloning trained on them)."""
     var = jnp.maximum(std**2 - VARIANCE_FLOOR, 0.0).reshape(1, -1)
     return NormalizationInfo(
         count=jnp.full((1, 1), float(n_samples)),
@@ -53,13 +53,13 @@ def init_agent_obs_norm(
     clip: Optional[float] = None,
     swept: Optional[SweptNormalization] = None,
 ) -> NormalizationInfo:
-    """Initialise running stats for an obs vector of size ``obs_dim``.
+    """Initialise running stats for an obs vector of size obs_dim.
 
-    Stats are stored with leading shape 1 (not ``n_envs``): online_normalize
+    Stats are stored with leading shape 1 (not n_envs): online_normalize
     reduces the per-env axis on every update so all envs would share the
-    same scalar stats anyway, and ``apply_obs_norm`` only needs the
+    same scalar stats anyway, and apply_obs_norm only needs the
     per-feature mean/var. The size-1 leading axis preserves broadcasting
-    against batched obs ``(*, obs_dim)`` while saving an n_envs× memory
+    against batched obs of shape (n_envs, obs_dim) while saving an n_envs× memory
     factor on every checkpoint and vmap broadcast. clip bounds the
     observations normalised with them (update_obs_norm, normalized_obs);
     swept, a sweep member's reading, takes its place.
@@ -69,7 +69,7 @@ def init_agent_obs_norm(
 
 
 def _covered(obs: jnp.ndarray, info: NormalizationInfo) -> tuple:
-    """``obs``'s leading columns, which ``info``'s statistics cover, and the
+    """obs's leading columns, which info's statistics cover, and the
     raw features after them (None when there are none)."""
     span = info.mean.shape[-1]
     if obs.shape[-1] == span:
@@ -110,11 +110,11 @@ def _as_read(
 def update_obs_norm(
     obs: jnp.ndarray, info: Optional[NormalizationInfo], raw_columns: int = 0
 ) -> Tuple[jnp.ndarray, Optional[NormalizationInfo]]:
-    """Update running stats with ``obs`` and return (normalized_obs, new_info).
+    """Update running stats with obs and return (normalized_obs, new_info).
 
-    ``obs`` shape: ``(n_envs, obs_dim)``. When ``info is None`` the call is
+    obs shape: (n_envs, obs_dim). When info is None the call is
     a no-op (returns input unchanged) so call sites can stay unconditional.
-    The leading ``raw_columns`` stay raw (see ``online_normalize``), as do
+    The leading raw_columns stay raw (see online_normalize), as do
     the raw features after the columns the statistics cover.
     """
     if info is None:
@@ -144,10 +144,10 @@ def update_obs_norm(
 def normalized_obs(
     obs: jnp.ndarray, info: Optional[NormalizationInfo], raw_columns: int = 0
 ) -> jnp.ndarray:
-    """``obs`` normalised with the statistics ``info``, not updated, as
-    :func:`update_obs_norm` normalises (``online_normalize``): the frozen
+    """obs normalised with the statistics info, not updated, as
+    update_obs_norm normalises (online_normalize): the frozen
     statistics of an on-policy agent's evaluation and of its final and
-    reset observations. ``info`` None: ``obs`` as it is."""
+    reset observations. info None: obs as it is."""
     if info is None:
         return obs
     own, raw = _covered(obs, info)
@@ -176,8 +176,8 @@ def mirror_obs_norm(agent_state: Any, stats: Optional[NormalizationInfo]) -> Any
 
 
 def apply_obs_norm(obs: jnp.ndarray, info: Optional[NormalizationInfo]) -> jnp.ndarray:
-    """Normalize ``obs`` using existing stats (no update). Used at every
-    actor/critic ``apply_fn`` site that consumes obs sampled from the
+    """Normalize obs using existing stats (no update). Used at every
+    actor/critic apply_fn site that consumes obs sampled from the
     buffer or carried by the eval scan, so stats updates stay localised
     to the collection sites. Falls back to raw obs while the running
     stats are still empty (count == 0), avoiding a divide-by-≈0 at
@@ -186,7 +186,7 @@ def apply_obs_norm(obs: jnp.ndarray, info: Optional[NormalizationInfo]) -> jnp.n
     The statistics cover the leading columns: the env's and the normalised
     features'; what follows stays raw: a raw feature (an expert's action)
     and a critic's action, already in action
-    units, as the env's ``raw_columns`` keep a PID's terms raw."""
+    units, as the env's raw_columns keep a PID's terms raw."""
     if info is None or info.var is None:
         return obs
     count_total = jnp.sum(info.count)

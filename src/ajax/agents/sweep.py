@@ -228,7 +228,7 @@ def member_values(
 
 
 #: A member's program: its jaxpr and how many of its inputs come before the
-#: swept values (the key and the member's index).
+#: swept values (the key, the member's index and its seed).
 Program = tuple[jax.extend.core.ClosedJaxpr, int]
 
 

@@ -23,7 +23,6 @@ rows need more would read wrong next observations, so the replay counts it
 from __future__ import annotations
 
 import math
-import warnings
 from typing import Any, Optional
 
 import chex
@@ -34,6 +33,7 @@ from flashbax.buffers.trajectory_buffer import TrajectoryBufferState
 from flax import struct
 
 from ajax.buffers.host import host_gather, host_scatter, is_on_host
+from ajax.user_warnings import warn_user
 
 #: The ring field naming each row's final observation (0: none).
 FINAL_SLOT = "final_slot"
@@ -461,9 +461,8 @@ def warn_clipped_observations(buffer_state: Any) -> None:
         return
     spec = buffer_state.rounded
     dims = {int(d): int(clipped[d]) for d in np.flatnonzero(clipped)}
-    warnings.warn(
+    warn_user(
         f"The replay clamped observation values to +-{spec.clip} before"
         f" storing them {spec.describe()}: values clamped per dimension"
-        f" {dims}. Raise replay_obs_clip, store float16, or store float32.",
-        stacklevel=2,
+        f" {dims}. Raise replay_obs_clip, store float16, or store float32."
     )

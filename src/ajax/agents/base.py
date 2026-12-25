@@ -3,7 +3,6 @@ import difflib
 import inspect
 import os
 import time
-import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
 from types import MappingProxyType
@@ -217,9 +216,10 @@ def named_arguments(method: _Method) -> _Method:
             message = (
                 f"{owner} needs {', '.join(missing)}: {owner}({', '.join(names)})."
             )
-            # predict names it agent_state, save state.
+            # predict calls its first argument agent_state; save calls it state.
+            # A lone positional argument there is most likely the observation
+            # (predict) or the path (save), passed where the state goes.
             if args and required[0] in ("agent_state", "state"):
-                # agent.predict(obs) filled the state's place with the observation.
                 example = ", ".join(["state", *required[1:]])
                 message += (
                     " Its first argument is the trained state that train"
@@ -1015,18 +1015,17 @@ class ActorCritic:
 
         ``train`` feeds it to the inner train function so a resumed run
         sees absolute iteration indices (see ``build_resumable_train``).
-        The default 0 restarts the indices at every ``train`` call (every
-        existing agent; APG's per-stage cadence relies on it). Agents whose
-        schedules are functions of the absolute tick override this to
-        return their tick counter -- a host-side int, equal across seeds.
+        The default 0 restarts the indices at every train call; APG's
+        per-stage cadence relies on this. Agents whose schedules follow the
+        absolute tick (OwnReplayAgent) return their tick counter, a
+        host-side int equal across seeds.
         """
         del initial_state
         return 0
 
     def resume_offset_kwargs(self, initial_state: BaseAgentState) -> dict:
         """:meth:`resume_iteration_offset` as the train function's keyword.
-        Only passed when non-zero: the default (0) keeps the call -- and the
-        train functions that predate the offset -- unchanged."""
+        Only passed when non-zero, so the default call is unchanged."""
         offset = int(self.resume_iteration_offset(initial_state))
         return {"iteration_offset": jnp.asarray(offset, jnp.int32)} if offset else {}
 
@@ -1091,20 +1090,22 @@ class ActorCritic:
 
         The copy is not constructed again: a sweepable field is one no
         construction check reads, and a traced value could not be checked.
-        Its fields are set past the rule that fixes them once built, which
-        keeps what trains what the run config logs: a sweep logs each
-        member's values in its own run config."""
+        The fields are set with object.__setattr__ because a built agent's
+        fields are frozen; the run config still logs what trains, since
+        each member logs its own values."""
         member = copy.copy(self)
         extensions = self.extension_stack.extensions
         own = extension_fields(extensions)
         for name, value in values.items():
             if name not in own:
                 object.__setattr__(member, name, value)
-        if own.keys() & values.keys():
+        if any(name in values for name in own):
             stack = ExtensionStack(extensions_with(extensions, values))
             object.__setattr__(member, "extension_stack", stack)
         for name, targets in self.derived_at_construction.items():
-            for built, held in targets if name in values else ():
+            if name not in values:
+                continue
+            for built, held in targets:
                 rebuilt = getattr(member, built).replace(**{held: values[name]})
                 object.__setattr__(member, built, rebuilt)
         return member
@@ -1125,7 +1126,7 @@ class ActorCritic:
         extensions = arguments.get("extensions", ())
         own = extension_fields(extensions)
         arguments.update({k: v for k, v in values.items() if k not in own})
-        if own.keys() & values.keys():
+        if any(name in values for name in own):
             arguments["extensions"] = extensions_with(extensions, values)
         return type(self)(**arguments)
 
@@ -1370,10 +1371,9 @@ class ActorCritic:
             unroll_ticks: for an agent updating every few steps (DQN's
                 ``train_frequency``), the steps between two updates are
                 compiled one after another instead of as a loop: on a GPU
-                they then run in one CUDA graph, about 1.2 times as fast
-                for DQN on CartPole, but each call compiles longer (about
-                16 s on an L40S). For long runs on a GPU; nothing changes
-                on a CPU or on other agents.
+                they then run in one CUDA graph, faster per step but longer
+                to compile (measurements in the performance guide). For long
+                runs on a GPU; nothing changes on a CPU or on other agents.
             checkpoint_path: a file the run saves itself to, over the one
                 file, every ``checkpoint_every`` seconds of training and on
                 SIGINT or SIGTERM (Ctrl-C, a job stopped, a reboot), each at
@@ -1641,11 +1641,10 @@ class ActorCritic:
                 began = time.monotonic()
                 save_checkpoint(state, path, self, call=record)
                 if time.monotonic() - began > SLOW_SAVE_SECONDS:
-                    warnings.warn(
+                    warn_user(
                         f"Saving {path} took {time.monotonic() - began:.0f} s: a"
                         " stop on SIGTERM may not finish within a reboot's grace"
-                        " (systemd's default is 90 s).",
-                        stacklevel=2,
+                        " (systemd's default is 90 s)."
                     )
                 if stop.signum is not None:
                     raise TrainingInterrupted(path, stop.signum)
@@ -1890,7 +1889,9 @@ class ActorCritic:
         this class. ``arguments``: the constructor arguments the file could
         not store (objects: a prebuilt environment, extensions, an expert
         policy), passed again, and any to replace
-        (:func:`ajax.checkpoint.load`)."""
+        (:func:`ajax.checkpoint.load`). train_options: train's options that
+        shape the state or the update rule (APG's total_timesteps), passed
+        to the 0-step train the restore runs (load_checkpoint)."""
         from ajax.checkpoint import load
 
         return load(path, cls, train_options, **arguments)

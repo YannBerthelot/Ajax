@@ -198,8 +198,9 @@ class TDMPC2Wiring(OwnReplayAgent):
             {"replay_capacity": capacity, "replay_bytes_per_seed": buffer.nbytes}
         )
         logger.info(
-            "TD-MPC2 replay: capacity %d env steps, %.1f MB per seed",
+            "TD-MPC2 replay: capacity %d %s, %.1f MB per seed",
             capacity,
+            "rows" if self.episodic else "env steps",
             buffer.nbytes / 1e6,
         )
         if agent_state is not None:
@@ -321,8 +322,10 @@ def refuse_terminations(state: Any, episode_length: int) -> None:
             f" ended episodes off the T = {episode_length}-step"
             f" schedule {offschedule.tolist()} times and terminated on its"
             f" last step {terminations.tolist()} times (per seed):"
-            " terminations are not supported (paper-era TD-MPC2; deviation"
-            " T10)."
+            " terminations are not supported in the paper-era mode. Pass"
+            " episodic=True to train on terminating tasks, e.g."
+            ' TDMPC2.preset("MuJoCo", "mujoco:Hopper-v5", episodic=True); see'
+            " docs/algorithms/tdmpc2.md (deviation T10)."
         )
 
 

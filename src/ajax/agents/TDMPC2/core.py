@@ -22,7 +22,7 @@ at the start of the update unless stated:
 3. Clip with the paper-era norm: the previous update's post-clip policy
    gradient counts in the world-model clip norm
    (:func:`~ajax.agents.TDMPC2.optim.clip_grad_norm`).
-4. World-model Adam step (encoder learning rate scaled by 0.3).
+4. World-model Adam step (encoder learning rate scaled by enc_lr_scale, 0.3 by default).
 5. Policy loss on the *pre-step* latents of step 2 with the *post-step*
    online Q (:func:`policy_loss`), RunningScale updated before dividing.
 6. Policy gradients, torch-style clip, policy Adam step.

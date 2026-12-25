@@ -1,5 +1,6 @@
 """DreamerV3 (Hafner, Pasukonis, Ba and Lillicrap, 2023), as its paper-era
-reference code runs it, for vector observations, in float32 and synchronous.
+reference code runs it, for vector observations, synchronous, in float32 by
+default or bfloat16 through train(precision=...).
 
 A world model (block-GRU RSSM, encoder, decoder, reward and continue heads)
 learns from replayed sequences; an actor and a critic learn in its

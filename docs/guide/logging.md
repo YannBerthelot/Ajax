@@ -24,7 +24,7 @@ logging = LoggingConfig(
 | `log_frequency` | `10_000` | environment steps between evaluations |
 | `backends` | `(TensorBoardBackend(folder),)` | where each run logs ([below](#backends)); `()` logs nowhere, and `train` still returns the evaluations |
 | `config` | `{}` | a dictionary stored with each run, with the agent's run configuration added ([below](#the-run-configuration)) |
-| `run_name` | `None` | each run's name prefix: a run is named `<run_name>_<run id>` |
+| `run_name` | `None` | each run's name prefix: a run is named `<run_name>_<run id>`, or `<run id>` alone when `run_name` is `None` |
 | `folder` | `None` | where the default TensorBoard backend writes, `<folder>/tensorboard/<run id>/` (the working directory when `None`) |
 | `evaluate_last_fifth_only` | `False` | evaluate only in the last 20% of training, for hyperparameter searches that read the final scores |
 | `evaluation_device` | `None` | a JAX device to evaluate on while training goes on ([below](#evaluating-on-another-device)); `None`: training waits for each evaluation |

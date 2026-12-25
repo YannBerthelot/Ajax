@@ -50,7 +50,7 @@ configuration is a [preset](#presets).
 | --- | --- | --- |
 | `n_envs` | `128` | parallel environments |
 | `learning_rate` | `5e-4` | RAdam step size (the authors' optimiser, `optax.radam`) |
-| `learning_rate_decay` | `"linear"` | decay the rate linearly to ~0 over the run's gradient steps, as every purejaxql configuration does; `None` keeps it constant |
+| `learning_rate_decay` | `"linear"` | decay the rate linearly to ~0 over the run's gradient steps, as purejaxql's MinAtar and CartPole configurations do; `None` keeps it constant |
 | `architecture` | `("128", "relu", "128", "relu")` | hidden layers; each Dense is followed by a LayerNorm |
 | `gamma` | `0.99` | discount |
 | `q_lambda` | `0.65` | the lambda of the Q(lambda) returns |
@@ -98,7 +98,7 @@ Where each default comes from. Paths are in mttga/purejaxql at
 | Choice | Source |
 | --- | --- |
 | The MinAtar configuration: 128 environments of 32 steps, 2 epochs of 32 minibatches, learning rate `5e-4`, `lambda` 0.65, `gamma` 0.99, epsilon from 1 to 0.05 over the first 10% of the run | `config/alg/pqn_minatar.yaml` |
-| The rate decayed linearly to `1e-20` over the run's gradient steps (`LR_LINEAR_DECAY`) | `pqn_minatar.py:140-147`; every PQN configuration sets it |
+| The rate decayed linearly to `1e-20` over the run's gradient steps (`LR_LINEAR_DECAY`) | `pqn_minatar.py:140-147`; set in `pqn_minatar.yaml` and `pqn_cartpole.yaml`; `pqn_atari.yaml` sets it `False` |
 | RAdam (epsilon `1e-8`) after a global gradient clip of 10 (`MAX_GRAD_NORM`) | `pqn_minatar.py:159-162`, `pqn_atari.py:194-197`; every PQN configuration |
 | Half the mean squared TD error | `pqn_minatar.py:285` |
 | The image network: Mnih et al.'s, or MinAtar's for small images, `he_normal` layers each followed by a LayerNorm, the image divided by 255 | `pqn_minatar.py:66`, `pqn_atari.py:86` |

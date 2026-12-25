@@ -242,9 +242,13 @@ class SACState(SoftActorCriticState):
 @struct.dataclass
 class PolicyAuxiliaries:
     policy_loss: jax.Array  # alpha log pi - Q, before the extensions' terms
-    log_pi: jax.Array  # entropy proxy; tracks target_entropy
+    # mean log pi(a|s): minus the entropy, which the temperature drives
+    # towards -target_entropy
+    log_pi: jax.Array
     policy_std: jax.Array  # mean unsquashed std; lower = more deterministic
-    q_min: jax.Array  # Q(s, pi(s)): what the policy optimises
+    # the critics' reduced value at the actor's actions (min, or mean when
+    # ensemble_target is not "min")
+    q_min: jax.Array
     # Before clipping; the loss builds these metrics before the gradient
     # exists, update_actor fills it in.
     grad_norm: jax.Array | float = jnp.nan

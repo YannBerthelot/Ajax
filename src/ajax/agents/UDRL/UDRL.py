@@ -547,7 +547,9 @@ def count_due_phases(
     when the warm-up's episodes (at least one) have, then one per
     n_episodes_per_iter more (Algorithm 1)."""
     first = max(n_warm_up_episodes, 1)
-    after = (n_ended - n_warm_up_episodes) // n_episodes_per_iter + 1
+    # Counted from the episode that started training: with no warm-up that
+    # is the first episode, not episode 0.
+    after = (n_ended - first) // n_episodes_per_iter + 1
     return jnp.where(n_ended >= first, after, 0)
 
 

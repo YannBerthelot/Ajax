@@ -460,7 +460,10 @@ def test_UDRL_acts_continuously_through_the_papers_normal_and_keeps_its_box():
         (70, 50, 20, 2),
         (0, 0, 20, 0),
         (1, 0, 20, 1),
-        (20, 0, 20, 2),
+        (20, 0, 20, 1),
+        (21, 0, 20, 2),
+        (1, 0, 1, 1),
+        (2, 0, 1, 2),
     ],
 )
 def test_training_phases_fall_due_after_the_warm_up_then_every_n_episodes(
@@ -468,7 +471,8 @@ def test_training_phases_fall_due_after_the_warm_up_then_every_n_episodes(
 ):
     """Algorithm 1: training starts once the warm-up's episodes have ended
     (at least one), then follows every n_episodes_per_iter more. Catches a
-    phase per episode, or one before the warm-up ends."""
+    phase per episode, one before the warm-up ends, or, with no warm-up, a
+    second phase one episode early (counted from episode 0, not 1)."""
     assert (
         int(udrl_file.count_due_phases(jnp.asarray(ended), warm_up, per_phase)) == due
     )

@@ -31,6 +31,7 @@ from ajax.agents.families import (
     RewardNormalization,
     TorchLinearInit,
     TrainContext,
+    refuse_counts_below,
 )
 from ajax.agents.loop import with_obs_norm
 from ajax.buffers.best_episodes import BestEpisodes
@@ -181,6 +182,16 @@ class UDRLWiring(
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:
+        refuse_counts_below(
+            "UDRL",
+            1,
+            n_episodes_per_iter=self.n_episodes_per_iter,
+            n_updates_per_iter=self.n_updates_per_iter,
+            batch_size=self.batch_size,
+            replay_size=self.replay_size,
+            command_topk=self.command_topk,
+        )
+        refuse_counts_below("UDRL", 0, n_warm_up_episodes=self.n_warm_up_episodes)
         if self.command_layer not in ("bilinear", "gated", "concat"):
             raise ValueError(
                 "command_layer is 'bilinear', 'gated' or 'concat', got"

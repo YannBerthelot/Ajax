@@ -6,6 +6,10 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **octax 0.2.** `octax:` games build on octax 0.2, which stores the
+  emulator's screen packed into bits; the image's shape now comes from the
+  frames octax's reset returns. On octax 0.2 a game with levels named
+  without one (`octax:space_flight`) builds its first level, as octax does.
 - **Policies that run without Ajax**: `ajax.export.export_policy` saves a
   trained policy, its parameters included, as a `jax.export` program that
   any process with JAX can load and call on a batch of observations. It

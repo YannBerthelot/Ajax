@@ -550,3 +550,25 @@ def test_a_resumed_packed_call_trains_until_its_save_comes_due(
     # call's first real piece: 3 saves.
     assert stop.lengths == [2] * 6
     assert stop.saves == 1
+
+
+@pytest.mark.parametrize("agent, first_update", [("SAC", 9), ("AVG", 10)])
+def test_the_warmup_pieces_end_at_the_first_tick_that_updates(agent, first_update):
+    """Bug caught: a replay agent's warm-up was counted one tick too long,
+    so the last warm-up piece held an update tick and timed the piece length
+    as if every tick were a fast warm-up one. Contract (StopRequest's
+    updates_from: the ticks before the first update): with learning_starts
+    10 and one env, SAC's replay holds 10 steps once tick 9 collected,
+    while AVG learns from each step as it was collected, from tick 10."""
+    import ajax
+
+    stop = StopRequest()
+    tiny = ajax.__dict__[agent](
+        "Pendulum-v1",
+        learning_starts=10,
+        actor_architecture=("8", "relu"),
+        critic_architecture=("8", "relu"),
+    )
+    tiny.stops_on = stop
+    tiny.train(seed=0, n_timesteps=12, logging_config=None)
+    assert stop.updates_from == first_update

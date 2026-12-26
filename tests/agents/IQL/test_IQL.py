@@ -85,6 +85,16 @@ def test_the_logged_advantage_is_the_critics_value_less_v(update_with_values) ->
     )
 
 
+def test_the_logged_value_loss_is_vs_loss_before_its_step(update_with_values) -> None:
+    """Bug caught: the logged V loss was re-evaluated after V's step, while
+    the reference (critic.py update_v) logs the loss its step took. With
+    the target critics at 10 and V at 4 everywhere, every residual is 6,
+    above V: the expectile loss is 0.7 * 6^2 = 25.2. After V's Adam step
+    (about 3e-4) it would be 0.7 * 5.9997^2, 1e-4 lower in relative terms."""
+    logged = float(update_with_values(10.0, 4.0).value_loss)
+    assert logged == pytest.approx(0.7 * 36.0, rel=1e-6)
+
+
 def test_the_defaults_are_the_reference_codes() -> None:
     """ikostrikov/implicit_q_learning@09d7002: a Gaussian on a tanh mean
     with one log-std per dimension in [-5, 2], orthogonal(sqrt 2) layers,

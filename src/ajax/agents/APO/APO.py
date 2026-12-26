@@ -43,7 +43,11 @@ from ajax.agents.APO.wiring import (
     extensions_actor_term,
     extensions_critic_term,
 )
-from ajax.agents.diagnostics import approximate_kl, explained_variance, mean_policy_std
+from ajax.agents.diagnostics import (
+    explained_variance,
+    kl_estimate_terms,
+    mean_policy_std,
+)
 from ajax.agents.families import TrainContext
 from ajax.agents.minibatch import (
     get_actions_and_log_probs,
@@ -381,7 +385,8 @@ def compute_policy_loss(
 ) -> Tuple[jax.Array, Tuple[PolicyAuxiliaries, Optional[jax.Array]]]:
     """PPO's clipped surrogate with PPO's entropy bonus (APO's Gaussian's,
     exact; a squashed policy's executed action's, sampled with
-    entropy_key), each averaged over the valid rows; also returns the
+    entropy_key), each averaged over the valid rows, as are the logged
+    diagnostics; also returns the
     policy mean for extensions (None for a discrete policy, which has no
     mean action). policy is the actor's at the minibatch's observations
     (policy_and_values_on_minibatch)."""
@@ -391,15 +396,17 @@ def compute_policy_loss(
     assert ratio.shape[0] == gae.shape[0], (
         f"Mismatch between ratio shape ({ratio.shape}) and gae shape ({gae.shape})"
     )
-    loss_actor, clip_fraction = clipped_surrogate(ratio, gae, clip_coef)
+    loss_actor, _ = clipped_surrogate(ratio, gae, clip_coef)
     total_loss = valid_mean(loss_actor, valid) - ent_coef * valid_mean(entropy, valid)
+    # The diagnostics over the rows the losses train on, as the losses are.
+    clipped = (jnp.abs(ratio - 1) > clip_coef).astype(jnp.float32)
     aux = PolicyAuxiliaries(
         policy_loss=total_loss,
-        log_probs=new_log_probs.mean(),
-        old_log_probs=log_probs.mean(),
-        clip_fraction=clip_fraction,
-        entropy=entropy.mean(),
-        approx_kl=approximate_kl(new_log_probs - log_probs),
+        log_probs=valid_mean(new_log_probs, valid),
+        old_log_probs=valid_mean(log_probs, valid),
+        clip_fraction=valid_mean(clipped, valid),
+        entropy=valid_mean(entropy, valid),
+        approx_kl=valid_mean(kl_estimate_terms(new_log_probs - log_probs), valid),
         policy_std=mean_policy_std(policy),
     )
     pi_mean = None if isinstance(policy, distrax.Categorical) else policy.mean()

@@ -57,9 +57,18 @@ What to know about it:
   with different versions, or machines sharing a home directory, do not
   load each other's programs.
 - **Nothing trims it on its own.** Clear the directory yourself if it grows
-  too large, or call `ajax._compile_cache.prune(root, max_bytes)`, which
-  deletes the least recently used files until the rest fit (the repository's
-  CI does this once per job).
+  too large, or call `ajax.prune_compile_cache(max_bytes)`, which deletes
+  the least recently used files until the rest fit and returns the bytes
+  deleted (the repository's CI does this once per job). It trims the
+  cache's whole directory, every machine's and version's subdirectory
+  included; `root=` names another directory.
+
+  ```python
+  import ajax
+
+  ajax.prune_compile_cache(max_bytes=5_000_000_000)  # keep at most 5 GB
+  ```
+
 - `AJAX_JAX_COMPILE_CACHE_DIR` moves the cache; `AJAX_NO_COMPILE_CACHE=1`
   turns it off.
 
@@ -349,7 +358,9 @@ What reaches bfloat16: the shared networks' observation encoders (the
 hidden layers before any memory; image encoders and memory cells stay
 float32), PQN's and APG's hidden layers, TD-MPC2's world model and policy
 prior, and DreamerV3's model, recurrent state and stored latents (half the
-replay, without loss). On an NVIDIA L40S (2026-11-20, float32 and bfloat16
+replay, without loss). An agent reading images through the shared networks
+(PPO, DQN or PQN on MinAtar or octax) has no layer bfloat16 reaches, so it
+refuses bfloat16. On an NVIDIA L40S (2026-11-20, float32 and bfloat16
 alternating in one process, HalfCheetah on MuJoCo Warp), environment steps
 per second were 1.51x for DreamerV3 (4 seeds), 1.18x for TD-MPC2 and 1.03x
 for SAC, and 0.93x for PPO, whose 64-wide layers are too small to gain:
@@ -584,6 +595,12 @@ And Ajax against each library, with as many seeds:
 
 ![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-light.svg#only-light)
 ![How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device](performance-figures/speed-vs-each-library-wide-dark.svg#only-dark)
+
+And how much faster each library trains 10 and 50 seeds together than one
+after another, on one task a family:
+
+![Each library's speed with 10 and 50 seeds over its speed with one, on one task a family; 1x is no faster than seeds one after another](performance-figures/speed-gain-readme-light.svg#only-light)
+![Each library's speed with 10 and 50 seeds over its speed with one, on one task a family; 1x is no faster than seeds one after another](performance-figures/speed-gain-readme-dark.svg#only-dark)
 
 <!-- speed-by-family:start -->
 With 10 seeds, against the fastest other library on each task, each library on its faster device, Ajax trains at:
@@ -825,7 +842,8 @@ locked cores and GPU (seeds 11 to 20 are not in the records):
 
 ## Agent speeds
 
-`benchmarks/agent_bench.py` times every agent on a fixed task (CartPole for
+`benchmarks/agent_bench.py` times each agent but REINFORCE, RVI-SAC, TD-JEPA,
+FB and TDMPC2MultiTask on a fixed task (CartPole for
 DQN, PQN, PPO and DreamerV3, a Pendulum tracking task for APG, Pendulum for
 the others, DAgger imitating a PD controller), 4 environment copies, 8,000
 steps, one seed, 5 trials, the compile cache off, on a Mac's CPU. Every

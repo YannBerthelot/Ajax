@@ -23,6 +23,7 @@ from ajax.agents.families import (
     GradientClipping,
     ObservationNormalization,
     ReplayAgent,
+    refuse_counts_below,
 )
 from ajax.agents.loop import LOOP_PHASES
 from ajax.agents.update_steps import ACTOR_STEP_KEYS
@@ -93,9 +94,10 @@ class DAggerWiring(
         return {"eps": self.adam_eps}  # torch's Adam, as the reference
 
     # -- Refusing what cannot run --------------------------------------------
-    def check(self) -> None:
+    def check(self: Any) -> None:
         if self.expert_policy is None:
             raise ValueError("DAgger imitates an expert: give it an expert_policy.")
+        refuse_counts_below("DAgger", 1, iteration_steps=self.iteration_steps)
 
     def setup(self: Any) -> None:
         # The replay's first batch, as the reference fits once it holds one.

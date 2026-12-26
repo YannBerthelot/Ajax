@@ -16,7 +16,7 @@
   <a href="#install">Install</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="https://yannberthelot.github.io/Ajax/latest/getting-started/coming-from-sb3/">Coming from SB3</a> ·
-  <a href="#why-ajax">Why Ajax</a> ·
+  <a href="#what-is-in-ajax">What is in Ajax</a> ·
   <a href="#agents">Agents</a> ·
   <a href="#learning-from-an-expert-or-from-data">Expert and data</a> ·
   <a href="https://yannberthelot.github.io/Ajax/">Documentation</a>
@@ -82,49 +82,28 @@ A notebook trains, acts and saves step by step: [`notebooks/quickstart.ipynb`](h
 ([open in Colab](https://colab.research.google.com/github/YannBerthelot/Ajax/blob/main/notebooks/quickstart.ipynb)).
 Complete scripts are in [`examples/`](https://github.com/YannBerthelot/Ajax/tree/main/examples).
 
-## Why Ajax
+## What is in Ajax
 
-Ajax has twenty-two agents, each from a published paper. Compared with
-[Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and
-[SBX](https://github.com/araffin/sbx), it offers:
+- **Agents from papers**: twenty-two agents, each following the code behind its paper's results. Each agent's page lists where Ajax departs from that code ([Algorithms](https://yannberthelot.github.io/Ajax/latest/algorithms/)).
+- **One program for the whole run**: the environment steps beside the agent, on a CPU or a GPU, with no Python between two steps ([Speed](#speed)).
+- **Many runs in one call**: several seeds and several values of a hyperparameter train in the same compiled program, so ten seeds of three learning rates are one call ([Research in a few lines](#research-in-a-few-lines)).
+- **Variations and parts that add up**: recurrent PPO is PPO with a memory. Memories, CNN encoders, a PID policy and forty-seven extensions (cloning, an expert's transitions in the replay, diagnostics) go in one constructor. The [compatibility table](https://yannberthelot.github.io/Ajax/latest/guide/compatibility/) shows which go together.
+- **Discounted and average-reward agents** ([ASAC](https://yannberthelot.github.io/Ajax/latest/algorithms/asac/), [RVI-SAC](https://yannberthelot.github.io/Ajax/latest/algorithms/rvisac/), [APO](https://yannberthelot.github.io/Ajax/latest/algorithms/apo/)), model-free and model-based, online and offline.
+- **Learning from an expert**: cloning, imitation, prior data and offline training ([Expert guidance](https://yannberthelot.github.io/Ajax/latest/guide/expert-guidance/)).
+- **World models**: DreamerV3 and TD-MPC2, which their papers run on over a hundred tasks with one set of hyperparameters ([World models](https://yannberthelot.github.io/Ajax/latest/guide/world-models/)).
+- **Tests at three levels**: unit tests check each update's maths, probes with known answers check that agents learn, and conformance tests compare updates with the original implementations ([Testing](https://yannberthelot.github.io/Ajax/latest/developer/testing/)). Comparisons of learning results with reference libraries are in progress ([Reproduction](https://yannberthelot.github.io/Ajax/latest/reproduction/results/)).
 
-- **[Faster](#speed)**: the environment steps beside the agent on a CPU or a GPU, with no Python in the loop, and every seed and environment copy trains in the same program.
-- **[More experiments per run](#research-in-a-few-lines)**: several seeds and several values of a hyperparameter train in one compiled program, so ten seeds of three learning rates are one call.
-- **[Variations in one argument, parts that compose](#research-in-a-few-lines)**: recurrent PPO is PPO with a memory, and memories, CNN encoders, a PID policy and forty-seven extensions (cloning, an expert's transitions in the replay, diagnostics) add up in one constructor. The [compatibility table](https://yannberthelot.github.io/Ajax/latest/guide/compatibility/) shows which go together.
-- **[Trustworthy](https://yannberthelot.github.io/Ajax/latest/developer/testing/)**: each agent follows the code behind its paper's results, and its page lists where it departs. Unit tests check each update's maths, probes with known answers check that agents learn, and conformance tests compare updates with the original implementations. Comparisons of learning results with reference libraries are in progress ([Reproduction](https://yannberthelot.github.io/Ajax/latest/reproduction/results/)).
-- **Multi-paradigm**: discounted and average-reward agents ([ASAC](https://yannberthelot.github.io/Ajax/latest/algorithms/asac/), [RVI-SAC](https://yannberthelot.github.io/Ajax/latest/algorithms/rvisac/), [APO](https://yannberthelot.github.io/Ajax/latest/algorithms/apo/)), model-free and model-based, online and offline.
-- **[Expert-guided](https://yannberthelot.github.io/Ajax/latest/guide/expert-guidance/)**: cloning, imitation, prior data and offline training.
-- **[World models](https://yannberthelot.github.io/Ajax/latest/guide/world-models/)**: DreamerV3 and TD-MPC2, which their papers run on over a hundred tasks with one set of hyperparameters.
-
-[Why Ajax](https://yannberthelot.github.io/Ajax/latest/getting-started/why-ajax/) compares it with SB3, SBX,
-PureJaxRL, Brax, Stoix, Rejax, TorchRL and Tianshou, including when to use
-them instead.
+[How Ajax differs](https://yannberthelot.github.io/Ajax/latest/getting-started/why-ajax/) from SB3, SBX, PureJaxRL, Brax, Stoix, Rejax, TorchRL and Tianshou, and when to use them instead, is on its own page.
 
 ## Speed
 
-The environment, the agent and every seed compile into one program, so many seeds train at once on one device. With few seeds, a library stepping C MuJoCo can be faster: on HalfCheetah, SB3 trains PPO faster with up to ten seeds, Ajax on one L40S from about a dozen. With 10 seeds on CheetahRun, one NVIDIA L40S ran SAC 26 times as fast as four CPU cores, and REDQ, CrossQ and TD-MPC2 65 to 101 times ([speeds](https://yannberthelot.github.io/Ajax/latest/guide/performance/#cpu-or-gpu)).
+The environment, the agent and every seed compile into one program, so many seeds train at once on one device, and a GPU helps most when there are many seeds. With few seeds, a library stepping C MuJoCo can be faster: on HalfCheetah, SB3 trains PPO faster than Ajax with up to ten seeds. The [performance page](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries) has every task, library and setting.
 
-<!-- speed-by-family:start -->
-Ajax's speed over the fastest other library on each task, each library on its faster device (four CPU cores or one NVIDIA L40S): with 10 seeds, SAC and TD3 8.3 to 77.6 times, PPO 0.9 to 1.7 times, DQN and PQN 1.0 to 2.0 times; with 50 seeds, SAC and TD3 8.3 to 89.7 times, PPO 1.0 to 1.6 times, DQN and PQN 0.9 to 1.7 times. On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the GPU and MJX's pure JAX on the CPU, the others C MuJoCo; on Breakout-MinAtar, the JAX libraries step gymnax's port and the others MinAtar's NumPy original ([figure and settings](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries)).
-<!-- speed-by-family:end -->
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-wide-dark.svg">
-  <img alt="How many times as fast Ajax trains as each library, with 1, 10 and 50 seeds, each on its faster device" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-vs-each-library-wide-light.svg">
-</picture>
-
-One task a family below; every task is on the [performance page](https://yannberthelot.github.io/Ajax/latest/guide/performance/#against-other-libraries). The time to train every seed:
+The time to train every seed for 1,000,000 steps, on one task a family:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-readme-dark.svg">
   <img alt="The wall clock to train every seed for 1,000,000 steps on one task a family, by library, with 1, 10 and 50 seeds" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/time-to-train-readme-light.svg">
-</picture>
-
-And how much faster each library trains 10 and 50 seeds together than one after another:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-gain-readme-dark.svg">
-  <img alt="Each library's speed with 10 and 50 seeds over its speed with one, on one task a family; 1x is no faster than seeds one after another" src="https://raw.githubusercontent.com/YannBerthelot/Ajax/main/docs/guide/performance-figures/speed-gain-readme-light.svg">
 </picture>
 
 ## Research in a few lines
@@ -206,7 +185,7 @@ each method's paper and the agents that take it.
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/extensions/"><b>Extensions</b></a><br/>Forty-seven research features, passed as <code>extensions=(...)</code></td>
+<td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/extensions/"><b>Extensions</b></a><br/>Research features, passed as <code>extensions=(...)</code></td>
 <td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/memory/"><b>Recurrent memory</b></a><br/>GRU, LSTM, transformer or Mamba, with sequence replay</td>
 <td width="33%" valign="top"><a href="https://yannberthelot.github.io/Ajax/latest/guide/differentiable-simulation/"><b>Differentiable simulation</b></a><br/>APG back-propagates the return through gymnax dynamics</td>
 </tr>

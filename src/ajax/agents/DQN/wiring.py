@@ -33,6 +33,7 @@ from ajax.agents.families import (
     ReplayAgent,
     RewardNormalization,
     TrainContext,
+    refuse_counts_below,
 )
 from ajax.agents.loop import LOOP_PHASES
 from ajax.evaluate import ValueEstimate
@@ -107,6 +108,11 @@ class DQNWiring(
         "critic_loss": frozenset({"actions", "q_state"}),
     }
     stores_expert_actions = True
+
+    def check(self: Any) -> None:
+        refuse_counts_below(
+            "DQN", 1, target_update_interval=self.target_update_interval
+        )
 
     # -- How the options reach the network and optimiser ---------------------
     # These methods read DQN's own fields (learning_rate, architecture, ...).

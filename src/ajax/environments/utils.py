@@ -135,6 +135,10 @@ def check_env_is_playground(env) -> bool:
 
 def check_env_is_brax(env) -> bool:
     raw = get_raw_env(env)
+    # A gymnax env is gymnax whatever its class or module is named (a port
+    # in a module called my_brax_ports): the name test below is a fallback.
+    if isinstance(raw, GymnaxEnv):
+        return False
     # Only an imported brax can have built a brax env, so brax need not be
     # installed to tell.
     brax_envs = sys.modules.get("brax.envs")

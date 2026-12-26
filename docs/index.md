@@ -29,7 +29,7 @@ print(evaluations.returns)  # one row per seed, one column per evaluation
 
 ## Why Ajax
 
-Ajax has twenty-two agents, each following the code behind its paper's results.
+Ajax's [agents](algorithms/index.md) each follow the code behind their paper's results.
 Next to [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and
 its JAX version [SBX](https://github.com/araffin/sbx), it offers:
 

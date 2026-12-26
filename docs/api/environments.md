@@ -45,4 +45,4 @@ To check an environment of your own before training on it, see
 
 ## Running a trained policy
 
-::: ajax.environments.interaction.get_pi
+::: ajax.environments.acting.get_pi

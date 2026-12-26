@@ -5,6 +5,9 @@ from ajax import _compile_cache
 # Before the agent imports below, so every compile they trigger is cached.
 _compile_cache.configure()
 
+# ajax.prune_compile_cache(max_bytes): trims the compile cache that import
+# set up above. Not in __all__, which lists the agents.
+from ajax._compile_cache import prune_compile_cache  # noqa: E402, F401
 from ajax.agents.APG.APG import APG  # noqa: E402
 from ajax.agents.APO.APO import APO  # noqa: E402
 from ajax.agents.ASAC.ASAC import ASAC  # noqa: E402

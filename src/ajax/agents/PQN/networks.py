@@ -37,7 +37,9 @@ class PQNNetwork(nn.Module):
     input_architecture: Sequence[Union[str, ActivationFunction]]
     n_actions: int
     # Accepted for constructor parity with QNetwork (get_initialized_q_network
-    # passes them); PQN always applies LayerNorm, so these flags are unused.
+    # passes them). PQN applies LayerNorm after every hidden Dense, so
+    # encoder_layer_norm changes nothing, and penultimate_normalization=True
+    # is refused rather than ignored.
     penultimate_normalization: bool = False
     encoder_layer_norm: bool = False
     # Optional CNN front-end for image obs (see NetworkConfig.cnn_image_shape).
@@ -61,6 +63,11 @@ class PQNNetwork(nn.Module):
 
     @nn.compact
     def __call__(self, obs: jax.Array) -> GreedyQPolicy:
+        if self.penultimate_normalization:
+            raise ValueError(
+                "PQN's network does not take penultimate_normalization=True: it"
+                " applies LayerNorm after every hidden Dense. Leave it False."
+            )
         if self.cnn_image_shape is not None:
             features = CNNEncoder(
                 self.cnn_image_shape, self.cnn_extra_obs_dim, self.cnn_spec

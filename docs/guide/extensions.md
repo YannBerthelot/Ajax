@@ -208,7 +208,7 @@ given an `expert_policy`.
 | Extension | What it does | Phases | Works with |
 | --- | --- | --- | --- |
 | `OnlineBC` | Pulls the actor's mean action towards the expert's, weighted by `φ*`'s value and fading out over `critic_warmup_frac` of training ([details](../api/extensions.md#ajax.extensions.expert.OnlineBC)). | `actor_loss` | SAC with an expert and `MCPretrain` |
-| `ImitationLoss` | Adds TD3+BC's cloning term towards the expert's actions, weighted by `coef`. `q_filter=True` keeps the rows where the critic rates the expert higher; `target="replay"` clones the logged actions instead ([details](expert-guidance.md#imitation-alongside-the-reward)). | `actor_loss`, `eval_metrics` | continuous actions: the off-policy actor-critics, APO, DAgger, PPO, APG and UDRL (on PPO, APG and UDRL a stateless expert); `q_filter` needs a Q critic, `target="replay"` a replay |
+| `ImitationLoss` | Adds TD3+BC's cloning term towards the expert's actions, weighted by `coef`. `q_filter=True` keeps the rows where the critic rates the expert higher; `target="replay"` clones the logged actions instead ([details](expert-guidance.md#imitation-alongside-the-reward)). | `actor_loss`, `eval_metrics` | continuous actions: the off-policy actor-critics, APO, DAgger, PPO, APG, UDRL, TD-JEPA and FB (on PPO, APG and UDRL a stateless expert); `q_filter` needs a Q critic, `target="replay"` a replay |
 | `ResidualPolicy` | Executes `clip(a_E + scale · a_π, −1, 1)`, so the policy learns a correction to the expert; `zero_start=True` starts it as the expert ([details](expert-guidance.md#collection)). | `pretrain`, `transform_action` | the off-policy actor-critics, PPO, APO, APG and UDRL, with an expert and continuous actions |
 | `ExpertGains` | Gain mode: the policy's action sets the expert's learnable gains, between `1 / max_factor` and `max_factor` times their anchors, and the expert acts with them ([details](expert-guidance.md#learning-a-pids-gains-gain-mode)). | `actuate` | as `ResidualPolicy`, with a stateful expert exposing `learnable_fields` |
 | `ExpertWarmup` | During the warm-up, the expert takes a share `fraction` of the steps and uniform random actions the others ([details](expert-guidance.md#warm-up)). | `choose_warmup_action` | the agents with a warm-up (<!-- agents: warmup-action -->SAC, TD3, REDQ, CrossQ, ASAC, RVI-SAC, AVG, IQL, DQN<!-- /agents -->), with an expert and `learning_starts` above 0 |
@@ -256,12 +256,12 @@ given an `expert_policy`.
 
 | Extension | What it does | Phases | Works with |
 | --- | --- | --- | --- |
-| `CloningPretrain` | Before training, trains the actor to reproduce the expert's actions over `n_steps` steps of its rollouts per copy ([details](expert-guidance.md#before-training)). | `pretrain`, `eval_metrics` | the off-policy actor-critics, APO and DAgger, with continuous actions |
+| `CloningPretrain` | Before training, trains the actor to reproduce the expert's actions over `n_steps` steps of its rollouts per copy ([details](expert-guidance.md#before-training)). | `pretrain`, `eval_metrics` | the off-policy actor-critics, APO, DAgger, TD-JEPA and FB, with continuous actions |
 | `MCPretrain` | Before training, fits the expert critic `φ*` to the expert's Monte-Carlo returns, and by default nudges the agent's critic towards it ([details](expert-guidance.md#before-training)). | `pretrain`, `eval_metrics` | SAC |
 | `BellmanPretrain` | Before training, runs `n_steps` ordinary critic updates on the replay `ExpertPrefill` or `PriorData` filled; kept for ablations ([details](expert-guidance.md#before-training)). | `pretrain`, `eval_metrics` | SAC, TD3, REDQ and TQC, with `ExpertPrefill` or `PriorData` |
 | `PhiRefresh` | Refits `φ*` every `interval` steps on the replay rows where the expert acted ([details](../api/extensions.md#ajax.extensions.pretrain.PhiRefresh)). | `post_update` | SAC with an expert and `MCPretrain` |
-| `PriorData` | Adds a transition `dataset` to the replay, then runs `offline_updates` of the agent's own update on it; pair it with `learning_starts=0` ([details](../api/extensions.md#ajax.extensions.pretrain.PriorData)). | `pretrain` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN |
-| `ExpertPrefill` | The expert acts `n_steps` steps in every copy before training, and its transitions go to the replay as expert rows ([details](expert-guidance.md#before-training)). | `pretrain` | as `PriorData`, with an expert or an `expert` of its own |
+| `PriorData` | Adds a transition `dataset` to the replay, then runs `offline_updates` of the agent's own update on it; pair it with `learning_starts=0` ([details](../api/extensions.md#ajax.extensions.pretrain.PriorData)). | `pretrain` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, DQN, TD-JEPA and FB |
+| `ExpertPrefill` | The expert acts `n_steps` steps in every copy before training, and its transitions go to the replay as expert rows ([details](expert-guidance.md#before-training)). | `pretrain` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN, with an expert or an `expert` of its own |
 
 **Rows kept for the whole run** (`ajax.extensions.retained`)
 
@@ -269,8 +269,8 @@ These keep their rows in a ring of their own, which nothing evicts.
 
 | Extension | What it does | Phases | Works with |
 | --- | --- | --- | --- |
-| `RetainedDemonstrations` | Keeps `n_steps` steps of the expert per copy, or a transition `dataset`, for the whole run, as a `share` of each batch (DDPGfD) ([details](../api/extensions.md#ajax.extensions.retained.RetainedDemonstrations)). | `pretrain` | as `PriorData` |
-| `RLPD` | The same rows as half of every batch, on critics with LayerNorm, which it checks unless `critic_layer_norm=False` ([details](../api/extensions.md#ajax.extensions.retained.RLPD)). | `pretrain`, `on_target` | as `PriorData` |
+| `RetainedDemonstrations` | Keeps `n_steps` steps of the expert per copy, or a transition `dataset`, for the whole run, as a `share` of each batch (DDPGfD) ([details](../api/extensions.md#ajax.extensions.retained.RetainedDemonstrations)). | `pretrain` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN |
+| `RLPD` | The same rows as half of every batch, on critics with LayerNorm, which it checks unless `critic_layer_norm=False` ([details](../api/extensions.md#ajax.extensions.retained.RLPD)). | `pretrain`, `on_target` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN |
 
 **Fine-tuning a clone** (`ajax.extensions.porl`)
 
@@ -282,7 +282,7 @@ expert needs its memory in `features` (`ExpertStateInput`, or
 
 | Extension | What it does | Phases | Works with |
 | --- | --- | --- | --- |
-| `EpsilonGreedyPresample` | For the first `presample_steps` steps, acts with the actor's mean action, or a uniform one with probability `epsilon` ([details](../api/extensions.md#ajax.extensions.porl.EpsilonGreedyPresample)). | `action`, `pretrain`, `post_update` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, UDRL and DAgger, with continuous actions and no action transform |
+| `EpsilonGreedyPresample` | For the first `presample_steps` steps, acts with the actor's mean action, or a uniform one with probability `epsilon` ([details](../api/extensions.md#ajax.extensions.porl.EpsilonGreedyPresample)). | `action`, `pretrain`, `post_update` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, UDRL, DAgger, TD-JEPA and FB, with continuous actions and no action transform |
 
 **Blending with the expert** (`ajax.extensions.cheq`)
 
@@ -373,6 +373,11 @@ print(evaluations["Cond/critic_dormant_frac"], evaluations["EVarEst/bias_sq"])
 
 When the batch they need is not available yet (an evaluation before the
 first rollout, say), these extensions log nothing rather than wrong numbers.
+
+`BiasVoreDecomposition` measures the one-step target with the agent's own
+`gamma` and `reward_scale` where the agent hands them over (the SAC family
+and TD3). Other agents hand over neither, and the decomposition then uses
+0.99 and 1 unless you pass `gamma=` and `reward_scale=` yourself.
 
 ## Extensions that need the agent's context
 

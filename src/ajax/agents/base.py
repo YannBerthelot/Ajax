@@ -76,6 +76,7 @@ from ajax.interrupt import (
     stop_on_signals,
 )
 from ajax.logging.progress import (
+    Evaluations,
     finished,
     run_logging,
     stopped,
@@ -351,8 +352,9 @@ def run_horizon(
 
 
 def checked_seeds(seed: Any) -> list[int]:
-    """train's seed as the list of its integers; anything else is
-    refused here, before a float or a string fails deep in the run's setup."""
+    """train's seed as the list of its distinct integers, at least one;
+    anything else is refused here, before a float or a string fails deep in
+    the run's setup."""
     seeds = [seed] if np.ndim(seed) == 0 else list(seed)
     for one in seeds:
         if isinstance(one, bool) or not isinstance(one, (int, np.integer)):
@@ -360,6 +362,18 @@ def checked_seeds(seed: Any) -> list[int]:
                 f"seed={seed!r}: pass an integer, or a list of integers to"
                 " train one run per seed, such as seed=0 or seed=[0, 1, 2]."
             )
+    if not seeds:
+        raise ValueError(
+            "seed=[]: pass at least one seed, such as seed=0 or seed=[0, 1, 2]."
+        )
+    repeated = sorted({int(one) for one in seeds if seeds.count(one) > 1})
+    if repeated:
+        # A repeated seed trains an identical run, which a comparison would
+        # count as an independent one.
+        raise ValueError(
+            f"seed={seed!r} repeats {', '.join(map(str, repeated))}: pass"
+            " distinct seeds, such as seed=[0, 1, 2]."
+        )
     return [int(one) for one in seeds]
 
 
@@ -1217,9 +1231,18 @@ class ActorCritic:
         default_precision) on devices, record it in the run
         config, and return it: "float32" or "bfloat16"
         (ajax.precision.resolve_precision)."""
-        dtype = resolve_precision(
-            self.default_precision if precision is None else precision, devices
-        )
+        requested = self.default_precision if precision is None else precision
+        network_args = getattr(self, "network_args", None)
+        if requested == "bfloat16" and getattr(network_args, "cnn_image_shape", None):
+            # The image encoder has no dtype and replaces the hidden layers
+            # bfloat16 reaches, so the run would compute in float32 while
+            # recording bfloat16.
+            raise ValueError(
+                f"{type(self).__name__} reads images through a float32 image"
+                " encoder, and bfloat16 reaches no other layer of its networks:"
+                " train with precision='float32'."
+            )
+        dtype = resolve_precision(requested, devices)
         self.set_compute_dtype(dtype)
         # An agent written without a run config or network config (a test's
         # minimal one) trains in float32 as before.
@@ -1576,7 +1599,15 @@ class ActorCritic:
             stopped(printer)
             raise
         stop_async_logging()
-        return finished(result, printer)
+        return self._labelled(finished(result, printer))
+
+    def _labelled(self, result: tuple[Any, Any]) -> tuple[Any, Any]:
+        """train's (state, out), its evaluations labelled with this call's
+        members, which the next call on the agent replaces."""
+        state, out = result
+        if isinstance(out, Evaluations):
+            out.members = list(self.members)
+        return state, out
 
     #: train's checkpoint_path: the request the call's loop stops on.
     stops_on: Optional[StopRequest] = None
@@ -1734,7 +1765,7 @@ class ActorCritic:
         for leftover in (path, path + ".tmp"):
             if os.path.exists(leftover):
                 os.remove(leftover)
-        return state, out
+        return self._labelled((state, out))
 
     def _check_call(
         self,
@@ -1934,7 +1965,9 @@ class ActorCritic:
     def by_configuration(self, values: Any) -> list[tuple[dict, np.ndarray]]:
         """The last train call's values, a row per member (such as
         evaluations.returns), as (configuration, rows) pairs in the
-        sweep's order, each configuration's rows one per seed."""
+        sweep's order, each configuration's rows one per seed. The rows of
+        an earlier call take this call's labels: evaluations.by_configuration
+        labels a call's rows with its own members."""
         return by_configuration(self.members, values)
 
     def __repr__(self) -> str:

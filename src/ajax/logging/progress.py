@@ -44,7 +44,26 @@ def default_log_frequency(n_timesteps: int, iteration_steps: int = 1) -> int:
 class Evaluations(dict):
     """A train call's evaluations: the dict of every logged name to an array
     with a row per member (seed) and a column per evaluation, with the two
-    most read by name."""
+    most read by name. members: the call's members, as agent.members lists
+    them when the call returns (None on evaluations built otherwise)."""
+
+    members: Optional[list] = None
+
+    def by_configuration(self, values: Any = None) -> list:
+        """values (returns when None), a row per member of this call, as
+        (configuration, rows) pairs in its sweep's order, each
+        configuration's rows one per seed."""
+        if self.members is None:
+            raise ValueError(
+                "These evaluations do not record their train call's members:"
+                " use the evaluations a train call returns."
+            )
+        # Deferred: ajax.agents imports this module.
+        from ajax.agents.sweep import by_configuration
+
+        return by_configuration(
+            self.members, self.returns if values is None else values
+        )
 
     @property
     def returns(self) -> Any:
@@ -319,8 +338,8 @@ class ProgressPrinter:
 
 
 class ProgressFile:
-    """Writes a run's share done to path for the job scheduler (labd's
-    $LAB_PROGRESS) as {"done": share, "total": 1}, from a train
+    """Writes a run's share done to path for a job scheduler or a
+    dashboard (progress_file_path) as {"done": share, "total": 1}, from a train
     call's reports (LoggingConfig.on_progress). The file is replaced
     whole, never rewritten in place, so a reader never sees half of it.
     members side by side (together): the share of the slowest one;
@@ -370,6 +389,21 @@ class ProgressFile:
             warn_user(f"Could not write the progress file {self.path}: {error}")
 
 
+#: The environment variables naming a progress file, the first set wins.
+#: LAB_PROGRESS is the name the labd scheduler sets; AJAX_PROGRESS_FILE is
+#: the scheduler-neutral one, for Slurm jobs or a dashboard.
+PROGRESS_FILE_VARIABLES = ("AJAX_PROGRESS_FILE", "LAB_PROGRESS")
+
+
+def progress_file_path(environ: Mapping[str, str] = os.environ) -> Optional[str]:
+    """The progress file environ names, or None."""
+    for variable in PROGRESS_FILE_VARIABLES:
+        path = environ.get(variable)
+        if path:
+            return path
+    return None
+
+
 def with_progress_file(
     logging_config: Any,
     members: int,
@@ -378,10 +412,10 @@ def with_progress_file(
     environ: Mapping[str, str] = os.environ,
 ) -> Any:
     """logging_config reporting to a ProgressFile too, after its
-    own on_progress, when environ names one (LAB_PROGRESS, set by
-    labd); unchanged otherwise. A run of logging_config=None trains as
-    one program, with no reports to write (APG's too)."""
-    path = environ.get("LAB_PROGRESS")
+    own on_progress, when environ names one (progress_file_path);
+    unchanged otherwise. A run of logging_config=None trains as one
+    program, with no reports to write (APG's too)."""
+    path = progress_file_path(environ)
     if not path or not isinstance(logging_config, LoggingConfig):
         return logging_config
     writer = ProgressFile(path, members, together, span)

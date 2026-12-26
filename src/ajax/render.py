@@ -205,8 +205,8 @@ def _save_brax(env: Any, states: list, path: str) -> None:
 
 
 def _write_gif(frames: list, path: str, seconds_per_frame: float) -> None:
-    """frames, (height, width, 3) pictures of 8-bit colours, as a
-    looping GIF."""
+    """frames, (height, width, 3) pictures of integer colours from 0 to
+    255 or float colours from 0 to 1, as a looping GIF."""
     try:
         from PIL import Image
     except ModuleNotFoundError as error:
@@ -219,9 +219,17 @@ def _write_gif(frames: list, path: str, seconds_per_frame: float) -> None:
                 "A frame is a (height, width, 3) picture; got an array of"
                 f" shape {frame.shape}."
             )
-        if frame.dtype != np.uint8:
+        if np.issubdtype(frame.dtype, np.integer):
+            frame = np.clip(frame, 0, 255).astype(np.uint8)
+        elif np.issubdtype(frame.dtype, np.floating):
             # Floats are colours in [0, 1], as matplotlib and JAX code draw.
             frame = (np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
+        else:
+            raise ValueError(
+                "A frame's colours are integers from 0 to 255 or floats from 0"
+                f" to 1; got an array of {frame.dtype}. Convert the picture to"
+                " one of them."
+            )
         pictures.append(Image.fromarray(frame))
     pictures[0].save(
         path,

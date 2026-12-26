@@ -326,9 +326,12 @@ class TDJEPA(TDJEPAWiring):
             )
             metrics = merge_predictor_metrics(metrics, psi_metrics)
             agent_state = agent_state.replace(task_state=psi_state)
-        covariance = 0.995 * agent_state.task_covariance + 0.005 * (
-            psi_latents.T @ psi_latents / psi_latents.shape[0]
-        )
+        # Whitening inverts this covariance: at a GPU's default matmul
+        # precision (about 10 bits) its small eigenvalues, the directions
+        # whitening scales up most, would be mostly rounding error.
+        with jax.default_matmul_precision("highest"):
+            second_moment = psi_latents.T @ psi_latents / psi_latents.shape[0]
+        covariance = 0.995 * agent_state.task_covariance + 0.005 * second_moment
         agent_state = agent_state.replace(
             critic_state=phi_state, task_covariance=covariance
         )
@@ -415,11 +418,15 @@ def sample_tasks(
     goals = jax.lax.stop_gradient(
         state.apply_fn(state.params, batch.next_obs, method="encode")
     )
-    precision = None
-    if whiten_goals:
+    if not whiten_goals:
+        return sample_task_vectors(key, goals, goal_ratio)
+    # The inverse of a near-singular covariance has large entries, so the
+    # inverse and the goals' product with it keep full float32 precision
+    # on a GPU too, as on a CPU.
+    with jax.default_matmul_precision("highest"):
         covariance = agent_state.task_covariance
         precision = jnp.linalg.inv(covariance + 1e-6 * jnp.eye(covariance.shape[0]))
-    return sample_task_vectors(key, goals, goal_ratio, precision)
+        return sample_task_vectors(key, goals, goal_ratio, precision)
 
 
 def bootstrap_actions(

@@ -51,7 +51,7 @@ from ajax.extensions.base import Extension, ExtensionContext, ExtensionStack
 from ajax.extensions.expert import extension_expert_actions, reads_stored_expert_actions
 from ajax.networks.networks import phi_star_critic_state, predict_value
 from ajax.networks.sharing import take_actor_encoder
-from ajax.random_keys import EXPERT_PREFILL_KEY_TAG
+from ajax.random_keys import EXPERT_PREFILL_KEY_TAG, derive_key
 from ajax.state import EnvironmentConfig, LoadedTrainState, Transition
 from ajax.types import BufferType
 
@@ -152,6 +152,8 @@ def pretrain_critic_mc(
     as separate per-seed rollouts — without any mapping over traced keys
     (which fails inside the outer vmap over seeds).
     Total transitions ≈ n_mc_steps * n_mc_episodes regardless of n_envs.
+    The regression passes over the rollout's rows in batches of batch_size,
+    each pass in its own random order.
 
     Returns: (agent_state, frozen_expert_params, obs_batched, action_batched,
               MCPretrainAux, expert_critic_state_trained)
@@ -224,13 +226,23 @@ def pretrain_critic_mc(
     )
 
     n_passes = max(1, n_steps // n_batches)
-    batches = (obs_batched, action_batched, mc_batched)
+    n_rows = n_batches * batch_size
+    rows = (obs_flat[:n_rows], action_flat[:n_rows], mc_flat[:n_rows])
+    pass_keys = jax.random.split(
+        derive_key(agent_state.rng, "mc_batch_order"), n_passes
+    )
 
-    def one_pass(carry, _):
+    def one_pass(carry, pass_key):
+        # The rows come in time order, the envs in lockstep: consecutive rows
+        # are strongly correlated, so each pass draws its own order.
+        order = jax.random.permutation(pass_key, n_rows)
+        batches = tuple(
+            column[order].reshape(n_batches, batch_size, -1) for column in rows
+        )
         return jax.lax.scan(regression_step, carry, batches)
 
     (expert_critic_state, _), loss_history = jax.lax.scan(
-        one_pass, (expert_critic_state, 0), None, length=n_passes
+        one_pass, (expert_critic_state, 0), pass_keys
     )
     final_loss = loss_history[-1, -1]
 

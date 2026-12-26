@@ -156,6 +156,10 @@ NAMES: tuple[str, ...] = (
     # critics' (ajax.agents.SAC.wiring.with_critic_prior), FB's forward
     # members' (ajax.agents.FB.FB.init).
     "critic_prior",
+    # The order of MC pretraining's regression rows, shuffled on each pass,
+    # off the key its expert rollout draws on
+    # (ajax.extensions.pretrain.pretrain_critic_mc).
+    "mc_batch_order",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

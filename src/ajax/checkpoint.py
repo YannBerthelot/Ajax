@@ -102,7 +102,20 @@ def _write(state_dict: Any, path: str) -> None:
         if large:
             f.write(struct.pack(f"<{len(table) + 1}Q", *table, len(large)))
             f.write(_MAPPED_MAGIC)
+        # Without the sync, some filesystems (XFS, NFS, ext4 without
+        # auto_da_alloc) may commit the rename before the data, so a power
+        # loss could leave an empty file where the last good save was.
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
+    # The rename itself lives in the directory, which is synced so that it
+    # survives a power loss too. Windows opens no directory as a file.
+    if os.name != "nt":
+        directory = os.open(os.path.dirname(path) or ".", os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
 
 
 def _read(path: str) -> Any:

@@ -15,7 +15,13 @@ def approximate_kl(log_ratio: jax.Array) -> jax.Array:
     """The mean of (r - 1) - log r, r the probability ratio: an
     estimate of KL(old || new) that is never negative (Schulman's "k3"), as
     CleanRL's ppo.py and SB3's PPO log it."""
-    return jnp.mean((jnp.exp(log_ratio) - 1) - log_ratio)
+    return jnp.mean(kl_estimate_terms(log_ratio))
+
+
+def kl_estimate_terms(log_ratio: jax.Array) -> jax.Array:
+    """approximate_kl's (r - 1) - log r for each sample, for a mean over
+    some rows only (APO's valid rows)."""
+    return (jnp.exp(log_ratio) - 1) - log_ratio
 
 
 def regression_residual(

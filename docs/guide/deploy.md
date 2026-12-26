@@ -82,8 +82,8 @@ reacher.render(reacher_state, "reacher.gif", draw=draw, max_steps=50)
 ```
 
 `draw` receives one environment's state, with the environment's own fields
-and no leading axis, and returns a `(height, width, 3)` picture: 8-bit
-colours, or floats between 0 and 1.
+and no leading axis, and returns a `(height, width, 3)` picture: integer
+colours from 0 to 255, or floats between 0 and 1.
 
 ## Act with the trained policy
 

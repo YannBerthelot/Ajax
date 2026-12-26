@@ -83,6 +83,14 @@ def configurations(sweep: Optional[Sweep]) -> list[dict[str, float]]:
         return []
     if isinstance(sweep, Mapping):
         names = list(sweep)
+        for name in names:
+            # One number fails inside itertools, and a string would sweep
+            # its characters.
+            if np.ndim(sweep[name]) != 1:
+                raise ValueError(
+                    f"sweep[{name!r}] is {sweep[name]!r}: pass a list of values,"
+                    f" such as sweep={{{name!r}: [1e-4, 3e-4]}}."
+                )
         grid = itertools.product(*(sweep[name] for name in names))
         found = [dict(zip(names, values, strict=True)) for values in grid]
     else:

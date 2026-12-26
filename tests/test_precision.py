@@ -275,3 +275,11 @@ def test_dreamerv3_resumed_in_float32_converts_its_latents(dreamer_bfloat16):
         logging_config=None,
     )
     assert resumed.replay_state.deter.dtype == jnp.float32
+
+
+def test_bfloat16_on_an_image_network_that_stays_float32_is_refused():
+    """Bug caught: the image encoder replaces the layers bfloat16 reaches,
+    so the run computed in float32 while its config recorded bfloat16."""
+    agent = PPO("Breakout-MinAtar", n_envs=1, n_steps=8, batch_size=8, n_epochs=1)
+    with pytest.raises(ValueError, match="precision='float32'"):
+        agent.train(seed=0, n_timesteps=8, precision="bfloat16", logging_config=None)

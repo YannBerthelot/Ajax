@@ -546,6 +546,15 @@ class CriticBlend(Extension):
     critic_warmup_frac: float = 0.15
     reads_stored_expert: bool = False  # bound: the agent's expert
     name: str = "critic_blend"
+
+    def __post_init__(self) -> None:
+        # The expert's weight divides by it: 0 logs NaN at step 0.
+        if not self.critic_warmup_frac > 0:
+            raise ValueError(
+                "CriticBlend's critic_warmup_frac is above 0, got"
+                f" {self.critic_warmup_frac}: give the expert's weight a warm-up."
+            )
+
     # The blend is of one target value: atoms blended toward it would shrink
     # a distribution's spread.
     requires: ClassVar[frozenset[str]] = frozenset(

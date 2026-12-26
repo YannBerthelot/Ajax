@@ -38,6 +38,7 @@ from ajax.agents.loop import (
     seed_replay,
     with_actor_metrics_slot,
 )
+from ajax.agents.update_steps import reaches_multiple
 from ajax.buffers.dataset import TransitionDataset
 from ajax.buffers.utils import get_batch_from_buffer, row_schema
 from ajax.controller import policy_action_dim, reads_agent_expert
@@ -51,7 +52,7 @@ from ajax.extensions.base import Extension, ExtensionContext, ExtensionStack
 from ajax.extensions.expert import extension_expert_actions, reads_stored_expert_actions
 from ajax.networks.networks import phi_star_critic_state, predict_value
 from ajax.networks.sharing import take_actor_encoder
-from ajax.random_keys import EXPERT_PREFILL_KEY_TAG
+from ajax.random_keys import EXPERT_PREFILL_KEY_TAG, derive_key
 from ajax.state import EnvironmentConfig, LoadedTrainState, Transition
 from ajax.types import BufferType
 
@@ -106,6 +107,11 @@ def _first_and_last(losses: jax.Array) -> PretrainLosses:
     return PretrainLosses(first_loss=losses[0], last_loss=losses[-1])
 
 
+#: The transitions in one batch of MCPretrain's regression of phi* on the
+#: MC returns.
+MC_BATCH_SIZE = 256
+
+
 def mc_rollout_steps(n_mc_steps: int, n_mc_episodes: int, n_envs: int) -> int:
     """The steps each of n_envs environments takes in the Monte Carlo
     pretraining rollout, so that the envs together collect about
@@ -138,13 +144,17 @@ def pretrain_critic_mc(
     n_mc_steps: int = 10_000,
     n_mc_episodes: int = 500,
     n_steps: int = 5_000,
-    batch_size: int = 256,
+    batch_size: int = MC_BATCH_SIZE,
 ) -> Tuple[Any, FrozenDict, jax.Array, jax.Array, MCPretrainAux, LoadedTrainState]:
     """Pre-train critic using Monte Carlo returns from expert trajectories.
 
-    Unlike Bellman pretraining (bootstraps from an untrained critic → biased),
-    MC returns G_t = Σ γ^k r_{t+k} are unbiased estimates of V^expert(s).
-    The critic starts with accurate Q(s, a_expert) near the target from step 1.
+    Unlike Bellman pretraining, which bootstraps from an untrained critic,
+    the MC returns G_t = Σ γ^k r_{t+k} lean on no critic. They are cut,
+    with no bootstrap, where an episode ends, at a time limit as at a
+    termination, and where the collection ends. A state near a cut
+    regresses on a shorter sum than the rest of its episode would give
+    (on Pendulum, at step 190 of 200, a 10-step return), and phi* sees no
+    time to explain it: its values there are biased towards the cut sum.
 
     Collection strategy: single call with n_mc_steps * n_mc_episodes // n_envs
     timesteps. The n_envs parallel environments reset to different initial
@@ -152,6 +162,8 @@ def pretrain_critic_mc(
     as separate per-seed rollouts — without any mapping over traced keys
     (which fails inside the outer vmap over seeds).
     Total transitions ≈ n_mc_steps * n_mc_episodes regardless of n_envs.
+    The regression passes over the rollout's rows in batches of batch_size,
+    each pass in its own random order.
 
     Returns: (agent_state, frozen_expert_params, obs_batched, action_batched,
               MCPretrainAux, expert_critic_state_trained)
@@ -224,13 +236,23 @@ def pretrain_critic_mc(
     )
 
     n_passes = max(1, n_steps // n_batches)
-    batches = (obs_batched, action_batched, mc_batched)
+    n_rows = n_batches * batch_size
+    rows = (obs_flat[:n_rows], action_flat[:n_rows], mc_flat[:n_rows])
+    pass_keys = jax.random.split(
+        derive_key(agent_state.rng, "mc_batch_order"), n_passes
+    )
 
-    def one_pass(carry, _):
+    def one_pass(carry, pass_key):
+        # The rows come in time order, the envs in lockstep: consecutive rows
+        # are strongly correlated, so each pass draws its own order.
+        order = jax.random.permutation(pass_key, n_rows)
+        batches = tuple(
+            column[order].reshape(n_batches, batch_size, -1) for column in rows
+        )
         return jax.lax.scan(regression_step, carry, batches)
 
     (expert_critic_state, _), loss_history = jax.lax.scan(
-        one_pass, (expert_critic_state, 0), None, length=n_passes
+        one_pass, (expert_critic_state, 0), pass_keys
     )
     final_loss = loss_history[-1, -1]
 
@@ -555,8 +577,9 @@ class CloningPretrain(Extension):
 class MCPretrain(Extension):
     """Monte-Carlo critic pre-training.
 
-    Regresses a frozen expert critic phi-star on unbiased MC returns from
-    expert rollouts, persists phi-star + the value range v_min/v_max on
+    Regresses a frozen expert critic phi-star on Monte-Carlo returns from
+    expert rollouts, cut at time limits and at the end of collection
+    (pretrain_critic_mc says what that biases), persists phi-star + the value range v_min/v_max on
     the agent state, and — when use_online_light is set — applies a
     weak supervised nudge of the online critic toward phi-star to reduce
     seed-to-seed variance at initialisation.
@@ -602,6 +625,16 @@ class MCPretrain(Extension):
         {"critic_optimizer_args", "env_args", "gamma", "network_args", "reward_scale"}
     )
     expert_fields: ClassVar[frozenset[str]] = frozenset({"expert_policy"})
+
+    def __post_init__(self) -> None:
+        transitions = self.n_mc_steps * self.n_mc_episodes
+        if transitions < MC_BATCH_SIZE:
+            raise ValueError(
+                f"MCPretrain's rollout of n_mc_steps={self.n_mc_steps} times"
+                f" n_mc_episodes={self.n_mc_episodes} holds {transitions}"
+                " transitions, fewer than one batch of its regression"
+                f" ({MC_BATCH_SIZE}): raise n_mc_steps or n_mc_episodes."
+            )
 
     def uses_expert_actions_as_policy_actions(self) -> bool:
         return True
@@ -675,7 +708,8 @@ class MCPretrain(Extension):
         context: ExtensionContext,
     ) -> tuple[Any, MCPretrainResults]:
         """Build the frozen expert critic phi-star and persist it on agent_state:
-        a fresh critic regressed on unbiased MC returns sets
+        a fresh critic regressed on MC returns, cut at time limits and at
+        the end of collection, sets
         expert_critic_params / expert_v_min / expert_v_max,
         then (use_online_light) the online critic is nudged toward it.
         The fit's results are the extension's state.
@@ -822,7 +856,7 @@ class BellmanPretrain(Extension):
     n_steps critic updates on the replay buffer before training, which
     a seeder fills first (ExpertPrefill or PriorData, which pretrain before
     it). Bootstraps from an untrained critic, so the pre-trained values are
-    biased (MCPretrain regresses unbiased returns instead); kept
+    biased (MCPretrain regresses Monte-Carlo returns instead); kept
     for ablation parity.
     Evaluations log the critic loss of its first and last update
     (bellman_pretrain/first_loss, bellman_pretrain/last_loss).
@@ -925,9 +959,12 @@ class PhiRefresh(Extension):
     Requires MCPretrain (which creates the refreshable phi-star;
     refused without it).
 
-    buffer, gamma and reward_scale come from the agent through
+    buffer, gamma, reward_scale and n_envs come from the agent through
     bind_to_agent (only SAC binds them); unbound, post_update
-    raises ValueError.
+    raises ValueError. A refresh runs on the update that takes the
+    collector past a multiple of interval, whether or not n_envs divides
+    interval; the check runs on update ticks only, so a train_frequency
+    above 1 can still skip one.
     """
 
     expert_policy: Callable
@@ -936,12 +973,15 @@ class PhiRefresh(Extension):
     buffer: Any = None
     gamma: Optional[float] = None
     reward_scale: Optional[float] = None
+    n_envs: Optional[int] = None
     reads_stored_expert: bool = False  # bound: the agent's expert
     name: str = "phi_refresh"
     requires: ClassVar[frozenset[str]] = frozenset(
         {"discounted", "one_step_target", "phi_star", "q_critic", "replay"}
     )
-    context: ClassVar[frozenset[str]] = frozenset({"buffer", "gamma", "reward_scale"})
+    context: ClassVar[frozenset[str]] = frozenset(
+        {"buffer", "env_args", "gamma", "reward_scale"}
+    )
     expert_fields: ClassVar[frozenset[str]] = frozenset({"expert_policy"})
     buffer_fields: ClassVar[frozenset[str]] = frozenset({"raw_next_obs"})
     reads_agent_expert_actions: ClassVar[bool] = True
@@ -953,11 +993,12 @@ class PhiRefresh(Extension):
         return True
 
     def bind_to_agent(self, **agent_context: Any) -> "PhiRefresh":
-        """Copy the agent's buffer, gamma and reward_scale, and
+        """Copy the agent's buffer, gamma, reward_scale and n_envs, and
         whether its expert is the agent's (reads_stored_expert_actions)."""
         buffer = agent_context.get("buffer", None)
         gamma = agent_context.get("gamma", None)
         reward_scale = agent_context.get("reward_scale", None)
+        env_args = agent_context.get("env_args", None)
         if self.buffer is not None or buffer is None:
             return self
         return dataclasses.replace(
@@ -965,6 +1006,7 @@ class PhiRefresh(Extension):
             buffer=buffer,
             gamma=gamma,
             reward_scale=reward_scale,
+            n_envs=None if env_args is None else env_args.n_envs,
             reads_stored_expert=reads_stored_expert_actions(self, agent_context),
         )
 
@@ -975,16 +1017,20 @@ class PhiRefresh(Extension):
         context: ExtensionContext,
     ) -> tuple[Any, Any]:
         del context
-        if self.buffer is None or self.gamma is None or self.reward_scale is None:
+        gamma, reward_scale, n_envs = self.gamma, self.reward_scale, self.n_envs
+        if (
+            self.buffer is None
+            or gamma is None
+            or reward_scale is None
+            or n_envs is None
+        ):
             raise ValueError(
-                "PhiRefresh needs the agent's buffer, gamma and reward_scale to"
-                " refresh phi*; the agent did not bind them (only SAC supports"
-                " PhiRefresh)."
+                "PhiRefresh needs the agent's buffer, gamma, reward_scale and"
+                " n_envs to refresh phi*; the agent did not bind them (only SAC"
+                " supports PhiRefresh)."
             )
         interval = self.interval
         steps = self.steps
-        gamma = self.gamma
-        reward_scale = self.reward_scale
         buffer = self.buffer
 
         def _do_refresh(s: Any) -> Any:
@@ -998,7 +1044,11 @@ class PhiRefresh(Extension):
             )
 
         new_state = jax.lax.cond(
-            agent_state.collector_state.timestep % interval == 0,
+            # The timestep moves n_envs at a time, so a multiple of interval
+            # is crossed, not always hit (JSRLCurriculum's rule).
+            reaches_multiple(
+                interval, agent_state.collector_state.timestep - n_envs, n_envs
+            ),
             _do_refresh,
             lambda s: s,
             operand=agent_state,

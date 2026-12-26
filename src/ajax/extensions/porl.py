@@ -139,7 +139,8 @@ def porl(
     features: tuple[Extension, ...] = (),
 ) -> dict[str, Any]:
     """The agent's keyword arguments for PORL: clone, then a critic warm-up on
-    presample_steps env steps (a multiple of n_envs), then fine-tuning. Its
+    presample_steps env steps (rounded up to whole steps of n_envs envs), then
+    fine-tuning. Its
     critic updates start with the first step. Only they run in the warm-up:
     Algorithm 1 has no actor or temperature step before the one following step
     T + 1, which the start gates count in steps collected."""

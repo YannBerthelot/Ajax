@@ -173,8 +173,8 @@ class IQL(IQLWiring):
         self, agent_state: IQLState, batch: Transition, min_q_values: jax.Array
     ) -> tuple[LoadedTrainState, jax.Array]:
         """V's expectile step towards the target critics' minimum at the rows'
-        actions; returns V and its loss after the step, which the reference
-        logs."""
+        actions; returns V and its loss before the step, as the reference
+        logs it."""
         compute_value_loss_on_batch = partial(
             compute_value_loss,
             agent_state.value_state,
@@ -182,10 +182,10 @@ class IQL(IQLWiring):
             min_q_values,
             self.expectile,
         )
-        value_state, _, _ = update_steps.gradient_step(
+        value_state, value_loss, _ = update_steps.gradient_step(
             agent_state.value_state, compute_value_loss_on_batch
         )
-        return value_state, compute_value_loss_on_batch(value_state.params)[0]
+        return value_state, value_loss
 
     def update_actor(
         self,
@@ -280,10 +280,12 @@ def compute_value_loss(
     q_values: jax.Array,
     expectile: float,
     params: Any,
-) -> tuple[jax.Array, None]:
-    """V's expectile regression on q_values."""
+) -> tuple[jax.Array, jax.Array]:
+    """V's expectile regression on q_values: the loss, twice (the second
+    is the step's aux, which update_value logs)."""
     state_values = predict_value(value_state, params, obs)[0]
-    return jnp.mean(compute_expectile_loss(q_values - state_values, expectile)), None
+    loss = jnp.mean(compute_expectile_loss(q_values - state_values, expectile))
+    return loss, loss
 
 
 def compute_advantage_weights(

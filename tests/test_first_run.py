@@ -524,3 +524,20 @@ def test_an_interrupted_run_closes_its_bar():
     bar(0.3, 0)
     stopped(printer)
     assert terminal.getvalue().endswith("\n")
+
+
+def test_evaluations_keep_the_labels_of_their_own_sweep():
+    """Bug caught: the rows of a sweep were labelled from agent.members,
+    which the next train call replaces, so after a second sweep of the
+    same size the first one's returns took the second one's values.
+    Contract (training guide): evaluations.by_configuration groups a
+    call's rows by that call's own configurations."""
+    agent = tiny_ppo()
+    _, first = agent.train(seed=0, n_timesteps=32, sweep={"ent_coef": [0.0, 0.01]})
+    agent.train(seed=0, n_timesteps=32, sweep={"vf_coef": [0.5, 1.0]})
+    grouped = first.by_configuration()
+    assert [configuration for configuration, _ in grouped] == [
+        {"ent_coef": 0.0},
+        {"ent_coef": 0.01},
+    ]
+    np.testing.assert_array_equal(grouped[1][1], first.returns[1:])

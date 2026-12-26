@@ -28,6 +28,7 @@ import jax.numpy as jnp
 from flax import struct
 
 from ajax.agents.cloning import zero_output_head
+from ajax.agents.update_steps import reaches_multiple
 from ajax.controller import call_expert, make_run_controller
 from ajax.environments.interaction import env_keys, reset, step
 from ajax.environments.utils import (
@@ -597,6 +598,14 @@ class ExpertGains(Extension):
         {"agent_expert", "obs_networks", "reward_learning"}
     )
 
+    def __post_init__(self) -> None:
+        # The gains span anchor / max_factor to anchor * max_factor: a factor
+        # of 1 fixes them, and one below 1 flips the action's sign.
+        if not self.max_factor > 1.0:
+            raise ValueError(
+                f"ExpertGains' max_factor is above 1, got {self.max_factor}."
+            )
+
     def policy_action_dim(self, env_args: Any, expert: Any) -> int:
         if not (hasattr(expert, "learnable_fields") and hasattr(expert, "init_state")):
             raise ValueError(
@@ -637,6 +646,12 @@ class ExpertWarmup(Extension):
     fraction: float
     name: str = "expert_warmup"
     requires: ClassVar[frozenset[str]] = frozenset({"agent_expert"})
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.fraction <= 1.0:
+            raise ValueError(
+                f"ExpertWarmup's fraction is a share in [0, 1], got {self.fraction}."
+            )
 
     def choose_warmup_action(
         self, uniform_actions: jax.Array, inputs: Any
@@ -843,6 +858,12 @@ class JSRLCurriculum(Extension):
             raise ValueError(
                 f"JSRLCurriculum takes n_stages >= 1, got {self.n_stages}."
             )
+        # The performance gate divides by these counts.
+        for name in ("moving_average", "eval_every", "eval_episodes"):
+            if getattr(self, name) < 1:
+                raise ValueError(
+                    f"JSRLCurriculum takes {name} >= 1, got {getattr(self, name)}."
+                )
 
     def uses_expert_actions_as_policy_actions(self) -> bool:
         # It executes the expert's action where the policy's goes.
@@ -856,7 +877,7 @@ class JSRLCurriculum(Extension):
     def evaluation_due(self, step: Any, n_envs: int) -> Any:
         """Whether an update at step evaluates: the first of each eval_every
         steps, steps moving n_envs at a time."""
-        return step % self.eval_every < n_envs
+        return reaches_multiple(self.eval_every, step - n_envs, n_envs)
 
     def evaluation_steps(self, env_args: Any) -> int:
         """The env steps of one evaluation (combined_policy_return): each

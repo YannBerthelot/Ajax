@@ -27,6 +27,7 @@ from ajax.agents.families import (
     PolicyUpdateStart,
     RecurrentReplayAgent,
     RewardNormalization,
+    refuse_counts_below,
 )
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
@@ -189,6 +190,7 @@ class SACWiring(
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:
+        refuse_counts_below("SAC", 1, num_critic_updates=self.num_critic_updates)
         if self.n_step < 1:
             raise ValueError(f"SAC's n_step is at least 1, got {self.n_step}.")
         if self.n_step > 1 and self.memory is not None:

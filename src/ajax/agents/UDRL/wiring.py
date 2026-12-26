@@ -31,6 +31,7 @@ from ajax.agents.families import (
     RewardNormalization,
     TorchLinearInit,
     TrainContext,
+    refuse_counts_below,
 )
 from ajax.agents.loop import with_obs_norm
 from ajax.buffers.best_episodes import BestEpisodes
@@ -181,6 +182,16 @@ class UDRLWiring(
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:
+        refuse_counts_below(
+            "UDRL",
+            1,
+            n_episodes_per_iter=self.n_episodes_per_iter,
+            n_updates_per_iter=self.n_updates_per_iter,
+            batch_size=self.batch_size,
+            replay_size=self.replay_size,
+            command_topk=self.command_topk,
+        )
+        refuse_counts_below("UDRL", 0, n_warm_up_episodes=self.n_warm_up_episodes)
         if self.command_layer not in ("bilinear", "gated", "concat"):
             raise ValueError(
                 "command_layer is 'bilinear', 'gated' or 'concat', got"
@@ -281,7 +292,9 @@ class UDRLWiring(
         if env_args.observers:
             # The next observation's features (the reset one's where an
             # episode ended), from the expert's state after this step's call,
-            # before the command joins them.
+            # before the command joins them. They read the env's own reward,
+            # as evaluation and a deployed policy do (collect_experience).
+            own_reward = info.get(RAW_REWARD_KEY, reward).astype(reward.dtype)
             final_obs = get_final_obs(info, new_env_obs).astype(new_env_obs.dtype)
             next_columns, _, observer_states = step_features(
                 env_args,
@@ -293,7 +306,7 @@ class UDRLWiring(
                 expert_state,
                 done > 0,
                 env_action,
-                reward,
+                own_reward,
                 timestep=collector.timestep,
                 horizon=collector.max_timesteps,
             )

@@ -275,6 +275,20 @@ class CriticDiagnostics(Extension):
     requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "stored_steps"})
     reads_last_rollout: ClassVar[bool] = True
 
+    def __post_init__(self) -> None:
+        # A misspelt name took the critic branch, then failed on a missing
+        # attribute at the first evaluation.
+        if self.critic_loc not in ("auto", "critic", "actor"):
+            raise ValueError(
+                "CriticDiagnostics' critic_loc is 'auto', 'critic' or 'actor',"
+                f" got {self.critic_loc!r}."
+            )
+        if self.concat_action not in ("auto", True, False):
+            raise ValueError(
+                "CriticDiagnostics' concat_action is 'auto', True or False, got"
+                f" {self.concat_action!r}."
+            )
+
     def bind_to_agent(self, **agent_context: Any) -> "CriticDiagnostics":
         """The agent's own replay, when no buffer is given: a replay agent
         passes it, and an on-policy agent has none (it keeps its rollout)."""
@@ -364,7 +378,10 @@ class BiasVoreDecomposition(Extension):
 
     By default it is the critic's one-step TD residual under the current
     policy, prediction - (reward_scale * r + gamma (1 - d) next), with
-    the critic read from the networks (the critic-kind helper):
+    the critic read from the networks (the critic-kind helper). gamma and
+    reward_scale are the agent's when it passes them (the SAC family and
+    TD3), so the residual is the one the agent fits; other agents pass
+    none, and the residual then uses 0.99 and 1 unless given:
 
     * Q(s, a) ensemble: next = min_i Q_i(s', a') - alpha log pi(a'|s'),
       a' ~ pi(s'), alpha the agent's temperature if it has one,
@@ -385,8 +402,8 @@ class BiasVoreDecomposition(Extension):
 
     buffer: Any = None
     on_policy_batch: int = 256
-    gamma: float = 0.99
-    reward_scale: float = 1.0
+    gamma: Optional[float] = None
+    reward_scale: Optional[float] = None
     # Optional override for an agent's exact target:
     # (agent_state, batch_dict, rng) -> (target, q_preds).
     value_target_fn: Optional[Callable] = None
@@ -396,10 +413,19 @@ class BiasVoreDecomposition(Extension):
 
     def bind_to_agent(self, **agent_context: Any) -> "BiasVoreDecomposition":
         """The agent's own replay, when no buffer is given: a replay agent
-        passes it, and an on-policy agent has none (it keeps its rollout)."""
-        if self.buffer is not None or agent_context.get("buffer") is None:
-            return self
-        return replace(self, buffer=agent_context["buffer"])
+        passes it, and an on-policy agent has none (it keeps its rollout).
+        And the agent's gamma and reward_scale where not given, else 0.99
+        and 1."""
+        buffer = self.buffer
+        if buffer is None:
+            buffer = agent_context.get("buffer")
+        gamma = self.gamma
+        if gamma is None:
+            gamma = agent_context.get("gamma", 0.99)
+        reward_scale = self.reward_scale
+        if reward_scale is None:
+            reward_scale = agent_context.get("reward_scale", 1.0)
+        return replace(self, buffer=buffer, gamma=gamma, reward_scale=reward_scale)
 
     def _td_residual(
         self, agent_state: Any, transitions: Tuple[jax.Array, ...], rng: jax.Array
@@ -440,7 +466,10 @@ class BiasVoreDecomposition(Extension):
             else:
                 prediction = value(obs)
                 next_value = value(next_obs).min(0)
-        target = self.reward_scale * reward + self.gamma * (1.0 - done) * next_value
+        # Unbound (called outside an agent), the defaults the agents share.
+        gamma = 0.99 if self.gamma is None else self.gamma
+        reward_scale = 1.0 if self.reward_scale is None else self.reward_scale
+        target = reward_scale * reward + gamma * (1.0 - done) * next_value
         return prediction - target
 
     def eval_metrics(
@@ -521,6 +550,15 @@ class BiasVorePenalty(Extension):
     name: str = "bias_vore_penalty"
     # The residual is a value's minus its one target.
     requires: ClassVar[frozenset[str]] = frozenset({"scalar_target"})
+
+    def __post_init__(self) -> None:
+        # Refused here rather than once training traces the loss.
+        if self.coeff_override is None and not self.alpha > 0:
+            raise ValueError(
+                f"BiasVorePenalty's alpha is above 0, got {self.alpha}: alpha -> 0"
+                " is the AVEC limit of the additive EVarEst form, so use a small"
+                " alpha, or set coeff_override."
+            )
 
     def _penalty(self, coeff: float, resid: jax.Array) -> tuple[jax.Array, dict]:
         """The penalty on the residual Q - target, and what it logs."""

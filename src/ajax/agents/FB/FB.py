@@ -186,6 +186,12 @@ class FB(GradientClipping, ReplayAgent):
             )
         if not 0.0 <= self.goal_ratio <= 1.0:
             raise ValueError(f"FB's goal_ratio is in [0, 1], got {self.goal_ratio}.")
+        # Task inference and the sampled z live on the sphere, as TD-JEPA's.
+        if self.backward_architecture[-1] != "sphere":
+            raise ValueError(
+                "FB's backward map B ends on the sphere: add 'sphere' last to"
+                f" backward_architecture, got {self.backward_architecture}."
+            )
         if self.n_forward < 1:
             raise ValueError(f"FB needs a forward map, got n_forward={self.n_forward}.")
         if self.ensemble_target not in ENSEMBLE_TARGETS:

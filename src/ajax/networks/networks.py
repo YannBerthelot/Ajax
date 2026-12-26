@@ -138,8 +138,10 @@ def split_first_layer(
 class CNNSpec(NamedTuple):
     """CNN encoder architecture: conv stack + projection width.
 
-    CNNSpec() is CNNEncoder's default architecture. Each
-    kernel_sizes / strides entry may be an int (square) or an
+    CNNSpec() is CNNEncoder's default architecture. channels,
+    kernel_sizes and strides hold one entry per convolution (CNNEncoder
+    refuses other lengths); each kernel_sizes / strides entry may be an
+    int (square) or an
     (h, w) tuple. A NamedTuple -> hashable, so it is safe as a flax
     module field and as a NetworkConfig field. padding is
     flax's nn.Conv padding; layer_norm puts a LayerNorm after every
@@ -417,9 +419,13 @@ class CNNEncoder(nn.Module):
         img = img.reshape(*x.shape[:-1], H, W, C)
         if spec.image_divisor != 1.0:
             img = img / spec.image_divisor
-        for c, k, s in zip(
-            spec.channels, spec.kernel_sizes, spec.strides, strict=False
-        ):
+        if not len(spec.channels) == len(spec.kernel_sizes) == len(spec.strides):
+            raise ValueError(
+                "CNNSpec takes one kernel size and one stride per convolution:"
+                f" channels {spec.channels}, kernel_sizes {spec.kernel_sizes},"
+                f" strides {spec.strides}. Give the three tuples one length."
+            )
+        for c, k, s in zip(spec.channels, spec.kernel_sizes, spec.strides, strict=True):
             # Each kernel/stride entry may be an int (square) or an (h, w)
             # tuple -- the latter for non-square images (e.g. octax's 64x32).
             ks = k if isinstance(k, tuple) else (k, k)

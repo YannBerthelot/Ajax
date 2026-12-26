@@ -135,6 +135,7 @@ def with_retained_rows(
         current_index=buffer_state.current_index,
         is_full=buffer_state.is_full,
         finals=getattr(buffer_state, "finals", None),
+        pixels=getattr(buffer_state, "pixels", None),
         rounded=getattr(buffer_state, "rounded", None),
         retained=retained,
         share=share,

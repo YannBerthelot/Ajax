@@ -60,7 +60,7 @@ class StopRequest:
     length in ticks: chosen once, then kept, by the resumed calls too (stored
     with the state), so every piece of a chunk of the usual length is one
     program; chosen again only when a piece trains in over twice its target or
-    under a quarter."""
+    under half."""
 
     def __init__(
         self,
@@ -132,17 +132,18 @@ class StopRequest:
         # Timed again when a piece runs past twice its target: ticks slow
         # down once updates start (learning_starts), and a piece chosen from
         # the faster ticks would outlast the grace. And when a piece of the
-        # usual length trains in under a quarter of it: a length chosen from
-        # a slow timing, or brought by a resumed call, would keep paying each
+        # usual length trains in under half of it: a length chosen from a
+        # slow timing, or brought by a resumed call, would keep paying each
         # piece's fixed cost: 250 SAC Hopper runs packed in one process kept
         # 4-tick pieces for a 1 s target and trained at 0.5 steps/s a run.
+        # Under a quarter, 1-tick pieces paying 0.3 s each never grew back.
         if length in self._compiled:
             chosen = self._choose(took / length)
             if self.piece is None:
                 self.piece = chosen
             elif took > 2 * self.piece_seconds:
                 self.piece = min(chosen, self.piece)
-            elif length == self.piece and took < self.piece_seconds / 4:
+            elif length == self.piece and took < self.piece_seconds / 2:
                 self.piece = max(chosen, self.piece)
         self._compiled.add(length)
         if self._saved is None:

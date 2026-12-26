@@ -346,6 +346,21 @@ def test_pieces_grow_back_when_they_train_well_under_their_target():
     assert stop.piece == 64
 
 
+def test_a_one_tick_piece_paying_a_fixed_cost_grows_back():
+    """Catches pieces that never grow back once a piece's fixed cost alone
+    passes the growth bound: 1-tick pieces of 250 packed SAC Hopper runs took
+    0.3 s each, over a quarter of the 1 s target, and the search resumed with
+    them trained at 2 steps/s a run."""
+    clock = TickClock(tick_seconds=0.0)
+    stop = StopRequest(piece_seconds=1.0, piece=1, clock=clock)
+    stop.plan([10_000])
+    piece_taking(stop, clock, 1, seconds=30.0)  # compiles
+    piece_taking(stop, clock, 1, seconds=0.3)
+    # 1 s at 0.3 s a tick: 3 ticks; the divisor of the 10,000-tick chunk
+    # from 1 to 3 nearest it is 2.
+    assert stop.piece == 2
+
+
 def test_a_piece_is_timed_by_its_training_not_its_dispatch_under_vmap():
     """Catches a piece timed by when its work was sent rather than done:
     packed runs train in a Python loop under jax.vmap, where waiting on a

@@ -6,6 +6,10 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **The replay agents' train shows its arguments.** `help(SAC.train)`, IDEs
+  and the API pages list train's documented parameters for every replay
+  agent, instead of `*args, **kwargs`. The checks it ran after training move
+  to a `check_result` hook on `ActorCritic`, with the same errors.
 - **Policies that run without Ajax**: `ajax.export.export_policy` saves a
   trained policy, its parameters included, as a `jax.export` program that
   any process with JAX can load and call on a batch of observations. It

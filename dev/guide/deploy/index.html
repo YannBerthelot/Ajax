@@ -3253,8 +3253,8 @@ drawing one state:</p>
 <a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="n">reacher</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">reacher_state</span><span class="p">,</span> <span class="s2">&quot;reacher.gif&quot;</span><span class="p">,</span> <span class="n">draw</span><span class="o">=</span><span class="n">draw</span><span class="p">,</span> <span class="n">max_steps</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
 </code></pre></div>
 <p><code>draw</code> receives one environment's state, with the environment's own fields
-and no leading axis, and returns a <code>(height, width, 3)</code> picture: 8-bit
-colours, or floats between 0 and 1.</p>
+and no leading axis, and returns a <code>(height, width, 3)</code> picture: integer
+colours from 0 to 255, or floats between 0 and 1.</p>
 <h2 id="act-with-the-trained-policy">Act with the trained policy<a class="headerlink" href="#act-with-the-trained-policy" title="Permanent link">&para;</a></h2>
 <p><code>agent.policy(state, seed_index)</code> returns the policy of one seed. It acts on
 the environment's own observations and returns actions in the environment's

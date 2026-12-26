@@ -7854,8 +7854,10 @@ the latents' normalisations). See <a href="../../guide/networks/">Networks</a> a
 
 
         <p>CNN encoder architecture: conv stack + projection width.</p>
-<p>CNNSpec() is CNNEncoder's default architecture. Each
-kernel_sizes / strides entry may be an int (square) or an
+<p>CNNSpec() is CNNEncoder's default architecture. channels,
+kernel_sizes and strides hold one entry per convolution (CNNEncoder
+refuses other lengths); each kernel_sizes / strides entry may be an
+int (square) or an
 (h, w) tuple. A NamedTuple -&gt; hashable, so it is safe as a flax
 module field and as a NetworkConfig field. padding is
 flax's nn.Conv padding; layer_norm puts a LayerNorm after every

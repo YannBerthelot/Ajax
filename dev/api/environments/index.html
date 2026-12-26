@@ -6024,8 +6024,9 @@ before it (with_episode_keys). False keeps each backend's own
 auto-reset, which reproduces runs from before episode keys.
 playground's cached auto-reset (fresh_reset=False) ignores it.</p>
 <p>physics only concerns mujoco_playground envs, "mujoco:" ones
-included: "auto" (the default) is MuJoCo Warp on an NVIDIA GPU where
-it can run and MJX's pure JAX elsewhere (default_physics);
+included, and any other env refuses a value but "auto". "auto" (the
+default) is MuJoCo Warp on an NVIDIA GPU where it can run and MJX's
+pure JAX elsewhere (default_physics);
 "jax" is MJX's pure-JAX implementation on any device; "warp" is
 MuJoCo Warp, Playground's own default, which needs an NVIDIA GPU and
 cannot be differentiated through, so it refuses
@@ -6207,7 +6208,10 @@ are configured by their builders. Given env_params with an env object
 are returned unchanged. An env object that is a bare MuJoCo Playground
 env is wrapped as one built from an id would be. Any other env object is
 used as it is, and refuses an action repeat, because evaluation's
-rebuild could not keep that repeat.</p>
+rebuild could not keep that repeat. A Brax or Playground stack built by
+hand has no id to rebuild from: evaluation wraps its task object again
+in Ajax's stack, keeping the task's constructor arguments but not the
+wrappers it was trained under.</p>
 <p>Every env then gets Ajax's own layers (add_ajax_wrappers): the
 normaliser that normalize_obs, normalize_reward and gamma configure, and
 on a continuous action space the clip to the action bounds.</p>

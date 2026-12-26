@@ -3631,7 +3631,8 @@ authors' notebook sets them.</p>
 <ol>
 <li>The first <code>n_warm_up_episodes</code> episodes act at random, and the replay
    keeps them.</li>
-<li>Then, after every <code>n_episodes_per_iter</code> more, a training phase takes
+<li>Once they have ended (at least one episode, with no warm-up) and after
+   every <code>n_episodes_per_iter</code> more, a training phase takes
    <code>n_updates_per_iter</code> supervised steps. Each sample is an episode drawn
    from the replay, a step drawn in it, the action taken there, and as
    command what actually followed: the reward from that step to the

@@ -3773,8 +3773,10 @@ term at an episode's first step, as of 0.9.0.</p>
   memory kinds keep flax's.</li>
 <li><strong>Curriculum.</strong> <code>train_curriculum</code> resumes each stage from the previous
   one's parameters and, by default, restarts the optimiser and its schedule
-  at each stage. All stages must share <code>n_envs</code>, the network and the PID
-  layer.</li>
+  at each stage; with <code>reset_optimizer=False</code> one optimiser and one schedule
+  span the whole curriculum. All stages must share <code>n_envs</code>, the network,
+  the PID layer and the <code>controller_factory</code>, and with
+  <code>reset_optimizer=False</code> the <code>horizon</code>.</li>
 <li><strong>Tasks.</strong> <code>ajax.environments.model_reference</code> turns a plant into a
   reference-tracking task: <code>ModelReferenceWrapper</code>, a <code>StepReference</code> signal
   and a <code>LinearReferenceModel</code> whose response the plant must match. On such a
@@ -4365,7 +4367,8 @@ evaluation logs it.</p>
         <p>Train stages in order, each resumed from the previous one.</p>
 <p>Returns one (agent_state, aux) pair per stage (what train
 returns). reset_optimizer re-initialises the optimizer and its
-learning-rate schedule at every stage boundary.</p>
+learning-rate schedule at every stage boundary; without it one
+optimiser and one schedule span all stages.</p>
 
 
     </div>

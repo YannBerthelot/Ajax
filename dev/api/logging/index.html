@@ -6536,7 +6536,8 @@ next call's first piece.</p>
         <p>SIGINT and SIGTERM set request.signum; a second one restores the
 handlers there were and delivers itself to them, stopping at once. Those
 handlers come back on leaving. Outside the main thread, where Python
-takes no handler, nothing is installed.</p>
+takes no handler, and where a handler was set outside Python, which
+cannot be put back, nothing is installed.</p>
 
 
     </div>

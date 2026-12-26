@@ -4144,6 +4144,10 @@ sample its replay:</p>
 </code></pre></div>
 <p>When the batch they need is not available yet (an evaluation before the
 first rollout, say), these extensions log nothing rather than wrong numbers.</p>
+<p><code>BiasVoreDecomposition</code> measures the one-step target with the agent's own
+<code>gamma</code> and <code>reward_scale</code> where the agent hands them over (the SAC family
+and TD3). Other agents hand over neither, and the decomposition then uses
+0.99 and 1 unless you pass <code>gamma=</code> and <code>reward_scale=</code> yourself.</p>
 <h2 id="extensions-that-need-the-agents-context">Extensions that need the agent's context<a class="headerlink" href="#extensions-that-need-the-agents-context" title="Permanent link">&para;</a></h2>
 <p>Some extensions need objects only the agent builds: its environment, network
 settings, optimisers, replay buffer or discount. The agent hands them over

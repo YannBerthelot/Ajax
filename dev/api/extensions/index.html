@@ -4881,6 +4881,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.cheq.CHEQ.check_stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.cheq.CHEQ.bind_to_agent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8857,6 +8868,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.cheq.CHEQ.check_stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.cheq.CHEQ.bind_to_agent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11672,8 +11694,9 @@ action_noise_key, in stack order (the key itself without one).</p>
 
     <div class="doc doc-contents ">
 
-        <p>The extensions' evaluation metrics, merged (each extension gets
-its own key, which its context carries too).</p>
+        <p>The extensions' evaluation metrics, merged as the training ones
+are, so a name two extensions log raises (each extension gets its
+own key, which its context carries too).</p>
 
 
     </div>
@@ -11863,13 +11886,14 @@ agent that stores that expert's actions from its state
 
 
 <a href="#ajax.extensions.base.merge_metrics" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">merge_metrics</span><span class="p">(</span><span class="o">*</span><span class="n">metrics</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">merge_metrics</span><span class="p">(</span><span class="o">*</span><span class="n">metrics</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s1">&#39;training&#39;</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>The extensions' training metrics in one dict; a name two of them
-log raises (two extensions of one class report the same names).</p>
+        <p>The extensions' metrics of one kind (training or evaluation) in one
+dict; a name two of them log raises (two extensions of one class report
+the same names).</p>
 
 
     </div>
@@ -13642,8 +13666,9 @@ ValueError when the agent did not bind its context.</p>
 
 
         <p>Monte-Carlo critic pre-training.</p>
-<p>Regresses a frozen expert critic phi-star on unbiased MC returns from
-expert rollouts, persists phi-star + the value range v_min/v_max on
+<p>Regresses a frozen expert critic phi-star on Monte-Carlo returns from
+expert rollouts, cut at time limits and at the end of collection
+(pretrain_critic_mc says what that biases), persists phi-star + the value range v_min/v_max on
 the agent state, and — when use_online_light is set — applies a
 weak supervised nudge of the online critic toward phi-star to reduce
 seed-to-seed variance at initialisation.</p>
@@ -13742,7 +13767,8 @@ reader applies with the online critic's network.</p>
     <div class="doc doc-contents ">
 
         <p>Build the frozen expert critic phi-star and persist it on agent_state:
-a fresh critic regressed on unbiased MC returns sets
+a fresh critic regressed on MC returns, cut at time limits and at
+the end of collection, sets
 expert_critic_params / expert_v_min / expert_v_max,
 then (use_online_light) the online critic is nudged toward it.
 The fit's results are the extension's state.</p>
@@ -13796,7 +13822,7 @@ The fit's results are the extension's state.</p>
 <p>n_steps critic updates on the replay buffer before training, which
 a seeder fills first (ExpertPrefill or PriorData, which pretrain before
 it). Bootstraps from an untrained critic, so the pre-trained values are
-biased (MCPretrain regresses unbiased returns instead); kept
+biased (MCPretrain regresses Monte-Carlo returns instead); kept
 for ablation parity.
 Evaluations log the critic loss of its first and last update
 (bellman_pretrain/first_loss, bellman_pretrain/last_loss).</p>
@@ -13899,9 +13925,10 @@ when unbound.</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">buffer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">gamma</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">reward_scale</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">reads_stored_expert</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">&quot;phi_refresh&quot;</span><span class="p">,</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">n_envs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">reads_stored_expert</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">&quot;phi_refresh&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -13916,9 +13943,12 @@ updates on expert-flagged buffer transitions, keeping phi-star aligned
 with the live data distribution.
 Requires MCPretrain (which creates the refreshable phi-star;
 refused without it).</p>
-<p>buffer, gamma and reward_scale come from the agent through
+<p>buffer, gamma, reward_scale and n_envs come from the agent through
 bind_to_agent (only SAC binds them); unbound, post_update
-raises ValueError.</p>
+raises ValueError. A refresh runs on the update that takes the
+collector past a multiple of interval, whether or not n_envs divides
+interval; the check runs on update ticks only, so a train_frequency
+above 1 can still skip one.</p>
 
 
 
@@ -13954,7 +13984,7 @@ raises ValueError.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Copy the agent's buffer, gamma and reward_scale, and
+        <p>Copy the agent's buffer, gamma, reward_scale and n_envs, and
 whether its expert is the agent's (reads_stored_expert_actions).</p>
 
 
@@ -14176,22 +14206,28 @@ n_mc_steps * n_mc_episodes transitions (at least one step each).</p>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">n_mc_steps</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">n_mc_episodes</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">n_steps</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="n">MC_BATCH_SIZE</span><span class="p">,</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>Pre-train critic using Monte Carlo returns from expert trajectories.</p>
-<p>Unlike Bellman pretraining (bootstraps from an untrained critic → biased),
-MC returns G_t = Σ γ^k r_{t+k} are unbiased estimates of V^expert(s).
-The critic starts with accurate Q(s, a_expert) near the target from step 1.</p>
+<p>Unlike Bellman pretraining, which bootstraps from an untrained critic,
+the MC returns G_t = Σ γ^k r_{t+k} lean on no critic. They are cut,
+with no bootstrap, where an episode ends, at a time limit as at a
+termination, and where the collection ends. A state near a cut
+regresses on a shorter sum than the rest of its episode would give
+(on Pendulum, at step 190 of 200, a 10-step return), and phi* sees no
+time to explain it: its values there are biased towards the cut sum.</p>
 <p>Collection strategy: single call with n_mc_steps * n_mc_episodes // n_envs
 timesteps. The n_envs parallel environments reset to different initial
 states on each episode boundary, giving the same state-space coverage
 as separate per-seed rollouts — without any mapping over traced keys
 (which fails inside the outer vmap over seeds).
-Total transitions ≈ n_mc_steps * n_mc_episodes regardless of n_envs.</p>
+Total transitions ≈ n_mc_steps * n_mc_episodes regardless of n_envs.
+The regression passes over the rollout's rows in batches of batch_size,
+each pass in its own random order.</p>
 
 
     <p><span class="doc-section-title">(agent_state, frozen_expert_params, obs_batched, action_batched,</span></p>
@@ -16369,7 +16405,8 @@ than the last, then the actor again at that weight, in place of lambda
 carried along the episode. Masks seed on a row's slot in the replay
 (row_masks), not a stored mask: the row written over the slot once the
 replay wraps takes them. Each critic's loss keeps the batch's size as its
-divisor.
+divisor. The masks subtract rows' squared errors from that loss, so with
+another critic objective in the stack (EVarEst) CHEQ needs mask_rate=1.
 The warm-up's band is walked per episode, not per step. Inherited from the
 shared backbone, and gone on REDQ: SAC's actor loss reads the critics'
 minimum (theirs, the mean), its target every critic (theirs, a random
@@ -16398,6 +16435,27 @@ paper's E = 5.</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.cheq.CHEQ.check_stack" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_stack</span>
+
+
+<a href="#ajax.extensions.cheq.CHEQ.check_stack" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_stack</span><span class="p">(</span><span class="n">stack</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>CHEQ's masks subtract rows from the critics' mean squared error,
+so they cannot mask another extension's critic objective.</p>
+
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-function">
 
@@ -16946,7 +17004,8 @@ transform.</p>
     <div class="doc doc-contents ">
 
         <p>The agent's keyword arguments for PORL: clone, then a critic warm-up on
-presample_steps env steps (a multiple of n_envs), then fine-tuning. Its
+presample_steps env steps (rounded up to whole steps of n_envs envs), then
+fine-tuning. Its
 critic updates start with the first step. Only they run in the warm-up:
 Algorithm 1 has no actor or temperature step before the one following step
 T + 1, which the start gates count in steps collected.</p>
@@ -18234,13 +18293,14 @@ disagreement as epistemic uncertainty, penalised.</p>
 
 
 <a href="#ajax.extensions.exploration.edge_fixed_gate" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">edge_fixed_gate</span><span class="p">(</span><span class="n">decay</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">fixed_prob</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">edge_fixed_gate</span><span class="p">(</span><span class="n">decay</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">fixed_prob</span><span class="p">,</span> <span class="n">shape</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>Fixed probability: p = decay * fixed_prob, whatever the critic's
-values (it scores no action), drawn on rng.</p>
+values (it scores no action), drawn on rng once for each entry of
+shape (one per env), as the scoring gates draw.</p>
 
 
     </div>
@@ -19533,8 +19593,8 @@ passes it, and an on-policy agent has none (it keeps its rollout).</p>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">BiasVoreDecomposition</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">buffer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">on_policy_batch</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.99</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">reward_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">gamma</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">reward_scale</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">value_target_fn</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">&quot;bias_vore_decomposition&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span>
@@ -19555,7 +19615,10 @@ batch sampled the same way CriticDiagnostics samples
 incremental agents).</p>
 <p>By default it is the critic's one-step TD residual under the current
 policy, prediction - (reward_scale * r + gamma (1 - d) next), with
-the critic read from the networks (the critic-kind helper):</p>
+the critic read from the networks (the critic-kind helper). gamma and
+reward_scale are the agent's when it passes them (the SAC family and
+TD3), so the residual is the one the agent fits; other agents pass
+none, and the residual then uses 0.99 and 1 unless given:</p>
 <ul>
 <li>Q(s, a) ensemble: next = min_i Q_i(s', a') - alpha log pi(a'|s'),
   a' ~ pi(s'), alpha the agent's temperature if it has one,
@@ -19603,7 +19666,9 @@ value_target_fn to measure against an agent's exact target.</p>
     <div class="doc doc-contents ">
 
         <p>The agent's own replay, when no buffer is given: a replay agent
-passes it, and an on-policy agent has none (it keeps its rollout).</p>
+passes it, and an on-policy agent has none (it keeps its rollout).
+And the agent's gamma and reward_scale where not given, else 0.99
+and 1.</p>
 
 
     </div>

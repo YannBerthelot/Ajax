@@ -3850,6 +3850,50 @@ PyPI as <code>ajax-rl</code>.</p>
 <li>A run without a <code>run_name</code> is named by its run id alone, not
     <code>None_&lt;run id&gt;</code>.</li>
 <li>Pruning the compile cache skips files another process removes meanwhile.</li>
+<li><strong>Refused: settings that failed late, silently or with NaN.</strong> Every
+  default and preset still runs; the error names the setting and what to do.</li>
+<li>Counts of 0 or out of range: REDQ <code>subset_size</code> (at most <code>num_critics</code>)
+    and <code>num_critic_updates</code>, SAC <code>num_critic_updates</code>, CrossQ and TD3
+    <code>policy_delay</code>, TD3 and AVG <code>num_critics</code>, DQN <code>target_update_interval</code>,
+    DAgger <code>iteration_steps</code>, UDRL's counts and sizes.</li>
+<li><code>seed=[]</code>, repeated seeds, and a sweep field given one value or a string.</li>
+<li>Extension settings: <code>BiasVorePenalty</code>, <code>CriticBlend</code>, <code>CriticDiagnostics</code>,
+    CHEQ's band and rates, JSRL's counts, <code>ExpertWarmup</code>, <code>ExpertGains</code>; CHEQ
+    with a critic objective other than MSE (EVarEst) below <code>mask_rate=1</code>;
+    <code>MCPretrain</code> with fewer than 256 transitions a rollout.</li>
+<li>Options that were accepted and ignored: PQN's
+    <code>penultimate_normalization=True</code>, <code>physics=</code> on an env outside MuJoCo
+    Playground, <code>precision="bfloat16"</code> on agents reading images.</li>
+<li>An FB backward map not ending on the sphere, UDRL in <code>final_evaluation</code>,
+    an AdaStop comparison naming an unknown agent, a <code>CNNSpec</code> whose tuples
+    differ in length, clashing evaluation-metric names, <code>draw=</code> frames that
+    are neither integers nor floats.</li>
+<li><strong>Fixed: more bugs found by the review.</strong> Default training is unchanged;
+  numbers move only in the settings named.</li>
+<li>Checkpoint files and their folder are synced to disk before and after
+    the rename, so a power loss cannot leave an empty last save.</li>
+<li>UDRL's previous-reward feature reads the env's own reward under
+    <code>normalize_rewards</code>, as evaluation does; with no warm-up it counts its
+    phases from the first episode.</li>
+<li><code>train_curriculum(reset_optimizer=False)</code>: the warmup-cosine schedule
+    spans all stages, so two stages train as one run; stages with another
+    horizon or controller are refused.</li>
+<li>DreamerV3 resumed in another precision keeps a host ring in host memory.</li>
+<li>TD-JEPA whitens its goals at full matmul precision on GPUs.</li>
+<li><code>BiasVoreDecomposition</code> reads the agent's gamma and reward scale; EDGE's
+    fixed gate draws once per env; <code>PhiRefresh</code> refreshes on every multiple
+    of <code>interval</code> whatever <code>n_envs</code>; MC pretraining shuffles its rows on each
+    pass, and its docs describe the bias of returns cut at time limits.</li>
+<li>A hand-built Brax or Playground env is evaluated as built, not rebuilt
+    from its class name; a gymnax env is never taken for a Brax one;
+    <code>RetainedDemonstrations</code> keeps MinAtar's pixel packing.</li>
+<li><code>evaluations.by_configuration</code> labels rows with their own call's sweep.</li>
+<li>ASAC sweeps <code>target_entropy_per_dim</code> when <code>fixed_alpha=False</code>.</li>
+<li>Metrics: IQL logs V's loss before its step, APO averages its diagnostics
+    over the rows its losses use. A stop request on replay agents lands one
+    tick earlier.</li>
+<li>Signal handlers set outside Python stay in place; integer <code>draw=</code> frames
+    are read as colours from 0 to 255.</li>
 </ul>
 <h2 id="090">0.9.0<a class="headerlink" href="#090" title="Permanent link">&para;</a></h2>
 <p>2026-12-19. What a user of 0.8.0 meets:</p>

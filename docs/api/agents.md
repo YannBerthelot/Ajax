@@ -71,6 +71,11 @@ A trained agent acts through its policy (`agent.policy`, `agent.predict`;
 
 ::: ajax.policy
 
+To act without Ajax installed, export the policy
+([Run the policy without Ajax](../guide/deploy.md#run-the-policy-without-ajax)):
+
+::: ajax.export
+
 The policy, collection and evaluation act through one controller: the
 features, the normaliser, the expert, the carry and the action transforms.
 An extension author meets it in

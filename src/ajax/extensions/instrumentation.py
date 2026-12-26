@@ -364,7 +364,10 @@ class BiasVoreDecomposition(Extension):
 
     By default it is the critic's one-step TD residual under the current
     policy, prediction - (reward_scale * r + gamma (1 - d) next), with
-    the critic read from the networks (the critic-kind helper):
+    the critic read from the networks (the critic-kind helper). gamma and
+    reward_scale are the agent's when it passes them (the SAC family and
+    TD3), so the residual is the one the agent fits; other agents pass
+    none, and the residual then uses 0.99 and 1 unless given:
 
     * Q(s, a) ensemble: next = min_i Q_i(s', a') - alpha log pi(a'|s'),
       a' ~ pi(s'), alpha the agent's temperature if it has one,
@@ -385,8 +388,8 @@ class BiasVoreDecomposition(Extension):
 
     buffer: Any = None
     on_policy_batch: int = 256
-    gamma: float = 0.99
-    reward_scale: float = 1.0
+    gamma: Optional[float] = None
+    reward_scale: Optional[float] = None
     # Optional override for an agent's exact target:
     # (agent_state, batch_dict, rng) -> (target, q_preds).
     value_target_fn: Optional[Callable] = None
@@ -396,10 +399,19 @@ class BiasVoreDecomposition(Extension):
 
     def bind_to_agent(self, **agent_context: Any) -> "BiasVoreDecomposition":
         """The agent's own replay, when no buffer is given: a replay agent
-        passes it, and an on-policy agent has none (it keeps its rollout)."""
-        if self.buffer is not None or agent_context.get("buffer") is None:
-            return self
-        return replace(self, buffer=agent_context["buffer"])
+        passes it, and an on-policy agent has none (it keeps its rollout).
+        And the agent's gamma and reward_scale where not given, else 0.99
+        and 1."""
+        buffer = self.buffer
+        if buffer is None:
+            buffer = agent_context.get("buffer")
+        gamma = self.gamma
+        if gamma is None:
+            gamma = agent_context.get("gamma", 0.99)
+        reward_scale = self.reward_scale
+        if reward_scale is None:
+            reward_scale = agent_context.get("reward_scale", 1.0)
+        return replace(self, buffer=buffer, gamma=gamma, reward_scale=reward_scale)
 
     def _td_residual(
         self, agent_state: Any, transitions: Tuple[jax.Array, ...], rng: jax.Array
@@ -440,7 +452,10 @@ class BiasVoreDecomposition(Extension):
             else:
                 prediction = value(obs)
                 next_value = value(next_obs).min(0)
-        target = self.reward_scale * reward + self.gamma * (1.0 - done) * next_value
+        # Unbound (called outside an agent), the defaults the agents share.
+        gamma = 0.99 if self.gamma is None else self.gamma
+        reward_scale = 1.0 if self.reward_scale is None else self.reward_scale
+        target = reward_scale * reward + gamma * (1.0 - done) * next_value
         return prediction - target
 
     def eval_metrics(

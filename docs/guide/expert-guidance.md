@@ -222,7 +222,7 @@ built:
 | --- | --- |
 | `EDGEExploration`, `JSRLCurriculum`, `ValueBox` | an off-policy agent with an `expert_policy`, not under gain mode; `EDGEExploration` also continuous actions, a Q critic for any gate but `"fixed"`, and two critics or more for `"lcb"`, `"argmax_lcb"` and `"thompson"` |
 | `ResidualPolicy`, `ExpertGains`, `OuterLoopReference` | an `expert_policy` and continuous actions; one of the three per agent |
-| `OnlineBC`, `CriticBlend`, `MCVarianceCorrection`, `ValueBox`, `PhiRefresh` | `MCPretrain` in the stack, which runs on SAC |
+| `OnlineBC`, `CriticBlend`, `MCVarianceCorrection`, `ValueBox`, `PhiRefresh` | `MCPretrain` in the stack, which runs on SAC with a plain feedforward critic: no `share_encoder`, `critics_share_encoder`, `critic_quantiles` or `memory` |
 | `IBRL`, `LCBGatedBootstrap` | a discounted agent with target critics; `LCBGatedBootstrap` also two critics or more |
 | `BellmanPretrain` | the agent's replay, filled by `ExpertPrefill` or `PriorData` |
 | `ExpertValueMetrics` | an `expert_policy` and the agent's replay |
@@ -266,7 +266,10 @@ state; they are refused otherwise.
    critic, the *frozen expert critic* `φ*`, to its Monte-Carlo returns, and
    records the range of values it predicts. Unlike a Bellman target, a
    Monte-Carlo return does not lean on an untrained critic, so it is
-   unbiased. `BellmanPretrain` instead runs ordinary critic updates on the
+   unbiased. The extensions read `φ*` through the online critic's network,
+   without the agent's observation statistics or its randomized prior
+   (`critic_prior_scale`), as `φ*` is fitted with neither.
+   `BellmanPretrain` instead runs ordinary critic updates on the
    prefilled replay; it is kept for ablations.
 
 ### Warm-up

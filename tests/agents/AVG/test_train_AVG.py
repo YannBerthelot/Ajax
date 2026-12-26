@@ -219,3 +219,51 @@ def test_the_critic_scores_the_action_its_step_executed(
     step = transition.replace(executed_action=executed)
     agent.update_critic(state, step, _context(agent))
     np.testing.assert_array_equal(seen["actions"], executed)
+
+
+def _critic_batch(num_critics: int) -> tuple[Any, jax.Array, jax.Array]:
+    """A fresh AVG critic ensemble and a two-sample batch of states and actions."""
+    agent = AVG("Pendulum-v1", num_critics=num_critics, critic_architecture=("8",))
+    critic = agent.init(
+        jax.random.PRNGKey(0), agent.make_context(1_000)[1]
+    ).critic_state
+    keys = jax.random.split(jax.random.PRNGKey(1), 2)
+    return (
+        critic,
+        jax.random.normal(keys[0], (2, 3)),
+        jnp.tanh(jax.random.normal(keys[1], (2, 1))),
+    )
+
+
+def test_every_critic_regresses_on_the_target_not_only_the_lower_one() -> None:
+    """With two critics, regressing only min_i Q_i leaves the upper critic
+    without a gradient; one gradient step must bring each critic closer to
+    the target. One sample, so exactly one critic is the minimum whatever
+    the initialisation."""
+    critic, obs, actions = _critic_batch(num_critics=2)
+    obs, actions = obs[:1], actions[:1]
+    target = jnp.full((1, 1), 5.0)
+
+    def loss(params: Any) -> jax.Array:
+        return avg_module.compute_critic_loss(
+            params, critic, obs, actions, target, jnp.zeros((1, 1)), jnp.ones((1, 1))
+        )[0]
+
+    gradient = jax.grad(loss)(critic.params)
+    stepped = jax.tree.map(lambda p, g: p - 1e-3 * g, critic.params, gradient)
+    error_before = jnp.abs(q_values(critic, critic.params, obs, actions) - target)
+    error_after = jnp.abs(q_values(critic, stepped, obs, actions) - target)
+    assert bool(jnp.all(error_after.mean(axis=(1, 2)) < error_before.mean(axis=(1, 2))))
+
+
+def test_one_critic_loss_is_the_mean_squared_scaled_td_error() -> None:
+    """AVG's critic loss with its single default critic is the authors'
+    mean of ((Q(s, a) - y) / scale) squared, unchanged by the ensemble option."""
+    critic, obs, actions = _critic_batch(num_critics=1)
+    target, scale = jnp.array([[1.0], [-2.0]]), jnp.full((1, 1), 2.0)
+    loss, _ = avg_module.compute_critic_loss(
+        critic.params, critic, obs, actions, target, jnp.zeros((2, 1)), scale
+    )
+    q = q_values(critic, critic.params, obs, actions)[0]
+    by_hand = ((q[0, 0] - 1.0) / 2.0) ** 2 / 2 + ((q[1, 0] + 2.0) / 2.0) ** 2 / 2
+    np.testing.assert_allclose(loss, by_hand, rtol=1e-6)

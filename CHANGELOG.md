@@ -64,6 +64,32 @@ PyPI as `ajax-rl`.
     `store_expert_transitions`.
   - Removed the alias `sg` (for `jax.lax.stop_gradient`) from DreamerV3's
     learner and world model modules.
+- **Fixed: bugs found by the same review.** Default training is unchanged;
+  numbers move only in the settings named.
+  - `train(checkpoint_path=...)`:
+    - episodic TD-MPC2 with several seeds no longer stops with "the seeds'
+      n_updates differ";
+    - a file written by `agent.save` gets an error saying to pass it as
+      `initial_state`, instead of a `KeyError`;
+    - a resume under other agent arguments or evaluation settings
+      (`num_episode_test`, `log_frequency`, `evaluate_last_fifth_only`) is
+      refused, naming each difference;
+    - under the default logging, evaluations stay where the run without
+      saves puts them, under one progress printer.
+  - phi* (`MCPretrain`) is read without the online critic's random prior
+    (`critic_prior_scale`), and `MCPretrain` refuses critics it cannot read
+    phi* through (`share_encoder`, `critics_share_encoder`, quantile and
+    memory critics).
+  - REDQ reads its 0.2 temperature at the first update only, then
+    `alpha_init`, even when `alpha_update_start` holds the temperature back.
+  - AVG with `num_critics` above 1 regresses every critic on the target,
+    not only the lower one.
+  - IQL's online cosine decay of the actor's learning rate ends at the
+    actor's last optimiser step under `gradient_steps`, `train_frequency`,
+    `policy_update_start` and `learning_starts`.
+  - A run without a `run_name` is named by its run id alone, not
+    `None_<run id>`.
+  - Pruning the compile cache skips files another process removes meanwhile.
 
 ## 0.9.0
 

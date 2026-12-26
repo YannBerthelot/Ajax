@@ -44,6 +44,42 @@ def test_the_first_update_reads_redqs_first_temperature(monkeypatch):
     assert abs(log_alpha) <= 3e-4 * updates + 1e-6, log_alpha
 
 
+def test_a_held_temperature_reads_alpha_init_after_the_first_update(monkeypatch):
+    """REDQ's code reads 0.2 only before its first temperature step, which
+    falls on its first update: with the temperature held by a late
+    alpha_update_start, the critic targets and actor losses of the later
+    updates read alpha_init, not 0.2 (the bug: 0.2 until the start)."""
+    targets, actor = [], []
+    target_fn = redq_module.compute_redq_td_target
+    loss_fn = redq_module.compute_soft_policy_loss
+
+    def target_spy(*args):
+        jax.debug.callback(lambda a: targets.append(float(a)), args[7])
+        return target_fn(*args)
+
+    def loss_spy(params, actor_state, critic_state, obs, alpha, *rest, **kw):
+        jax.debug.callback(lambda a: actor.append(float(a)), alpha)
+        return loss_fn(params, actor_state, critic_state, obs, alpha, *rest, **kw)
+
+    monkeypatch.setattr(redq_module, "compute_redq_td_target", target_spy)
+    monkeypatch.setattr(redq_module, "compute_soft_policy_loss", loss_spy)
+    kw = {"actor_architecture": NET, "critic_architecture": NET, "num_critics": 2}
+    agent = REDQ(
+        "Pendulum-v1",
+        num_critic_updates=2,
+        learning_starts=4,
+        alpha_init=0.05,
+        alpha_update_start=1_000,
+        **kw,
+    )
+    agent.train(seed=0, n_timesteps=8, logging_config=None)
+    assert len(actor) >= 3 and len(targets) == 2 * len(actor)
+    # The first update's two targets and actor loss read 0.2, as the code's.
+    first, later = sorted(targets)[-2:] + sorted(actor)[-1:], sorted(targets)[:-2]
+    np.testing.assert_allclose(first, 0.2, rtol=1e-6)
+    np.testing.assert_allclose(later + sorted(actor)[:-1], 0.05, rtol=1e-6)
+
+
 def test_adam_eps_is_the_references():
     """The reference's torch.optim.Adam keeps torch's eps, 1e-8
     (watchernyu/REDQ @7b5d1bf redq_sac.py:48, :51), not Ajax's shared 1e-5."""

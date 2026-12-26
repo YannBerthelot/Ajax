@@ -108,10 +108,20 @@ the uninterrupted one, so it is the same run up to float32 rounding
 ([below](#what-the-tests-guarantee)).
 
 The call must be made again with the same arguments; a file from another
-call (other seeds, sweep or length) is refused. `checkpoint_path` takes no
+call (other seeds, sweep or length), another agent's arguments or other
+evaluations (`num_episode_test`, `log_frequency`,
+`evaluate_last_fifth_only`) is refused, naming each
+difference. Only `replay_final_share` and `replay_on_host`, which decide
+where and how the replay keeps its rows, may change. Arguments that are
+objects or functions (extensions, a
+schedule, a prebuilt environment) cannot be stored, so they are not
+compared: pass them again unchanged. `checkpoint_path` takes no
 `runs_at_once`, `devices` or Gymnasium environment, whose members train
 apart and would stop apart, and no APG, which trains in one program.
-Logging backends file the resumed part under new run ids.
+Under the default logging the evaluations stay where the uninterrupted call
+puts them, under one printer. Logging backends file each part of the call
+after a periodic save or a resume under new run ids; the evaluations `train`
+returns are joined whole.
 
 ## Saving by hand
 

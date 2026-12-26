@@ -46,7 +46,8 @@ class LoggingConfig:
     config: stored with each run, with the agent's run configuration merged in.
     project_name, group_name: the W&B project and group of use_wandb.
     run_name: the prefix of each run's name: a run's name is
-        the run_name, an underscore, then the run id.
+        the run_name, an underscore, then the run id, or the run id alone
+        when run_name is None.
     log_frequency: environment steps between evaluations.
     folder: where TensorBoard writes, folder/tensorboard/RUN_ID/ (the
         working directory when None).
@@ -385,9 +386,13 @@ def init_logging(
     config so every run is reproducible and can be paired across conditions by
     seed (see the per-run config.json written for TensorBoard runs).
     """
+    if logging_config.run_name is None:
+        name = run_id
+    else:
+        name = f"{logging_config.run_name}_{run_id}"
     run = RunInfo(
         run_id=run_id,
-        name=f"{logging_config.run_name}_{run_id}",
+        name=name,
         config=logging_config.config,
         seed=run_seed,
     )

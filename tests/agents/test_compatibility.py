@@ -48,7 +48,7 @@ from tests.test_docs_agent_sets import PROSE_NAMES, SETS, agents_where
 ROWS = [
     *(
         (name, "Pendulum-v1")
-        for name in "SAC TD3 REDQ ASAC RVISAC AVG CrossQ TQC IQL APG TDMPC2".split()
+        for name in "SAC TD3 REDQ ASAC RVISAC AVG CrossQ TQC IQL APG TDMPC2 TDJEPA FB".split()
     ),
     *(
         (name, env)
@@ -94,6 +94,7 @@ OWN_CRITIC_LOSS = (
     " is written apart, or is distributional, expectile or Huber"
 )
 ROLLOUT_REWARD = "APG's closed-loop rollout passes the features no reward yet"
+ZERO_SHOT_EXPERT = "the zero-shot agents (TD-JEPA, FB) take no expert_policy yet"
 FEATURES = (
     "ExpertActionInput ExpertStateInput TrainingProgressInput PIDTermsInput"
     " PreviousAction PreviousReward".split()
@@ -149,7 +150,7 @@ GAPS: dict[str, dict[str, str]] = {
         " DreamerV3/discrete",
         "ImitationLoss": "PPO/discrete APO/discrete UDRL/discrete DAgger/discrete"
         " DreamerV3/discrete",
-        "CriticDiagnostics": "UDRL UDRL/discrete DAgger DAgger/discrete",
+        "CriticDiagnostics": "UDRL UDRL/discrete DAgger DAgger/discrete TDJEPA FB",
     },
     WORLD: {
         **dict.fromkeys(
@@ -185,7 +186,7 @@ GAPS: dict[str, dict[str, str]] = {
     LOGGED: dict.fromkeys(FEATURES[2:], "TDMPC2MultiTask"),
     CNN: {
         "cnn": "SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO APO/discrete DAgger"
-        " DAgger/discrete IQL REINFORCE REINFORCE/discrete"
+        " DAgger/discrete IQL REINFORCE REINFORCE/discrete TDJEPA FB"
     },
     MEMORY: {
         "memory": "APO APO/discrete DQN PQN DAgger DAgger/discrete IQL REINFORCE"
@@ -209,6 +210,11 @@ GAPS: dict[str, dict[str, str]] = {
         " REINFORCE/discrete PQN"
     },
     ROLLOUT_REWARD: {"PreviousReward": "APG"},
+    ZERO_SHOT_EXPERT: dict.fromkeys(
+        "EDGEExploration ExpertPrefill ExpertStateInput JSRLCurriculum RLPD"
+        " RetainedDemonstrations".split(),
+        "TDJEPA FB",
+    ),
     GSDE_OFF_POLICY: {
         "GSDE": "SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2"
         " TDMPC2MultiTask"
@@ -216,7 +222,7 @@ GAPS: dict[str, dict[str, str]] = {
     REWARD: {
         "AdversarialReward": "SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger"
         " IQL DreamerV3 REINFORCE"
-        " TDMPC2 TDMPC2MultiTask"
+        " TDMPC2 TDMPC2MultiTask TDJEPA FB"
     },
     OWN_STORE: {
         "StorePolicyAction": "DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask"
@@ -398,6 +404,13 @@ def pinned() -> dict[tuple[str, str], str]:
             for row in rows.split():
                 cells.setdefault((row, column), reason)
     return cells
+
+
+def test_the_rows_cover_every_exported_agent() -> None:
+    """Catches an agent exported from ajax but left out of ROWS: the
+    compatibility table and the catalogue would say nothing of it, and
+    a gap on it would go unseen (FB and TD-JEPA were missing)."""
+    assert {agent for agent, _ in ROWS} == set(ajax.__all__)
 
 
 def test_every_cell_is_supported_inherent_or_a_pinned_gap() -> None:

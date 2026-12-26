@@ -230,10 +230,13 @@ class CHEQ(Extension):
                 f" got {self.lambda_min} and {self.warmup_lambda_max}."
             )
         for name in ("mask_rate", "scale_rate"):
-            if not 0.0 < getattr(self, name) <= 1.0:
-                raise ValueError(
-                    f"CHEQ's {name} is a share in (0, 1], got {getattr(self, name)}."
-                )
+            value = getattr(self, name)
+            # A sweep rebuilds CHEQ with a swept scale_rate traced, which
+            # Python cannot compare; the default and given values are checked.
+            if isinstance(value, jax.core.Tracer):
+                continue
+            if not 0.0 < value <= 1.0:
+                raise ValueError(f"CHEQ's {name} is a share in (0, 1], got {value}.")
 
     def check_stack(self, stack: Sequence[Extension]) -> None:
         """CHEQ's masks subtract rows from the critics' mean squared error,

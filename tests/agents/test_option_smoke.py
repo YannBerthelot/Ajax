@@ -348,6 +348,9 @@ EXCLUSIVE = [
     ),
     # A replay keeps one ring of retained rows.
     ({"RLPD"}, {"RetainedDemonstrations"}),
+    # CHEQ's masks subtract rows from the critics' mean squared error, which
+    # EVarEst replaces (check_stack).
+    ({"CHEQ"}, {"EVarEst"}),
     # The actor's mean is not what a residual executes (check_stack).
     ({"EpsilonGreedyPresample"}, {"ResidualPolicy"}),
     # SUNRISE executes the policy's own samples, the only chooser of its

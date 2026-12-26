@@ -414,6 +414,32 @@ def test_phi_refresh_runs_only_on_its_interval():
     assert phi_star_steps(16) - phi_star_steps(128) == 4 * 2
 
 
+def test_phi_refresh_keeps_its_interval_when_n_envs_does_not_divide_it():
+    """Bug caught: the refresh fired only where the timestep hit a multiple
+    of interval, so with 3 envs and interval 10 it ran at 30 and 60 only.
+    Contract (PhiRefresh docstring): it runs on the update that crosses
+    each multiple. Updates run at timesteps 15, 18, ..., 63, crossing 20,
+    30, 40, 50 and 60: five refreshes of two phi* steps each."""
+
+    def phi_star_steps(interval: int) -> int:
+        expert = RecordingExpert(action=-0.9)
+        refresh = PhiRefresh(expert_policy=expert, interval=interval, steps=2)
+        agent = SAC(
+            "Pendulum-v1",
+            n_envs=3,
+            actor_architecture=("8", "relu"),
+            critic_architecture=("8", "relu"),
+            learning_starts=15,
+            batch_size=8,
+            expert_policy=expert,
+            extensions=(_mc(expert), refresh, ExpertActionInput()),
+        )
+        state, _ = agent.train(seed=0, n_timesteps=63)
+        return int(state.expert_critic_state.step[0])
+
+    assert phi_star_steps(10) - phi_star_steps(1_000) == 5 * 2
+
+
 # --- the observation normaliser ------------------------------------------------
 
 

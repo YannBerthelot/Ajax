@@ -16,6 +16,7 @@ from ajax.agents.UDRL import UDRL as udrl_file
 from ajax.agents.UDRL.UDRL import UDRL, UDRLState
 from ajax.environments.interaction import get_pi
 from ajax.environments.utils import get_state_action_shapes
+from ajax.extensions.observe import PreviousReward
 from ajax.networks.networks import CNNSpec
 from tests.environments.identity_env import IdentityEnv
 
@@ -459,7 +460,10 @@ def test_UDRL_acts_continuously_through_the_papers_normal_and_keeps_its_box():
         (70, 50, 20, 2),
         (0, 0, 20, 0),
         (1, 0, 20, 1),
-        (20, 0, 20, 2),
+        (20, 0, 20, 1),
+        (21, 0, 20, 2),
+        (1, 0, 1, 1),
+        (2, 0, 1, 2),
     ],
 )
 def test_training_phases_fall_due_after_the_warm_up_then_every_n_episodes(
@@ -467,7 +471,8 @@ def test_training_phases_fall_due_after_the_warm_up_then_every_n_episodes(
 ):
     """Algorithm 1: training starts once the warm-up's episodes have ended
     (at least one), then follows every n_episodes_per_iter more. Catches a
-    phase per episode, or one before the warm-up ends."""
+    phase per episode, one before the warm-up ends, or, with no warm-up, a
+    second phase one episode early (counted from episode 0, not 1)."""
     assert (
         int(udrl_file.count_due_phases(jnp.asarray(ended), warm_up, per_phase)) == due
     )
@@ -552,3 +557,37 @@ def test_evaluation_starts_from_the_lower_end_of_the_exploratory_draw():
 
     command = udrl_file.EvalCommand(0.1, 0.01).initial(Targets(), 2)
     np.testing.assert_array_equal(command, [[3.0, 8.0], [3.0, 8.0]])
+
+
+def test_reward_features_read_the_raw_reward_under_reward_normalisation():
+    """Catches UDRL's collector feeding its features the normalised reward
+    while evaluation and deployment feed the raw one: on the discrete
+    identity task each step pays its action (0 or 1), so within an episode
+    the PreviousReward column of each stored observation is the action
+    stored a row before, raw, whatever normalize_rewards does to the
+    training reward."""
+    env = IdentityEnv(discrete=True)
+    agent = UDRL(
+        env_id=env,
+        env_params=env.default_params,
+        n_envs=2,
+        replay_size=8,
+        n_warm_up_episodes=1000,
+        normalize_rewards=True,
+        extensions=(PreviousReward(),),
+    )
+    context = agent.make_context(64)[1]
+    state = agent.init(jax.random.PRNGKey(0), context)
+    iterate = jax.jit(lambda s: agent.iterate(s, context)[0])
+    for _ in range(4):
+        state = iterate(state)
+    replay = state.replay
+    previous_reward_column = 2  # after the env's [t, c]
+    kept = np.asarray(replay.kept)
+    lengths = np.asarray(replay.length)[kept]
+    features = np.asarray(replay.observations)[kept][..., previous_reward_column]
+    actions = np.asarray(replay.actions)[kept][..., 0]
+    paid = [actions[i, : n - 1] for i, n in enumerate(lengths)]
+    read = [features[i, 1:n] for i, n in enumerate(lengths)]
+    np.testing.assert_array_equal(np.concatenate(read), np.concatenate(paid))
+    assert np.concatenate(paid).min() == 0 and np.concatenate(paid).max() == 1

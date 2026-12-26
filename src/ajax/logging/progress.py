@@ -44,7 +44,26 @@ def default_log_frequency(n_timesteps: int, iteration_steps: int = 1) -> int:
 class Evaluations(dict):
     """A train call's evaluations: the dict of every logged name to an array
     with a row per member (seed) and a column per evaluation, with the two
-    most read by name."""
+    most read by name. members: the call's members, as agent.members lists
+    them when the call returns (None on evaluations built otherwise)."""
+
+    members: Optional[list] = None
+
+    def by_configuration(self, values: Any = None) -> list:
+        """values (returns when None), a row per member of this call, as
+        (configuration, rows) pairs in its sweep's order, each
+        configuration's rows one per seed."""
+        if self.members is None:
+            raise ValueError(
+                "These evaluations do not record their train call's members:"
+                " use the evaluations a train call returns."
+            )
+        # Deferred: ajax.agents imports this module.
+        from ajax.agents.sweep import by_configuration
+
+        return by_configuration(
+            self.members, self.returns if values is None else values
+        )
 
     @property
     def returns(self) -> Any:

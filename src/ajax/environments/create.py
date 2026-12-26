@@ -531,7 +531,6 @@ def _build_brax_env(
         )
 
     import brax.envs
-    from brax.envs.wrappers import training as brax_training
 
     try:
         env = brax.envs.get_environment(env_id)
@@ -542,17 +541,32 @@ def _build_brax_env(
         if error.args != (env_id,):
             raise
         raise _unknown_env(env_id) from None
+    env = _wrap_brax_task(
+        env, n_envs, episode_length, action_repeat, differentiable_reset, episode_keys
+    )
+    return _record_build(env, _EnvBuild(env_id=env_id, episode_keys=episode_keys))
+
+
+def _wrap_brax_task(
+    env: Any,
+    n_envs: int,
+    episode_length: int,
+    action_repeat: int = 1,
+    differentiable_reset: bool = False,
+    episode_keys: bool = True,
+) -> Any:
+    """Ajax's brax stack (_build_brax_env) over a bare brax task env."""
+    from brax.envs.wrappers import training as brax_training
+
     env = NonFiniteStepWrapper(env)
     env = brax_training.EpisodeWrapper(env, episode_length, action_repeat=action_repeat)
     if episode_keys:
         env = FinalObsWrapper(brax_training.VmapWrapper(env))
         env = FreshAutoResetWrapper(env, differentiable_reset=differentiable_reset)
-        env = BatchRngWrapper(env, n_envs=n_envs)
-    else:
-        env = brax_training.VmapWrapper(env, batch_size=n_envs)
-        env = FinalObsWrapper(env)
-        env = AutoResetWrapper(env, differentiable_reset=differentiable_reset)
-    return _record_build(env, _EnvBuild(env_id=env_id, episode_keys=episode_keys))
+        return BatchRngWrapper(env, n_envs=n_envs)
+    env = brax_training.VmapWrapper(env, batch_size=n_envs)
+    env = FinalObsWrapper(env)
+    return AutoResetWrapper(env, differentiable_reset=differentiable_reset)
 
 
 #: The first MuJoCo whose Warp exports the flag for dropped convex collisions
@@ -608,7 +622,18 @@ def default_physics(
     return "warp" if usable and not differentiable_reset else "jax"
 
 
+def _on_playground(env_id: str) -> bool:
+    """Whether env_id builds a MuJoCo Playground env, the only kind physics
+    chooses an implementation of."""
+    if env_id.startswith(MUJOCO_PREFIX) or env_id in _PLAYGROUND_BUILDERS:
+        return True
+    playground = _installed("mujoco_playground")
+    return playground is not None and env_id in playground.registry.ALL_ENVS
+
+
 def _resolve_physics(physics: str, differentiable_reset: bool) -> str:
+    if physics == "warp":
+        _check_warp_physics(differentiable_reset)
     if physics != "auto":
         return physics
     return default_physics(
@@ -687,8 +712,9 @@ def build_env_from_id(
     playground's cached auto-reset (fresh_reset=False) ignores it.
 
     physics only concerns mujoco_playground envs, "mujoco:" ones
-    included: "auto" (the default) is MuJoCo Warp on an NVIDIA GPU where
-    it can run and MJX's pure JAX elsewhere (default_physics);
+    included, and any other env refuses a value but "auto". "auto" (the
+    default) is MuJoCo Warp on an NVIDIA GPU where it can run and MJX's
+    pure JAX elsewhere (default_physics);
     "jax" is MJX's pure-JAX implementation on any device; "warp" is
     MuJoCo Warp, Playground's own default, which needs an NVIDIA GPU and
     cannot be differentiated through, so it refuses
@@ -699,8 +725,12 @@ def build_env_from_id(
         raise ValueError(
             f"physics={physics!r}: expected 'auto' or one of {PLAYGROUND_PHYSICS}."
         )
-    if physics == "warp":
-        _check_warp_physics(differentiable_reset)
+    if physics != "auto" and not _on_playground(env_id):
+        # Every other source has one implementation, so physics changed nothing.
+        raise ValueError(
+            f"physics={physics!r} picks a MuJoCo Playground env's implementation,"
+            f" and {env_id!r} is not one: leave physics='auto'."
+        )
     if env_id.startswith(MUJOCO_PREFIX):
         tasks = _gymnasium_mjx().TASKS
         task_id = env_id.removeprefix(MUJOCO_PREFIX)
@@ -769,10 +799,7 @@ def build_env_from_id(
     # builder for an env id that is not part of mp_registry.ALL_ENVS
     # (e.g. a custom MJX env composed from our own MJCF); a registered
     # builder owns its stack and ignores the auto-reset flags.
-    playground = _installed("mujoco_playground")
-    if env_id in _PLAYGROUND_BUILDERS or (
-        playground is not None and env_id in playground.registry.ALL_ENVS
-    ):
+    if _on_playground(env_id):
         return _build_playground_env(
             env_id,
             n_envs=n_envs,
@@ -910,10 +937,12 @@ def _rebuild_for_evaluation(
         "action_repeat": action_repeat,
         "episode_keys": build.episode_keys,
     }
-    if build.prebuilt is not None:
+    if build.prebuilt is not None and check_env_is_playground(env):
         rebuilt = wrap_playground_env(
             build.prebuilt, fresh_reset=build.fresh_reset, **shared
         )
+    elif build.prebuilt is not None:
+        rebuilt = _wrap_brax_task(build.prebuilt, **shared)
     elif check_env_is_playground(env):
         rebuilt = _build_playground_env(
             env_id, fresh_reset=build.fresh_reset, physics=physics, **shared
@@ -1009,7 +1038,10 @@ def prepare_env(
     are returned unchanged. An env object that is a bare MuJoCo Playground
     env is wrapped as one built from an id would be. Any other env object is
     used as it is, and refuses an action repeat, because evaluation's
-    rebuild could not keep that repeat.
+    rebuild could not keep that repeat. A Brax or Playground stack built by
+    hand has no id to rebuild from: evaluation wraps its task object again
+    in Ajax's stack, keeping the task's constructor arguments but not the
+    wrappers it was trained under.
 
     Every env then gets Ajax's own layers (add_ajax_wrappers): the
     normaliser that normalize_obs, normalize_reward and gamma configure, and
@@ -1062,6 +1094,17 @@ def prepare_env(
                 " (register_brax_builder / register_playground_builder) and pass"
                 " its id."
             )
+        build = _build_of(env)
+        if (
+            get_env_type(env) == "brax"
+            and build.env_id is None
+            and build.prebuilt is None
+        ):
+            # A stack built by hand has no id to rebuild evaluation's from (its
+            # class name is not one: InvertedPendulum's id is
+            # inverted_pendulum), so evaluation wraps its task object again.
+            raw = get_raw_env(env)
+            env = _record_build(env, _EnvBuild(env_id=type(raw).__name__, prebuilt=raw))
     if get_env_type(env) == "gymnax" and _build_of(env).episode_keys:
         env = with_episode_keys(env)
     continuous = check_if_environment_has_continuous_actions(env)

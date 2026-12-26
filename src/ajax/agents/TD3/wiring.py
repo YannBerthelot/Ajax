@@ -26,6 +26,7 @@ from ajax.agents.families import (
     PolicyUpdateStart,
     RecurrentReplayAgent,
     RewardNormalization,
+    refuse_counts_below,
 )
 from ajax.agents.recurrent import ni_initialisation
 from ajax.networks.utils import TORCH_LINEAR
@@ -108,6 +109,11 @@ class TD3Wiring(
         return {"eps": self.adam_eps}  # torch's Adam, as the reference
 
     # -- Refusing what cannot run --------------------------------------------
+    def check(self: Any) -> None:
+        refuse_counts_below(
+            "TD3", 1, policy_delay=self.policy_delay, num_critics=self.num_critics
+        )
+
     def setup(self) -> None:
         # The user's pipeline replaces the default one, which alone runs the
         # warm-up's chooser.

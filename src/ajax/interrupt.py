@@ -176,11 +176,15 @@ def stop_on_signals(request: StopRequest) -> Iterator[StopRequest]:
     """SIGINT and SIGTERM set request.signum; a second one restores the
     handlers there were and delivers itself to them, stopping at once. Those
     handlers come back on leaving. Outside the main thread, where Python
-    takes no handler, nothing is installed."""
+    takes no handler, and where a handler was set outside Python, which
+    cannot be put back, nothing is installed."""
     if threading.current_thread() is not threading.main_thread():
         yield request
         return
     previous = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    if None in previous.values():
+        yield request
+        return
 
     def restore() -> None:
         for signum, handler in previous.items():

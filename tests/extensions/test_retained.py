@@ -16,7 +16,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from ajax import REDQ, SAC, TD3
+from ajax import DQN, REDQ, SAC, TD3
 from ajax.buffers import dataset as ds
 from ajax.buffers.utils import TwoBufferState
 from ajax.checkpoint import load_checkpoint, save_checkpoint
@@ -285,3 +285,28 @@ def test_two_rings_of_retained_rows_are_refused(logged) -> None:
     )
     with pytest.raises(ValueError, match="one ring"):
         agent.train(seed=0, n_timesteps=0, logging_config=None)
+
+
+def test_retained_rows_keep_a_minatar_replays_packed_pixels() -> None:
+    """Bug caught: joining the retained ring dropped the online ring's pixel
+    packing, so on MinAtar's 0/1 observations the next write put unpacked
+    rows into packed slots and training failed. Contract (DDPGfD's kept
+    demonstrations, any replay agent): a MinAtar run trains with them, its
+    online rows still 8 observation values to a byte."""
+    rows = np.asarray(jax.random.uniform(jax.random.PRNGKey(3), (7, 400)) < 0.3)
+    obs, next_obs = rows[:6].astype(np.float32), rows[1:].astype(np.float32)
+    ends = np.array([0, 0, 1, 0, 0, 1], bool)
+    data = ds.TransitionDataset(
+        obs, np.zeros((6, 1)), np.ones(6), ends, np.zeros(6, bool), next_obs
+    )
+    agent = DQN(
+        "Breakout-MinAtar",
+        n_envs=1,
+        batch_size=8,
+        learning_starts=8,
+        extensions=(RetainedDemonstrations(0, dataset=data),),
+    )
+    state, _ = agent.train(seed=0, n_timesteps=24, logging_config=None)
+    online = state.collector_state.buffer_state
+    assert online.experience["obs"].dtype == np.uint8
+    assert online.experience["obs"].shape[-1] == 400 // 8

@@ -374,6 +374,11 @@ print(evaluations["Cond/critic_dormant_frac"], evaluations["EVarEst/bias_sq"])
 When the batch they need is not available yet (an evaluation before the
 first rollout, say), these extensions log nothing rather than wrong numbers.
 
+`BiasVoreDecomposition` measures the one-step target with the agent's own
+`gamma` and `reward_scale` where the agent hands them over (the SAC family
+and TD3). Other agents hand over neither, and the decomposition then uses
+0.99 and 1 unless you pass `gamma=` and `reward_scale=` yourself.
+
 ## Extensions that need the agent's context
 
 Some extensions need objects only the agent builds: its environment, network

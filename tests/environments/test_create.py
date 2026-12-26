@@ -228,3 +228,11 @@ def test_playground_reacher_patch_stays_off_when_the_builder_is_fixed():
     fixed = types.SimpleNamespace(_make_model=_make_model)
     assert create._patch_playground_reacher(fixed) is False
     assert fixed._make_model is _make_model
+
+
+@pytest.mark.parametrize("physics", ["jax", "warp"])
+def test_physics_on_an_env_outside_playground_is_refused(physics):
+    """Bug caught: physics= was ignored on gymnax, Brax, octax and Gymnasium
+    ids, and "warp" on them raised a GPU error unrelated to the env."""
+    with pytest.raises(ValueError, match="Playground"):
+        build_env_from_id("CartPole-v1", physics=physics)

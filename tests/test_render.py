@@ -163,6 +163,34 @@ def test_a_picture_of_another_shape_is_refused(reacher, tmp_path):
         )
 
 
+@pytest.mark.parametrize("dtype", [np.int64, np.uint16])
+def test_integer_colours_of_a_drawing_span_0_to_255(reacher, tmp_path, dtype):
+    """Bug caught: integer pictures other than uint8 were read as colours
+    in [0, 1], so a grey of 128 came out white."""
+    agent, state = reacher
+    path = agent.render(
+        state,
+        tmp_path / "reacher.gif",
+        max_steps=1,
+        draw=lambda env_state: np.full((8, 12, 3), 128, dtype),
+    )
+    with Image.open(path) as animation:
+        assert animation.convert("RGB").getpixel((0, 0)) == (128, 128, 128)
+
+
+def test_a_picture_neither_integer_nor_float_is_refused(reacher, tmp_path):
+    """Bug caught: a boolean picture was saved as a black and white GIF,
+    read as float colours, without a word."""
+    agent, state = reacher
+    with pytest.raises(ValueError, match="bool"):
+        agent.render(
+            state,
+            tmp_path / "reacher.gif",
+            max_steps=1,
+            draw=lambda env_state: np.ones((8, 12, 3), bool),
+        )
+
+
 def test_a_classic_control_drawing_needs_pygame_and_says_so(cartpole, tmp_path):
     agent, state = cartpole
     path = tmp_path / "cartpole.gif"

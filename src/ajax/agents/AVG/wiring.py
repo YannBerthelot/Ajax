@@ -25,6 +25,7 @@ from ajax.agents.families import (
     GradientClipping,
     IncrementalAgent,
     PolicyUpdateStart,
+    refuse_counts_below,
 )
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 from ajax.state import AlphaConfig
@@ -75,6 +76,9 @@ class AVGWiring(
     # stored actions and, for a reader, the raw next observation.
     stores_expert_actions = True
     supported_buffer_fields = frozenset({"raw_next_obs"})
+
+    def check(self: Any) -> None:
+        refuse_counts_below("AVG", 1, num_critics=self.num_critics)
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self) -> dict[str, Any]:

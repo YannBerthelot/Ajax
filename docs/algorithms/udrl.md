@@ -88,7 +88,8 @@ authors' notebook sets them.
 
 1. The first `n_warm_up_episodes` episodes act at random, and the replay
    keeps them.
-2. Then, after every `n_episodes_per_iter` more, a training phase takes
+2. Once they have ended (at least one episode, with no warm-up) and after
+   every `n_episodes_per_iter` more, a training phase takes
    `n_updates_per_iter` supervised steps. Each sample is an episode drawn
    from the replay, a step drawn in it, the action taken there, and as
    command what actually followed: the reward from that step to the

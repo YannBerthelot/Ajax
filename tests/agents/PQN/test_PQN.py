@@ -175,3 +175,11 @@ def test_pqn_images_build_purejaxql_s_network_and_train_on_minatar():
     assert params["Dense_0"]["kernel"].shape == (128, 3)
     agent = PQN(env_id="Breakout-MinAtar", cnn_image_shape=(10, 10, 4), n_envs=2)
     agent.train(seed=0, n_timesteps=2 * agent.n_steps, logging_config=None)
+
+
+def test_a_penultimate_normalization_pqn_does_not_apply_is_refused():
+    """Bug caught: PQNNetwork took penultimate_normalization=True and
+    ignored it, so the run trained without the norm it asked for."""
+    network = PQNNetwork(("8", "relu"), n_actions=2, penultimate_normalization=True)
+    with pytest.raises(ValueError, match="penultimate_normalization"):
+        network.init(jax.random.PRNGKey(0), jnp.zeros((1, 3)))

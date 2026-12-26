@@ -133,11 +133,13 @@ def edge_fixed_gate(
     decay: jax.Array,
     rng: jax.Array,
     fixed_prob: float,
+    shape: tuple[int, ...],
 ) -> jax.Array:
     """Fixed probability: p = decay * fixed_prob, whatever the critic's
-    values (it scores no action), drawn on rng."""
+    values (it scores no action), drawn on rng once for each entry of
+    shape (one per env), as the scoring gates draw."""
     p = decay * fixed_prob
-    return jax.random.uniform(rng, shape=p.shape) < p
+    return jax.random.uniform(rng, shape=shape) < p
 
 
 def edge_lcb_scores(
@@ -383,7 +385,14 @@ class EDGEExploration(Extension):
                 context.total_steps,
                 self.decay_frac,
             )
-            use_expert_edge = edge_fixed_gate(decay, rng, self.fixed_prob)
+            # The decay is one value for the whole step: the draw takes the
+            # envs' shape from the expert's actions, so each env draws apart.
+            use_expert_edge = edge_fixed_gate(
+                decay,
+                rng,
+                self.fixed_prob,
+                shape=obs["expert_action"].shape[:-1] + (1,),
+            )
         else:
             use_expert_edge = self.choose_by_score(agent_state, obs, rng, context)
         obs["expert_mask"] = use_expert_edge.astype(jnp.bool_)

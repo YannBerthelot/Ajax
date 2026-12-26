@@ -349,7 +349,9 @@ What reaches bfloat16: the shared networks' observation encoders (the
 hidden layers before any memory; image encoders and memory cells stay
 float32), PQN's and APG's hidden layers, TD-MPC2's world model and policy
 prior, and DreamerV3's model, recurrent state and stored latents (half the
-replay, without loss). On an NVIDIA L40S (2026-11-20, float32 and bfloat16
+replay, without loss). An agent reading images through the shared networks
+(PPO, DQN or PQN on MinAtar or octax) has no layer bfloat16 reaches, so it
+refuses bfloat16. On an NVIDIA L40S (2026-11-20, float32 and bfloat16
 alternating in one process, HalfCheetah on MuJoCo Warp), environment steps
 per second were 1.51x for DreamerV3 (4 seeds), 1.18x for TD-MPC2 and 1.03x
 for SAC, and 0.93x for PPO, whose 64-wide layers are too small to gain:

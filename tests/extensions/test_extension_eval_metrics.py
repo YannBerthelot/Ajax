@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from ajax import SAC
-from ajax.extensions.base import ExtensionContext
+from ajax.extensions.base import ExtensionContext, ExtensionStack
 from ajax.extensions.expert import JSRLCurriculum
 from ajax.extensions.exploration import EDGEExploration
 from ajax.extensions.pretrain import MCPretrain
@@ -124,3 +124,15 @@ def test_a_logged_sac_run_carries_the_extensions_metrics() -> None:
         np.asarray(out["mc_pretrain/v_max"]).reshape(-1)[evaluated],
         np.asarray(cast(Any, state).expert_v_max).reshape(-1)[0],
     )
+
+
+def test_two_extensions_logging_one_evaluation_metric_raise() -> None:
+    """Bug caught: a second extension's evaluation metric silently replaced
+    the first one's under the same name, as training metrics never do."""
+    stack = ExtensionStack(
+        (CriticBlend(expert_policy=expert), CriticBlend(expert_policy=expert))
+    )
+    collector = SimpleNamespace(timestep=jnp.asarray(25))
+    agent_state = SimpleNamespace(collector_state=collector, ext_state=((), ()))
+    with pytest.raises(ValueError, match="critic_blend/expert_weight"):
+        stack.apply_eval_metrics(agent_state, jnp.asarray(25), KEY, 100)

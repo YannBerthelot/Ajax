@@ -26,6 +26,7 @@ from ajax.agents.families import (
     PolicyUpdateStart,
     ReplayAgent,
     RewardNormalization,
+    refuse_counts_below,
 )
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 from ajax.buffers.utils import BEHAVIOUR_FIELDS
@@ -90,6 +91,9 @@ class CrossQWiring(
     def keeps_actor_metrics(self: Any) -> bool:
         """The policy delay skips the actor on some updates."""
         return True
+
+    def check(self: Any) -> None:
+        refuse_counts_below("CrossQ", 1, policy_delay=self.policy_delay)
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self: Any) -> dict[str, Any]:

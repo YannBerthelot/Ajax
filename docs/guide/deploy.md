@@ -225,3 +225,35 @@ The loaded state also resumes training, with `train(initial_state=state)`.
 [Checkpoints and resuming](checkpoints.md) says what the file leaves out (a
 prebuilt environment, extensions), and how a long run saves itself as it
 goes.
+
+## Run the policy without Ajax
+
+`export_policy` turns a trained policy into a self-contained program, its
+parameters included, with `jax.export`. Use it to act where Ajax is not
+installed: a robot's computer, a service, a colleague's script. Exporting
+needs the `export` extra (`pip install "ajax-rl[export]"`, for
+`flatbuffers`); loading needs only JAX and `flatbuffers`:
+
+```python
+from jax import export
+
+from ajax.export import export_policy
+
+policy_path = os.path.join(tempfile.mkdtemp(), "sac_pendulum.jaxexport")
+export_policy(agent, state, policy_path)
+
+# Later, anywhere with JAX installed: no Ajax, no agent.
+with open(policy_path, "rb") as file:
+    program = export.deserialize(bytearray(file.read()))
+observations = jnp.zeros((4, 3))  # a batch of Pendulum observations
+actions = program.call(observations)  # as agent.predict(state, observations)
+```
+
+The program takes a batch of observations, one row per environment and any
+number of rows, and returns the actions `agent.predict` gives, in the
+environment's units. `seed_index` picks the seed of a run trained on several.
+It runs where it was exported, a CPU here; pass
+`platforms=("cpu", "cuda")` to run it on both. A policy that carries memory
+from one step to the next (a recurrent actor, a stateful expert, a command,
+a world model) is refused, as `agent.predict` refuses it: one call of the
+program cannot hand that memory to the next.

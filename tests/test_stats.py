@@ -75,3 +75,77 @@ def test_spearman_interval_holds_the_estimate():
     a = rng.normal(size=30)
     rho, (low, high) = stats.spearman_interval(a, a + rng.normal(size=30))
     assert -1 <= low <= rho <= high <= 1
+
+
+# Probability of improvement and performance profiles (Agarwal et al. 2021,
+# sections 4.2 and 4.3). Contract: scores are one row per run, one column per
+# task. P(X > Y) on a task counts every pair of runs, a win 1, a tie 1/2; the
+# tasks' values are averaged. A profile at threshold t is the fraction of runs
+# strictly above t, averaged over tasks. Intervals resample runs within each
+# task only (stratified bootstrap).
+
+
+def test_probability_of_improvement_counts_every_pair_and_halves_ties():
+    """Catches ties counted as losses or wins, or tasks pooled before counting."""
+    # Task 0: x {3, 1} against y {2, 1, 0}: 3 wins all three; 1 loses to 2,
+    # ties 1, beats 0: (3 + 0 + 0.5 + 1) / 6 = 0.75.
+    # Task 1: x {0, 0} against y {5, 5, 5}: all lost, 0.
+    x = [[3.0, 0.0], [1.0, 0.0]]
+    y = [[2.0, 5.0], [1.0, 5.0], [0.0, 5.0]]
+    point, _ = stats.probability_of_improvement(x, y)
+    assert point == pytest.approx((0.75 + 0.0) / 2)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_improvement_of_x_over_y_and_y_over_x_sum_to_one(seed):
+    """Catches a tie counted in both directions, or in neither."""
+    rng = np.random.default_rng(seed)
+    x = rng.integers(0, 3, (4, 3)).astype(float)  # small integers: many ties
+    y = rng.integers(0, 3, (5, 3)).astype(float)
+    forward, _ = stats.probability_of_improvement(x, y)
+    backward, _ = stats.probability_of_improvement(y, x)
+    assert forward + backward == pytest.approx(1.0)
+
+
+def test_improvement_resamples_runs_within_each_task():
+    """Catches a bootstrap pooling the tasks' runs: here X wins task 0 and
+    loses task 1 whatever runs are drawn, so a stratified interval is 0.5
+    exactly, while pooled draws would vary."""
+    x = [[1.0, 0.0], [1.0, 0.0], [1.0, 0.0]]
+    y = [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+    assert stats.probability_of_improvement(x, y) == (0.5, (0.5, 0.5))
+
+
+def test_improvement_holds_its_point_in_its_interval():
+    rng = np.random.default_rng(0)
+    x, y = rng.normal(0.3, 1, (10, 4)), rng.normal(0, 1, (10, 4))
+    point, (low, high) = stats.probability_of_improvement(x, y)
+    assert low < point < high
+
+
+def test_improvement_needs_the_same_tasks():
+    with pytest.raises(ValueError, match="same tasks"):
+        stats.probability_of_improvement([[1.0, 2.0]], [[1.0, 2.0, 3.0]])
+
+
+def test_profile_is_the_fraction_of_runs_strictly_above_each_threshold():
+    """Catches counting runs equal to the threshold, or weighting tasks by runs."""
+    scores = [[0.1, 0.2], [0.5, 0.4], [0.9, 0.6]]
+    # t = 0: every run; t = 0.3: two of three on each task; t = 0.5: 0.9 on
+    # task 0 and 0.6 on task 1 (0.5 is not above 0.5); t = 1: none.
+    profile, _ = stats.performance_profile(scores, [0.0, 0.3, 0.5, 1.0])
+    np.testing.assert_allclose(profile, [1.0, 2 / 3, 1 / 3, 0.0])
+
+
+def test_profile_band_resamples_runs_within_each_task():
+    """Catches a pooled bootstrap: task 0 is all below 0.5 and task 1 all
+    above, so every stratified draw gives exactly 0.5."""
+    scores = [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+    profile, (low, high) = stats.performance_profile(scores, [0.5])
+    np.testing.assert_array_equal([profile, low, high], [[0.5], [0.5], [0.5]])
+
+
+def test_profile_band_holds_the_profile():
+    rng = np.random.default_rng(0)
+    profile, (low, high) = stats.performance_profile(rng.normal(size=(10, 3)), [0.0])
+    assert low[0] < profile[0] < high[0]

@@ -48,6 +48,9 @@ cuda = ["jax[cuda]>=0.10.2; sys_platform == 'linux'"]
 # ajax.compare.estimate's confidence sequence: `uv sync --extra compare`, or
 # depend on `ajax-rl[compare]`. From the commit in [tool.uv.sources].
 compare = ["adastop"]
+# Policies exported to run without Ajax (ajax.export): jax.export's
+# serialisation imports flatbuffers, which JAX does not install.
+export = ["flatbuffers>=24.3.25"]
 # ajax.reproduction.load, the reference comparisons' published data:
 # `uv sync --extra reproduction`, or depend on `ajax-rl[reproduction]`.
 reproduction = ["huggingface-hub>=0.30,<2", "pandas>=2.2,<3", "pyarrow>=15"]
@@ -121,6 +124,8 @@ dev = [
     "ajax-rl[octax]",
     # The tests and the docs' examples draw episodes (agent.render).
     "ajax-rl[render]",
+    # The tests export policies (ajax.export).
+    "ajax-rl[export]",
     "mypy>=1.4.1,<2",
     "types-PyYAML>=6.0.0",
     "pre-commit>=3.3.3,<4",

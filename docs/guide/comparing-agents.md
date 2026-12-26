@@ -84,6 +84,42 @@ gap, (gap_low, gap_high) = paired_difference(sac, td3)  # IQM(SAC) - IQM(TD3)
 `paired_difference` resamples whole seeds, so what a seed gives both agents
 stays out of the interval.
 
+### Across several tasks
+
+One IQM per task does not say which agent is better overall. Two summaries
+from the same paper answer that over a whole suite of tasks:
+
+- the **probability of improvement**, the chance that a run of one agent
+  scores higher than a run of the other on a task picked at random;
+- the **performance profile**, the fraction of runs scoring above each
+  threshold, averaged over the tasks. One curve per agent shows the whole
+  spread of results instead of one number.
+
+Both take a table with one row per run and one column per task. Scores on
+different tasks should be on one scale first, for example divided by a
+reference score per task.
+
+```python
+import numpy as np
+
+from ajax.stats import performance_profile, probability_of_improvement
+
+rng = np.random.default_rng(0)
+sac = rng.normal(0.8, 0.1, (10, 3))  # normalised scores: 10 runs, 3 tasks
+td3 = rng.normal(0.7, 0.1, (10, 3))
+chance, (low, high) = probability_of_improvement(sac, td3)  # 0.68 for these draws
+thresholds = np.linspace(0.0, 1.2, 25)
+profile, (band_low, band_high) = performance_profile(sac, thresholds)
+```
+
+`probability_of_improvement` counts every pair of runs on a task, a tie as
+half a win, so P(SAC > TD3) and P(TD3 > SAC) add up to 1. The two agents
+may have different numbers of runs. A value near 0.5 means neither agent is
+ahead; the paper calls an improvement meaningful when the interval's lower
+bound is above 0.5. The intervals come from a stratified bootstrap: each
+draw resamples the runs of every task on its own, so a task never borrows
+another task's runs.
+
 ## Paired runs
 
 Two agents that share something run by run compare better as pairs. If

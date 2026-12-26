@@ -197,8 +197,9 @@ term at an episode's first step, as of 0.9.0.
 - **Curriculum.** `train_curriculum` resumes each stage from the previous
   one's parameters and, by default, restarts the optimiser and its schedule
   at each stage; with `reset_optimizer=False` one optimiser and one schedule
-  span the whole curriculum. All stages must share `n_envs`, the network
-  and the PID layer, and with `reset_optimizer=False` the `horizon`.
+  span the whole curriculum. All stages must share `n_envs`, the network,
+  the PID layer and the `controller_factory`, and with
+  `reset_optimizer=False` the `horizon`.
 - **Tasks.** `ajax.environments.model_reference` turns a plant into a
   reference-tracking task: `ModelReferenceWrapper`, a `StepReference` signal
   and a `LinearReferenceModel` whose response the plant must match. On such a

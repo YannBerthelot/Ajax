@@ -48,6 +48,12 @@ def _check_compatible(first: APG, other: APG, name: str, reset_optimizer: bool) 
             f"stage {name!r}: controller head (pid / squash) differs from the"
             " first stage's"
         )
+    if other.controller_factory != first.controller_factory:
+        raise ValueError(
+            f"stage {name!r}: controller_factory differs from the first"
+            " stage's; parameters cannot be carried over (pass the same"
+            " factory to every stage)"
+        )
     # A kept optimiser's schedule counts its updates, of n_envs x horizon
     # steps each, so it covers the curriculum only if every stage has the
     # first stage's horizon.

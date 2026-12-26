@@ -540,6 +540,16 @@ def test_curriculum_rejects_incompatible_stages(env_and_class):
             ]
         )
 
+    def factory(**kwargs):  # refused before any stage builds it
+        raise AssertionError("built")
+
+    with pytest.raises(ValueError, match="controller_factory"):
+        train_curriculum(
+            [
+                CurriculumStage(a, 64),
+                CurriculumStage(make_agent(env, sc, controller_factory=factory), 64),
+            ]
+        )
     # A kept optimiser counts n_envs x horizon steps per update, so its
     # schedule needs one horizon; restarted per stage, it does not.
     shorter = make_agent(env, sc, horizon=HORIZON // 2)

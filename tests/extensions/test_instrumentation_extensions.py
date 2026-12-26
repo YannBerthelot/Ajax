@@ -391,6 +391,25 @@ def test_the_q_residual_bootstraps_on_sacs_next_action_sample():
     assert jnp.allclose(residual, expected, atol=1e-6)
 
 
+def test_the_decomposition_measures_the_target_the_agent_fits():
+    """Bug caught: the decomposition kept gamma 0.99 and reward scale 1 on
+    SAC(gamma=0.95, reward_scale=2), logging bias for a target SAC never
+    fits. Contract (class docstring): it reads the agent's gamma and
+    reward_scale, a value given to the extension wins, and an agent that
+    passes neither (PPO) keeps 0.99 and 1."""
+    sac = SAC("Pendulum-v1", gamma=0.95, reward_scale=2.0)
+    given = BiasVoreDecomposition(gamma=0.5)
+    loop, _ = sac.make_context(8, extensions=(BiasVoreDecomposition(), given))
+    bound, kept = loop.extensions.extensions
+    assert (bound.gamma, bound.reward_scale) == (0.95, 2.0)
+    assert (kept.gamma, kept.reward_scale) == (0.5, 2.0)
+    ppo_loop, _ = PPO("Pendulum-v1", gamma=0.9).make_context(
+        8, extensions=(BiasVoreDecomposition(),)
+    )
+    (on_policy,) = ppo_loop.extensions.extensions
+    assert (on_policy.gamma, on_policy.reward_scale) == (0.99, 1.0)
+
+
 # --------------------------------------------------------------------------
 # The old name
 # --------------------------------------------------------------------------

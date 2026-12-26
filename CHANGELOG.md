@@ -12,6 +12,16 @@ PyPI as `ajax-rl`.
   and actions); the collector stays in `interaction`, which still exports
   every name it did. TD-MPC2's and TDMPC2MultiTask's defaults come from
   `TDMPC2Config`. Training is unchanged to the bit.
+- **TD-JEPA's readers**: `infer_task`, `task_actions` and
+  `successor_features`, as FB's, with a "Reading a trained model" section on
+  its page.
+- **Progress outside labd**: the progress file is read from
+  `AJAX_PROGRESS_FILE`, then `LAB_PROGRESS`. `ajax.prune_compile_cache`
+  prunes the compile cache from user code.
+- **Docs**: a troubleshooting page with a glossary; a shorter README (one
+  speed figure, "What is in Ajax" in place of "Why Ajax"); FB and TD-JEPA in
+  the compatibility table; the performance pages name the agents the CPU
+  benchmark lacks.
 - **SAC's critics as an ensemble.** Three options, off by default; the
   default run is unchanged to the bit.
   - `ensemble_target`: `"min"` (SAC's), `"mean"` (one target from the
@@ -101,6 +111,50 @@ PyPI as `ajax-rl`.
   - A run without a `run_name` is named by its run id alone, not
     `None_<run id>`.
   - Pruning the compile cache skips files another process removes meanwhile.
+- **Refused: settings that failed late, silently or with NaN.** Every
+  default and preset still runs; the error names the setting and what to do.
+  - Counts of 0 or out of range: REDQ `subset_size` (at most `num_critics`)
+    and `num_critic_updates`, SAC `num_critic_updates`, CrossQ and TD3
+    `policy_delay`, TD3 and AVG `num_critics`, DQN `target_update_interval`,
+    DAgger `iteration_steps`, UDRL's counts and sizes.
+  - `seed=[]`, repeated seeds, and a sweep field given one value or a string.
+  - Extension settings: `BiasVorePenalty`, `CriticBlend`, `CriticDiagnostics`,
+    CHEQ's band and rates, JSRL's counts, `ExpertWarmup`, `ExpertGains`; CHEQ
+    with a critic objective other than MSE (EVarEst) below `mask_rate=1`;
+    `MCPretrain` with fewer than 256 transitions a rollout.
+  - Options that were accepted and ignored: PQN's
+    `penultimate_normalization=True`, `physics=` on an env outside MuJoCo
+    Playground, `precision="bfloat16"` on agents reading images.
+  - An FB backward map not ending on the sphere, UDRL in `final_evaluation`,
+    an AdaStop comparison naming an unknown agent, a `CNNSpec` whose tuples
+    differ in length, clashing evaluation-metric names, `draw=` frames that
+    are neither integers nor floats.
+- **Fixed: more bugs found by the review.** Default training is unchanged;
+  numbers move only in the settings named.
+  - Checkpoint files and their folder are synced to disk before and after
+    the rename, so a power loss cannot leave an empty last save.
+  - UDRL's previous-reward feature reads the env's own reward under
+    `normalize_rewards`, as evaluation does; with no warm-up it counts its
+    phases from the first episode.
+  - `train_curriculum(reset_optimizer=False)`: the warmup-cosine schedule
+    spans all stages, so two stages train as one run; stages with another
+    horizon or controller are refused.
+  - DreamerV3 resumed in another precision keeps a host ring in host memory.
+  - TD-JEPA whitens its goals at full matmul precision on GPUs.
+  - `BiasVoreDecomposition` reads the agent's gamma and reward scale; EDGE's
+    fixed gate draws once per env; `PhiRefresh` refreshes on every multiple
+    of `interval` whatever `n_envs`; MC pretraining shuffles its rows on each
+    pass, and its docs describe the bias of returns cut at time limits.
+  - A hand-built Brax or Playground env is evaluated as built, not rebuilt
+    from its class name; a gymnax env is never taken for a Brax one;
+    `RetainedDemonstrations` keeps MinAtar's pixel packing.
+  - `evaluations.by_configuration` labels rows with their own call's sweep.
+  - ASAC sweeps `target_entropy_per_dim` when `fixed_alpha=False`.
+  - Metrics: IQL logs V's loss before its step, APO averages its diagnostics
+    over the rows its losses use. A stop request on replay agents lands one
+    tick earlier.
+  - Signal handlers set outside Python stay in place; integer `draw=` frames
+    are read as colours from 0 to 255.
 
 ## 0.9.0
 

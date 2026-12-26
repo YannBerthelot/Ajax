@@ -1,6 +1,7 @@
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 
 import ajax.agents.ASAC.ASAC as asac_module
 from ajax.agents.ASAC.ASAC import ASAC
@@ -206,3 +207,28 @@ def test_a_terminated_rows_reward_is_charged_the_penalty_for_the_critics_alone(
     ):
         np.testing.assert_allclose(charged, reward - penalty * terminated, rtol=1e-6)
         np.testing.assert_allclose(theta, reward * scale, rtol=1e-6)
+
+
+def test_a_learnt_temperature_sweeps_its_target_entropy():
+    """Bug caught: ASAC refused to sweep target_entropy_per_dim even with
+    fixed_alpha=False, where the temperature steps towards it. Contract
+    (Haarnoja et al., 2018b): the temperature's loss -log(alpha) (log pi +
+    H) raises alpha while the policy's entropy is below the target H, and
+    lowers it above, so a member aiming at +5 ends with the larger alpha
+    than one aiming at -5. With fixed_alpha (the default) the field still
+    reaches no training, and the sweep is refused."""
+    tiny = {
+        "actor_architecture": ("8", "relu"),
+        "critic_architecture": ("8", "relu"),
+        "learning_starts": 16,
+        "batch_size": 8,
+    }
+    sweep = {"target_entropy_per_dim": [-5.0, 5.0]}
+    learnt = ASAC("Pendulum-v1", fixed_alpha=False, **tiny)
+    state, _ = learnt.train(seed=0, n_timesteps=32, sweep=sweep, logging_config=None)
+    low, high = np.asarray(state.alpha.params["log_alpha"]).reshape(2)
+    assert low < high
+    with pytest.raises(ValueError, match="target_entropy_per_dim"):
+        ASAC("Pendulum-v1", **tiny).train(
+            seed=0, n_timesteps=32, sweep=sweep, logging_config=None
+        )

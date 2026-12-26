@@ -265,8 +265,12 @@ state; they are refused otherwise.
 3. **Critic pre-training.** `MCPretrain` runs the expert, fits a separate
    critic, the *frozen expert critic* `φ*`, to its Monte-Carlo returns, and
    records the range of values it predicts. Unlike a Bellman target, a
-   Monte-Carlo return does not lean on an untrained critic, so it is
-   unbiased. The extensions read `φ*` through the online critic's network,
+   Monte-Carlo return does not lean on an untrained critic. The returns are
+   cut, with no bootstrap, where an episode ends (at a time limit as at a
+   termination) and where the collection ends, so the values of states near
+   a cut are biased towards the shorter sum: on Pendulum, a state at step
+   190 of 200 regresses on a 10-step return, and `φ*` has no time input to
+   tell it apart. The extensions read `φ*` through the online critic's network,
    without the agent's observation statistics or its randomized prior
    (`critic_prior_scale`), as `φ*` is fitted with neither.
    `BellmanPretrain` instead runs ordinary critic updates on the

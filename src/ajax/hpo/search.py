@@ -39,7 +39,11 @@ from ajax.compare import last_third
 from ajax.hpo.bohb import BOHB
 from ajax.hpo.schedule import Hyperband
 from ajax.hpo.space import Choice, Space, split
-from ajax.logging.progress import ProgressFile
+from ajax.logging.progress import (
+    PROGRESS_FILE_VARIABLES,
+    ProgressFile,
+    progress_file_path,
+)
 from ajax.logging.wandb_logging import LoggingConfig
 
 
@@ -313,17 +317,21 @@ def _result(
 
 @contextlib.contextmanager
 def _progress_kept_from_train() -> Iterator[Optional[str]]:
-    """The scheduler's progress file (``$LAB_PROGRESS``), taken from the
+    """The scheduler's progress file (progress_file_path), taken from the
     environment while the search runs: each train call would write its own
     run's share there; the search writes the search's instead (each call's
-    ``on_progress`` spans its share of the search's steps). A deliberate
-    workaround: train reads the variable itself and takes no file of ours."""
-    path = os.environ.pop("LAB_PROGRESS", None)
+    on_progress spans its share of the search's steps). A deliberate
+    workaround: train reads the variables itself and takes no file of ours."""
+    path = progress_file_path()
+    taken = {}
+    for variable in PROGRESS_FILE_VARIABLES:
+        value = os.environ.pop(variable, None)
+        if value is not None:
+            taken[variable] = value
     try:
         yield path
     finally:
-        if path is not None:
-            os.environ["LAB_PROGRESS"] = path
+        os.environ.update(taken)
 
 
 def _read(path: str) -> Optional[dict]:

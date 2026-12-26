@@ -183,3 +183,7 @@ need `gymnasium-mjx` ([Installation](installation.md#extras)).
 library fits better. If you know Stable-Baselines3,
 [Coming from SB3](coming-from-sb3.md) puts its calls beside Ajax's. The user
 guide starts with [Training an agent](../guide/training.md).
+
+If something goes wrong, [Troubleshooting](../guide/troubleshooting.md)
+covers missing extras, the first call's compile wait, a GPU that is not
+used and the most common refusals, with a short glossary.

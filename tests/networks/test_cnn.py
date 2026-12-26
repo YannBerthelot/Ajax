@@ -179,3 +179,12 @@ def test_torch_linear_draws_every_kernel_and_bias_within_one_over_root_fan_in():
         for leaf in ("kernel", "bias"):
             x = params[name][leaf]
             assert 0.5 * bound < jnp.abs(x).max() <= bound, (name, leaf)
+
+
+def test_a_spec_with_fewer_kernels_or_strides_than_channels_is_refused() -> None:
+    """Bug caught: zip stopped at the shortest tuple, so a spec naming three
+    convolutions with two kernel sizes silently built two."""
+    spec = CNNSpec(channels=(4, 8, 8), kernel_sizes=(3, 3), strides=(1, 1, 1))
+    encoder = CNNEncoder(image_shape=(8, 8, 1), spec=spec)
+    with pytest.raises(ValueError, match="kernel_sizes"):
+        encoder.init(jax.random.PRNGKey(0), jnp.zeros((1, 64)))

@@ -179,6 +179,27 @@ def test_save_overwrites_existing(tmp_path):
     assert jnp.allclose(loaded["x"], jnp.array(2.0))
 
 
+def test_a_save_reaches_the_disk_before_it_returns(tmp_path, monkeypatch):
+    """Bug caught: the file was renamed over the last good checkpoint before
+    its bytes reached the disk, so a power loss could leave an empty file
+    (checkpoints.md promises it loses only the time since the last save).
+    Both the file's data and the directory entry of the rename are synced."""
+    synced = []
+    real_fsync = os.fsync
+
+    def recording_fsync(fd):
+        info = os.fstat(fd)
+        synced.append((info.st_dev, info.st_ino))
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", recording_fsync)
+    path = str(tmp_path / "ckpt.pkl")
+    save_checkpoint({"a": jnp.arange(3)}, path)
+    for written in (path, str(tmp_path)):
+        info = os.stat(written)
+        assert (info.st_dev, info.st_ino) in synced, written
+
+
 def test_load_missing_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         restore_into({"x": jnp.array(0.0)}, str(tmp_path / "nonexistent.pkl"))

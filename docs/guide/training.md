@@ -204,9 +204,13 @@ state, evaluations = agent.train(
 agent.members[0]  # {'seed': 1, 'actor_learning_rate': 0.0001, 'tau': 0.005}
 
 # Each configuration with its rows, one per seed: here returns is (2, evaluations).
-for configuration, returns in agent.by_configuration(evaluations.returns):
+for configuration, returns in evaluations.by_configuration():
     print(configuration, "final return", returns[:, -1].mean())
 ```
+
+`evaluations.by_configuration(values)` groups any array with a row per
+member the same way. The evaluations keep their own call's members, while
+`agent.members` and `agent.by_configuration` follow the agent's last call.
 
 - **What trains.** A dict of value lists trains its grid, here 4
   configurations, so 8 members; a list of dicts trains those

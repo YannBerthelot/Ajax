@@ -31,7 +31,7 @@ class CurriculumStage:
     name: str = ""
 
 
-def _check_compatible(first: APG, other: APG, name: str) -> None:
+def _check_compatible(first: APG, other: APG, name: str, reset_optimizer: bool) -> None:
     if other.env_args.n_envs != first.env_args.n_envs:
         raise ValueError(
             f"stage {name!r}: n_envs={other.env_args.n_envs} differs from the"
@@ -48,6 +48,21 @@ def _check_compatible(first: APG, other: APG, name: str) -> None:
             f"stage {name!r}: controller head (pid / squash) differs from the"
             " first stage's"
         )
+    if other.controller_factory != first.controller_factory:
+        raise ValueError(
+            f"stage {name!r}: controller_factory differs from the first"
+            " stage's; parameters cannot be carried over (pass the same"
+            " factory to every stage)"
+        )
+    # A kept optimiser's schedule counts its updates, of n_envs x horizon
+    # steps each, so it covers the curriculum only if every stage has the
+    # first stage's horizon.
+    if not reset_optimizer and other.horizon != first.horizon:
+        raise ValueError(
+            f"stage {name!r}: horizon={other.horizon} differs from the first"
+            f" stage's {first.horizon}; with reset_optimizer=False one"
+            " schedule spans the stages' updates"
+        )
 
 
 def train_curriculum(
@@ -61,13 +76,17 @@ def train_curriculum(
 
     Returns one (agent_state, aux) pair per stage (what train
     returns). reset_optimizer re-initialises the optimizer and its
-    learning-rate schedule at every stage boundary.
+    learning-rate schedule at every stage boundary; without it one
+    optimiser and one schedule span all stages.
     """
     if not stages:
         raise ValueError("train_curriculum needs at least one stage")
     first = stages[0].agent
     for stage in stages[1:]:
-        _check_compatible(first, stage.agent, stage.name)
+        _check_compatible(first, stage.agent, stage.name, reset_optimizer)
+    # A kept optimiser runs the schedule its first call builds, over the
+    # run's total_timesteps: the whole curriculum, not the first stage.
+    total_timesteps = sum(stage.n_timesteps for stage in stages)
     results: list[tuple[APGState, APGAuxiliaries]] = []
     state: Any = None
     for stage in stages:
@@ -78,6 +97,7 @@ def train_curriculum(
             logging_config=logging_config,
             initial_state=state,
             reset_optimizer_on_resume=reset_optimizer,
+            total_timesteps=None if reset_optimizer else total_timesteps,
         )
         # The resume path donates the incoming buffers; hand the next stage
         # a copy so every returned stage state stays readable.

@@ -286,6 +286,18 @@ def array_paths(tree: Any) -> list[str]:
     ]
 
 
+def refuse_counts_below(agent: str, minimum: int, **counts: Optional[int]) -> None:
+    """Raise ValueError naming the first count below minimum (None counts
+    are left to their default). Counts reach jitted modulo and division,
+    where a zero raises nothing and the run trains wrongly."""
+    for name, value in counts.items():
+        if value is not None and value < minimum:
+            raise ValueError(
+                f"{agent}'s {name} is at least {minimum}, got {value}: set"
+                f" {name}={minimum} or more."
+            )
+
+
 # -- Shared knobs an algorithm may take beyond the ones every agent takes ---
 @dataclass(kw_only=True, eq=False, repr=False)
 class GradientClipping:

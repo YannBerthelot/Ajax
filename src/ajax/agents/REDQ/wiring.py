@@ -24,6 +24,7 @@ from ajax.agents.families import (
     PolicyUpdateStart,
     RecurrentReplayAgent,
     RewardNormalization,
+    refuse_counts_below,
 )
 from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.REDQ.presets import MBPO_TARGET_ENTROPY
@@ -122,6 +123,21 @@ class REDQWiring(
         return super().target_entropy
 
     # -- Refusing what cannot run --------------------------------------------
+    def check(self: Any) -> None:
+        refuse_counts_below(
+            "REDQ",
+            1,
+            subset_size=self.subset_size,
+            num_critic_updates=self.num_critic_updates,
+        )
+        if self.subset_size > self.num_critics:
+            # REDQ draws the target critics without repeats.
+            raise ValueError(
+                f"REDQ's subset_size is at most num_critics ({self.num_critics}),"
+                f" got {self.subset_size}: set subset_size={self.num_critics} or"
+                " fewer."
+            )
+
     def setup(self: Any) -> None:
         # Refuse, when built, a target entropy MBPO's table cannot resolve:
         # the property raises.

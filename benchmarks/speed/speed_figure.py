@@ -12,8 +12,7 @@ one after another, at its one-seed speed: it shows the fastest. Ajax's factor is
 speed over the fastest other library's at the same seed count, and a
 family's headline runs from its lowest to its highest task. The figure goes
 to docs/guide/performance-figures/; the headlines, the table and the
-settings go between markers in docs/guide/performance.md, the headline
-sentence into the README. tests/benchmarks/test_speed.py checks that they
+settings go between markers in docs/guide/performance.md. tests/benchmarks/test_speed.py checks that they
 match the records.
 """
 
@@ -30,7 +29,6 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECORDS = HERE / "results" / "speed.jsonl"
 PAGE = ROOT / "docs" / "guide" / "performance.md"
-README = ROOT / "README.md"
 FIGURE = ROOT / "docs" / "guide" / "performance-figures" / "speed-by-family.svg"
 FULL_RUNS = HERE / "results" / "full-runs.jsonl"
 STARTUP = HERE / "results" / "startup.jsonl"
@@ -185,12 +183,6 @@ def headlines(speeds: dict, seeds: int = 10) -> dict:
     return {f: (low[0], high[0]) for f, (low, high) in extremes(speeds, seeds).items()}
 
 
-def span(low: float, high: float) -> str:
-    if f"{low:.1f}" == f"{high:.1f}":
-        return f"{low:.1f}"
-    return f"{low:.1f} to {high:.1f}"
-
-
 def entry(value: tuple) -> str:
     speed, device, how = value
     return f"{number(speed)} ({DEVICES[device]}, {how})"
@@ -329,27 +321,6 @@ def settings_block() -> str:
         f"- {library}'s {a}: {text}." for (a, library), text in specs.EXCEPTIONS.items()
     ]
     return "\n".join(lines)
-
-
-def sentence(speeds: dict) -> str:
-    """The README's line: each family's range of factors per seed count."""
-    parts = []
-    for seeds in specs.SEEDS[1:]:
-        heads = headlines(speeds, seeds)
-        each = [f"{label} {span(*heads[label])} times" for label in heads]
-        if each:
-            parts.append(f"with {seeds} seeds, " + ", ".join(each))
-    if not parts:
-        return ""
-    return (
-        "Ajax's speed over the fastest other library on each task, each library"
-        " on its faster device (four CPU cores or one NVIDIA L40S): "
-        + "; ".join(parts)
-        + ". On HalfCheetah, Ajax, Brax and PureJaxRL step MuJoCo Warp on the GPU"
-        " and MJX's pure JAX on the CPU, the others C MuJoCo; on Breakout-MinAtar,"
-        " the JAX libraries step gymnax's port and the others MinAtar's NumPy original"
-        f" ([figure and settings]({PAGE_URL}))."
-    )
 
 
 def spread(values: list[float], gap: float) -> list[float]:
@@ -1302,9 +1273,6 @@ def main() -> None:
     page = replace_block(page, "speed-full-runs", full_runs_block(speeds))
     page = replace_block(page, "speed-startup", startup_block())
     PAGE.write_text(replace_block(page, "speed-settings", settings_block()))
-    README.write_text(
-        replace_block(README.read_text(), "speed-by-family", sentence(speeds))
-    )
 
 
 if __name__ == "__main__":

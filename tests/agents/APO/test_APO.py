@@ -4,7 +4,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from ajax.agents.APO.APO import APO, valid_mean
+from ajax.agents.APO.APO import APO, compute_policy_loss, valid_mean
 from ajax.agents.PPO.PPO import PPO, PPO_HIDDEN_INIT
 from ajax.state import LOG_STD_BOUNDS
 
@@ -106,3 +106,28 @@ def test_APO_builds_its_reference_codes_hidden_layers():
     ppo = PPO(env_id="Pendulum-v1")
     assert ppo.config["actor_architecture"] == ("64", "tanh", "64", "tanh")
     assert ppo.network_args.encoder_kernel_init == PPO_HIDDEN_INIT
+
+
+def test_the_logged_policy_diagnostics_leave_out_the_rows_the_losses_do():
+    """Bug caught: APO averaged its clip fraction, entropy, log-probabilities
+    and KL estimate over every row while its losses leave out the rows cut
+    by a time limit, so on such tasks the diagnostics read rows no update
+    trained on. Contract (rlpyt's valid_mean, as APO's losses): every logged
+    policy mean is over the valid rows. The two valid rows have std 1 and
+    ratio 1: nothing clipped, KL 0, entropy 0.5 log(2 pi e); the two cut
+    rows have std e and ratio e, which would move each mean."""
+    std = jnp.array([[1.0], [1.0], [np.e], [np.e]])
+    policy = distrax.Normal(jnp.zeros((4, 1)), std)
+    actions = jnp.zeros((4, 1))
+    new_log_probs = policy.log_prob(actions)
+    old_log_probs = new_log_probs - jnp.array([[0.0], [0.0], [1.0], [1.0]])
+    valid = jnp.array([1.0, 1.0, 0.0, 0.0])
+    _, (aux, _) = compute_policy_loss(
+        policy, actions, old_log_probs, jnp.ones((4, 1)), 0.2, 0.0, valid=valid
+    )
+    unit_gaussian_log_prob = -0.5 * np.log(2 * np.pi)
+    assert float(aux.clip_fraction) == 0.0
+    assert float(aux.approx_kl) == pytest.approx(0.0, abs=1e-7)
+    assert float(aux.entropy) == pytest.approx(0.5 * np.log(2 * np.pi * np.e))
+    assert float(aux.log_probs) == pytest.approx(unit_gaussian_log_prob)
+    assert float(aux.old_log_probs) == pytest.approx(unit_gaussian_log_prob)

@@ -142,9 +142,13 @@ def pretrain_critic_mc(
 ) -> Tuple[Any, FrozenDict, jax.Array, jax.Array, MCPretrainAux, LoadedTrainState]:
     """Pre-train critic using Monte Carlo returns from expert trajectories.
 
-    Unlike Bellman pretraining (bootstraps from an untrained critic → biased),
-    MC returns G_t = Σ γ^k r_{t+k} are unbiased estimates of V^expert(s).
-    The critic starts with accurate Q(s, a_expert) near the target from step 1.
+    Unlike Bellman pretraining, which bootstraps from an untrained critic,
+    the MC returns G_t = Σ γ^k r_{t+k} lean on no critic. They are cut,
+    with no bootstrap, where an episode ends, at a time limit as at a
+    termination, and where the collection ends. A state near a cut
+    regresses on a shorter sum than the rest of its episode would give
+    (on Pendulum, at step 190 of 200, a 10-step return), and phi* sees no
+    time to explain it: its values there are biased towards the cut sum.
 
     Collection strategy: single call with n_mc_steps * n_mc_episodes // n_envs
     timesteps. The n_envs parallel environments reset to different initial
@@ -567,8 +571,9 @@ class CloningPretrain(Extension):
 class MCPretrain(Extension):
     """Monte-Carlo critic pre-training.
 
-    Regresses a frozen expert critic phi-star on unbiased MC returns from
-    expert rollouts, persists phi-star + the value range v_min/v_max on
+    Regresses a frozen expert critic phi-star on Monte-Carlo returns from
+    expert rollouts, cut at time limits and at the end of collection
+    (pretrain_critic_mc says what that biases), persists phi-star + the value range v_min/v_max on
     the agent state, and — when use_online_light is set — applies a
     weak supervised nudge of the online critic toward phi-star to reduce
     seed-to-seed variance at initialisation.
@@ -687,7 +692,8 @@ class MCPretrain(Extension):
         context: ExtensionContext,
     ) -> tuple[Any, MCPretrainResults]:
         """Build the frozen expert critic phi-star and persist it on agent_state:
-        a fresh critic regressed on unbiased MC returns sets
+        a fresh critic regressed on MC returns, cut at time limits and at
+        the end of collection, sets
         expert_critic_params / expert_v_min / expert_v_max,
         then (use_online_light) the online critic is nudged toward it.
         The fit's results are the extension's state.
@@ -834,7 +840,7 @@ class BellmanPretrain(Extension):
     n_steps critic updates on the replay buffer before training, which
     a seeder fills first (ExpertPrefill or PriorData, which pretrain before
     it). Bootstraps from an untrained critic, so the pre-trained values are
-    biased (MCPretrain regresses unbiased returns instead); kept
+    biased (MCPretrain regresses Monte-Carlo returns instead); kept
     for ablation parity.
     Evaluations log the critic loss of its first and last update
     (bellman_pretrain/first_loss, bellman_pretrain/last_loss).

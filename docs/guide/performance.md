@@ -825,7 +825,8 @@ locked cores and GPU (seeds 11 to 20 are not in the records):
 
 ## Agent speeds
 
-`benchmarks/agent_bench.py` times every agent on a fixed task (CartPole for
+`benchmarks/agent_bench.py` times each agent but REINFORCE, RVI-SAC, TD-JEPA,
+FB and TDMPC2MultiTask on a fixed task (CartPole for
 DQN, PQN, PPO and DreamerV3, a Pendulum tracking task for APG, Pendulum for
 the others, DAgger imitating a PD controller), 4 environment copies, 8,000
 steps, one seed, 5 trials, the compile cache off, on a Mac's CPU. Every

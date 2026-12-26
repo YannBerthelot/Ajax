@@ -26,7 +26,7 @@ is a slowdown nobody has explained.
 ## The benchmark
 
 [`benchmarks/agent_bench.py`](../../benchmarks/agent_bench.py) times a fixed
-training run for each agent:
+training run for each agent but five:
 
 - **The run.** Discrete-action agents train on `CartPole-v1`, continuous ones
   on `Pendulum-v1`, with 4 environments for 8,000 steps, logging off. The
@@ -43,8 +43,10 @@ training run for each agent:
   guide's PD controller on Pendulum (it needs an expert), and DreamerV3 and
   TD-MPC2 run shrunken models that keep every code path. SAC has a second
   scenario, `SAC/inverted_pendulum`, a Brax task whose episodes terminate, for
-  the auto-reset and terminal targets. The offline agents (TD-JEPA, FB and
-  `TDMPC2MultiTask`) are not benchmarked.
+  the auto-reset and terminal targets. Five agents are not benchmarked yet,
+  so the 10% guardrail cannot see a slowdown in them: the offline agents
+  (TD-JEPA, FB and `TDMPC2MultiTask`), REINFORCE and RVI-SAC. The script has
+  no entry for them: `--only REINFORCE` prints "unknown agent, skipped".
 - **The measurement.** For each agent the script first runs a 400-step
   warm-up (recorded as `compile_s`, compilation included), then three
   measured trials, each on a freshly built agent. A fresh agent traces and

@@ -442,16 +442,25 @@ def place_latents(state: ReplayState, on_host: bool) -> ReplayState:
 
 def with_deter_dtype(state: ReplayState, dtype: str) -> ReplayState:
     """state with its deter ring in the given dtype, for a run resumed in another
-    precision; state itself when it already is. The cast runs on the CPU
-    when JAX has one, so a host ring never visits the accelerator
-    (place_latents then puts it where the replay keeps it)."""
-    if state.deter.dtype == jnp.dtype(dtype):
+    precision, on the ring's own device and in its memory space; state
+    itself when it already is in that dtype."""
+    ring = state.deter
+    if ring.dtype == jnp.dtype(dtype):
         return state
+    if not is_on_host(ring):
+        return state.replace(deter=ring.astype(dtype))
+    # A host ring is cast on the CPU when JAX has one, so it never visits
+    # the accelerator, then put back in its device's host memory. On a CPU
+    # the host memory is the CPU's own, and the cast runs where it is.
     try:
-        deter = jax.device_put(state.deter, jax.devices("cpu")[0])
+        cpu = jax.devices("cpu")[0]
     except RuntimeError:  # no CPU backend (JAX_PLATFORMS without cpu)
-        deter = state.deter
-    return state.replace(deter=deter.astype(dtype))
+        cpu = None
+    if cpu is None or cpu in ring.devices():
+        deter = ring.astype(dtype)
+    else:
+        deter = jax.device_put(ring, cpu).astype(dtype)
+    return state.replace(deter=jax.device_put(deter, ring.sharding))
 
 
 def count_row_bytes(

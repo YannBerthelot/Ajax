@@ -31,6 +31,7 @@ from ajax.agents.soft_actor_critic import (
     SOFT_ACTOR_CRITIC_CAPABILITIES,
     MinimumPolicyAuxiliaries,
     SoftActorCriticLogs,
+    every_layer_from,
 )
 from ajax.agents.temperature import SoftActorCriticState
 from ajax.state import AlphaConfig
@@ -74,15 +75,8 @@ class AVGWiring(
     def actor_critic_args(self) -> dict[str, Any]:
         """AVG always normalises its observations and squashes its actions,
         and starts every layer as its reference does."""
-        args: dict[str, Any] = {
-            "normalize_observations": True,
-            "squash": True,
-            "encoder_kernel_init": ORTHOGONAL,
-            "value_kernel_init": ORTHOGONAL,
-            "mean_kernel_init": ORTHOGONAL,
-            "log_std_kernel_init": ORTHOGONAL,
-            "log_std_init": 0.0,
-        }
+        args: dict[str, Any] = {"normalize_observations": True, "squash": True}
+        args.update(every_layer_from(ORTHOGONAL, 0.0))
         return args
 
     def optimizer_settings(self: Any) -> dict[str, Any]:

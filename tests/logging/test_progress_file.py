@@ -1,11 +1,12 @@
 """The progress file labd reads to show a job's share done.
 
 Contract (labd's, from the lab scheduler's design; the reader is not here):
-``$LAB_PROGRESS`` names an absolute file path, replaced whole at each write
+``$AJAX_PROGRESS_FILE``, else ``$LAB_PROGRESS`` (the name labd sets), names
+an absolute file path, replaced whole at each write
 (a temporary file in its directory, then ``os.replace``), holding
 ``{"done": <0..1>, "total": 1}``; ``done`` is the slowest member's share; a
-write at most every 10 s, and one at the end; nothing when the variable is
-unset. A run trained in several calls reports its share of the whole run.
+write at most every 10 s, and one at the end; nothing when neither variable
+is set. A run trained in several calls reports its share of the whole run.
 """
 
 from __future__ import annotations
@@ -35,6 +36,39 @@ def test_no_file_is_written_when_labd_names_none():
     a path of None or to the working directory."""
     config = LoggingConfig(backends=())
     assert with_progress_file(config, 1, True, (0.0, 1.0), environ={}) is config
+
+
+def finished_report(tmp_path, environ: dict) -> list[str]:
+    """The files a one-member run's last report writes, given environ."""
+    config = with_progress_file(
+        LoggingConfig(backends=()), 1, True, (0.0, 1.0), environ=environ
+    )
+    config.on_progress(1.0, 0)
+    return sorted(os.listdir(tmp_path))
+
+
+def test_ajax_progress_file_wins_over_lab_progress(tmp_path):
+    """Catches LAB_PROGRESS read first: a Slurm job that sets
+    AJAX_PROGRESS_FILE inside a labd job would report to labd's file only."""
+    environ = {
+        "AJAX_PROGRESS_FILE": str(tmp_path / "ajax.json"),
+        "LAB_PROGRESS": str(tmp_path / "lab.json"),
+    }
+    assert finished_report(tmp_path, environ) == ["ajax.json"]
+
+
+def test_lab_progress_alone_still_names_the_file(tmp_path):
+    """Catches the labd name dropped when the generic one was added: labd's
+    Gantt page would show every job at 0."""
+    environ = {"LAB_PROGRESS": str(tmp_path / "lab.json")}
+    assert finished_report(tmp_path, environ) == ["lab.json"]
+
+
+def test_an_empty_ajax_progress_file_falls_back_to_lab_progress(tmp_path):
+    """Catches an empty AJAX_PROGRESS_FILE (a job script's unset default)
+    taken as a path: the run would warn and write nothing."""
+    environ = {"AJAX_PROGRESS_FILE": "", "LAB_PROGRESS": str(tmp_path / "lab.json")}
+    assert finished_report(tmp_path, environ) == ["lab.json"]
 
 
 def test_the_file_is_replaced_whole_not_rewritten_in_place(tmp_path):

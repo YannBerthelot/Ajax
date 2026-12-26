@@ -14,8 +14,9 @@ Behaviour:
     architecture, and the Python, JAX and jaxlib versions.
   * AJAX_NO_COMPILE_CACHE=1 disables the cache and leaves the disk
     untouched.
-  * Nothing bounds its size on import. prune trims a root to a
-    size, least recently used entries first (CI runs it once per job).
+  * Nothing bounds its size on import. prune_compile_cache (public as
+    ajax.prune_compile_cache) trims the root to a size, least recently
+    used entries first (CI runs prune once per job).
 
 Why a fingerprint: JAX's cache key covers the HLO, the JAX/jaxlib
 versions and the device kind, but on CPU not the instruction-set
@@ -42,7 +43,7 @@ import os
 import platform
 import subprocess
 import sys
-from typing import Iterable
+from typing import Iterable, Optional
 
 _TRUTHY = ("1", "true", "yes")
 
@@ -109,6 +110,13 @@ def cache_dir_for(root: str, fingerprint: str) -> str:
     return os.path.join(root, hashlib.sha256(fingerprint.encode()).hexdigest()[:16])
 
 
+def cache_root() -> str:
+    """The cache's root: AJAX_JAX_COMPILE_CACHE_DIR, else the default."""
+    return os.environ.get("AJAX_JAX_COMPILE_CACHE_DIR") or os.path.join(
+        os.path.expanduser("~"), ".cache", "ajax", "jax_compile_cache"
+    )
+
+
 def configure() -> None:
     """Point JAX at this host's cache subdirectory (see the module docstring)."""
     if os.environ.get("AJAX_NO_COMPILE_CACHE", "").lower() in _TRUTHY:
@@ -116,9 +124,7 @@ def configure() -> None:
 
     import jax
 
-    root = os.environ.get("AJAX_JAX_COMPILE_CACHE_DIR") or os.path.join(
-        os.path.expanduser("~"), ".cache", "ajax", "jax_compile_cache"
-    )
+    root = cache_root()
     try:
         cache_dir = cache_dir_for(root, host_fingerprint())
         os.makedirs(cache_dir, exist_ok=True)
@@ -168,3 +174,11 @@ def prune(root: str, max_bytes: int) -> int:
             continue
         deleted += size
     return deleted
+
+
+def prune_compile_cache(max_bytes: int, root: Optional[str] = None) -> int:
+    """Delete the least recently used files of the compile cache until those
+    left total at most max_bytes; return the bytes deleted. root defaults to
+    the cache's root (cache_root), so every machine's and version's
+    subdirectory under it counts towards the bound."""
+    return prune(cache_root() if root is None else root, max_bytes)

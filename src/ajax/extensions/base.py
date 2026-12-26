@@ -670,15 +670,16 @@ def phase_output(out: Any) -> tuple[Any, dict]:
     return out, {}
 
 
-def merge_metrics(*metrics: dict) -> dict:
-    """The extensions' training metrics in one dict; a name two of them
-    log raises (two extensions of one class report the same names)."""
+def merge_metrics(*metrics: dict, kind: str = "training") -> dict:
+    """The extensions' metrics of one kind (training or evaluation) in one
+    dict; a name two of them log raises (two extensions of one class report
+    the same names)."""
     merged: dict = {}
     for named in metrics:
         clash = sorted(set(merged).intersection(named))
         if clash:
             raise ValueError(
-                f"Two extensions in the stack log the training metrics {clash};"
+                f"Two extensions in the stack log the {kind} metrics {clash};"
                 " each name is logged once, so a stack holds one extension"
                 " reporting it."
             )
@@ -1062,16 +1063,19 @@ class ExtensionStack:
         rng: jax.Array,
         total_steps: int,
     ) -> dict:
-        """The extensions' evaluation metrics, merged (each extension gets
-        its own key, which its context carries too)."""
+        """The extensions' evaluation metrics, merged as the training ones
+        are, so a name two extensions log raises (each extension gets its
+        own key, which its context carries too)."""
         if not self.extensions:
             return {}
-        out: dict = {}
+        logged = []
         ext_states, keys = agent_state.ext_state, self._keys(rng)
         for i, ext in enumerate(self.extensions):
             context = ExtensionContext(step=step, rng=keys[i], total_steps=total_steps)
-            out.update(ext.eval_metrics(agent_state, ext_states[i], keys[i], context))
-        return out
+            logged.append(
+                ext.eval_metrics(agent_state, ext_states[i], keys[i], context)
+            )
+        return merge_metrics(*logged, kind="evaluation")
 
     def bind_to_agent(self, **agent_context: Any) -> "ExtensionStack":
         """Return a new stack with every extension bound to agent_context

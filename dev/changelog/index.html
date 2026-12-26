@@ -3789,6 +3789,18 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Policies that run without Ajax</strong>: <code>ajax.export.export_policy</code> saves a
+  trained policy, its parameters included, as a <code>jax.export</code> program that
+  any process with JAX can load and call on a batch of observations. It
+  needs the new <code>export</code> extra (<code>pip install "ajax-rl[export]"</code>). Policies
+  that carry memory between steps are refused.</li>
+<li><strong>Checking an environment you wrote</strong>: <code>ajax.environments.check_env</code>
+  lists, in one error, each way a JAX environment would fail in Ajax (spaces,
+  shapes and dtypes, jit and vmap, the end of an episode and auto-reset),
+  with what to change.</li>
+<li><strong>Results over several tasks</strong>: <code>ajax.stats.probability_of_improvement</code>
+  and <code>ajax.stats.performance_profile</code> (Agarwal et al., 2021), with
+  intervals from a bootstrap that resamples each task's runs on its own.</li>
 <li><strong>Environment code in smaller modules.</strong> <code>ajax.environments.interaction</code>
   is split into <code>env_io</code> (reset, step and what a step reports), <code>acting</code>
   (policies and action pipelines) and <code>expert_acting</code> (the expert's state

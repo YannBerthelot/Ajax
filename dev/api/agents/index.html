@@ -4652,6 +4652,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ajax.export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="export">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.export.export_policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export_policy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ajax.controller" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7558,6 +7586,34 @@
     <span class="md-ellipsis">
       
         row_collector_policy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ajax.export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="export">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.export.export_policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export_policy
       
     </span>
   </a>
@@ -15183,6 +15239,89 @@ policy_fn(carry, obs, is_first, key) -&gt; (action, carry, extras) on the
 observation with the run's features, from init_carry_fn(n_envs), is_first
 where an episode starts; its action mapped onto the environment's
 bounds.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><p>To act without Ajax installed, export the policy
+(<a href="../../guide/deploy/#run-the-policy-without-ajax">Run the policy without Ajax</a>):</p>
+
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="ajax.export" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.export</span>
+
+
+<a href="#ajax.export" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Export a trained policy as a self-contained program, to act where Ajax is
+not installed.</p>
+<p>jax.export compiles the policy, its trained parameters included, to
+StableHLO bytes. Any process with JAX loads them with
+jax.export.deserialize and calls the result on observations; it needs
+neither Ajax nor the agent's code.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.export.export_policy" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">export_policy</span>
+
+
+<a href="#ajax.export.export_policy" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">export_policy</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">agent</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">agent_state</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">path</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">seed_index</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">platforms</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The policy of seed seed_index of agent_state as serialised jax.export
+bytes, also written to path when one is given.</p>
+<p>The program maps a batch of observations, one row per environment and
+any number of rows, to the actions agent.predict gives for them, in the
+environment's units. platforms lists where it may run ("cpu", "cuda",
+"rocm", "tpu"); None means this machine's default backend.</p>
+<p>A policy that carries memory from one step to the next (a recurrent
+actor, a stateful expert or feature, a command, a world model's state)
+is refused: one call of the program has no carry to pass on.</p>
 
 
     </div>

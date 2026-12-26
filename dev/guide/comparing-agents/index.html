@@ -841,6 +841,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a verdict leaves open">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#across-several-tasks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Across several tasks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3145,6 +3162,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a verdict leaves open">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#across-several-tasks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Across several tasks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3298,27 +3332,58 @@ percentile bootstrap intervals over the seeds, as rliable reports them
 </code></pre></div>
 <p><code>paired_difference</code> resamples whole seeds, so what a seed gives both agents
 stays out of the interval.</p>
+<h3 id="across-several-tasks">Across several tasks<a class="headerlink" href="#across-several-tasks" title="Permanent link">&para;</a></h3>
+<p>One IQM per task does not say which agent is better overall. Two summaries
+from the same paper answer that over a whole suite of tasks:</p>
+<ul>
+<li>the <strong>probability of improvement</strong>, the chance that a run of one agent
+  scores higher than a run of the other on a task picked at random;</li>
+<li>the <strong>performance profile</strong>, the fraction of runs scoring above each
+  threshold, averaged over the tasks. One curve per agent shows the whole
+  spread of results instead of one number.</li>
+</ul>
+<p>Both take a table with one row per run and one column per task. Scores on
+different tasks should be on one scale first, for example divided by a
+reference score per task.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">performance_profile</span><span class="p">,</span> <span class="n">probability_of_improvement</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">sac</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mf">0.8</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>  <span class="c1"># normalised scores: 10 runs, 3 tasks</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">td3</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mf">0.7</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">chance</span><span class="p">,</span> <span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">)</span> <span class="o">=</span> <span class="n">probability_of_improvement</span><span class="p">(</span><span class="n">sac</span><span class="p">,</span> <span class="n">td3</span><span class="p">)</span>  <span class="c1"># 0.68 for these draws</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">thresholds</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">,</span> <span class="mi">25</span><span class="p">)</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">profile</span><span class="p">,</span> <span class="p">(</span><span class="n">band_low</span><span class="p">,</span> <span class="n">band_high</span><span class="p">)</span> <span class="o">=</span> <span class="n">performance_profile</span><span class="p">(</span><span class="n">sac</span><span class="p">,</span> <span class="n">thresholds</span><span class="p">)</span>
+</code></pre></div>
+<p><code>probability_of_improvement</code> counts every pair of runs on a task, a tie as
+half a win, so P(SAC &gt; TD3) and P(TD3 &gt; SAC) add up to 1. The two agents
+may have different numbers of runs. A value near 0.5 means neither agent is
+ahead; the paper calls an improvement meaningful when the interval's lower
+bound is above 0.5. The intervals come from a stratified bootstrap: each
+draw resamples the runs of every task on its own, so a task never borrows
+another task's runs.</p>
 <h2 id="paired-runs">Paired runs<a class="headerlink" href="#paired-runs" title="Permanent link">&para;</a></h2>
 <p>Two agents that share something run by run compare better as pairs. If
 seed number <code>i</code> of every agent meets the same episodes, a hard set of
 episodes costs both agents, and that spread says nothing about which is
 better. With <code>paired=True</code>, each comparison reads the differences between
 same-numbered runs, so what they share cancels:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.compare</span><span class="w"> </span><span class="kn">import</span> <span class="n">AdaStop</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">hardness</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">10</span><span class="p">))</span>  <span class="c1"># each seed number&#39;s episodes, two interims</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">test</span> <span class="o">=</span> <span class="n">AdaStop</span><span class="p">([</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;b&quot;</span><span class="p">],</span> <span class="n">n</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">K</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">paired</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="k">while</span> <span class="ow">not</span> <span class="n">test</span><span class="o">.</span><span class="n">finished</span><span class="p">:</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="n">test</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="p">{</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>            <span class="s2">&quot;a&quot;</span><span class="p">:</span> <span class="n">hardness</span><span class="p">[</span><span class="n">test</span><span class="o">.</span><span class="n">k</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.3</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">10</span><span class="p">),</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>            <span class="s2">&quot;b&quot;</span><span class="p">:</span> <span class="n">hardness</span><span class="p">[</span><span class="n">test</span><span class="o">.</span><span class="n">k</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">10</span><span class="p">),</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>        <span class="p">}</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="p">)</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="n">test</span><span class="o">.</span><span class="n">decisions</span>  <span class="c1"># {(&quot;a&quot;, &quot;b&quot;): &quot;larger&quot;}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.compare</span><span class="w"> </span><span class="kn">import</span> <span class="n">AdaStop</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">hardness</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">10</span><span class="p">))</span>  <span class="c1"># each seed number&#39;s episodes, two interims</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">test</span> <span class="o">=</span> <span class="n">AdaStop</span><span class="p">([</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;b&quot;</span><span class="p">],</span> <span class="n">n</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">K</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">paired</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="k">while</span> <span class="ow">not</span> <span class="n">test</span><span class="o">.</span><span class="n">finished</span><span class="p">:</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    <span class="n">test</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>        <span class="p">{</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>            <span class="s2">&quot;a&quot;</span><span class="p">:</span> <span class="n">hardness</span><span class="p">[</span><span class="n">test</span><span class="o">.</span><span class="n">k</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.3</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">10</span><span class="p">),</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>            <span class="s2">&quot;b&quot;</span><span class="p">:</span> <span class="n">hardness</span><span class="p">[</span><span class="n">test</span><span class="o">.</span><span class="n">k</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">10</span><span class="p">),</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>        <span class="p">}</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>    <span class="p">)</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="n">test</span><span class="o">.</span><span class="n">decisions</span>  <span class="c1"># {(&quot;a&quot;, &quot;b&quot;): &quot;larger&quot;}</span>
 </code></pre></div>
 <ul>
 <li><strong>Rows go by interim.</strong> Row <code>i</code> of interim <code>k</code> must be the same seed number
@@ -3414,29 +3479,29 @@ statistic. <code>ajax.compare</code> follows the paper instead, with these choic
 <p>With nothing to compare, the question is how well one agent does: its
 success rate, say. <code>estimate</code> trains <code>n</code> seeds per <code>train</code> call until each
 chosen metric is known well enough, or <code>max_seeds</code> have trained:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># doc: skip (trains 16 to 128 seeds: tens of minutes on a CPU)</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.compare</span><span class="w"> </span><span class="kn">import</span> <span class="n">estimate</span><span class="p">,</span> <span class="n">final_return</span><span class="p">,</span> <span class="n">half_width</span><span class="p">,</span> <span class="n">threshold</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">final</span><span class="p">(</span><span class="n">evals</span><span class="p">):</span>  <span class="c1"># evals: train&#39;s evaluations, each (seeds, evaluations)</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="k">return</span> <span class="n">final_return</span><span class="p">(</span><span class="n">evals</span><span class="p">[</span><span class="s2">&quot;Eval/episodic mean reward&quot;</span><span class="p">])</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="n">result</span> <span class="o">=</span> <span class="n">estimate</span><span class="p">(</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>    <span class="k">lambda</span><span class="p">:</span> <span class="n">ajax</span><span class="o">.</span><span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">),</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>    <span class="c1"># Whole rollouts (48 of PPO&#39;s 2,048 steps): a budget ending inside</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>    <span class="c1"># one leaves its last evaluation NaN.</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>    <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">98_304</span><span class="p">,</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>    <span class="n">eval_every</span><span class="o">=</span><span class="mi">8_192</span><span class="p">,</span>
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>    <span class="n">metrics</span><span class="o">=</span><span class="p">{</span>  <span class="c1"># name: (per-seed score, its true bounds, when to stop)</span>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>        <span class="s2">&quot;solved&quot;</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">evals</span><span class="p">:</span> <span class="n">final</span><span class="p">(</span><span class="n">evals</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">475</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">threshold</span><span class="p">(</span><span class="mf">0.8</span><span class="p">)),</span>
-<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>        <span class="s2">&quot;final return&quot;</span><span class="p">:</span> <span class="p">(</span><span class="n">final</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">500</span><span class="p">),</span> <span class="n">half_width</span><span class="p">(</span><span class="mi">25</span><span class="p">)),</span>
-<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>    <span class="p">},</span>
-<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>    <span class="n">n</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
-<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>    <span class="n">max_seeds</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span>
-<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="p">)</span>
-<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="n">result</span><span class="o">.</span><span class="n">interval</span>  <span class="c1"># {&quot;solved&quot;: (0.83, 1.0), &quot;final return&quot;: (452.1, 500.0)}, say</span>
-<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="n">result</span><span class="o">.</span><span class="n">mean</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">met</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">seeds</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">scores</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># doc: skip (trains 16 to 128 seeds: tens of minutes on a CPU)</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.compare</span><span class="w"> </span><span class="kn">import</span> <span class="n">estimate</span><span class="p">,</span> <span class="n">final_return</span><span class="p">,</span> <span class="n">half_width</span><span class="p">,</span> <span class="n">threshold</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">final</span><span class="p">(</span><span class="n">evals</span><span class="p">):</span>  <span class="c1"># evals: train&#39;s evaluations, each (seeds, evaluations)</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="k">return</span> <span class="n">final_return</span><span class="p">(</span><span class="n">evals</span><span class="p">[</span><span class="s2">&quot;Eval/episodic mean reward&quot;</span><span class="p">])</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="n">result</span> <span class="o">=</span> <span class="n">estimate</span><span class="p">(</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    <span class="k">lambda</span><span class="p">:</span> <span class="n">ajax</span><span class="o">.</span><span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">),</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>    <span class="c1"># Whole rollouts (48 of PPO&#39;s 2,048 steps): a budget ending inside</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>    <span class="c1"># one leaves its last evaluation NaN.</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>    <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">98_304</span><span class="p">,</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>    <span class="n">eval_every</span><span class="o">=</span><span class="mi">8_192</span><span class="p">,</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a>    <span class="n">metrics</span><span class="o">=</span><span class="p">{</span>  <span class="c1"># name: (per-seed score, its true bounds, when to stop)</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>        <span class="s2">&quot;solved&quot;</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">evals</span><span class="p">:</span> <span class="n">final</span><span class="p">(</span><span class="n">evals</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">475</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">threshold</span><span class="p">(</span><span class="mf">0.8</span><span class="p">)),</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a>        <span class="s2">&quot;final return&quot;</span><span class="p">:</span> <span class="p">(</span><span class="n">final</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">500</span><span class="p">),</span> <span class="n">half_width</span><span class="p">(</span><span class="mi">25</span><span class="p">)),</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a>    <span class="p">},</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a>    <span class="n">n</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
+<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a>    <span class="n">max_seeds</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span>
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="p">)</span>
+<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a><span class="n">result</span><span class="o">.</span><span class="n">interval</span>  <span class="c1"># {&quot;solved&quot;: (0.83, 1.0), &quot;final return&quot;: (452.1, 500.0)}, say</span>
+<a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="n">result</span><span class="o">.</span><span class="n">mean</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">met</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">seeds</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">scores</span>
 </code></pre></div>
 <p><code>threshold(t)</code> stops once the interval lies above or below <code>t</code>, deciding
 whether the mean is above <code>t</code>; <code>half_width(w)</code> once it is at most <code>2 * w</code>

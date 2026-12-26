@@ -2746,6 +2746,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#ajax.environments.check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="check">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.check.EnvCheckError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EnvCheckError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.check.check_env" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_env
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ajax.environments.create" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4362,6 +4401,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#ajax.environments.check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="check">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.check.EnvCheckError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EnvCheckError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.check.check_env" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_env
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ajax.environments.create" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5708,7 +5786,110 @@ through <code>"gymnasium:&lt;id&gt;"</code> or <code>GymnasiumEnv</code>, and oc
 expert speaks the environment's units, and the agent reads it through
 <code>ExpertInAgentUnits</code>. See <a href="../../guide/environments/">Environments</a> and
 <a href="../../guide/differentiable-simulation/">Differentiable simulation</a>.</p>
+<p>To check an environment of your own before training on it, see
+<a href="../../guide/environments/#checking-one">Checking one</a>.</p>
 
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="ajax.environments.check" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.environments.check</span>
+
+
+<a href="#ajax.environments.check" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>check_env: find what in an environment of your own would break training,
+before training starts, as Stable-Baselines3's check_env does.</p>
+<p>An error deep inside a compiled training step names tracers, not the
+environment; this check runs reset and step as Ajax does (compiled, over a
+batch of copies, across an episode's end) and says what to change.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.environments.check.EnvCheckError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">EnvCheckError</span>
+
+
+<a href="#ajax.environments.check.EnvCheckError" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="ValueError">ValueError</span></code></p>
+
+
+
+        <p>An environment Ajax cannot train on; the message lists every problem.</p>
+
+
+
+
+
+
+
+
+
+    </div>
+
+</div>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.environments.check.check_env" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_env</span>
+
+
+<a href="#ajax.environments.check.check_env" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_env</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">env_params</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Check a gymnax-style environment (reset, step, observation_space and
+action_space, as gymnax's Environment has) before training on it.</p>
+<p>Raises EnvCheckError listing every problem found, each saying what to
+change; issues Ajax works around come as warnings instead. Returns None
+when the environment passes.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-module">
 

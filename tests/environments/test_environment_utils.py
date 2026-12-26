@@ -184,3 +184,16 @@ def test_evaluation_rebuilds_a_hand_built_brax_stack_from_its_task():
     evaluation_env, mode, _ = setup_environment(env, None, 3, None)
     assert mode == "brax"
     assert get_raw_env(evaluation_env) is task
+
+
+def test_a_gymnax_env_named_after_brax_is_gymnax():
+    """Bug caught: the type test matched "brax" in the class's repr before
+    asking whether the env is a gymnax Environment, so a gymnax port named
+    BraxLikePendulum went down the brax path. Contract: a gymnax
+    Environment subclass is gymnax whatever its name."""
+    from gymnax.environments.classic_control.pendulum import Pendulum
+
+    BraxLikePendulum = type("BraxLikePendulum", (Pendulum,), {})
+    env = BraxLikePendulum()
+    assert not check_env_is_brax(env)
+    assert get_env_type(env) == "gymnax"

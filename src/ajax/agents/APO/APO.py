@@ -38,8 +38,6 @@ from ajax.agents.APO.wiring import (
     APOWiring,
     ValueAuxiliaries,
     adjust_value_targets_by_extensions,
-    extensions_actor_term,
-    extensions_critic_term,
 )
 from ajax.agents.diagnostics import (
     explained_variance,
@@ -53,7 +51,12 @@ from ajax.agents.minibatch import (
     resolve_num_minibatches,
     train_on_minibatches_for_epochs,
 )
-from ajax.agents.policy_gradient import AuxiliaryLogs, PolicyAuxiliaries
+from ajax.agents.policy_gradient import (
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    extensions_actor_term,
+    extensions_critic_term,
+)
 from ajax.agents.PPO.PPO import clipped_surrogate
 from ajax.agents.recurrent import policy_and_values_on_minibatch
 from ajax.agents.returns import compute_gae
@@ -315,18 +318,31 @@ class APO(APOWiring):
                 minibatch.get("valid"),
             )
             critic_extra, critic_metrics = extensions_critic_term(
-                agent_state, minibatch, critic_params, critic_state, critic_key, context
+                context.extensions,
+                agent_state,
+                minibatch["obs"],
+                minibatch["targets"],
+                critic_params,
+                critic_state,
+                critic_key,
+                context.total_timesteps,
             )
             actor_extra, actor_metrics = extensions_actor_term(
+                context.extensions,
                 agent_state,
-                minibatch,
+                minibatch["obs"],
+                minibatch["raw_obs"],
                 pi_mean,
                 actor_params,
                 # An actor sharing the critic's encoder reads it from
                 # critic_params, so the extensions' policy terms train it too.
                 use_critic_encoder(actor_state, critic_params),
                 actor_key,
-                context,
+                context.total_timesteps,
+                # The expert's action collection stored at each row (None
+                # without an expert), which the imitation terms read.
+                stores_expert_actions=self.stores_expert_actions,
+                a_expert=minibatch["a_expert"],
             )
             loss = policy_loss + value_loss + critic_extra + actor_extra
             metrics = merge_metrics(critic_metrics, actor_metrics)

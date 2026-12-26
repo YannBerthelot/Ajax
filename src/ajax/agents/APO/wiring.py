@@ -14,7 +14,6 @@ from typing import Any, ClassVar, Optional, Union
 import jax
 import jax.numpy as jnp
 from flax import struct
-from flax.core import FrozenDict
 
 from ajax.agents.families import (
     EncoderSharing,
@@ -25,7 +24,7 @@ from ajax.agents.families import (
     TrainContext,
 )
 from ajax.agents.loop import LOOP_PHASES, POLICY_NOISE_PHASES
-from ajax.state import BaseAgentState, LoadedTrainState, Transition
+from ajax.state import BaseAgentState, Transition
 from ajax.types import InitializationFunction
 
 #: What torch's clip_grad_norm_ adds to the norm before dividing by it.
@@ -145,60 +144,6 @@ def adjust_value_targets_by_extensions(
         agent_state,
         target_batch,
         value_targets,
-        agent_state.collector_state.timestep,
-        key,
-        context.total_timesteps,
-    )
-
-
-def extensions_critic_term(
-    agent_state: Any,
-    minibatch: dict,
-    critic_params: FrozenDict,
-    critic_state: LoadedTrainState,
-    key: jax.Array,
-    context: TrainContext,
-) -> tuple[jax.Array | float, dict]:
-    """The extensions' additive critic-loss term for the critic at
-    critic_params, and their metrics."""
-    critic_batch = {
-        "observations": minibatch["obs"],
-        "targets": minibatch["targets"],
-        "critic_params": critic_params,
-        "critic_state": critic_state,
-    }
-    return context.extensions.compute_extensions_critic_loss(
-        agent_state,
-        critic_batch,
-        agent_state.collector_state.timestep,
-        key,
-        context.total_timesteps,
-    )
-
-
-def extensions_actor_term(
-    agent_state: Any,
-    minibatch: dict,
-    pi_mean: Optional[jax.Array],
-    actor_params: FrozenDict,
-    actor_state: LoadedTrainState,
-    key: jax.Array,
-    context: TrainContext,
-) -> tuple[jax.Array | float, dict]:
-    """The extensions' additive actor-loss term for the actor at
-    actor_params, and their metrics. a_expert is the expert's action
-    collection stored at each row (None without an expert)."""
-    actor_batch = {
-        "observations": minibatch["obs"],
-        "raw_observations": minibatch["raw_obs"],
-        "pi_mean": pi_mean,
-        "actor_params": actor_params,
-        "actor_state": actor_state,
-        "a_expert": minibatch["a_expert"],
-    }
-    return context.extensions.compute_extensions_actor_loss(
-        agent_state,
-        actor_batch,
         agent_state.collector_state.timestep,
         key,
         context.total_timesteps,

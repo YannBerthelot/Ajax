@@ -29,6 +29,7 @@ from ajax.agents.families import (
 )
 from ajax.agents.loop import LOOP_PHASES, POLICY_NOISE_PHASES
 from ajax.agents.minibatch import check_minibatch_scheme
+from ajax.agents.policy_gradient import extensions_actor_term, extensions_critic_term
 from ajax.buffers.utils import as_read
 from ajax.extensions.base import ExtensionStack
 from ajax.state import BaseAgentState, LoadedTrainState
@@ -235,16 +236,13 @@ def make_extensions_critic_loss(
         return None
 
     def compute_extensions_critic_loss(observations, value_targets):
-        critic_batch = {
-            "observations": observations,
-            "targets": value_targets,
-            "critic_params": critic_params,
-            "critic_state": critic_state,
-        }
-        return extensions.compute_extensions_critic_loss(
+        return extensions_critic_term(
+            extensions,
             agent_state,
-            critic_batch,
-            agent_state.collector_state.timestep,
+            observations,
+            value_targets,
+            critic_params,
+            critic_state,
             key,
             total_timesteps,
         )
@@ -268,17 +266,14 @@ def make_extensions_actor_loss(
         return None
 
     def compute_extensions_actor_loss(observations, pi_mean):
-        actor_batch = {
-            "observations": observations,
-            "raw_observations": raw_observations,
-            "pi_mean": pi_mean,
-            "actor_params": actor_params,
-            "actor_state": actor_state,
-        }
-        return extensions.compute_extensions_actor_loss(
+        return extensions_actor_term(
+            extensions,
             agent_state,
-            actor_batch,
-            agent_state.collector_state.timestep,
+            observations,
+            raw_observations,
+            pi_mean,
+            actor_params,
+            actor_state,
             key,
             total_timesteps,
         )

@@ -19,20 +19,17 @@ from flax import struct
 
 from ajax.agents.families import (
     BELLMAN_CONTEXT,
-    EncoderSharing,
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
     RecurrentReplayAgent,
-    RewardNormalization,
     refuse_counts_below,
 )
-from ajax.agents.recurrent import ni_initialisation
-from ajax.agents.soft_actor_critic import make_soft_networks
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    SoftActorCriticWiring,
+    every_layer_from,
+    make_soft_networks,
+)
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
-from ajax.buffers.utils import BEHAVIOUR_FIELDS, get_buffer
+from ajax.buffers.utils import get_buffer
 from ajax.networks.ensembles import ENSEMBLE_TARGETS
 from ajax.random_keys import derive_key
 from ajax.state import LoadedTrainState, network_variables
@@ -43,16 +40,7 @@ GLOROT = "xavier_uniform"
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class SACWiring(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
+class SACWiring(SoftActorCriticWiring):
     """SAC's base: the families it belongs to and its declarations."""
 
     #: The replay family's phases, and its critics' loss in place of their
@@ -63,33 +51,17 @@ class SACWiring(
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "SAC"
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-            "warmup",
-        }
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
+        {"discounted", "replay", "target_critic", "warmup"}
     )
     # MCPretrain's and PhiRefresh's (the expert critic phi*, SACState's
     # fields), and BellmanPretrain's.
     extension_context = RecurrentReplayAgent.extension_context.union(
         BELLMAN_CONTEXT
     ).union({"critic_optimizer_args", "extensions", "network_args", "num_critics"})
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs", "return_to_go"}
-    ).union(BEHAVIOUR_FIELDS)
+    supported_buffer_fields = SoftActorCriticWiring.supported_buffer_fields.union(
+        {"return_to_go"}
+    )
 
     #: Declared by a base, refused here (ActorCritic.unsweepable).
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
@@ -157,31 +129,12 @@ class SACWiring(
             prior_scale=self.critic_prior_scale,
         )
 
-    def actor_critic_args(self: Any) -> dict[str, Any]:
+    def reference_initialisation(self: Any) -> dict[str, Any]:
         """The reference's initialisation: Glorot-uniform kernels and zero
         biases in both networks. The reference draws the mean and the log-std
         from one output layer; here each head takes Glorot's bound for its
-        own width. Recurrent SAC (memory set) starts as its reference, Ni et
-        al.'s."""
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            args.update(ni_initialisation())
-            return args
-        args.update(
-            {
-                "encoder_kernel_init": GLOROT,
-                "value_kernel_init": GLOROT,
-                "mean_kernel_init": GLOROT,
-                "log_std_kernel_init": GLOROT,
-                "log_std_init": 0.0,
-            }
-        )
-        return args
-
-    def optimizer_settings(self: Any) -> dict[str, Any]:
-        # Adam's eps is TensorFlow's default, as the reference keeps it;
-        # recurrent SAC's reference keeps torch's, the same 1e-8.
-        return {"eps": self.adam_eps}
+        own width."""
+        return every_layer_from(GLOROT, 0.0)
 
     # -- Refusing what cannot run --------------------------------------------
     def check(self: Any) -> None:

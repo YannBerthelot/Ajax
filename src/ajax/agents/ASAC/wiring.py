@@ -16,33 +16,17 @@ from typing import Any, ClassVar, Union
 import jax
 from flax import struct
 
-from ajax.agents.families import (
-    EncoderSharing,
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
-    RecurrentReplayAgent,
-    RewardNormalization,
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    SoftActorCriticWiring,
+    every_layer_from,
 )
-from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
-from ajax.buffers.utils import BEHAVIOUR_FIELDS
 from ajax.networks.utils import TORCH_LINEAR
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class ASACWiring(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
+class ASACWiring(SoftActorCriticWiring):
     """ASAC's base: the families it belongs to and its declarations."""
 
     # -- Declarations: what the framework and the extensions read ------------
@@ -58,27 +42,9 @@ class ASACWiring(
             "torch_linear_init": "its layers start as torch's nn.Linear already.",
         }
     )
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-            "warmup",
-        }
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
+        {"replay", "target_critic", "warmup"}
     )
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs"}
-    ).union(BEHAVIOUR_FIELDS)
 
     def sweepable_fields(self: Any) -> frozenset[str]:
         # A learnt temperature steps towards the target entropy, as SAC's does.
@@ -88,24 +54,11 @@ class ASACWiring(
         return fields.union({"target_entropy_per_dim"})
 
     # -- How the options reach the networks and optimisers -------------------
-    def actor_critic_args(self: Any) -> dict[str, Any]:
+    def reference_initialisation(self: Any) -> dict[str, Any]:
         """The reference's initialisation: its actor is stable-baselines3's
         SAC actor and its critics plain torch layers, all at torch's default
-        initialisation, biases included. Recurrent ASAC (memory set) starts
-        as Ni et al.'s recurrent SAC."""
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            args.update(ni_initialisation())
-            return args
-        init = ("encoder_kernel_init", "mean_kernel_init", "log_std_kernel_init")
-        args.update(dict.fromkeys((*init, "value_kernel_init"), TORCH_LINEAR))
-        args.update({"log_std_init": None})
-        return args
-
-    def optimizer_settings(self: Any) -> dict[str, Any]:
-        # torch's Adam eps, which the reference keeps, as does recurrent
-        # SAC's reference.
-        return {"eps": self.adam_eps}
+        initialisation, biases included."""
+        return every_layer_from(TORCH_LINEAR, None)
 
     def network_settings(self: Any) -> dict[str, Any]:
         # The reference's actor is stable-baselines3's squashed Gaussian,

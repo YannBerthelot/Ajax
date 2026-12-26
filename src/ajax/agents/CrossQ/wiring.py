@@ -28,6 +28,7 @@ from ajax.agents.families import (
     RewardNormalization,
     refuse_counts_below,
 )
+from ajax.agents.soft_actor_critic import SOFT_ACTOR_CRITIC_CAPABILITIES
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 from ajax.buffers.utils import BEHAVIOUR_FIELDS
 
@@ -65,22 +66,8 @@ class CrossQWiring(
             "adam_beta_1": KEPT_IN_OPTIMISERS,
         }
     )
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "reward_learning",
-            "warmup",
-        }
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
+        {"discounted", "replay", "warmup"}
     )
     trains_batch_norm = True
     stores_expert_actions = True

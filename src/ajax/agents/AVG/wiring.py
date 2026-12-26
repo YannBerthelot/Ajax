@@ -27,6 +27,7 @@ from ajax.agents.families import (
     PolicyUpdateStart,
     refuse_counts_below,
 )
+from ajax.agents.soft_actor_critic import SOFT_ACTOR_CRITIC_CAPABILITIES
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 from ajax.state import AlphaConfig
 from ajax.types import Replaceable
@@ -49,22 +50,7 @@ class AVGWiring(
     )
     # No replay: AVG learns from each step as it comes. Its warm-up, before a
     # learning_starts above 0, acts uniformly or by the warm-up's chooser.
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "reward_learning",
-            "warmup",
-        }
-    )
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union({"discounted", "warmup"})
     phase_batch_keys = {  # noqa: RUF012
         "on_target": update_steps.TARGET_KEYS,
         "critic_loss": update_steps.CRITIC_LOSS_KEYS,

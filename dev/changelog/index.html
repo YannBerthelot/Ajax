@@ -3789,6 +3789,10 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>FB has a wiring module</strong>, as the other agents do: its declarations,
+  checks and metric classes are in <code>ajax/agents/FB/wiring.py</code>, and FB.py
+  holds the algorithm. REDQ's ensemble divergence diagnostics move to its
+  wiring module. Every name still imports from where it did.</li>
 <li><strong>Policies that run without Ajax</strong>: <code>ajax.export.export_policy</code> saves a
   trained policy, its parameters included, as a <code>jax.export</code> program that
   any process with JAX can load and call on a batch of observations. It

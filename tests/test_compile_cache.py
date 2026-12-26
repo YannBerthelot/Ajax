@@ -18,6 +18,7 @@ import sys
 import jax
 import pytest
 
+import ajax
 from ajax import _compile_cache
 
 _CACHE_OPTIONS = (
@@ -176,6 +177,22 @@ def test_prune_deletes_the_least_recently_used_down_to_the_bound(tmp_path):
     assert _compile_cache.prune(str(tmp_path), max_bytes=250) == 100
     assert sorted(p.name for p in subdirectory.iterdir()) == ["b-cache", "c-cache"]
     assert _compile_cache.prune(str(tmp_path), max_bytes=250) == 0
+
+
+def test_the_public_prune_trims_the_cache_root_the_import_uses(tmp_path, monkeypatch):
+    """Catches ajax.prune_compile_cache defaulting to another directory than
+    the one AJAX_JAX_COMPILE_CACHE_DIR points the cache at: it would delete
+    nothing, or files that are not the cache's. Three 100-byte entries under
+    a 250-byte bound: the least recently used one goes."""
+    monkeypatch.setenv("AJAX_JAX_COMPILE_CACHE_DIR", str(tmp_path))
+    subdirectory = tmp_path / "0123456789abcdef"
+    subdirectory.mkdir()
+    write_entry(subdirectory, "a-cache", written=1000)
+    write_entry(subdirectory, "b-cache", written=2000)
+    write_entry(subdirectory, "c-cache", written=500, read=3000)
+
+    assert ajax.prune_compile_cache(max_bytes=250) == 100
+    assert sorted(p.name for p in subdirectory.iterdir()) == ["b-cache", "c-cache"]
 
 
 @pytest.mark.parametrize("vanishes", ["before its stat", "before its remove"])

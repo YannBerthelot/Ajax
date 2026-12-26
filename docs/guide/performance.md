@@ -57,9 +57,18 @@ What to know about it:
   with different versions, or machines sharing a home directory, do not
   load each other's programs.
 - **Nothing trims it on its own.** Clear the directory yourself if it grows
-  too large, or call `ajax._compile_cache.prune(root, max_bytes)`, which
-  deletes the least recently used files until the rest fit (the repository's
-  CI does this once per job).
+  too large, or call `ajax.prune_compile_cache(max_bytes)`, which deletes
+  the least recently used files until the rest fit and returns the bytes
+  deleted (the repository's CI does this once per job). It trims the
+  cache's whole directory, every machine's and version's subdirectory
+  included; `root=` names another directory.
+
+  ```python
+  import ajax
+
+  ajax.prune_compile_cache(max_bytes=5_000_000_000)  # keep at most 5 GB
+  ```
+
 - `AJAX_JAX_COMPILE_CACHE_DIR` moves the cache; `AJAX_NO_COMPILE_CACHE=1`
   turns it off.
 

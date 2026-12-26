@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Union
 
 import jax
+import jax.numpy as jnp
 from flax import struct
 
 from ajax.agents.families import (
@@ -193,3 +194,22 @@ class AuxiliaryLogs:
     policy: PolicyAuxiliaries
     value: ValueAuxiliaries
     extensions: dict  # the extensions' training metrics
+
+
+def q_ensemble_divergence(q_preds: jax.Array) -> tuple[jax.Array, jax.Array]:
+    """Diagnostics, in Q's units, for how spread out the critic ensemble is,
+    computed with no gradient (telemetry only): the std across the critics of
+    each (s, a) value, averaged over the batch (ensemble_q_std), and the mean
+    L2 distance between the critics' flattened values over all off-diagonal
+    pairs (mean_pairwise_q_dist). The pairwise distance also grows with the
+    square root of the batch size."""
+    ensemble_values = jax.lax.stop_gradient(q_preds)
+    ensemble_size = ensemble_values.shape[0]
+    ensemble_std = jnp.std(ensemble_values, axis=0).mean()
+
+    flat_values = ensemble_values.reshape(ensemble_size, -1)
+    differences = flat_values[:, None, :] - flat_values[None, :, :]
+    distances = jnp.sqrt(jnp.sum(differences**2, axis=-1) + 1e-12)
+    off_diagonal_sum = distances.sum() - jnp.trace(distances)
+    mean_pairwise = off_diagonal_sum / (ensemble_size * (ensemble_size - 1))
+    return ensemble_std, mean_pairwise

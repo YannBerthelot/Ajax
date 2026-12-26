@@ -3789,6 +3789,12 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Environment code in smaller modules.</strong> <code>ajax.environments.interaction</code>
+  is split into <code>env_io</code> (reset, step and what a step reports), <code>acting</code>
+  (policies and action pipelines) and <code>expert_acting</code> (the expert's state
+  and actions); the collector stays in <code>interaction</code>, which still exports
+  every name it did. TD-MPC2's and TDMPC2MultiTask's defaults come from
+  <code>TDMPC2Config</code>. Training is unchanged to the bit.</li>
 <li><strong>TD-JEPA's readers</strong>: <code>infer_task</code>, <code>task_actions</code> and
   <code>successor_features</code>, as FB's, with a "Reading a trained model" section on
   its page.</li>

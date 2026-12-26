@@ -4115,40 +4115,40 @@ tasks for the multi-task agent.</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">latent_dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">num_enc_layers</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">num_q</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">simnorm_dim</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">num_bins</span><span class="o">=</span><span class="mi">101</span><span class="p">,</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">vmax</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">dropout</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">horizon</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">rho</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">consistency_coef</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">reward_coef</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">value_coef</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">simnorm_dim</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">simnorm_dim</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">num_bins</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">num_bins</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">vmax</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">vmax</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">dropout</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">dropout</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">horizon</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">horizon</span><span class="p">,</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">rho</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">rho</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">consistency_coef</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">consistency_coef</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">reward_coef</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">reward_coef</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">value_coef</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">value_coef</span><span class="p">,</span>
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">enc_lr_scale</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">grad_clip_norm</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">grad_clip_norm</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">grad_clip_norm</span><span class="p">,</span>
 <a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">pi_eps</span><span class="o">=</span><span class="mf">1e-05</span><span class="p">,</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">entropy_coef</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">log_std_min</span><span class="o">=-</span><span class="mf">10.0</span><span class="p">,</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">log_std_max</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">buffer_size</span><span class="o">=</span><span class="mi">1000000</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">tau</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">tau</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">entropy_coef</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">entropy_coef</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">log_std_min</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">log_std_min</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">log_std_max</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">log_std_max</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">batch_size</span><span class="p">,</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">buffer_size</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">buffer_size</span><span class="p">,</span>
 <a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">seed_steps</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">updates_per_step</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
 <a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">gamma</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">discount_denom</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
 <a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">discount_min</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
 <a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">discount_max</span><span class="o">=</span><span class="mf">0.995</span><span class="p">,</span>
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">iterations</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span>
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">num_samples</span><span class="o">=</span><span class="mi">512</span><span class="p">,</span>
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">num_elites</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">num_pi_trajs</span><span class="o">=</span><span class="mi">24</span><span class="p">,</span>
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">min_std</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span>
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">max_std</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">temperature</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">episodic</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">termination_coef</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">iterations</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">iterations</span><span class="p">,</span>
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">num_samples</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">num_samples</span><span class="p">,</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">num_elites</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">num_elites</span><span class="p">,</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">num_pi_trajs</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">num_pi_trajs</span><span class="p">,</span>
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">min_std</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">min_std</span><span class="p">,</span>
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">max_std</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">max_std</span><span class="p">,</span>
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">temperature</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">temperature</span><span class="p">,</span>
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">episodic</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">episodic</span><span class="p">,</span>
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">termination_coef</span><span class="o">=</span><span class="n">TDMPC2Config</span><span class="o">.</span><span class="n">termination_coef</span><span class="p">,</span>
 <a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a><span class="p">)</span>
 </code></pre></div>
 
@@ -4298,7 +4298,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>8</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.simnorm_dim">simnorm_dim</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4314,7 +4314,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>101</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.num_bins">num_bins</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4330,7 +4330,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>10.0</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.vmax">vmax</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4346,7 +4346,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>0.01</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.dropout">dropout</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4362,7 +4362,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>3</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.horizon">horizon</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4378,7 +4378,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>0.5</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.rho">rho</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4394,7 +4394,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>20.0</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.consistency_coef">consistency_coef</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4410,7 +4410,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>0.1</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.reward_coef">reward_coef</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4426,7 +4426,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>0.1</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.value_coef">value_coef</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4474,7 +4474,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>20.0</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.grad_clip_norm">grad_clip_norm</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4506,7 +4506,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>0.01</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.tau">tau</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4522,7 +4522,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>0.0001</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.entropy_coef">entropy_coef</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4538,7 +4538,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>-10.0</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.log_std_min">log_std_min</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4554,7 +4554,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>2.0</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.log_std_max">log_std_max</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4570,7 +4570,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>256</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.batch_size">batch_size</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4586,7 +4586,7 @@ fills the widths left None.</p>
               </div>
             </td>
             <td>
-                  <code>1000000</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.buffer_size">buffer_size</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4700,7 +4700,7 @@ T the episode length in agent steps.</p>
               </div>
             </td>
             <td>
-                  <code>6</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.iterations">iterations</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4716,7 +4716,7 @@ T the episode length in agent steps.</p>
               </div>
             </td>
             <td>
-                  <code>512</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.num_samples">num_samples</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4732,7 +4732,7 @@ T the episode length in agent steps.</p>
               </div>
             </td>
             <td>
-                  <code>64</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.num_elites">num_elites</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4748,7 +4748,7 @@ T the episode length in agent steps.</p>
               </div>
             </td>
             <td>
-                  <code>24</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.num_pi_trajs">num_pi_trajs</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4764,7 +4764,7 @@ T the episode length in agent steps.</p>
               </div>
             </td>
             <td>
-                  <code>0.05</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.min_std">min_std</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4780,7 +4780,7 @@ T the episode length in agent steps.</p>
               </div>
             </td>
             <td>
-                  <code>2.0</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.max_std">max_std</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4796,7 +4796,7 @@ T the episode length in agent steps.</p>
               </div>
             </td>
             <td>
-                  <code>0.5</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.temperature">temperature</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4816,7 +4816,7 @@ episode).</p>
               </div>
             </td>
             <td>
-                  <code>False</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.episodic">episodic</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -4832,7 +4832,7 @@ episode).</p>
               </div>
             </td>
             <td>
-                  <code>1.0</code>
+                  <code><span title="ajax.agents.TDMPC2.state.TDMPC2Config.termination_coef">termination_coef</span></code>
             </td>
           </tr>
       </tbody>
@@ -4990,42 +4990,42 @@ evaluation's.</p>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">TDMPC2MultiTask</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">dataset</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">eval_envs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">model_size</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">enc_dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">mlp_dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">latent_dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">num_enc_layers</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">num_q</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">model_size</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">model_size</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">enc_dim</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">enc_dim</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">mlp_dim</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">mlp_dim</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">latent_dim</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">latent_dim</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">num_enc_layers</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">num_enc_layers</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">num_q</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">num_q</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">task_dim</span><span class="o">=</span><span class="n">PAPER_TASK_DIM</span><span class="p">,</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">simnorm_dim</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">num_bins</span><span class="o">=</span><span class="mi">101</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">vmax</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">dropout</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">horizon</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">rho</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">consistency_coef</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">reward_coef</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">value_coef</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.0003</span><span class="p">,</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">enc_lr_scale</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">grad_clip_norm</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">pi_eps</span><span class="o">=</span><span class="mf">1e-05</span><span class="p">,</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">weight_decay</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">entropy_coef</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">log_std_min</span><span class="o">=-</span><span class="mf">10.0</span><span class="p">,</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">log_std_max</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">simnorm_dim</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">simnorm_dim</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">num_bins</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">num_bins</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">vmax</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">vmax</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">dropout</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">dropout</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">horizon</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">horizon</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">rho</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">rho</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">consistency_coef</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">consistency_coef</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">reward_coef</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">reward_coef</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">value_coef</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">value_coef</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">learning_rate</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">learning_rate</span><span class="p">,</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">enc_lr_scale</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">enc_lr_scale</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">grad_clip_norm</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">grad_clip_norm</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">pi_eps</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">pi_eps</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">weight_decay</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">weight_decay</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">tau</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">tau</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">entropy_coef</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">entropy_coef</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">log_std_min</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">log_std_min</span><span class="p">,</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">log_std_max</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">log_std_max</span><span class="p">,</span>
 <a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">1024</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">discount_denom</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">discount_min</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">discount_max</span><span class="o">=</span><span class="mf">0.995</span><span class="p">,</span>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">iterations</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">num_samples</span><span class="o">=</span><span class="mi">512</span><span class="p">,</span>
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">num_elites</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span>
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">num_pi_trajs</span><span class="o">=</span><span class="mi">24</span><span class="p">,</span>
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">min_std</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span>
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">max_std</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">temperature</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">discount_denom</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">discount_denom</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">discount_min</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">discount_min</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">discount_max</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">discount_max</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">iterations</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">iterations</span><span class="p">,</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">num_samples</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">num_samples</span><span class="p">,</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">num_elites</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">num_elites</span><span class="p">,</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">num_pi_trajs</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">num_pi_trajs</span><span class="p">,</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">min_std</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">min_std</span><span class="p">,</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">max_std</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">max_std</span><span class="p">,</span>
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">temperature</span><span class="o">=</span><span class="n">TDMPC2</span><span class="o">.</span><span class="n">temperature</span><span class="p">,</span>
 <a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">episode_length</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span>
 <a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">action_repeat</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
 <a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(),</span>

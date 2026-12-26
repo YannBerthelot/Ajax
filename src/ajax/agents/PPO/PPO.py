@@ -49,6 +49,7 @@ from ajax.agents.minibatch import (
 from ajax.agents.policy_gradient import (
     AuxiliaryLogs,
     PolicyAuxiliaries,
+    initial_fields,
     normalise_advantages,
 )
 from ajax.agents.PPO.presets import PRESETS as PRESETS  # read by PPO.preset
@@ -74,7 +75,6 @@ from ajax.agents.update_steps import (
     derive_extensions_key,
 )
 from ajax.buffers.utils import as_read
-from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.memory import MemoryConfig
@@ -158,26 +158,7 @@ class PPO(PPOWiring):
     def init(self, key: jax.Array, context: TrainContext) -> PPOState:
         """The initial actor, critic and collector (holding a stateful
         expert's initial state)."""
-        training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
-        env_args = context.env_args
-        continuous = check_if_environment_has_continuous_actions(
-            env_args.env, env_params=env_args.env_params
-        )
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=continuous,
-            action_value=False,
-            squash=context.network_args.squash,
-            num_critics=1,
-        )
-        return PPOState(
-            rng=training_key,
-            eval_rng=evaluation_key,
-            actor_state=actor_state,
-            critic_state=critic_state,
-            collector_state=context.make_collector(collector_key),
-            n_updates=0,
-        )
+        return PPOState(**initial_fields(key, context))
 
     def update(
         self,

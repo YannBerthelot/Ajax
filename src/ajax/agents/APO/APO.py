@@ -56,6 +56,7 @@ from ajax.agents.policy_gradient import (
     PolicyAuxiliaries,
     extensions_actor_term,
     extensions_critic_term,
+    initial_fields,
 )
 from ajax.agents.PPO.PPO import clipped_surrogate
 from ajax.agents.recurrent import policy_and_values_on_minibatch
@@ -65,7 +66,6 @@ from ajax.agents.update_steps import (
     compute_gradients,
     derive_extensions_key,
 )
-from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.networks import predict_value
@@ -141,28 +141,7 @@ class APO(APOWiring):
     def init(self, key: jax.Array, context: TrainContext) -> APOState:
         """PPO's initial actor, critic and collector, on PPO's key layout,
         and the reward rate and the value bias at 0."""
-        training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
-        env_args = context.env_args
-        continuous = check_if_environment_has_continuous_actions(
-            env_args.env, env_params=env_args.env_params
-        )
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=continuous,
-            action_value=False,
-            squash=context.network_args.squash,
-            num_critics=1,
-        )
-        return APOState(
-            rng=training_key,
-            eval_rng=evaluation_key,
-            actor_state=actor_state,
-            critic_state=critic_state,
-            collector_state=context.make_collector(collector_key),
-            n_updates=0,
-            average_reward=0.0,
-            b=0.0,
-        )
+        return APOState(**initial_fields(key, context), average_reward=0.0, b=0.0)
 
     def update(
         self,

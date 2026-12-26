@@ -1,6 +1,7 @@
 """What the policy-gradient agents (PPO, its average-reward descendant APO,
 and REINFORCE) share beside their equations: the update's logs, the
-policy metrics of the two clipped-surrogate agents, the extensions' loss
+policy metrics of the two clipped-surrogate agents, the initial state of
+those two, the extensions' loss
 terms in the shape their losses add them, and PPO's and REINFORCE's
 normalisation of the advantages. APO normalises its own way, its
 reference's (APO.update).
@@ -18,6 +19,8 @@ import jax.numpy as jnp
 from flax import struct
 from flax.core import FrozenDict
 
+from ajax.agents.families import TrainContext
+from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import ExtensionStack
 from ajax.state import LoadedTrainState
 
@@ -39,6 +42,43 @@ class PolicyAuxiliaries:
     grad_norm: jax.Array | float = jnp.nan
 
 
+@struct.dataclass
+class AuxiliaryLogs:
+    """One update's logs: the policy's and the critic's metrics, each in the
+    agent's own class, and the extensions' training metrics."""
+
+    policy: Any
+    value: Any
+    extensions: dict
+
+
+def initial_fields(key: jax.Array, context: TrainContext) -> dict[str, Any]:
+    """The fields PPO's and APO's states start from, drawn from key as PPO
+    splits it: the actor and the critic, the collector (holding a stateful
+    expert's initial state), the updates' and the evaluations' keys, and no
+    update yet."""
+    training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
+    env_args = context.env_args
+    continuous = check_if_environment_has_continuous_actions(
+        env_args.env, env_params=env_args.env_params
+    )
+    actor_state, critic_state = context.make_actor_critic(
+        init_key,
+        continuous=continuous,
+        action_value=False,
+        squash=context.network_args.squash,
+        num_critics=1,
+    )
+    return {
+        "rng": training_key,
+        "eval_rng": evaluation_key,
+        "actor_state": actor_state,
+        "critic_state": critic_state,
+        "collector_state": context.make_collector(collector_key),
+        "n_updates": 0,
+    }
+
+
 def normalise_advantages(
     advantages: jax.Array, weights: Optional[jax.Array] = None
 ) -> jax.Array:
@@ -52,16 +92,6 @@ def normalise_advantages(
     mean = (weights * advantages).sum() / count
     std = jnp.sqrt((weights * (advantages - mean) ** 2).sum() / count)
     return (advantages - mean) / (std + 1e-8)
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    """One update's logs: the policy's and the critic's metrics, each in the
-    agent's own class, and the extensions' training metrics."""
-
-    policy: Any
-    value: Any
-    extensions: dict
 
 
 def extensions_critic_term(

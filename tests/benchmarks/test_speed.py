@@ -1,5 +1,5 @@
 """``benchmarks/speed/speed_figure.py``, which writes the speed comparison's
-tables and the README's sentence from its records.
+tables from its records.
 
 Contract (benchmarks/speed/README.md): at each seed count a library shows
 its fastest way to train that many seeds, from the latest record of each
@@ -30,9 +30,9 @@ def write(path, records):
     path.write_text("".join(json.dumps(r) + "\n" for r in records))
 
 
-def test_docs_and_readme_match_the_records():
+def test_docs_match_the_records():
     """Catches records added or changed without rerunning speed_figure.py,
-    and hand edits to the generated tables or sentence."""
+    and hand edits to the generated tables."""
     speeds = speed_figure.read()
     page = speed_figure.PAGE.read_text()
     block = speed_figure.replace_block(
@@ -44,9 +44,6 @@ def test_docs_and_readme_match_the_records():
     block = speed_figure.replace_block(block, "speed-startup", startup)
     settings = speed_figure.settings_block()
     assert speed_figure.replace_block(block, "speed-settings", settings) == page
-    readme = speed_figure.README.read_text()
-    sentence = speed_figure.sentence(speeds)
-    assert speed_figure.replace_block(readme, "speed-by-family", sentence) == readme
 
 
 def test_seeds_one_after_another_when_faster_than_processes_at_once(tmp_path):

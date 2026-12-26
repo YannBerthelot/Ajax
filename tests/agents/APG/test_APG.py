@@ -485,6 +485,30 @@ def test_curriculum_chains_stages(env_and_class):
     assert results[-1][1].loss.shape == (1, 3)
 
 
+def test_a_curriculum_keeping_its_optimizer_runs_one_schedule_over_all_stages(
+    env_and_class,
+):
+    """Catches train_curriculum(reset_optimizer=False) spanning the
+    warmup-cosine schedule over the first stage only, so later stages train
+    at its final rate: kept across stages, the optimiser runs the schedule
+    of the whole curriculum, so two stages of 2 updates end where one run
+    of 4 updates does (a run split with its optimiser kept equals the run
+    left whole, docs/guide/checkpoints.md)."""
+    env, sc = env_and_class
+    agent = make_agent(env, sc, lr_schedule="warmup_cosine", warmup_steps=1)
+    step = N_ENVS * HORIZON
+    stages = [CurriculumStage(agent, 2 * step), CurriculumStage(agent, 2 * step)]
+    staged = train_curriculum(stages, seed=0, reset_optimizer=False)[-1][0]
+    whole, _ = agent.train(seed=0, n_timesteps=4 * step, logging_config=None)
+    leaves = zip(
+        jax.tree.leaves(staged.actor_state.params),
+        jax.tree.leaves(whole.actor_state.params),
+        strict=True,
+    )
+    for got, expected in leaves:
+        np.testing.assert_array_equal(got, expected)
+
+
 def test_curriculum_defaults_stay_as_published():
     """Pins the published defaults (seed 42, 10 test episodes); changing one
     changes every curriculum run that leaves it out, a breaking change."""
@@ -514,6 +538,15 @@ def test_curriculum_rejects_incompatible_stages(env_and_class):
                     make_agent(env, sc, pid=PIDHeadConfig(kp_init=2.0)), 64
                 ),
             ]
+        )
+
+    # A kept optimiser counts n_envs x horizon steps per update, so its
+    # schedule needs one horizon; restarted per stage, it does not.
+    shorter = make_agent(env, sc, horizon=HORIZON // 2)
+    with pytest.raises(ValueError, match="horizon"):
+        train_curriculum(
+            [CurriculumStage(a, 64), CurriculumStage(shorter, 64)],
+            reset_optimizer=False,
         )
     with pytest.raises(ValueError, match="at least one"):
         train_curriculum([])

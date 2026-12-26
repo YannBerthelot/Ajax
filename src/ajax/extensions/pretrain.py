@@ -38,6 +38,7 @@ from ajax.agents.loop import (
     seed_replay,
     with_actor_metrics_slot,
 )
+from ajax.agents.update_steps import reaches_multiple
 from ajax.buffers.dataset import TransitionDataset
 from ajax.buffers.utils import get_batch_from_buffer, row_schema
 from ajax.controller import policy_action_dim, reads_agent_expert
@@ -940,9 +941,12 @@ class PhiRefresh(Extension):
     Requires MCPretrain (which creates the refreshable phi-star;
     refused without it).
 
-    buffer, gamma and reward_scale come from the agent through
+    buffer, gamma, reward_scale and n_envs come from the agent through
     bind_to_agent (only SAC binds them); unbound, post_update
-    raises ValueError.
+    raises ValueError. A refresh runs on the update that takes the
+    collector past a multiple of interval, whether or not n_envs divides
+    interval; the check runs on update ticks only, so a train_frequency
+    above 1 can still skip one.
     """
 
     expert_policy: Callable
@@ -951,12 +955,15 @@ class PhiRefresh(Extension):
     buffer: Any = None
     gamma: Optional[float] = None
     reward_scale: Optional[float] = None
+    n_envs: Optional[int] = None
     reads_stored_expert: bool = False  # bound: the agent's expert
     name: str = "phi_refresh"
     requires: ClassVar[frozenset[str]] = frozenset(
         {"discounted", "one_step_target", "phi_star", "q_critic", "replay"}
     )
-    context: ClassVar[frozenset[str]] = frozenset({"buffer", "gamma", "reward_scale"})
+    context: ClassVar[frozenset[str]] = frozenset(
+        {"buffer", "env_args", "gamma", "reward_scale"}
+    )
     expert_fields: ClassVar[frozenset[str]] = frozenset({"expert_policy"})
     buffer_fields: ClassVar[frozenset[str]] = frozenset({"raw_next_obs"})
     reads_agent_expert_actions: ClassVar[bool] = True
@@ -968,11 +975,12 @@ class PhiRefresh(Extension):
         return True
 
     def bind_to_agent(self, **agent_context: Any) -> "PhiRefresh":
-        """Copy the agent's buffer, gamma and reward_scale, and
+        """Copy the agent's buffer, gamma, reward_scale and n_envs, and
         whether its expert is the agent's (reads_stored_expert_actions)."""
         buffer = agent_context.get("buffer", None)
         gamma = agent_context.get("gamma", None)
         reward_scale = agent_context.get("reward_scale", None)
+        env_args = agent_context.get("env_args", None)
         if self.buffer is not None or buffer is None:
             return self
         return dataclasses.replace(
@@ -980,6 +988,7 @@ class PhiRefresh(Extension):
             buffer=buffer,
             gamma=gamma,
             reward_scale=reward_scale,
+            n_envs=None if env_args is None else env_args.n_envs,
             reads_stored_expert=reads_stored_expert_actions(self, agent_context),
         )
 
@@ -990,16 +999,20 @@ class PhiRefresh(Extension):
         context: ExtensionContext,
     ) -> tuple[Any, Any]:
         del context
-        if self.buffer is None or self.gamma is None or self.reward_scale is None:
+        gamma, reward_scale, n_envs = self.gamma, self.reward_scale, self.n_envs
+        if (
+            self.buffer is None
+            or gamma is None
+            or reward_scale is None
+            or n_envs is None
+        ):
             raise ValueError(
-                "PhiRefresh needs the agent's buffer, gamma and reward_scale to"
-                " refresh phi*; the agent did not bind them (only SAC supports"
-                " PhiRefresh)."
+                "PhiRefresh needs the agent's buffer, gamma, reward_scale and"
+                " n_envs to refresh phi*; the agent did not bind them (only SAC"
+                " supports PhiRefresh)."
             )
         interval = self.interval
         steps = self.steps
-        gamma = self.gamma
-        reward_scale = self.reward_scale
         buffer = self.buffer
 
         def _do_refresh(s: Any) -> Any:
@@ -1013,7 +1026,11 @@ class PhiRefresh(Extension):
             )
 
         new_state = jax.lax.cond(
-            agent_state.collector_state.timestep % interval == 0,
+            # The timestep moves n_envs at a time, so a multiple of interval
+            # is crossed, not always hit (JSRLCurriculum's rule).
+            reaches_multiple(
+                interval, agent_state.collector_state.timestep - n_envs, n_envs
+            ),
             _do_refresh,
             lambda s: s,
             operand=agent_state,

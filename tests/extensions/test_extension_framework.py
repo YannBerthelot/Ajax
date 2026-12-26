@@ -211,6 +211,31 @@ def test_state_folds_thread_the_agent_state_in_list_order():
     assert (updated.value, updated.ext_state) == (12, (1, 6))
 
 
+def test_post_update_keeps_the_moves_an_agent_update_makes_to_other_states():
+    """Bug caught: apply_post_update wrote back the extension states it read
+    before the loop, dropping the move an agent update inside a post_update
+    makes to another extension's state (one learning from the agent's
+    targets). Contract (writing-an-extension.md, as apply_pretrain does):
+    each post_update sees, and keeps, the states the earlier ones left."""
+
+    @dataclass(frozen=True)
+    class RunsAnUpdate(Extension):
+        def post_update(self, agent_state, ext_state, context):
+            # Stands for the agent's own update, which steps the other state.
+            moved = (ext_state, agent_state.ext_state[1] + 100)
+            return agent_state.replace(ext_state=moved), ext_state
+
+    @dataclass(frozen=True)
+    class Increments(Extension):
+        def post_update(self, agent_state, ext_state, context):
+            return agent_state, ext_state + 1
+
+    stack = ExtensionStack([RunsAnUpdate(), Increments()])
+    agent = _FakeAgentState(ext_state=(0, 5))
+    updated = stack.apply_post_update(agent, 0, jax.random.PRNGKey(0), 100)
+    assert updated.ext_state == (0, 106)
+
+
 def test_the_action_stage_takes_the_last_proposal():
     """The action stage folds the action phase in stack order: each
     proposal that is not None replaces the step's action, so the last wins;

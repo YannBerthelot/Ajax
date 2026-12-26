@@ -28,6 +28,7 @@ import jax.numpy as jnp
 from flax import struct
 
 from ajax.agents.cloning import zero_output_head
+from ajax.agents.update_steps import reaches_multiple
 from ajax.controller import call_expert, make_run_controller
 from ajax.environments.interaction import env_keys, reset, step
 from ajax.environments.utils import (
@@ -876,7 +877,7 @@ class JSRLCurriculum(Extension):
     def evaluation_due(self, step: Any, n_envs: int) -> Any:
         """Whether an update at step evaluates: the first of each eval_every
         steps, steps moving n_envs at a time."""
-        return step % self.eval_every < n_envs
+        return reaches_multiple(self.eval_every, step - n_envs, n_envs)
 
     def evaluation_steps(self, env_args: Any) -> int:
         """The env steps of one evaluation (combined_policy_return): each

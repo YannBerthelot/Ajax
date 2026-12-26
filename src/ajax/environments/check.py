@@ -15,6 +15,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from ajax.environments.utils import check_env_is_brax
+from ajax.random_keys import split_by_index
 from ajax.user_warnings import warn_user
 
 # Longer time limits are not rolled out: the end-of-episode checks are skipped.
@@ -117,7 +118,7 @@ def _check(env: Any, params: Any, errors: list[str]) -> None:
     if _layout(next_state) != _layout(state):
         errors.append(_LAYOUT_CHANGES)
         return
-    keys = jax.random.split(key, 2)
+    keys = split_by_index(key, 2)
     try:
         _, batch_state = jax.vmap(env.reset, in_axes=(0, None))(keys, params)
         jax.vmap(env.step, in_axes=(0, 0, 0, None))(
@@ -144,7 +145,7 @@ def _check_episode_end(
         )
         return state, (terminated, truncated)
 
-    keys = jax.random.split(jax.random.PRNGKey(1), 2 * int(limit) + 1)
+    keys = split_by_index(jax.random.PRNGKey(1), 2 * int(limit) + 1)
     _, (terminated, truncated) = jax.jit(lambda s: jax.lax.scan(one_step, s, keys))(
         state
     )

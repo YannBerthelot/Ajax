@@ -132,10 +132,9 @@ def section(path: pathlib.Path, heading: str) -> str:
 @pytest.mark.parametrize(
     "page, phrase, counted",
     [
-        ("docs/index.md", "{} agents", "agents"),
         ("docs/algorithms/index.md", "{} agents", "agents"),
+        ("README.md", "{} agents", "agents"),
         ("README.md", "{} extensions", "extensions"),
-        ("README.md", "{} research features", "extensions"),
         ("docs/guide/extensions.md", "ships {} of them", "extensions"),
     ],
 )

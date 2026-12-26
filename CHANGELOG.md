@@ -6,6 +6,11 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **evaluate's outputs have names.** `ajax.evaluate.evaluate` returns an
+  `EvaluationResult` (mean_return, entropy, average_reward, value_bias,
+  episode_length, expert_return), or with a controller's choosers a
+  `ControlledEvaluationResult` that adds expert_share. Both are named
+  tuples, so unpacking by position works as before.
 - **Policies that run without Ajax**: `ajax.export.export_policy` saves a
   trained policy, its parameters included, as a `jax.export` program that
   any process with JAX can load and call on a batch of observations. It

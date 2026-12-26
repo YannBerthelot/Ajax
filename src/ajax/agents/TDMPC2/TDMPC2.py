@@ -48,6 +48,7 @@ from ajax.agents.TDMPC2.buffer import (
 )
 from ajax.agents.TDMPC2.planner import plan_for_envs
 from ajax.agents.TDMPC2.presets import PRESETS as PRESETS  # read by TDMPC2.preset
+from ajax.agents.TDMPC2.state import TDMPC2Config
 from ajax.agents.TDMPC2.wiring import (
     EpisodicSchedule,
     FixedLengthSchedule,
@@ -133,46 +134,48 @@ class TDMPC2(TDMPC2Wiring):
         termination_coef: The termination head's loss weight (episodic).
     """
 
+    # The model's, the update's and the planner's defaults are written once,
+    # in TDMPC2Config; the multi-task agent takes TDMPC2's.
     model_size: int = 5
     enc_dim: Optional[int] = None
     mlp_dim: Optional[int] = None
     latent_dim: Optional[int] = None
     num_enc_layers: Optional[int] = None
     num_q: Optional[int] = None
-    simnorm_dim: int = 8
-    num_bins: int = 101
-    vmax: float = 10.0
-    dropout: float = 0.01
-    horizon: int = 3
-    rho: float = 0.5
-    consistency_coef: float = 20.0
-    reward_coef: float = 0.1
-    value_coef: float = 0.1
+    simnorm_dim: int = TDMPC2Config.simnorm_dim
+    num_bins: int = TDMPC2Config.num_bins
+    vmax: float = TDMPC2Config.vmax
+    dropout: float = TDMPC2Config.dropout
+    horizon: int = TDMPC2Config.horizon
+    rho: float = TDMPC2Config.rho
+    consistency_coef: float = TDMPC2Config.consistency_coef
+    reward_coef: float = TDMPC2Config.reward_coef
+    value_coef: float = TDMPC2Config.value_coef
     learning_rate: FloatOrCallable = 3e-4
     enc_lr_scale: float = 0.3
-    grad_clip_norm: float = 20.0
+    grad_clip_norm: float = TDMPC2Config.grad_clip_norm
     pi_eps: float = 1e-5
-    tau: float = 0.01
-    entropy_coef: float = 1e-4
-    log_std_min: float = -10.0
-    log_std_max: float = 2.0
-    batch_size: int = 256
-    buffer_size: int = 1_000_000
+    tau: float = TDMPC2Config.tau
+    entropy_coef: float = TDMPC2Config.entropy_coef
+    log_std_min: float = TDMPC2Config.log_std_min
+    log_std_max: float = TDMPC2Config.log_std_max
+    batch_size: int = TDMPC2Config.batch_size
+    buffer_size: int = TDMPC2Config.buffer_size
     seed_steps: Optional[int] = None
     updates_per_step: float = 1.0
     gamma: Optional[float] = None
     discount_denom: float = 5
     discount_min: float = 0.95
     discount_max: float = 0.995
-    iterations: int = 6
-    num_samples: int = 512
-    num_elites: int = 64
-    num_pi_trajs: int = 24
-    min_std: float = 0.05
-    max_std: float = 2.0
-    temperature: float = 0.5
-    episodic: bool = False
-    termination_coef: float = 1.0
+    iterations: int = TDMPC2Config.iterations
+    num_samples: int = TDMPC2Config.num_samples
+    num_elites: int = TDMPC2Config.num_elites
+    num_pi_trajs: int = TDMPC2Config.num_pi_trajs
+    min_std: float = TDMPC2Config.min_std
+    max_std: float = TDMPC2Config.max_std
+    temperature: float = TDMPC2Config.temperature
+    episodic: bool = TDMPC2Config.episodic
+    termination_coef: float = TDMPC2Config.termination_coef
 
     def init(self, key: jax.Array, context: TrainContext) -> TDMPC2State:
         """Fresh networks and optimizers (core.create_update_state), a zero

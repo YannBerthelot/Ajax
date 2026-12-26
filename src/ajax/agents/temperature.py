@@ -13,12 +13,13 @@ import jax.numpy as jnp
 import optax
 from flax import struct
 from flax.core import FrozenDict
+from flax.serialization import to_state_dict
 from flax.training.train_state import TrainState
 
 from ajax.agents import update_steps
 from ajax.agents.update_steps import compute_gradients
 from ajax.networks.utils import learning_rate_scale
-from ajax.state import BaseAgentState
+from ajax.state import AlphaConfig, BaseAgentState
 from ajax.user_warnings import renamed_names
 
 
@@ -70,6 +71,12 @@ def create_alpha_train_state(
         params=params,
         tx=tx,
     )
+
+
+def create_temperature_state(alpha_args: AlphaConfig) -> TrainState:
+    """The temperature's state at the agent's learning rate and initial
+    value (its alpha_args)."""
+    return create_alpha_train_state(**to_state_dict(alpha_args))
 
 
 def get_alpha(agent_state: SoftActorCriticState) -> jax.Array:

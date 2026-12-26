@@ -30,6 +30,7 @@ from ajax.agents.families import (
     refuse_counts_below,
 )
 from ajax.agents.recurrent import ni_initialisation
+from ajax.agents.soft_actor_critic import make_soft_networks
 from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
 from ajax.buffers.utils import BEHAVIOUR_FIELDS, get_buffer
 from ajax.networks.ensembles import ENSEMBLE_TARGETS
@@ -141,13 +142,7 @@ class SACWiring(
     # -- How the options reach the networks and optimisers -------------------
     def build_networks(self: Any, key: jax.Array, context: Any) -> tuple:
         """A squashed Gaussian actor and num_critics Q critics, from key."""
-        return context.make_actor_critic(
-            key,
-            continuous=True,
-            action_value=True,
-            squash=True,
-            num_critics=self.num_critics,
-        )
+        return make_soft_networks(context, key, self.num_critics)
 
     def with_critic_prior(
         self: Any, critic_state: LoadedTrainState, key: jax.Array, context: Any

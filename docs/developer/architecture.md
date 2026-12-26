@@ -36,6 +36,7 @@ src/ajax/
 │   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
 │   ├── minibatch.py     the on-policy minibatch schemes (MinibatchScheme), minibatches and epochs
 │   ├── returns.py       discounted returns and advantages over an on-policy rollout
+│   ├── policy_gradient.py   what PPO, APO and REINFORCE share: their logs, the clipped-surrogate metrics
 │   ├── critics.py       the Q-critics' regression (continuous and discrete actions)
 │   ├── centering.py, reset_cost.py   reward centering and the reset cost, for continuing tasks
 │   ├── diagnostics.py   KL, explained variance, policy std

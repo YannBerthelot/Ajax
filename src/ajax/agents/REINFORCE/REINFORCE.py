@@ -41,10 +41,10 @@ from flax.core import FrozenDict
 from ajax.agents.diagnostics import approximate_kl, explained_variance, mean_policy_std
 from ajax.agents.families import TrainContext
 from ajax.agents.minibatch import get_actions_and_log_probs
+from ajax.agents.policy_gradient import AuxiliaryLogs
 from ajax.agents.recurrent import compute_rollout_values, get_policy_on_minibatch
 from ajax.agents.REINFORCE.presets import PRESETS as PRESETS  # REINFORCE.preset
 from ajax.agents.REINFORCE.wiring import (
-    AuxiliaryLogs,
     PolicyAuxiliaries,
     REINFORCEState,
     REINFORCEWiring,

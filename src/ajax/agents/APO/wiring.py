@@ -229,20 +229,6 @@ class APOState(BaseAgentState):
     )
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_probs: jax.Array
-    old_log_probs: jax.Array
-    clip_fraction: jax.Array
-    entropy: jax.Array
-    approx_kl: jax.Array
-    policy_std: jax.Array
-    # The loss builds these metrics before the gradient exists; the step
-    # fills it in after.
-    grad_norm: jax.Array | float = jnp.nan
-
-
 @struct.dataclass(kw_only=True)
 class ValueAuxiliaries:
     """The critic's metrics, the value bias b the loss used and the
@@ -255,10 +241,3 @@ class ValueAuxiliaries:
     grad_norm: jax.Array | float = jnp.nan  # filled in after the step, as the policy's
     value_bias: jax.Array
     average_reward: jax.Array | float = jnp.nan
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics

@@ -46,11 +46,10 @@ from ajax.agents.minibatch import (
     rollout_steps_and_envs,
     train_on_minibatches_for_epochs,
 )
+from ajax.agents.policy_gradient import AuxiliaryLogs, PolicyAuxiliaries
 from ajax.agents.PPO.presets import PRESETS as PRESETS  # read by PPO.preset
 from ajax.agents.PPO.wiring import (
     PPO_HIDDEN_INIT,
-    AuxiliaryLogs,
-    PolicyAuxiliaries,
     PPOState,
     PPOWiring,
     ValueAuxiliaries,

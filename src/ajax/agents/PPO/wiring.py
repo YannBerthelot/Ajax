@@ -297,20 +297,6 @@ class PPOState(BaseAgentState):
 
 
 @struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_probs: jax.Array
-    old_log_probs: jax.Array
-    clip_fraction: jax.Array
-    entropy: jax.Array
-    approx_kl: jax.Array
-    policy_std: jax.Array
-    # The loss builds these metrics before the gradient exists; the update
-    # fills it in after the step.
-    grad_norm: jax.Array | float = jnp.nan
-
-
-@struct.dataclass
 class ValueAuxiliaries:
     critic_loss: jax.Array
     predictions: jax.Array
@@ -319,10 +305,3 @@ class ValueAuxiliaries:
     residual_mean: jax.Array  # V - target, signed, before any clip
     residual_var: jax.Array
     grad_norm: jax.Array | float = jnp.nan  # filled in after the step, as the policy's
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics

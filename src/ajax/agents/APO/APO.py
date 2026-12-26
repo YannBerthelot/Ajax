@@ -36,8 +36,6 @@ from ajax.agents.APO.wiring import (
     TORCH_CLIP_EPS,
     APOState,
     APOWiring,
-    AuxiliaryLogs,
-    PolicyAuxiliaries,
     ValueAuxiliaries,
     adjust_value_targets_by_extensions,
     extensions_actor_term,
@@ -55,6 +53,7 @@ from ajax.agents.minibatch import (
     resolve_num_minibatches,
     train_on_minibatches_for_epochs,
 )
+from ajax.agents.policy_gradient import AuxiliaryLogs, PolicyAuxiliaries
 from ajax.agents.PPO.PPO import clipped_surrogate
 from ajax.agents.recurrent import policy_and_values_on_minibatch
 from ajax.agents.returns import compute_gae

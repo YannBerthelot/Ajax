@@ -726,6 +726,16 @@ def policy_pipeline(
     )
 
 
+def default_pipeline(
+    action_pipeline: Optional[Callable], recurrent: bool, n_envs: int, **keywords: Any
+) -> Callable:
+    """action_pipeline, or the policy's (policy_pipeline) where an agent
+    brings none; keywords (a transform, warm-up choosers) go to the policy's."""
+    if action_pipeline is not None:
+        return action_pipeline
+    return partial(policy_pipeline, recurrent=recurrent, n_envs=n_envs, **keywords)
+
+
 class BehaviourDraws(NamedTuple):
     """The draws a step's stored action may be, per env: the actor's, with
     its tanh-squashed Gaussian's loc and log-scale and its log-prob summed
@@ -1038,9 +1048,7 @@ def with_action_noise_keys(
     extension has the phase, decided before tracing."""
     if not any("action_noise_key" in e.implemented_phases() for e in extensions):
         return action_pipeline
-    inner = action_pipeline or partial(
-        policy_pipeline, recurrent=recurrent, n_envs=n_envs
-    )
+    inner = default_pipeline(action_pipeline, recurrent, n_envs)
 
     def keyed(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key):
         action_key = extensions.apply_action_noise_key(
@@ -1081,15 +1089,13 @@ def expert_collect_kwargs(
     Without an expert, action_pipeline alone, in the action stage where an
     extension acts there with an expert of its own (IBRL)."""
     if expert_policy is None:
-        inner = action_pipeline or partial(
-            policy_pipeline, recurrent=recurrent, n_envs=n_envs
-        )
+        inner = default_pipeline(action_pipeline, recurrent, n_envs)
         staged = apply_action_extensions(inner, extensions, n_envs, total_timesteps)
         return {"action_pipeline": action_pipeline if staged is inner else staged}
-    inner = action_pipeline or partial(
-        policy_pipeline,
-        recurrent=recurrent,
-        n_envs=n_envs,
+    inner = default_pipeline(
+        action_pipeline,
+        recurrent,
+        n_envs,
         transform=transform,
         after_choice=acts_on_the_choice(transform),
         warmups=warmups,
@@ -1350,9 +1356,7 @@ def collect_experience(
 
     # The agent's own pipeline (SAC's expert, EDGE, the value box, ...) or
     # the policy's.
-    pipeline = action_pipeline or partial(
-        policy_pipeline, recurrent=recurrent, n_envs=env_args.n_envs
-    )
+    pipeline = default_pipeline(action_pipeline, recurrent, env_args.n_envs)
     acting = acting_state(agent_state)
     result = pipeline(agent_state, acting, raw_obs, rng, uniform, mix_key, action_key)
     env_action = result.env_action

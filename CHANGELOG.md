@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Environment code in smaller modules.** `ajax.environments.interaction`
+  is split into `env_io` (reset, step and what a step reports), `acting`
+  (policies and action pipelines) and `expert_acting` (the expert's state
+  and actions); the collector stays in `interaction`, which still exports
+  every name it did. TD-MPC2's and TDMPC2MultiTask's defaults come from
+  `TDMPC2Config`. Training is unchanged to the bit.
 - **TD-JEPA's readers**: `infer_task`, `task_actions` and
   `successor_features`, as FB's, with a "Reading a trained model" section on
   its page.

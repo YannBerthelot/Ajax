@@ -27,6 +27,7 @@ import pytest
 from ajax import TDMPC2, TDMPC2MultiTask
 from ajax.agents import loop
 from ajax.agents.TDMPC2 import core
+from ajax.agents.TDMPC2.networks import MODEL_SIZE
 from ajax.agents.TDMPC2.planner import plan_for_envs
 from ajax.agents.TDMPC2.state import TDMPC2Config
 from ajax.agents.TDMPC2.TDMPC2 import (
@@ -238,6 +239,31 @@ def test_the_config_is_built_from_the_constructor_arguments():
             agent,
             fields.difference(unused, parameters),
         )
+
+
+def _defaults(agent: type) -> dict:
+    return {name: p.default for name, p in inspect.signature(agent).parameters.items()}
+
+
+def test_the_agents_and_the_config_share_their_defaults():
+    """The bug: a default changed in one of TDMPC2, TDMPC2MultiTask and
+    TDMPC2Config and not in the others, so the same arguments train
+    different models. The spec: TDMPC2Config holds the 5M single-task
+    model's defaults; the multi-task agent's other arguments are TDMPC2's of
+    the same name (its docstring), but for batch_size, the multi-task
+    paper's 1024; the agents leave the widths to model_size (None)."""
+    config = {f.name: f.default for f in dataclasses.fields(TDMPC2Config)}
+    single, multi = _defaults(TDMPC2), _defaults(TDMPC2MultiTask)
+    widths = set(MODEL_SIZE[5])
+    shared = set(config) - widths - {"compute_dtype"}
+    assert {k: single[k] for k in shared} == {k: config[k] for k in shared}
+    in_multi = shared.intersection(multi) - {"batch_size"}
+    assert {k: multi[k] for k in in_multi} == {k: config[k] for k in in_multi}
+    agent_only = set(single).intersection(multi) - set(config)
+    assert {k: multi[k] for k in agent_only} == {k: single[k] for k in agent_only}
+    assert {single[k] for k in widths} == {multi[k] for k in widths} == {None}
+    assert TDMPC2Config.from_model_size(5) == TDMPC2Config()
+    assert multi["batch_size"] == 1024
 
 
 def test_every_hyperparameter_reaches_the_config():

@@ -13,10 +13,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, ClassVar
 
-import jax
 from flax import struct
 
-from ajax.agents.critics import CoreCriticAux
 from ajax.agents.families import (
     KEPT_IN_OPTIMISERS,
     EntropyTemperature,
@@ -28,8 +26,12 @@ from ajax.agents.families import (
     RewardNormalization,
     refuse_counts_below,
 )
-from ajax.agents.soft_actor_critic import SOFT_ACTOR_CRITIC_CAPABILITIES
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MinimumPolicyAuxiliaries,
+    SoftActorCriticLogs,
+)
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.buffers.utils import BEHAVIOUR_FIELDS
 
 #: The authors' layers are flax's defaults: lecun-normal kernels, zero biases.
@@ -115,16 +117,7 @@ class CrossQState(SoftActorCriticState):
     """CrossQ's state: a soft actor-critic's, its critics without targets."""
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
+PolicyAuxiliaries = MinimumPolicyAuxiliaries
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: CoreCriticAux
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

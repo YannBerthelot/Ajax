@@ -22,10 +22,12 @@ from ajax.agents.families import (
 )
 from ajax.agents.soft_actor_critic import (
     SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MeanPolicyAuxiliaries,
+    SoftActorCriticLogs,
     SoftActorCriticWiring,
     every_layer_from,
 )
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.networks.utils import TORCH_LINEAR
 
 
@@ -87,11 +89,7 @@ class TQCState(SoftActorCriticState):
     """TQC's state: a soft actor-critic's, nothing more."""
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_mean: jax.Array
+PolicyAuxiliaries = MeanPolicyAuxiliaries
 
 
 @struct.dataclass
@@ -104,9 +102,4 @@ class ValueAuxiliaries:
     target_spread: jax.Array
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

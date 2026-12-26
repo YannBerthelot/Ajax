@@ -20,10 +20,12 @@ from ajax.agents.families import (
 from ajax.agents.reset_cost import ORTHOGONAL_THIRD, ResetCostState
 from ajax.agents.soft_actor_critic import (
     SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MinimumPolicyAuxiliaries,
+    SoftActorCriticLogs,
     SoftActorCriticWiring,
     every_layer_from,
 )
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.agents.temperature import SoftActorCriticState
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -67,11 +69,7 @@ class RVISACState(SoftActorCriticState):
     reset_cost: Optional[ResetCostState]
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
+PolicyAuxiliaries = MinimumPolicyAuxiliaries
 
 
 @struct.dataclass
@@ -89,9 +87,4 @@ class ValueAuxiliaries:
     reset_critic_loss: jax.Array
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

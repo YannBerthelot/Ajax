@@ -1,7 +1,8 @@
 """What the soft actor-critics (SAC and its descendants: ASAC, AVG, CrossQ,
 REDQ, RVI-SAC, TQC) share beside their equations and their temperature
 (ajax.agents.temperature): the capabilities each declares, the networks
-each starts from, and the replay agents' families."""
+each starts from, the replay agents' families, and the actor's and the
+update's logs."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 import jax
+from flax import struct
 
 from ajax.agents.families import (
     EncoderSharing,
@@ -21,6 +23,7 @@ from ajax.agents.families import (
     RewardNormalization,
 )
 from ajax.agents.recurrent import ni_initialisation
+from ajax.agents.temperature import TemperatureAuxiliaries
 from ajax.buffers.utils import BEHAVIOUR_FIELDS
 
 #: What every soft actor-critic declares; each adds its own (replay, target
@@ -111,3 +114,33 @@ class SoftActorCriticWiring(
         # (softlearning's TensorFlow, the others' torch), as do the recurrent
         # agents' reference, Ni et al.'s.
         return {"eps": self.adam_eps}
+
+
+@struct.dataclass
+class MinimumPolicyAuxiliaries:
+    """The soft actor's logs, its critics read by their minimum."""
+
+    policy_loss: jax.Array
+    log_pi: jax.Array
+    q_min: jax.Array
+
+
+@struct.dataclass
+class MeanPolicyAuxiliaries:
+    """The soft actor's logs, its critics read by their mean (REDQ's and
+    TQC's actors)."""
+
+    policy_loss: jax.Array
+    log_pi: jax.Array
+    q_mean: jax.Array
+
+
+@struct.dataclass
+class SoftActorCriticLogs:
+    """One update's logs: the temperature's, the actor's, the critics' (each
+    agent's own) and the extensions' training metrics."""
+
+    temperature: TemperatureAuxiliaries
+    policy: Any
+    value: Any
+    extensions: dict

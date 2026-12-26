@@ -18,6 +18,7 @@ from flax import struct
 
 from ajax.agents.soft_actor_critic import (
     SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MinimumPolicyAuxiliaries,
     SoftActorCriticWiring,
     every_layer_from,
 )
@@ -76,11 +77,7 @@ class ASACState(SoftActorCriticState):
     theta: Union[float, jax.Array]
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
+PolicyAuxiliaries = MinimumPolicyAuxiliaries
 
 
 @struct.dataclass

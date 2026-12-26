@@ -27,8 +27,12 @@ from ajax.agents.families import (
     PolicyUpdateStart,
     refuse_counts_below,
 )
-from ajax.agents.soft_actor_critic import SOFT_ACTOR_CRITIC_CAPABILITIES
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MinimumPolicyAuxiliaries,
+    SoftActorCriticLogs,
+)
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.state import AlphaConfig
 from ajax.types import Replaceable
 
@@ -120,11 +124,7 @@ class AVGState(SoftActorCriticState):
     scaling_coef: jnp.ndarray
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
+PolicyAuxiliaries = MinimumPolicyAuxiliaries
 
 
 @struct.dataclass
@@ -136,9 +136,4 @@ class ValueAuxiliaries:
     scaling_coef: jax.Array
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

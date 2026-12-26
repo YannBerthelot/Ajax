@@ -24,11 +24,12 @@ from ajax.agents.families import (
 )
 from ajax.agents.soft_actor_critic import (
     SOFT_ACTOR_CRITIC_CAPABILITIES,
+    SoftActorCriticLogs,
     SoftActorCriticWiring,
     every_layer_from,
     make_soft_networks,
 )
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.buffers.utils import get_buffer
 from ajax.networks.ensembles import ENSEMBLE_TARGETS
 from ajax.random_keys import derive_key
@@ -214,9 +215,4 @@ class ValueAuxiliaries:
     grad_norm: jax.Array  # before clipping
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

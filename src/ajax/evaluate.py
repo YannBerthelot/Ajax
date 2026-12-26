@@ -787,11 +787,11 @@ def evaluate(
 
     Returns an EvaluationResult: the mean return, entropy, average reward
     (avg_reward_mode), value bias (value_estimate), episode length and
-    expert's return, each NaN without what it needs. The average reward follows APO's
-    reference (_reward_rate) and always uses 10 envs for 1,000 steps each,
-    whatever num_episodes is. With num_episodes=10 it reuses the evaluated
-    envs, and steps them on past the evaluation when their time limit is
-    shorter than 1,000 steps; otherwise it starts 10 new envs. The value
+    expert's return, each NaN without what it needs. The average reward
+    follows APO's reference (_reward_rate) and always uses 10 envs for 1,000
+    steps each, whatever num_episodes is. With num_episodes=10 it reuses the
+    evaluated envs, and steps them on past the evaluation when their time
+    limit is shorter than 1,000 steps; otherwise it starts 10 new envs. The value
     bias is the mean over the evaluated steps of the critic's estimate
     (ValueEstimate) minus the discounted return realised from the
     step, in the critic's units: the rewards normalised as in training

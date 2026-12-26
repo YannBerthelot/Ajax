@@ -407,6 +407,38 @@ What to know when writing one:
   agent's plain arguments; pass the environment again when loading:
   `ajax.load(path, env_id=Reach(), env_params=Params())`.
 
+### Checking one
+
+A mistake in an environment of your own often shows up as an error deep
+inside the compiled training, naming tracers rather than your code.
+`check_env` finds it first, as Stable-Baselines3's `check_env` does. Run it
+once after writing or changing the environment:
+
+```python
+from ajax.environments import check_env
+
+check_env(Reach(), Params())  # returns None: Reach is fine
+```
+
+It runs `reset` and `step` the way Ajax does: compiled with `jax.jit`, over
+a batch of copies with `jax.vmap`, and through two episodes when the
+parameters have a `max_steps_in_episode` of at most 5,000. It checks that
+
+- the observations have the observation space's shape and are finite;
+- the action space is `Discrete` or a one-dimensional `Box`;
+- `step` returns six values, a single number for the reward, `terminated`
+  and `truncated`, and `info["final_observation"]`, which Ajax bootstraps
+  time-limit truncations from;
+- the state keeps its structure, shapes and dtypes from one step to the next;
+- `truncated` becomes true at the time limit, and `step` then starts a new
+  episode.
+
+Every problem found goes into one `EnvCheckError`, each line saying what to
+change. What Ajax works around itself, such as observations of another
+dtype than the space's (Ajax casts them to float32), comes as a warning.
+Brax and Playground environments are refused: their own libraries build
+and check them.
+
 ### A task per seed
 
 `train(seed=[0, 1, 2])` trains its seeds in one program, and each

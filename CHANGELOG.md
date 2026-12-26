@@ -6,6 +6,11 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Policies that run without Ajax**: `ajax.export.export_policy` saves a
+  trained policy, its parameters included, as a `jax.export` program that
+  any process with JAX can load and call on a batch of observations. It
+  needs the new `export` extra (`pip install "ajax-rl[export]"`). Policies
+  that carry memory between steps are refused.
 - **Checking an environment you wrote**: `ajax.environments.check_env`
   lists, in one error, each way a JAX environment would fail in Ajax (spaces,
   shapes and dtypes, jit and vmap, the end of an episode and auto-reset),

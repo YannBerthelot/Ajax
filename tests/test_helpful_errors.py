@@ -677,3 +677,23 @@ def test_dqns_target_refreshing_every_zero_updates_is_refused():
     with pytest.raises(ValueError, match="target_update_interval is "):
         DQN("CartPole-v1", target_update_interval=0)
 
+
+@pytest.mark.parametrize(
+    "seed, shown", [([], r"seed=\[\]"), ([1, 1], r"seed=\[1, 1\] repeats 1")]
+)
+def test_train_refuses_no_seed_or_a_repeated_one(seed, shown):
+    """Bug caught: seed=[] built zero members and failed deep in the run's
+    setup; a repeated seed trained identical runs, inflating a comparison's
+    count of runs."""
+    with pytest.raises(ValueError, match=shown):
+        PPO("CartPole-v1").train(seed=seed, n_timesteps=64, logging_config=None)
+
+
+@pytest.mark.parametrize("values", [3e-4, "3e-4"])
+def test_a_sweep_field_given_one_value_is_refused_showing_the_list(values):
+    """Bug caught: a scalar failed inside itertools naming no field, and a
+    string swept its characters."""
+    with pytest.raises(ValueError, match=r"learning_rate.*\[1e-4, 3e-4\]"):
+        SAC("Pendulum-v1").train(
+            seed=0, n_timesteps=64, sweep={"learning_rate": values}, logging_config=None
+        )

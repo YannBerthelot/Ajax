@@ -351,8 +351,9 @@ def run_horizon(
 
 
 def checked_seeds(seed: Any) -> list[int]:
-    """train's seed as the list of its integers; anything else is
-    refused here, before a float or a string fails deep in the run's setup."""
+    """train's seed as the list of its distinct integers, at least one;
+    anything else is refused here, before a float or a string fails deep in
+    the run's setup."""
     seeds = [seed] if np.ndim(seed) == 0 else list(seed)
     for one in seeds:
         if isinstance(one, bool) or not isinstance(one, (int, np.integer)):
@@ -360,6 +361,18 @@ def checked_seeds(seed: Any) -> list[int]:
                 f"seed={seed!r}: pass an integer, or a list of integers to"
                 " train one run per seed, such as seed=0 or seed=[0, 1, 2]."
             )
+    if not seeds:
+        raise ValueError(
+            "seed=[]: pass at least one seed, such as seed=0 or seed=[0, 1, 2]."
+        )
+    repeated = sorted({int(one) for one in seeds if seeds.count(one) > 1})
+    if repeated:
+        # A repeated seed trains an identical run, which a comparison would
+        # count as an independent one.
+        raise ValueError(
+            f"seed={seed!r} repeats {', '.join(map(str, repeated))}: pass"
+            " distinct seeds, such as seed=[0, 1, 2]."
+        )
     return [int(one) for one in seeds]
 
 

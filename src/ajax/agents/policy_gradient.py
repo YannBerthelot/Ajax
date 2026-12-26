@@ -1,14 +1,8 @@
 """What the policy-gradient agents (PPO, its average-reward descendant APO,
-and REINFORCE) share beside their equations: the update's logs, the
-policy metrics of the two clipped-surrogate agents, the initial state of
-those two, the extensions' loss
-terms in the shape their losses add them, and PPO's and REINFORCE's
-normalisation of the advantages. APO normalises its own way, its
-reference's (APO.update).
-
-Each agent keeps its own critic metrics (PPO logs the residual, APO the
-value bias and the reward rate), and REINFORCE its own policy metrics: its
-loss has no ratio and no clip to log."""
+and REINFORCE) share beside their equations: the update's logs, PPO's and
+APO's policy metrics and initial state, the extensions' loss terms, and PPO's
+and REINFORCE's normalisation of the advantages. Each agent keeps its own
+critic metrics; APO normalises the advantages as its reference does."""
 
 from __future__ import annotations
 
@@ -59,12 +53,11 @@ def initial_fields(key: jax.Array, context: TrainContext) -> dict[str, Any]:
     update yet."""
     training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
     env_args = context.env_args
-    continuous = check_if_environment_has_continuous_actions(
-        env_args.env, env_params=env_args.env_params
-    )
     actor_state, critic_state = context.make_actor_critic(
         init_key,
-        continuous=continuous,
+        continuous=check_if_environment_has_continuous_actions(
+            env_args.env, env_params=env_args.env_params
+        ),
         action_value=False,
         squash=context.network_args.squash,
         num_critics=1,
@@ -126,8 +119,8 @@ def extensions_actor_term(
     extensions: ExtensionStack,
     agent_state: Any,
     observations: jax.Array,
-    raw_observations: Optional[jax.Array],
     pi_mean: Optional[jax.Array],
+    raw_observations: Optional[jax.Array],
     actor_params: FrozenDict,
     actor_state: LoadedTrainState,
     key: jax.Array,
@@ -136,11 +129,9 @@ def extensions_actor_term(
     a_expert: Optional[jax.Array] = None,
 ) -> tuple[jax.Array | float, dict]:
     """The extensions' additive actor-loss term for the actor at
-    actor_params, the parameters the loss differentiates, and their
-    metrics. pi_mean is None for a discrete policy, which has no mean
-    action. An agent whose collection stores the expert's action at each
-    row (stores_expert_actions, as APO) passes it as a_expert, None without
-    an expert; the other agents' batches carry no such key."""
+    actor_params, and their metrics; pi_mean is None for a discrete policy.
+    An agent storing the expert's action at each row (APO) passes it as
+    a_expert, None without an expert; the others' batches have no such key."""
     actor_batch = {
         "observations": observations,
         "raw_observations": raw_observations,

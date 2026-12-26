@@ -310,16 +310,14 @@ class APO(APOWiring):
                 context.extensions,
                 agent_state,
                 minibatch["obs"],
-                minibatch["raw_obs"],
                 pi_mean,
+                minibatch["raw_obs"],
                 actor_params,
                 # An actor sharing the critic's encoder reads it from
                 # critic_params, so the extensions' policy terms train it too.
                 use_critic_encoder(actor_state, critic_params),
                 actor_key,
                 context.total_timesteps,
-                # The expert's action collection stored at each row (None
-                # without an expert), which the imitation terms read.
                 stores_expert_actions=self.stores_expert_actions,
                 a_expert=minibatch["a_expert"],
             )

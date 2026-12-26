@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Union
 
@@ -234,20 +235,15 @@ def make_extensions_critic_loss(
     term for the critic at critic_params; None without extensions."""
     if not extensions:
         return None
-
-    def compute_extensions_critic_loss(observations, value_targets):
-        return extensions_critic_term(
-            extensions,
-            agent_state,
-            observations,
-            value_targets,
-            critic_params,
-            critic_state,
-            key,
-            total_timesteps,
-        )
-
-    return compute_extensions_critic_loss
+    return partial(
+        extensions_critic_term,
+        extensions,
+        agent_state,
+        critic_params=critic_params,
+        critic_state=critic_state,
+        key=key,
+        total_timesteps=total_timesteps,
+    )
 
 
 def make_extensions_actor_loss(
@@ -264,21 +260,16 @@ def make_extensions_actor_loss(
     the actor at actor_params; None without extensions."""
     if not extensions:
         return None
-
-    def compute_extensions_actor_loss(observations, pi_mean):
-        return extensions_actor_term(
-            extensions,
-            agent_state,
-            observations,
-            raw_observations,
-            pi_mean,
-            actor_params,
-            actor_state,
-            key,
-            total_timesteps,
-        )
-
-    return compute_extensions_actor_loss
+    return partial(
+        extensions_actor_term,
+        extensions,
+        agent_state,
+        raw_observations=raw_observations,
+        actor_params=actor_params,
+        actor_state=actor_state,
+        key=key,
+        total_timesteps=total_timesteps,
+    )
 
 
 # -- State and logged metrics -------------------------------------------------

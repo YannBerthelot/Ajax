@@ -608,7 +608,18 @@ def default_physics(
     return "warp" if usable and not differentiable_reset else "jax"
 
 
+def _on_playground(env_id: str) -> bool:
+    """Whether env_id builds a MuJoCo Playground env, the only kind physics
+    chooses an implementation of."""
+    if env_id.startswith(MUJOCO_PREFIX) or env_id in _PLAYGROUND_BUILDERS:
+        return True
+    playground = _installed("mujoco_playground")
+    return playground is not None and env_id in playground.registry.ALL_ENVS
+
+
 def _resolve_physics(physics: str, differentiable_reset: bool) -> str:
+    if physics == "warp":
+        _check_warp_physics(differentiable_reset)
     if physics != "auto":
         return physics
     return default_physics(
@@ -687,8 +698,9 @@ def build_env_from_id(
     playground's cached auto-reset (fresh_reset=False) ignores it.
 
     physics only concerns mujoco_playground envs, "mujoco:" ones
-    included: "auto" (the default) is MuJoCo Warp on an NVIDIA GPU where
-    it can run and MJX's pure JAX elsewhere (default_physics);
+    included, and any other env refuses a value but "auto". "auto" (the
+    default) is MuJoCo Warp on an NVIDIA GPU where it can run and MJX's
+    pure JAX elsewhere (default_physics);
     "jax" is MJX's pure-JAX implementation on any device; "warp" is
     MuJoCo Warp, Playground's own default, which needs an NVIDIA GPU and
     cannot be differentiated through, so it refuses
@@ -699,8 +711,12 @@ def build_env_from_id(
         raise ValueError(
             f"physics={physics!r}: expected 'auto' or one of {PLAYGROUND_PHYSICS}."
         )
-    if physics == "warp":
-        _check_warp_physics(differentiable_reset)
+    if physics != "auto" and not _on_playground(env_id):
+        # Every other source has one implementation, so physics changed nothing.
+        raise ValueError(
+            f"physics={physics!r} picks a MuJoCo Playground env's implementation,"
+            f" and {env_id!r} is not one: leave physics='auto'."
+        )
     if env_id.startswith(MUJOCO_PREFIX):
         tasks = _gymnasium_mjx().TASKS
         task_id = env_id.removeprefix(MUJOCO_PREFIX)
@@ -769,10 +785,7 @@ def build_env_from_id(
     # builder for an env id that is not part of mp_registry.ALL_ENVS
     # (e.g. a custom MJX env composed from our own MJCF); a registered
     # builder owns its stack and ignores the auto-reset flags.
-    playground = _installed("mujoco_playground")
-    if env_id in _PLAYGROUND_BUILDERS or (
-        playground is not None and env_id in playground.registry.ALL_ENVS
-    ):
+    if _on_playground(env_id):
         return _build_playground_env(
             env_id,
             n_envs=n_envs,

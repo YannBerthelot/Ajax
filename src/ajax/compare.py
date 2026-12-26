@@ -76,6 +76,13 @@ class AdaStop:
         self.names, self.n, self.K, self.k = list(names), n, K, 0
         self.paired = paired
         self.comparisons = list(comparisons or itertools.combinations(self.names, 2))
+        for pair in self.comparisons:
+            unknown = [name for name in pair if name not in self.names]
+            if unknown:
+                raise ValueError(
+                    f"The comparison {pair} names {unknown[0]!r}, which is not one"
+                    f" of the agents {self.names}: compare named agents only."
+                )
         self.decisions = dict.fromkeys(self.comparisons, "continue")
         # How many of the B permutations may have crossed a boundary by each
         # interim: the spending alpha * k / K of Eq. 10, on the 1 / B grid.

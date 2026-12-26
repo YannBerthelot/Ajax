@@ -1230,9 +1230,18 @@ class ActorCritic:
         default_precision) on devices, record it in the run
         config, and return it: "float32" or "bfloat16"
         (ajax.precision.resolve_precision)."""
-        dtype = resolve_precision(
-            self.default_precision if precision is None else precision, devices
-        )
+        requested = self.default_precision if precision is None else precision
+        network_args = getattr(self, "network_args", None)
+        if requested == "bfloat16" and getattr(network_args, "cnn_image_shape", None):
+            # The image encoder has no dtype and replaces the hidden layers
+            # bfloat16 reaches, so the run would compute in float32 while
+            # recording bfloat16.
+            raise ValueError(
+                f"{type(self).__name__} reads images through a float32 image"
+                " encoder, and bfloat16 reaches no other layer of its networks:"
+                " train with precision='float32'."
+            )
+        dtype = resolve_precision(requested, devices)
         self.set_compute_dtype(dtype)
         # An agent written without a run config or network config (a test's
         # minimal one) trains in float32 as before.

@@ -257,3 +257,10 @@ def test_a_trained_states_networks_are_read_on_any_batch():
         vector, jnp.mean(rewards[:, None] * backward, 0), rtol=1e-5
     )
     np.testing.assert_allclose(tasks[0], sphere(vector), rtol=1e-5)
+
+
+def test_a_backward_map_not_ending_on_the_sphere_is_refused():
+    """Bug caught: FB took a B without the sphere its task inference assumes
+    (TD-JEPA refuses one), and trained on unnormalised embeddings."""
+    with pytest.raises(ValueError, match="sphere"):
+        FB("Pendulum-v1", backward_architecture=("32", "relu", "8"))

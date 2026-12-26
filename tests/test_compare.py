@@ -541,3 +541,10 @@ def test_resolution_is_deterministic_and_scales_with_the_scores():
     assert resolution(np.ones(8), np.ones(8), n=4, K=2, reps=20, B=500) == 0.0
     with pytest.raises(ValueError, match="never reach"):
         resolution(a, b, n=2, K=2, reps=10, B=500)
+
+
+def test_a_comparison_naming_an_unknown_agent_is_refused_before_training():
+    """Bug caught: compare(baseline="typo") trained every agent's first
+    interim, then raised KeyError reading the baseline's scores."""
+    with pytest.raises(ValueError, match="'c'"):
+        AdaStop(["a", "b"], comparisons=[("a", "c")])

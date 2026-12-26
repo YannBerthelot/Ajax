@@ -37,7 +37,7 @@ import numpy as np
 import pytest
 from gymnax.environments.classic_control.pendulum import Pendulum
 
-from ajax import SAC
+from ajax import SAC, UDRL
 from ajax.agents.loop import fresh_state
 from ajax.controller import Controller
 from ajax.environments.create import with_episode_keys
@@ -446,3 +446,10 @@ def test_a_trained_run_evaluates_from_trains_own_return():
     assert result.policy.trips.shape == (2, 50)
     assert result.expert.cost_per_step.shape == (2, 50)
     assert result.actor_only is None
+
+
+def test_an_agent_evaluating_with_a_command_is_refused():
+    """Bug caught: UDRL's actor reads the observation and its command, but
+    final_evaluation evaluated it without one, failing on a shape."""
+    with pytest.raises(ValueError, match="command"):
+        final_evaluation(UDRL("Pendulum-v1"), None, "task", [0], abs)

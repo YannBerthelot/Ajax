@@ -243,6 +243,11 @@ def final_evaluation(
     arms through expert_cache). The policy is the deterministic one the
     agent's evaluation runs (ajax.evaluate.evaluate), of agents without a
     command (UDRL)."""
+    if hasattr(agent, "evaluation_command"):
+        raise ValueError(
+            "final_evaluation evaluates agents without a command, and"
+            f" {type(agent).__name__}'s actor reads one: use agent.evaluate."
+        )
     if isinstance(agent_state, tuple) and len(agent_state) == 2:
         agent_state = agent_state[0]
     env_args = agent.env_args

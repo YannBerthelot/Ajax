@@ -636,3 +636,44 @@ def test_checkpoint_path_on_a_saved_agent_names_load_and_initial_state(
         agent.train(seed=[0, 1], n_timesteps=64, checkpoint_path=path)
     assert "ajax.load" in str(refused.value)
     assert "initial_state" in str(refused.value)
+
+
+def push(obs):
+    return jnp.zeros(obs.shape[:-1] + (1,))
+
+
+@pytest.mark.parametrize(
+    "name, settings",
+    [
+        ("REDQ", {"subset_size": 0}),
+        ("REDQ", {"subset_size": 11}),  # of REDQ's 10 critics
+        ("REDQ", {"num_critic_updates": 0}),
+        ("SAC", {"num_critic_updates": 0}),
+        ("CrossQ", {"policy_delay": 0}),
+        ("TD3", {"policy_delay": 0}),
+        ("TD3", {"num_critics": 0}),
+        ("AVG", {"num_critics": 0}),
+        ("DAgger", {"iteration_steps": 0, "expert_policy": push}),
+        ("UDRL", {"n_episodes_per_iter": 0}),
+        ("UDRL", {"n_updates_per_iter": 0}),
+        ("UDRL", {"batch_size": 0}),
+        ("UDRL", {"replay_size": 0}),
+        ("UDRL", {"command_topk": 0}),
+        ("UDRL", {"n_warm_up_episodes": -1}),
+    ],
+)
+def test_a_count_out_of_range_is_refused_by_name(name, settings):
+    """Bug caught: a count of 0 reached a jitted modulo or division, where
+    XLA raises nothing, so the actor or the target never (or always)
+    stepped; REDQ's subset beyond its critics failed while tracing, naming
+    no field."""
+    field = next(iter(settings))
+    with pytest.raises(ValueError, match=f"{field} is "):
+        getattr(ajax, name)("Pendulum-v1", **settings)
+
+
+def test_dqns_target_refreshing_every_zero_updates_is_refused():
+    """Bug caught: DQN's n_updates % 0 refreshed its target never or always."""
+    with pytest.raises(ValueError, match="target_update_interval is "):
+        DQN("CartPole-v1", target_update_interval=0)
+

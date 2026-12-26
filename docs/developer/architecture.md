@@ -47,6 +47,9 @@ src/ajax/
 ├── environments/
 │   ├── create.py        build an env from an id (gymnax, Brax, MuJoCo Playground), add Ajax's layers
 │   ├── interaction.py   collect_experience: act, step, store, count
+│   ├── env_io.py        reset and step any env; what a step reports (final, raw obs)
+│   ├── acting.py        the agent's choice at a step: get_pi, the action pipelines
+│   ├── expert_acting.py the expert's side of a step: its state, actions, pipeline
 │   ├── action_stage.py  the action extensions' slots around any agent's pipeline (EDGE, JSRL, ValueBox)
 │   ├── utils.py         env helpers; the [-1, 1] action map; ExpertInAgentUnits
 │   ├── obs_norm.py      agent-side running observation normalisation
@@ -292,7 +295,7 @@ ramp. TD3's exploration noise and PPO's and APO's clip range take one, and
 DQN's and PQN's epsilon and SAC's target-entropy ramp are built as one.
 
 An agent whose behaviour policy is its policy plus exploration writes it as
-`explore(pi, key, step) -> action` (`ajax.environments.interaction`): from the
+`explore(pi, key, step) -> action` (`ajax.environments.acting`): from the
 policy at the last observations, a key and the timestep, the action to take.
 `explore_pipeline(explore, recurrent, n_actions)` turns it into the action
 pipeline collection calls, which owns the uniform warm-up actions, a recurrent

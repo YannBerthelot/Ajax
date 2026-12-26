@@ -82,6 +82,39 @@ Evaluations log the predictors' losses (`representation/phi_loss`,
 task-vector norms, and the actor's loss and value (`policy/actor_loss`,
 `policy/value`).
 
+## Reading a trained model
+
+A trained state's networks can be read on any batch, apart from training,
+for example to act on a reward the agent was never evaluated on.
+`train_offline` returns the seeds' states on a leading axis; take one with
+`jax.tree.map(lambda x: x[i], state)`, or map a reader over them with
+`jax.vmap`.
+
+| Method | Returns |
+| --- | --- |
+| `agent.task_features(state, obs)` | `ψ(s)`, `[N, d]`, on the sphere of radius `sqrt(d)` |
+| `agent.infer_task(state, obs, rewards)` | the least-squares weights of the rewards on `ψ(obs)`, on the sphere of radius `sqrt(d)`, `[d]`: the task vector the reward's policy reads |
+| `agent.task_actions(state, obs, z)` | `π(φ(s), z)`, `[N, action_dim]`, with no noise, in `[-1, 1]` |
+| `agent.successor_features(state, obs, actions, z)` | `T_φ(φ(s), a, z)` of each predictor, `[n_predictors, N, d]`: the policy `π_z`'s successor features of `ψ`, counted from the next state on |
+
+The rewards are a reward's values at the observations, which should be
+states drawn from the training data, as the replay's next observations are.
+For a reward that is linear in `ψ`, with weights `w`, `T_φ(φ(s), a, z)ᵀ w`
+is the policy `π_z`'s value for it. For a reward computed at the data's
+states (here, how upright the pendulum is):
+
+```python
+one = jax.tree.map(lambda x: x[0], state)
+data_obs = data.next_obs                                 # states from the data
+upright = data_obs[:, 0]                                 # cos θ: 1 when upright
+z = agent.infer_task(one, data_obs, upright)             # the task: be upright
+obs = data_obs[:8]
+actions = agent.task_actions(one, obs, jnp.broadcast_to(z, (8, z.shape[0])))
+```
+
+`ajax.zero_shot.infer_task_from_rewards` is the same inference without an
+agent.
+
 ## Key hyperparameters
 
 The defaults are the authors' DeepMind Control configuration from

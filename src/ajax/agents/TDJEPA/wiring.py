@@ -25,7 +25,7 @@ from ajax.agents.TDJEPA.networks import EncoderAndPredictor
 from ajax.agents.update_steps import REPLAY_ACTOR_KEYS
 from ajax.networks.utils import get_adam_tx
 from ajax.state import BaseAgentState, LoadedTrainState
-from ajax.zero_shot import ReplayRewardTask
+from ajax.zero_shot import ReplayRewardTask, infer_task_from_rewards
 
 #: The keys of the on_target batch TD-JEPA hands its extensions, once per
 #: predictor and update (TDJEPA.step_predictor): those every agent passes
@@ -164,12 +164,60 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
             params=params, tx=tx, apply_fn=network.apply, target_params=params
         )
 
+    # -- A trained state's networks, on any batch ----------------------------
     def task_features(
         self, agent_state: TDJEPAState, observations: jax.Array
     ) -> jax.Array:
-        """psi(s), the task encoder a reward is regressed on."""
+        """psi(s) [N, d] at observations [N, obs_dim]: the task features a
+        reward is regressed on. These readers take one seed's state:
+        train_offline's holds its seeds on a leading axis (take one with
+        jax.tree.map(lambda x: x[i], state), or map a reader over them with
+        jax.vmap)."""
         state = task_encoder_state(agent_state)
         return state.apply_fn(state.params, observations, method="encode")
+
+    def successor_features(
+        self,
+        agent_state: TDJEPAState,
+        observations: jax.Array,
+        actions: jax.Array,
+        tasks: jax.Array,
+    ) -> jax.Array:
+        """T_phi(phi(s), a, z) [n_predictors, N, d], each predictor's, at
+        observations [N, obs_dim], actions [N, action_dim] (the policy's
+        scale, in [-1, 1]) and task vectors tasks [N, d]: pi_z's successor
+        features of psi, counted from the next state on. Times a reward's
+        least-squares weights (r = psi^T w), pi_z's value for that reward;
+        the policy maximises it at w = z, over the predictors' mean less
+        actor_pessimism times their spread."""
+        phi = agent_state.critic_state
+        latents = phi.apply_fn(phi.params, observations, method="encode")
+        return phi.apply_fn(phi.params, latents, actions, tasks, method="predict")
+
+    def task_actions(
+        self, agent_state: TDJEPAState, observations: jax.Array, tasks: jax.Array
+    ) -> jax.Array:
+        """pi(phi(s), z) [N, action_dim]: the policy's action at observations
+        [N, obs_dim] for task vectors tasks [N, d], with no noise, in
+        [-1, 1]."""
+        phi, actor = agent_state.critic_state, agent_state.actor_state
+        latents = phi.apply_fn(phi.params, observations, method="encode")
+        return actor.apply(actor.params, latents, tasks, method="from_latent").mean()
+
+    def infer_task(
+        self,
+        agent_state: TDJEPAState,
+        observations: jax.Array,
+        rewards: jax.Array,
+    ) -> jax.Array:
+        """The task vector [d] whose policy is the reward's: the least-squares
+        weights of rewards [N] on psi at observations [N, obs_dim], projected
+        on the sphere of radius sqrt(d) (ajax.zero_shot.infer_task_from_rewards).
+        The observations should be states drawn from the training data, as
+        the replay's next observations are."""
+        return infer_task_from_rewards(
+            self.task_features(agent_state, observations), rewards
+        )
 
 
 def task_encoder_state(agent_state: TDJEPAState) -> LoadedTrainState:

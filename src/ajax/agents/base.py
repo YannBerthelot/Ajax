@@ -76,6 +76,7 @@ from ajax.interrupt import (
     stop_on_signals,
 )
 from ajax.logging.progress import (
+    Evaluations,
     finished,
     run_logging,
     stopped,
@@ -1576,7 +1577,15 @@ class ActorCritic:
             stopped(printer)
             raise
         stop_async_logging()
-        return finished(result, printer)
+        return self._labelled(finished(result, printer))
+
+    def _labelled(self, result: tuple[Any, Any]) -> tuple[Any, Any]:
+        """train's (state, out), its evaluations labelled with this call's
+        members, which the next call on the agent replaces."""
+        state, out = result
+        if isinstance(out, Evaluations):
+            out.members = list(self.members)
+        return state, out
 
     #: train's checkpoint_path: the request the call's loop stops on.
     stops_on: Optional[StopRequest] = None
@@ -1734,7 +1743,7 @@ class ActorCritic:
         for leftover in (path, path + ".tmp"):
             if os.path.exists(leftover):
                 os.remove(leftover)
-        return state, out
+        return self._labelled((state, out))
 
     def _check_call(
         self,
@@ -1934,7 +1943,9 @@ class ActorCritic:
     def by_configuration(self, values: Any) -> list[tuple[dict, np.ndarray]]:
         """The last train call's values, a row per member (such as
         evaluations.returns), as (configuration, rows) pairs in the
-        sweep's order, each configuration's rows one per seed."""
+        sweep's order, each configuration's rows one per seed. The rows of
+        an earlier call take this call's labels: evaluations.by_configuration
+        labels a call's rows with its own members."""
         return by_configuration(self.members, values)
 
     def __repr__(self) -> str:

@@ -54,7 +54,7 @@ class Line(environment.Environment):
 
 
 class NoActionSpace(Line):
-    action_space = None
+    action_space = None  # type: ignore[assignment]  # the missing interface under test
 
 
 class PythonIf(Line):

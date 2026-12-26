@@ -15,6 +15,7 @@ import pytest
 import ajax.extensions
 from ajax.controller import ActingState
 from ajax.environments.action_stage import dispatch_action_phase, slotted_extensions
+from ajax.extensions import cheq, expert, instrumentation, target_mods
 from ajax.extensions.base import (
     PHASES,
     Extension,
@@ -676,3 +677,38 @@ def test_an_extension_keeps_its_keys_whatever_its_stack_holds_beside_it():
         "a#0",
         "a#1",
     )
+
+
+@pytest.mark.parametrize(
+    "build, field",
+    [
+        (lambda: instrumentation.BiasVorePenalty(alpha=0.0), "alpha"),
+        (lambda: instrumentation.CriticDiagnostics(critic_loc="critc"), "critic_loc"),
+        (
+            lambda: instrumentation.CriticDiagnostics(concat_action="no"),
+            "concat_action",
+        ),
+        (
+            lambda: target_mods.CriticBlend(abs, critic_warmup_frac=0.0),
+            "critic_warmup_frac",
+        ),
+        (lambda: cheq.CHEQ(lambda_min=0.4, warmup_lambda_max=0.3), "warmup_lambda_max"),
+        (lambda: cheq.CHEQ(warmup_lambda_max=1.5), "warmup_lambda_max"),
+        (lambda: cheq.CHEQ(mask_rate=0.0), "mask_rate"),
+        (lambda: cheq.CHEQ(scale_rate=1.5), "scale_rate"),
+        (lambda: expert.JSRLCurriculum(moving_average=0), "moving_average"),
+        (lambda: expert.JSRLCurriculum(eval_every=0), "eval_every"),
+        (lambda: expert.JSRLCurriculum(eval_episodes=0), "eval_episodes"),
+        (lambda: expert.ExpertWarmup(fraction=1.5), "fraction"),
+        (lambda: expert.ExpertGains(max_factor=1.0), "max_factor"),
+    ],
+)
+def test_an_extension_setting_that_cannot_run_is_refused_when_built(build, field):
+    """Bugs caught: these settings built, then failed late or silently: a
+    zero alpha raised only once training traced the loss, a zero warm-up
+    logged NaN at step 0 (0 / 0), a misspelt critic_loc failed reading an
+    attribute, CHEQ's warm-up band went below lambda_min, a zero JSRL count
+    divided by zero, a fraction above 1 or a gain range of 1 or less did
+    not mean what it says."""
+    with pytest.raises(ValueError, match=field):
+        build()

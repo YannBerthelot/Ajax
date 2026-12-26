@@ -222,6 +222,17 @@ class CHEQ(Extension):
             raise ValueError("CHEQ needs 0 <= lambda_min <= lambda_max <= 1.")
         if not 0.0 <= self.u_low < self.u_high:
             raise ValueError("CHEQ needs 0 <= u_low < u_high.")
+        if not self.lambda_min <= self.warmup_lambda_max <= 1.0:
+            raise ValueError(
+                "CHEQ's warm-up draws weights from lambda_min to"
+                " warmup_lambda_max: it needs lambda_min <= warmup_lambda_max <= 1,"
+                f" got {self.lambda_min} and {self.warmup_lambda_max}."
+            )
+        for name in ("mask_rate", "scale_rate"):
+            if not 0.0 < getattr(self, name) <= 1.0:
+                raise ValueError(
+                    f"CHEQ's {name} is a share in (0, 1], got {getattr(self, name)}."
+                )
 
     def uses_expert_actions_as_policy_actions(self) -> bool:
         return True

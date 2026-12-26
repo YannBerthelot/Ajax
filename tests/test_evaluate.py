@@ -385,6 +385,48 @@ def test_every_output_of_evaluate_takes_its_closed_form(c, length, paid):
         np.testing.assert_allclose(got, want, rtol=1e-5, err_msg=name)
 
 
+def test_the_evaluation_reads_its_outputs_by_name():
+    """The result names each output the docstring lists, in its order: a
+    name bound to the wrong position (the length read as the expert's
+    return, say) would log one metric under another's name. On the
+    terminated identity task above: a 3-step episode paid 0, 0.2, 0.4."""
+    env = InitialStateWrapper(IdentityEnv(), partial(_fix_c, c=0.5))
+    out = evaluate(
+        env,
+        _LinearActor(),
+        2,
+        jax.random.PRNGKey(0),
+        env.default_params,
+        avg_reward_mode=True,
+        expert_policy=_pays_one,
+    )
+    entropy = 0.5 * np.log(2 * np.pi * np.e * STD**2)
+    np.testing.assert_allclose(out.mean_return, 0.6, rtol=1e-5)
+    np.testing.assert_allclose(out.entropy, entropy, rtol=1e-5)
+    np.testing.assert_allclose(out.average_reward, 0.6 / 3, rtol=1e-5)
+    assert np.isnan(out.value_bias)
+    np.testing.assert_allclose(out.episode_length, 3)
+    np.testing.assert_allclose(out.expert_return, 3)
+
+
+def test_an_evaluation_without_choosers_still_unpacks_into_six():
+    """Callers unpack six values and read the expert's return as the last
+    one: a seventh field on every evaluation would break both."""
+    env = InitialStateWrapper(IdentityEnv(), partial(_fix_c, c=0.5))
+    out = evaluate(
+        env,
+        _LinearActor(),
+        2,
+        jax.random.PRNGKey(0),
+        env.default_params,
+        expert_policy=_pays_one,
+    )
+    returns, _, _, _, length, expert = out
+    assert len(out) == 6
+    np.testing.assert_allclose(out[-1], out.expert_return)
+    np.testing.assert_allclose((returns, length, expert), (0.6, 3, 3), rtol=1e-5)
+
+
 def test_the_average_reward_is_the_mean_rate_of_the_first_ten_trajectories():
     """xtma/apo's rate (rlpyt's evaluation): 10 envs stepped together, each
     restarting, until 10 trajectories have ended, then the mean of their
@@ -654,6 +696,9 @@ def test_a_chooser_replaces_the_executed_action_and_logs_its_share():
     )
     np.testing.assert_allclose(out[0], (3 * 1.0 + 0.6) / 2, rtol=1e-5)
     np.testing.assert_allclose(out[6], 0.5)
+    # The share is named too, and still the seventh value callers index.
+    np.testing.assert_allclose(out.expert_share, out[6])
+    assert len(out) == 7
 
 
 def test_a_chooser_leaves_the_rollouts_keys(monkeypatch) -> None:

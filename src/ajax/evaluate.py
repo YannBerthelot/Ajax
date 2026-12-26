@@ -201,6 +201,36 @@ class EpisodeRecord(NamedTuple):
     trips: Any
 
 
+class EvaluationResult(NamedTuple):
+    """What evaluate measures, by name and in the order callers unpack it:
+    the mean return, the policy's entropy, the average reward
+    (avg_reward_mode), the value bias (value_estimate), the mean episode
+    length and the expert's return, each NaN without what it needs."""
+
+    mean_return: Any
+    entropy: Any
+    average_reward: Any
+    value_bias: Any
+    episode_length: Any
+    expert_return: Any
+
+
+class ControlledEvaluationResult(NamedTuple):
+    """EvaluationResult's six, then the share of the evaluated steps a
+    controller's choosers handed the expert. A type of its own, not a
+    seventh field on every result, since callers unpack an evaluation
+    without choosers into six and read its last value as the expert's
+    return."""
+
+    mean_return: Any
+    entropy: Any
+    average_reward: Any
+    value_bias: Any
+    episode_length: Any
+    expert_return: Any
+    expert_share: Any
+
+
 class _EpisodeTally(NamedTuple):
     """A per-episode rollout's counts, per env, to the env's first done."""
 
@@ -740,7 +770,7 @@ def evaluate(
     eval_expert_policy: Optional[Callable] = None,
     value_estimate: Optional[ValueEstimate] = None,
     command: Optional[Any] = None,
-) -> tuple[jax.Array | float, ...]:
+) -> EvaluationResult | ControlledEvaluationResult:
     """Evaluate the actor's deterministic policy on num_episodes
     episodes; with expert_policy (the training expert, which builds the
     actor's input) the expert's return too, that of eval_expert_policy
@@ -755,9 +785,9 @@ def evaluate(
     reward in the agent's units, normalised as in training: the units of
     its targets.
 
-    Returns the mean return, entropy, average reward (avg_reward_mode),
-    value bias (value_estimate), episode length and expert's return,
-    each NaN without what it needs. The average reward follows APO's
+    Returns an EvaluationResult: the mean return, entropy, average reward
+    (avg_reward_mode), value bias (value_estimate), episode length and
+    expert's return, each NaN without what it needs. The average reward follows APO's
     reference (_reward_rate) and always uses 10 envs for 1,000 steps each,
     whatever num_episodes is. With num_episodes=10 it reuses the evaluated
     envs, and steps them on past the evaluation when their time limit is
@@ -767,7 +797,8 @@ def evaluate(
     step, in the critic's units: the rewards normalised as in training
     (normalised_reward) and scaled. A recurrent critic's memory is
     not run here: NaN then. A controller with choosers (step_environment)
-    adds a seventh: the share of the evaluated steps they handed the expert.
+    returns a ControlledEvaluationResult instead, whose seventh value is the
+    share of the evaluated steps they handed the expert.
     """
     expert_policy = ExpertInAgentUnits.wrap(expert_policy, env, env_params)
     eval_expert_policy = ExpertInAgentUnits.wrap(eval_expert_policy, env, env_params)
@@ -850,18 +881,18 @@ def evaluate(
 
     avg_entropy = final_carry.entropy_sum / jnp.maximum(step_count, 1.0)
 
-    outputs = (
-        rewards.mean(axis=-1),
-        avg_entropy.mean(axis=-1),
-        jnp.asarray(avg_reward, jnp.float32),
-        jnp.asarray(bias, jnp.float32),
-        step_count.mean(),
-        expert_reward,
+    result = EvaluationResult(
+        mean_return=rewards.mean(axis=-1),
+        entropy=avg_entropy.mean(axis=-1),
+        average_reward=jnp.asarray(avg_reward, jnp.float32),
+        value_bias=jnp.asarray(bias, jnp.float32),
+        episode_length=step_count.mean(),
+        expert_return=expert_reward,
     )
     if not controller.choosers:
-        return outputs
+        return result
     handed = final_carry.expert_steps / jnp.maximum(step_count, 1.0)
-    return (*outputs, handed.mean())
+    return ControlledEvaluationResult(*result, expert_share=handed.mean())
 
 
 def _fresh_tally(num_episodes: int) -> _EpisodeTally:

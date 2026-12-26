@@ -1485,10 +1485,10 @@ class ActorCritic:
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
                 # passes through here.
-                return resumed(*jax.tree.map(jnp.copy, unbatched), *member)
+                return resumed(run, *jax.tree.map(jnp.copy, unbatched), *member)
 
             def resumed(
-                counters, offset_kwargs, shared, key, index, values, seed, state
+                run, counters, offset_kwargs, shared, key, index, values, seed, state
             ):
                 state = with_shared_leaves(state, shared)
                 state = with_shared_counters(state, counters)
@@ -1513,9 +1513,20 @@ class ActorCritic:
             batched = (keys, index, values, member_seeds, initial_state)
             shared = seed_shared_leaves(initial_state)
             if shared and not in_python:
-                kept = kept_unbatched(
-                    partial(resumed, counters, offset_kwargs, shared), *batched
-                )
+                # The probe traces the training without running it, so
+                # without the stop: the stop would time the traced pieces and
+                # start its save timer there, and save after the call's first
+                # real piece (250 packed SAC Hopper runs trained one tick an
+                # hour). A sweep's members are built in the trace.
+                stop, self.stops_on = self.stops_on, None
+                try:
+                    traced = self._make_member_runner(swept, call_options, kwargs)
+                    kept = kept_unbatched(
+                        partial(resumed, traced, counters, offset_kwargs, shared),
+                        *batched,
+                    )
+                finally:
+                    self.stops_on = stop
                 if kept is not None:
                     shared = {i: leaf for i, leaf in shared.items() if kept[i]}
             train_members = partial(

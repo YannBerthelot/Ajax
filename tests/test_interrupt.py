@@ -376,3 +376,63 @@ def test_a_piece_is_timed_by_its_training_not_its_dispatch_under_vmap():
     end = time.perf_counter()
     left = end - returned[-1]
     assert left < 0.25 * (end - start), (left, end - start)
+
+
+class OneSecondAPiece(StopRequest):
+    """Each piece begun moves the clock on by one second; counts the saves."""
+
+    made: list[OneSecondAPiece] = []
+
+    def __init__(self, **kw: object) -> None:
+        self.now = 0.0
+        super().__init__(clock=lambda: self.now, **kw)  # type: ignore[arg-type]
+        self.saves, self.lengths = 0, list[int]()
+        OneSecondAPiece.made.append(self)
+
+    def begin(self) -> None:
+        self.now += 1.0
+        super().begin()
+
+    def trained(self, state: object, length: int) -> bool:
+        self.lengths.append(length)
+        return super().trained(state, length)
+
+    def saved(self) -> None:
+        self.saves += 1
+        super().saved()
+
+
+@pytest.mark.parametrize(
+    "sweep", [None, [{"actor_learning_rate": 1e-3}, {"actor_learning_rate": 1e-4}]]
+)
+def test_a_resumed_packed_call_trains_until_its_save_comes_due(
+    tmp_path, monkeypatch, sweep
+):
+    """Catches a resumed call whose save timer runs while its training is
+    only traced: packed runs resuming after a save trace their training
+    abstractly first (kept_unbatched), and a stop that took the traced pieces
+    as trained saved after the first real piece of every call (250 packed SAC
+    Hopper runs trained one tick an hour, between hourly saves)."""
+    import ajax.agents.base as base
+
+    monkeypatch.setattr(base, "StopRequest", OneSecondAPiece)
+    OneSecondAPiece.made.clear()
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
+    agent.train(
+        seed=[0, 1],
+        sweep=sweep,
+        n_timesteps=32 * 12,
+        logging_config=evaluations(),
+        checkpoint_path=str(tmp_path / "run.ckpt"),
+        checkpoint_every=2.0,
+    )
+
+    (stop,) = OneSecondAPiece.made
+    # 12 iterations, evaluated every 2: six pieces of 2. A call's save timer
+    # starts at its first piece's end (clock 1) and is due 2 s on, at the
+    # third's: the first call saves there, the second trains pieces 4 to 6
+    # (due at the sixth, the last: no save). Timed in the trace too, the
+    # pieces of each resumed call came twice, and a save followed each
+    # call's first real piece: 3 saves.
+    assert stop.lengths == [2] * 6
+    assert stop.saves == 1

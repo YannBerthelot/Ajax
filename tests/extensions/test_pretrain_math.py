@@ -39,6 +39,8 @@ from ajax.extensions.pretrain import (
     pretrain_critic_mc,
     pretrain_critic_online_light,
 )
+from ajax.networks.memory import MemoryConfig
+from ajax.networks.networks import phi_star_critic_state, predict_value
 from ajax.state import LoadedTrainState
 from tests.environments import paid_action
 
@@ -305,3 +307,52 @@ def test_phi_refresh_needs_the_agent_context():
     context = ExtensionContext(step=jnp.asarray(0), rng=jax.random.PRNGKey(0))
     with pytest.raises(ValueError, match="did not bind"):
         PhiRefresh(expert_policy=abs).post_update(None, (), context)
+
+
+# ---------------------------------------------------------------------------
+# phi* read through the online critic
+# ---------------------------------------------------------------------------
+TINY_SAC = {"actor_architecture": ("8", "relu"), "critic_architecture": ("8", "relu")}
+
+
+def test_phi_star_values_leave_out_the_online_critics_prior():
+    """Catches phi* read with the online critic's randomized prior
+    (critic_prior_scale): phi* is fitted with no prior, so its values are
+    its own network's output at its parameters, nothing added."""
+    with_prior = SAC("Pendulum-v1", **TINY_SAC, critic_prior_scale=3.0)
+    online = with_prior.init(jax.random.PRNGKey(0), with_prior.make_context(1)[1])
+    phi_star = SAC("Pendulum-v1", **TINY_SAC)
+    phi_star_state = phi_star.init(jax.random.PRNGKey(1), phi_star.make_context(1)[1])
+    phi_star_params = phi_star_state.critic_state.params
+    observations = jax.random.normal(jax.random.PRNGKey(2), (5, 4))
+    values = predict_value(
+        phi_star_critic_state(online.critic_state), phi_star_params, observations
+    )
+    np.testing.assert_allclose(
+        values,
+        phi_star_state.critic_state.apply_fn(phi_star_params, observations),
+        rtol=1e-6,
+    )
+
+
+@pytest.mark.parametrize(
+    "setting, value",
+    [
+        ("share_encoder", True),
+        ("critics_share_encoder", True),
+        ("critic_quantiles", 5),
+        ("memory", MemoryConfig(kind="gru", hidden_size=8)),
+    ],
+)
+def test_mc_pretrain_refuses_a_critic_phi_star_cannot_be_read_through(setting, value):
+    """Catches phi* built as a plain feedforward ensemble and then read
+    with an online critic whose parameters are laid out otherwise (a shared
+    encoder, quantile heads, a memory block): refused when bound, naming
+    the setting, before any training. Bound as SAC binds it, with the
+    agent's own configs (a recurrent SAC refuses extensions before that)."""
+    agent = SAC("Pendulum-v1", **TINY_SAC)
+    network_args = agent.network_args.replace(**{setting: value})
+    with pytest.raises(ValueError, match=setting):
+        MCPretrain(expert_policy=abs).bind_to_agent(
+            env_args=agent.env_args, network_args=network_args, expert_policy=abs
+        )

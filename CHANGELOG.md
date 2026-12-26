@@ -40,6 +40,12 @@ PyPI as `ajax-rl`.
   runs, a piece's fixed cost alone was 0.3 s, so 1-tick pieces stayed at
   1 tick. Pieces now grow back under half the target, the mirror of the
   bound that shrinks them (twice the target).
+- **Fixed: a resumed packed run saving after one piece.** A packed run
+  resuming from a save traces its training once without running it, to
+  find the leaves its seeds share. That trace carried the call's stop, which
+  started its save timer there, so every resumed call saved after its first
+  real piece: 250 packed SAC Hopper runs saving hourly trained one tick an
+  hour. The trace now runs without the stop.
 - **Fixed: packed runs saving checkpoints trained in tiny pieces.** Packed
   runs train under `jax.vmap`, where waiting on a value returns at once, so
   `train(checkpoint_path=...)` timed each piece by its dispatch and picked
@@ -63,6 +69,32 @@ PyPI as `ajax-rl`.
     `store_expert_transitions`.
   - Removed the alias `sg` (for `jax.lax.stop_gradient`) from DreamerV3's
     learner and world model modules.
+- **Fixed: bugs found by the same review.** Default training is unchanged;
+  numbers move only in the settings named.
+  - `train(checkpoint_path=...)`:
+    - episodic TD-MPC2 with several seeds no longer stops with "the seeds'
+      n_updates differ";
+    - a file written by `agent.save` gets an error saying to pass it as
+      `initial_state`, instead of a `KeyError`;
+    - a resume under other agent arguments or evaluation settings
+      (`num_episode_test`, `log_frequency`, `evaluate_last_fifth_only`) is
+      refused, naming each difference;
+    - under the default logging, evaluations stay where the run without
+      saves puts them, under one progress printer.
+  - phi* (`MCPretrain`) is read without the online critic's random prior
+    (`critic_prior_scale`), and `MCPretrain` refuses critics it cannot read
+    phi* through (`share_encoder`, `critics_share_encoder`, quantile and
+    memory critics).
+  - REDQ reads its 0.2 temperature at the first update only, then
+    `alpha_init`, even when `alpha_update_start` holds the temperature back.
+  - AVG with `num_critics` above 1 regresses every critic on the target,
+    not only the lower one.
+  - IQL's online cosine decay of the actor's learning rate ends at the
+    actor's last optimiser step under `gradient_steps`, `train_frequency`,
+    `policy_update_start` and `learning_starts`.
+  - A run without a `run_name` is named by its run id alone, not
+    `None_<run id>`.
+  - Pruning the compile cache skips files another process removes meanwhile.
 
 ## 0.9.0
 

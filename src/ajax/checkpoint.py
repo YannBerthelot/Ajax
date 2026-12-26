@@ -183,9 +183,48 @@ def save_checkpoint(state: Any, path: str, agent: Any = None, call: Any = None) 
 
 
 def read_call(path: str) -> Any:
-    """The interrupted call's record save_checkpoint stored at path."""
+    """The interrupted call's record save_checkpoint stored at path, with
+    the agent's record (agent_record) under "agent", None when the file
+    holds none.
+
+    Raises ValueError on a file that holds no interrupted call, such as one
+    agent.save wrote."""
     saved = _read(os.path.abspath(path))
-    return saved[CALL_KEY]
+    if not isinstance(saved, dict) or CALL_KEY not in saved:
+        raise ValueError(
+            f"{path} holds no interrupted train call (agent.save or"
+            " save_checkpoint wrote it): load it with ajax.load or"
+            " load_checkpoint and pass the state as initial_state, or give"
+            " checkpoint_path a new file."
+        )
+    record = dict(saved[CALL_KEY])
+    record["agent"] = saved.get(AGENT_KEY)
+    return record
+
+
+#: Arguments a resume may change: they decide only where and how the
+#: replay keeps its rows, restore_into lays the saved rows out anew, and the
+#: batches stay the run's. replay_final_share's overflow error asks for a
+#: resume at a larger share.
+CHANGEABLE_ON_RESUME = frozenset({"replay_final_share", "replay_on_host"})
+
+
+def changed_arguments(record: dict, agent: Any) -> list[str]:
+    """Each constructor argument of agent whose value differs from the one
+    record (agent_record) stored, as "name: saved X, new Y". An argument
+    that is an object or a function is not compared: neither record holds
+    its value. Nor is one the record does not hold (a file written before
+    the agent took it), nor one of CHANGEABLE_ON_RESUME."""
+    now = agent_record(agent)
+    if record["class"] != now["class"]:
+        return [f"class: saved {record['class']}, new {now['class']}"]
+    return [
+        f"{name}: saved {value!r}, new {now['arguments'][name]!r}"
+        for name, value in record["arguments"].items()
+        if name in now["arguments"]
+        and name not in CHANGEABLE_ON_RESUME
+        and now["arguments"][name] != value
+    ]
 
 
 def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False) -> Any:

@@ -687,3 +687,27 @@ def test_an_episodic_resume_keeps_its_seeds_unequal_update_counts():
         logging_config=None,
     )
     assert (np.asarray(resumed.n_updates) > start).all()
+
+
+def test_an_episodic_run_saving_as_it_goes_keeps_its_seeds_unequal_counts(tmp_path):
+    """Catches train(checkpoint_path=...) refusing the episodic mode's
+    unequal update counts ("the seeds' n_updates differ") that train itself
+    takes: a run of several seeds then crashed at its first save or resume."""
+    agent = TDMPC2(
+        ChainEnv(), episodic=True, buffer_size=100, **{**CHAIN, "seed_steps": 20}
+    )
+    first, _ = agent.train(
+        seed=[0, 1], n_timesteps=40, num_episode_test=1, logging_config=None
+    )
+    unequal = first.replace(n_updates=first.n_updates + jnp.array([0, 1]))
+    start = np.asarray(unequal.n_updates)
+    resumed, _ = agent.train(
+        seed=[0, 1],
+        n_timesteps=20,
+        num_episode_test=1,
+        initial_state=unequal,
+        logging_config=None,
+        checkpoint_path=str(tmp_path / "run.ckpt"),
+        checkpoint_every=0.0,  # a save at every stop point
+    )
+    assert (np.asarray(resumed.n_updates) > start).all()

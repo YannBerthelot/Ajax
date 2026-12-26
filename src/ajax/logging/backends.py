@@ -22,7 +22,8 @@ class RunInfo:
     """What a backend is told when a run opens.
 
     run_id: 8 base-36 characters, unique to the run (W&B's id format).
-    name: the LoggingConfig's run_name, an underscore, then the id.
+    name: the LoggingConfig's run_name, an underscore, then the id, or the
+        id alone when run_name is None.
     config: the LoggingConfig's config, with the agent's run configuration
         merged in. In the worker, its values that are not JSON (an
         environment object, a function) are their text.

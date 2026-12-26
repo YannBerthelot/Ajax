@@ -125,6 +125,49 @@ def test_the_actor_rate_falls_to_zero_by_a_cosine_over_the_runs_updates(
     assert callable(given_rate) and float(given_rate(50)) == 1e-3
 
 
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"gradient_steps": 2},
+        {"gradient_steps": 2, "gradient_steps_repeat": "critic"},
+        {"train_frequency": 4},
+        {"policy_update_start": 8},
+        {"learning_starts": 5},
+    ],
+    ids=[
+        "default",
+        "gradient_steps",
+        "repeat_critic",
+        "train_frequency",
+        "policy_update_start",
+        "learning_starts",
+    ],
+)
+def test_the_online_cosine_reaches_zero_at_the_actors_last_optimiser_step(
+    options: dict,
+) -> None:
+    """The reference's cosine spans the actor's optimiser steps. Online, a
+    horizon of one step per tick froze the actor halfway under
+    gradient_steps=2 and never neared 0 under train_frequency=4 or a late
+    policy_update_start; under learning_starts it missed the update of the
+    tick that reaches learning_starts. The run's own Adam counter gives the
+    steps taken, N: the rate is still positive at step N - 1 and 0 at step N."""
+    agent = IQL(
+        "Pendulum-v1", batch_size=8, actor_architecture=("8", "relu"), **options
+    )
+    state = agent.train(seed=0, n_timesteps=16, logging_config=None)[0]
+    counts = optax.tree_utils.tree_get_all_with_path(
+        state.actor_state.opt_state, "count"
+    )
+    steps = int(np.max([np.max(count) for _, count in counts]))
+    context = agent.make_context(16)[1]
+    rate = agent.with_decayed_actor_rate(context).actor_optimizer_args.learning_rate
+    assert callable(rate)
+    assert float(rate(steps - 1)) > 0.0
+    assert float(rate(steps)) == pytest.approx(0.0, abs=1e-12)
+
+
 def test_the_cosine_also_spans_the_updates_an_extension_runs_before_env_steps() -> None:
     """ExpertPrefill's offline_updates step the actor before any env step, so
     they count among the run's updates: 120 of them and no env step give

@@ -40,7 +40,12 @@ from ajax.agents.sweep import (
 from ajax.agents.sweep import check as check_sweep
 from ajax.agents.sweep import configurations as sweep_configurations
 from ajax.buffers.host import is_on_host
-from ajax.checkpoint import read_call, restore_into, save_checkpoint
+from ajax.checkpoint import (
+    changed_arguments,
+    read_call,
+    restore_into,
+    save_checkpoint,
+)
 from ajax.controller import (
     observers_of,
     replay_action_choosers_of,
@@ -1485,10 +1490,10 @@ class ActorCritic:
                 # Copies: the training program takes over the buffers of the
                 # state the counters go into, and each device's slice
                 # passes through here.
-                return resumed(*jax.tree.map(jnp.copy, unbatched), *member)
+                return resumed(run, *jax.tree.map(jnp.copy, unbatched), *member)
 
             def resumed(
-                counters, offset_kwargs, shared, key, index, values, seed, state
+                run, counters, offset_kwargs, shared, key, index, values, seed, state
             ):
                 state = with_shared_leaves(state, shared)
                 state = with_shared_counters(state, counters)
@@ -1513,9 +1518,20 @@ class ActorCritic:
             batched = (keys, index, values, member_seeds, initial_state)
             shared = seed_shared_leaves(initial_state)
             if shared and not in_python:
-                kept = kept_unbatched(
-                    partial(resumed, counters, offset_kwargs, shared), *batched
-                )
+                # The probe traces the training without running it, so
+                # without the stop: the stop would time the traced pieces and
+                # start its save timer there, and save after the call's first
+                # real piece (250 packed SAC Hopper runs trained one tick an
+                # hour). A sweep's members are built in the trace.
+                stop, self.stops_on = self.stops_on, None
+                try:
+                    traced = self._make_member_runner(swept, call_options, kwargs)
+                    kept = kept_unbatched(
+                        partial(resumed, traced, counters, offset_kwargs, shared),
+                        *batched,
+                    )
+                finally:
+                    self.stops_on = stop
                 if kept is not None:
                     shared = {i: leaf for i, leaf in shared.items() if kept[i]}
             train_members = partial(
@@ -1595,7 +1611,12 @@ class ActorCritic:
         given = options["initial_state"]
         if isinstance(given, tuple) and len(given) == 2:
             given = given[0]
-        start = 0 if given is None else int(shared_counters(given).get("timestep", 0))
+        per_seed = self.per_seed_update_counts
+        start = (
+            0
+            if given is None
+            else int(shared_counters(given, per_seed).get("timestep", 0))
+        )
         end = start + options["n_timesteps"]
         horizon = run_horizon(start, options["n_timesteps"], options["total_timesteps"])
         call = {
@@ -1605,6 +1626,16 @@ class ActorCritic:
             "seeds": list(checked_seeds(options["seed"])),
             "sweep": repr(options["sweep"]),
         }
+        # What decides the evaluations joined across a resume. Kept apart
+        # from the call, which files written before it was recorded lack.
+        logging_config = options["logging_config"]
+        evaluation = {
+            "num_episode_test": options["num_episode_test"],
+            "log_frequency": getattr(logging_config, "log_frequency", logging_config),
+            "evaluate_last_fifth_only": getattr(
+                logging_config, "evaluate_last_fifth_only", None
+            ),
+        }
         out = None
         with stop_on_signals(StopRequest(save_every=every)) as stop:
             if os.path.exists(path):
@@ -1613,6 +1644,21 @@ class ActorCritic:
                     raise ValueError(
                         f"{path} holds an interrupted call {saved['call']}, not this"
                         f" one {call}: remove it to train afresh."
+                    )
+                changed = (
+                    []
+                    if saved["agent"] is None
+                    else changed_arguments(saved["agent"], self)
+                )
+                for name, value in saved.get("evaluation", {}).items():
+                    if evaluation.get(name) != value:
+                        changed.append(
+                            f"{name}: saved {value!r}, new {evaluation.get(name)!r}"
+                        )
+                if changed:
+                    raise ValueError(
+                        f"{path} holds a run interrupted under other settings"
+                        f" ({'; '.join(changed)}): remove it to train afresh."
                     )
                 skeleton, _ = self.train(
                     seed=options["seed"],
@@ -1625,34 +1671,66 @@ class ActorCritic:
                 )
                 options["initial_state"] = restore_into(skeleton, path)
                 out, stop.piece = saved["out"], saved["piece"]
+            printer = None
+            if logging_config == "default" and options["n_timesteps"] >= 1:
+                # Resolved once, from the whole call: each piece after a save
+                # evaluates where the call that never saved does, under one
+                # printer, not ten times over what is left.
+                seeds = call["seeds"]
+                configurations = sweep_configurations(options["sweep"]) or [{}]
+                options["logging_config"], printer = run_logging(
+                    logging_config,
+                    type(self).__name__,
+                    [run_seed for _ in configurations for run_seed in seeds],
+                    options["n_timesteps"],
+                    end,
+                    together=True,
+                    iteration_steps=self.smallest_evaluation_spacing(),
+                    groups=[
+                        configuration_label(c) for c in configurations for _ in seeds
+                    ],
+                )
             # Each stop saves the run over the one file; a save that came
             # due (no signal) goes on from the state it saved.
-            while True:
-                state = options["initial_state"]
-                if state is not None and not isinstance(state, tuple):
-                    timestep = int(shared_counters(state)["timestep"])
-                    options.update(n_timesteps=end - timestep, total_timesteps=horizon)
-                self.stops_on = stop
-                try:
-                    state, new = self.train(**options, **kwargs)
-                finally:
-                    self.stops_on = None
-                out = joined_evaluations(out, new)
-                if stop.stopped_at is None:
-                    break
-                record = {"call": call, "out": out, "piece": stop.piece}
-                began = time.monotonic()
-                save_checkpoint(state, path, self, call=record)
-                if time.monotonic() - began > SLOW_SAVE_SECONDS:
-                    warn_user(
-                        f"Saving {path} took {time.monotonic() - began:.0f} s: a"
-                        " stop on SIGTERM may not finish within a reboot's grace"
-                        " (systemd's default is 90 s)."
-                    )
-                if stop.signum is not None:
-                    raise TrainingInterrupted(path, stop.signum)
-                stop.saved()
-                options["initial_state"] = state
+            try:
+                while True:
+                    state = options["initial_state"]
+                    if state is not None and not isinstance(state, tuple):
+                        timestep = int(shared_counters(state, per_seed)["timestep"])
+                        options.update(
+                            n_timesteps=end - timestep, total_timesteps=horizon
+                        )
+                    self.stops_on = stop
+                    try:
+                        state, new = self.train(**options, **kwargs)
+                    finally:
+                        self.stops_on = None
+                    out = joined_evaluations(out, new)
+                    if stop.stopped_at is None:
+                        break
+                    record = {
+                        "call": call,
+                        "evaluation": evaluation,
+                        "out": out,
+                        "piece": stop.piece,
+                    }
+                    began = time.monotonic()
+                    save_checkpoint(state, path, self, call=record)
+                    if time.monotonic() - began > SLOW_SAVE_SECONDS:
+                        warn_user(
+                            f"Saving {path} took {time.monotonic() - began:.0f} s: a"
+                            " stop on SIGTERM may not finish within a reboot's grace"
+                            " (systemd's default is 90 s)."
+                        )
+                    if stop.signum is not None:
+                        raise TrainingInterrupted(path, stop.signum)
+                    stop.saved()
+                    options["initial_state"] = state
+            except BaseException:
+                stopped(printer)
+                raise
+        if printer is not None:
+            printer.close(out)
         for leftover in (path, path + ".tmp"):
             if os.path.exists(leftover):
                 os.remove(leftover)

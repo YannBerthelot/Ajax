@@ -176,3 +176,31 @@ def test_prune_deletes_the_least_recently_used_down_to_the_bound(tmp_path):
     assert _compile_cache.prune(str(tmp_path), max_bytes=250) == 100
     assert sorted(p.name for p in subdirectory.iterdir()) == ["b-cache", "c-cache"]
     assert _compile_cache.prune(str(tmp_path), max_bytes=250) == 0
+
+
+@pytest.mark.parametrize("vanishes", ["before its stat", "before its remove"])
+def test_prune_skips_a_file_another_process_removed_meanwhile(
+    tmp_path, monkeypatch, vanishes
+):
+    """Bug: prune raised FileNotFoundError when a listed file was gone by the
+    time it was stat'ed or removed (JAX renames temporary files into place,
+    and other processes prune the same root)."""
+    write_entry(tmp_path, "a-cache", written=1000)
+    write_entry(tmp_path, "b-cache", written=2000)
+    write_entry(tmp_path, "c-cache", written=3000)
+    vanishing, real_stat = str(tmp_path / "a-cache"), os.stat
+
+    def stat_while_another_process_prunes(path, *args, **kwargs):
+        if path == vanishing and vanishes == "before its stat":
+            os.remove(path)
+        result = real_stat(path, *args, **kwargs)
+        if path == vanishing and vanishes == "before its remove":
+            os.remove(path)
+        return result
+
+    monkeypatch.setattr(os, "stat", stat_while_another_process_prunes)
+
+    # a-cache is gone either way, so b-cache and c-cache (200 bytes) are left
+    # over a 150-byte bound: prune deletes b-cache, the older, and only it.
+    assert _compile_cache.prune(str(tmp_path), max_bytes=150) == 100
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["c-cache"]

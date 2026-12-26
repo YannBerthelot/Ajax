@@ -616,7 +616,30 @@ class MCPretrain(Extension):
         critic_optimizer_args, num_critics, gamma,
         reward_scale) onto a new instance, and keep
         phi-star's optimiser when the stack (extensions) holds a
-        PhiRefresh."""
+        PhiRefresh.
+
+        Raises ValueError when the agent's critic lays out its parameters
+        otherwise than phi-star's plain feedforward ensemble, which every
+        reader applies with the online critic's network."""
+        network_args = agent_context.get("network_args")
+        # get_initialized_critic builds phi* without these, so the online
+        # critic's network would meet a parameter tree it cannot read.
+        unreadable = {
+            "share_encoder": getattr(network_args, "share_encoder", False),
+            "critics_share_encoder": getattr(
+                network_args, "critics_share_encoder", False
+            ),
+            "critic_quantiles": getattr(network_args, "critic_quantiles", 1) > 1,
+            "memory": getattr(network_args, "memory", None),
+        }
+        set_here = [name for name, value in unreadable.items() if value]
+        if set_here:
+            raise ValueError(
+                f"MCPretrain cannot run with {', '.join(set_here)}: phi* is a"
+                " plain feedforward critic ensemble, read through the online"
+                " critic's network, and these settings give that network a"
+                " different parameter layout. Leave them unset."
+            )
         env_args = agent_context.get("env_args", None)
         if self.env_args is not None or env_args is None:
             return self
@@ -631,7 +654,7 @@ class MCPretrain(Extension):
         return dataclasses.replace(
             self,
             env_args=env_args,
-            network_args=agent_context.get("network_args"),
+            network_args=network_args,
             critic_optimizer_args=agent_context.get("critic_optimizer_args"),
             num_critics=agent_context.get("num_critics", self.num_critics),
             gamma=agent_context.get("gamma"),

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import signal
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -315,6 +316,88 @@ def test_a_run_saving_as_it_goes_resumes_from_its_last_save_after_a_crash(
     np.testing.assert_array_equal(state.rng, whole.rng)
 
 
+def crashed_run(path: str, **agent_arguments) -> dict:
+    """The options of a PPO call that crashed at its second evaluation,
+    after saving at every stop point to path."""
+    options: dict[str, Any] = {
+        "seed": [0, 1],
+        "n_timesteps": 32 * 6,
+        "checkpoint_path": path,
+    }
+    seen = []
+
+    def crash_at_the_second(metrics, index):
+        seen.append(index)
+        if seen.count(0) == 2 and index == 0:
+            raise RuntimeError("the process died")
+
+    agent = PPO(**agent_arguments)
+    with pytest.raises(RuntimeError, match="the process died"):
+        agent.train(
+            **options,
+            logging_config=evaluations(crash_at_the_second),
+            checkpoint_every=0.0,
+        )
+    return options
+
+
+TINY_PPO = {"env_id": "CartPole-v1", "n_envs": 2, "n_steps": 16, "n_epochs": 1}
+
+
+@pytest.mark.parametrize(
+    "changed, train_change, named",
+    [
+        ({"gamma": 0.9}, {}, ["gamma", "saved 0.99", "new 0.9"]),
+        ({}, {"num_episode_test": 3}, ["num_episode_test", "saved 10", "new 3"]),
+    ],
+)
+def test_a_resume_under_other_settings_is_refused_naming_them(
+    tmp_path, changed, train_change, named
+):
+    """Catches an interrupted run resumed under an edited agent argument or
+    evaluation option: the old state went on under the new settings, its
+    evaluations joined to those made before the edit."""
+    path = str(tmp_path / "run.ckpt")
+    options = crashed_run(path, **TINY_PPO, gamma=0.99, batch_size=32)
+    edited = PPO(**{**TINY_PPO, "gamma": 0.99, "batch_size": 32, **changed})
+    with pytest.raises(ValueError, match="remove it to train afresh") as refused:
+        edited.train(**options, logging_config=evaluations(), **train_change)
+    for text in named:
+        assert text in str(refused.value)
+    assert os.path.exists(path)
+
+
+def test_a_rerun_of_the_same_script_resumes_from_a_new_agent(tmp_path):
+    """Catches a false refusal of an unchanged rerun: the script builds its
+    agent again with the same arguments and must resume, removing the file."""
+    path = str(tmp_path / "run.ckpt")
+    options = crashed_run(path, **TINY_PPO, batch_size=32)
+    _, out = PPO(**TINY_PPO, batch_size=32).train(
+        **options, logging_config=evaluations()
+    )
+    assert not os.path.exists(path)
+    # log_frequency 64 over 192 steps: evaluations at 64, 128 and 192.
+    np.testing.assert_array_equal(out.timesteps, [64, 128, 192])
+
+
+def test_periodic_saves_keep_the_default_evaluation_points(tmp_path):
+    """Catches each save restarting the default logging from what is left:
+    its about ten evaluations were then spread over the remainder, off the
+    points of the run that never saved."""
+    agent = PPO(**TINY_PPO, batch_size=32)
+    _, out = agent.train(
+        seed=[0, 1],
+        n_timesteps=32 * 12,
+        num_episode_test=1,
+        checkpoint_path=str(tmp_path / "run.ckpt"),
+        checkpoint_every=0.0,  # a save at every stop point
+    )
+    # The default evaluates about every tenth of the 384 steps, 39, rounded
+    # up to whole iterations of 2 envs x 16 steps: 64. A piece trained after
+    # a save from 320 steps left or fewer would evaluate every 32.
+    np.testing.assert_array_equal(out.timesteps, np.arange(64, 385, 64))
+
+
 def test_a_save_slower_than_the_grace_allows_warns(tmp_path, monkeypatch):
     """Catches a save too slow for a reboot's grace passing silently: the
     user then learns only after a reboot that the run was lost."""
@@ -391,3 +474,63 @@ def test_a_piece_is_timed_by_its_training_not_its_dispatch_under_vmap():
     end = time.perf_counter()
     left = end - returned[-1]
     assert left < 0.25 * (end - start), (left, end - start)
+
+
+class OneSecondAPiece(StopRequest):
+    """Each piece begun moves the clock on by one second; counts the saves."""
+
+    made: list[OneSecondAPiece] = []
+
+    def __init__(self, **kw: object) -> None:
+        self.now = 0.0
+        super().__init__(clock=lambda: self.now, **kw)  # type: ignore[arg-type]
+        self.saves, self.lengths = 0, list[int]()
+        OneSecondAPiece.made.append(self)
+
+    def begin(self) -> None:
+        self.now += 1.0
+        super().begin()
+
+    def trained(self, state: object, length: int) -> bool:
+        self.lengths.append(length)
+        return super().trained(state, length)
+
+    def saved(self) -> None:
+        self.saves += 1
+        super().saved()
+
+
+@pytest.mark.parametrize(
+    "sweep", [None, [{"actor_learning_rate": 1e-3}, {"actor_learning_rate": 1e-4}]]
+)
+def test_a_resumed_packed_call_trains_until_its_save_comes_due(
+    tmp_path, monkeypatch, sweep
+):
+    """Catches a resumed call whose save timer runs while its training is
+    only traced: packed runs resuming after a save trace their training
+    abstractly first (kept_unbatched), and a stop that took the traced pieces
+    as trained saved after the first real piece of every call (250 packed SAC
+    Hopper runs trained one tick an hour, between hourly saves)."""
+    import ajax.agents.base as base
+
+    monkeypatch.setattr(base, "StopRequest", OneSecondAPiece)
+    OneSecondAPiece.made.clear()
+    agent = PPO(env_id="CartPole-v1", n_envs=2, n_steps=16, n_epochs=1, batch_size=32)
+    agent.train(
+        seed=[0, 1],
+        sweep=sweep,
+        n_timesteps=32 * 12,
+        logging_config=evaluations(),
+        checkpoint_path=str(tmp_path / "run.ckpt"),
+        checkpoint_every=2.0,
+    )
+
+    (stop,) = OneSecondAPiece.made
+    # 12 iterations, evaluated every 2: six pieces of 2. A call's save timer
+    # starts at its first piece's end (clock 1) and is due 2 s on, at the
+    # third's: the first call saves there, the second trains pieces 4 to 6
+    # (due at the sixth, the last: no save). Timed in the trace too, the
+    # pieces of each resumed call came twice, and a save followed each
+    # call's first real piece: 3 saves.
+    assert stop.lengths == [2] * 6
+    assert stop.saves == 1

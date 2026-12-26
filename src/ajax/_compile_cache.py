@@ -141,18 +141,30 @@ def prune(root: str, max_bytes: int) -> int:
     every entry under a file lock on every write, which doubled the CI test
     jobs (Ajax caches every compile); this runs once, when called. A file's
     last use is its last write or, where the filesystem records it, read.
+    A file another process removes meanwhile is skipped and not counted.
     """
     files = []
     for directory, _, names in os.walk(root):
         for name in names:
             path = os.path.join(directory, name)
-            stat = os.stat(path)
+            try:
+                stat = os.stat(path)
+            except FileNotFoundError:
+                # JAX writes entries through temporary files it renames, and
+                # other processes may prune the same root: a listed file can
+                # be gone by now.
+                continue
             files.append((max(stat.st_atime, stat.st_mtime), stat.st_size, path))
     excess = sum(size for _, size, _ in files) - max_bytes
     deleted = 0
     for _, size, path in sorted(files):
         if deleted >= excess:
             break
-        os.remove(path)
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            # Removed by another process: its bytes are freed, not by this call.
+            excess -= size
+            continue
         deleted += size
     return deleted

@@ -62,7 +62,7 @@ argument.
 | `gamma` | `0.99` | discount |
 | `learning_starts` | `0` | steps of uniform random actions; AVG learns from each step after them, never from one of these |
 | `alpha_init` | `0.07` | the entropy weight, fixed for the whole run |
-| `num_critics` | `1` | critics; with more, the actor and the target use their minimum |
+| `num_critics` | `1` | critics; with more, each regresses on the target (their losses summed, as TD3 does) and the actor and the target use their minimum |
 | `reward_scale` | `1.0` | multiplies the rewards in the target |
 | `max_grad_norm` | `None` | gradient clipping |
 | `episode_length`, `action_repeat` | `None`, `1` | simulator steps per episode and per agent step, on Brax and Playground; `None` is 1,000 steps, or a `mujoco:` task's own time limit ([Environments](../guide/environments.md#brax-and-playground)) |

@@ -73,7 +73,7 @@ section lists every argument.
 | `expectile` | `0.7` | the expectile V fits (0.5: the mean; towards 1: the best action in the data); 0.9 on AntMaze |
 | `temperature` | `3.0` | the advantage weights' inverse temperature, `min(exp(temperature (q - V)), 100)`; 10 on AntMaze |
 | `actor_learning_rate`, `critic_learning_rate`, `value_learning_rate` | `3e-4` | Adam step sizes (epsilon `1e-8`, optax's) |
-| `actor_learning_rate_decay` | `"cosine"` | the actor's rate decays to 0 by a cosine over the run's updates; `None` keeps it constant ([Notes](#notes)) |
+| `actor_learning_rate_decay` | `"cosine"` | the actor's rate decays to 0 by a cosine over the actor's optimiser steps; `None` keeps it constant ([Notes](#notes)) |
 | `actor_architecture`, `critic_architecture` | `("256", "relu", "256", "relu")` | hidden layers, also the value's |
 | `gamma` | `0.99` | discount |
 | `tau` | `0.005` | Polyak rate of the target critics |
@@ -152,7 +152,11 @@ dataset's rows and each step collected, as on the other agents.
 ## Notes
 
 - **Learning-rate schedule.** The actor's cosine decay is the reference's
-  offline training's. A decayed rate carries into a
+  offline training's, over the actor's optimiser steps. Online it spans
+  the steps the run takes: `gradient_steps` per updating tick (one under
+  `gradient_steps_repeat="critic"`), on the ticks `train_frequency` and
+  `learning_starts` let update, from `policy_update_start` on. A decayed
+  rate carries into a
   `train(initial_state=...)` that fine-tunes the state: to fine-tune at a
   constant rate, as the reference's fine-tuning configuration does, build
   the agent with `actor_learning_rate_decay=None`.

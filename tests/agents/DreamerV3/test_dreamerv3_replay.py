@@ -25,6 +25,7 @@ from ajax.agents.DreamerV3.replay import (
     count_row_bytes,
     grow_rings,
     stoch_dtype,
+    with_deter_dtype,
 )
 from ajax.agents.DreamerV3.state import DreamerV3Config
 from ajax.agents.DreamerV3.world_model import (
@@ -385,3 +386,27 @@ def test_ring_geometry_is_validated_and_sized():
     # The run's rows per env, at most the capacity's, at least a first batch.
     rows = [count_ring_rows(run, 300, 10) for run in (4, 120, 5000)]
     assert rows == [10, 120, 300]
+
+
+@pytest.mark.parametrize("on_host", [False, True])
+def test_a_resume_in_another_precision_keeps_the_latents_where_they_were(on_host):
+    """Catches with_deter_dtype moving the deter ring to the CPU device
+    whatever its placement: a GPU ring then stays on the CPU while the rest
+    of the state is on the GPU, and on a CPU a pinned-host ring fails to
+    move. The cast changes the dtype only: same sharding (device and
+    memory kind) and the same values (bfloat16 to float32 is exact)."""
+    replay = StreamReplay(
+        N_ENVS,
+        CAPACITY,
+        BATCH,
+        LENGTH,
+        latents_on_host=on_host,
+        deter_dtype="bfloat16",
+    )
+    state = replay.init(2, 9, True, 2, 2, 7)
+    stored = jnp.arange(state.deter.size, dtype=jnp.bfloat16).reshape(state.deter.shape)
+    state = state.replace(deter=jax.device_put(stored, state.deter.sharding))
+    cast = with_deter_dtype(state, "float32").deter
+    assert cast.dtype == jnp.float32
+    assert cast.sharding == state.deter.sharding
+    np.testing.assert_array_equal(np.asarray(cast), np.asarray(stored, np.float32))

@@ -28,6 +28,7 @@ from ajax.extensions.cheq import (
     relative_uncertainty,
     row_masks,
 )
+from ajax.extensions.evarest import EVarEst
 from ajax.extensions.expert import JSRLCurriculum
 from ajax.extensions.exploration import EDGEExploration
 from ajax.extensions.observe import ExpertStateInput
@@ -461,3 +462,13 @@ def test_redq_runs_the_papers_ensemble() -> None:
     agent = build((CHEQ(adaptation_start=0),), agent=REDQ, num_critics=5, subset_size=2)
     rows = rows_of(one_seed(train(agent, 24)))
     assert rows["obs"].shape == (24, 3)
+
+
+def test_masking_rows_out_of_another_critic_objective_is_refused() -> None:
+    """Bug caught: CHEQ masks rows by subtracting their squared errors from
+    the critics' loss, so under EVarEst's objective it subtracted MSE terms
+    from another loss. With mask_rate=1 nothing is subtracted, so the pair
+    trains."""
+    with pytest.raises(ValueError, match="mask_rate"):
+        train(build((CHEQ(), EVarEst())), n_timesteps=0)
+    train(build((CHEQ(mask_rate=1.0), EVarEst())), n_timesteps=0)

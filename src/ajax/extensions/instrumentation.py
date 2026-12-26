@@ -275,6 +275,20 @@ class CriticDiagnostics(Extension):
     requires: ClassVar[frozenset[str]] = frozenset({"value_critic", "stored_steps"})
     reads_last_rollout: ClassVar[bool] = True
 
+    def __post_init__(self) -> None:
+        # A misspelt name took the critic branch, then failed on a missing
+        # attribute at the first evaluation.
+        if self.critic_loc not in ("auto", "critic", "actor"):
+            raise ValueError(
+                "CriticDiagnostics' critic_loc is 'auto', 'critic' or 'actor',"
+                f" got {self.critic_loc!r}."
+            )
+        if self.concat_action not in ("auto", True, False):
+            raise ValueError(
+                "CriticDiagnostics' concat_action is 'auto', True or False, got"
+                f" {self.concat_action!r}."
+            )
+
     def bind_to_agent(self, **agent_context: Any) -> "CriticDiagnostics":
         """The agent's own replay, when no buffer is given: a replay agent
         passes it, and an on-policy agent has none (it keeps its rollout)."""
@@ -521,6 +535,15 @@ class BiasVorePenalty(Extension):
     name: str = "bias_vore_penalty"
     # The residual is a value's minus its one target.
     requires: ClassVar[frozenset[str]] = frozenset({"scalar_target"})
+
+    def __post_init__(self) -> None:
+        # Refused here rather than once training traces the loss.
+        if self.coeff_override is None and not self.alpha > 0:
+            raise ValueError(
+                f"BiasVorePenalty's alpha is above 0, got {self.alpha}: alpha -> 0"
+                " is the AVEC limit of the additive EVarEst form, so use a small"
+                " alpha, or set coeff_override."
+            )
 
     def _penalty(self, coeff: float, resid: jax.Array) -> tuple[jax.Array, dict]:
         """The penalty on the residual Q - target, and what it logs."""

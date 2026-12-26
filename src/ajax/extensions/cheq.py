@@ -14,7 +14,7 @@ blend, disagreement and adapted_weight are those three.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -153,7 +153,8 @@ class CHEQ(Extension):
     carried along the episode. Masks seed on a row's slot in the replay
     (row_masks), not a stored mask: the row written over the slot once the
     replay wraps takes them. Each critic's loss keeps the batch's size as its
-    divisor.
+    divisor. The masks subtract rows' squared errors from that loss, so with
+    another critic objective in the stack (EVarEst) CHEQ needs mask_rate=1.
     The warm-up's band is walked per episode, not per step. Inherited from the
     shared backbone, and gone on REDQ: SAC's actor loss reads the critics'
     minimum (theirs, the mean), its target every critic (theirs, a random
@@ -222,6 +223,30 @@ class CHEQ(Extension):
             raise ValueError("CHEQ needs 0 <= lambda_min <= lambda_max <= 1.")
         if not 0.0 <= self.u_low < self.u_high:
             raise ValueError("CHEQ needs 0 <= u_low < u_high.")
+        if not self.lambda_min <= self.warmup_lambda_max <= 1.0:
+            raise ValueError(
+                "CHEQ's warm-up draws weights from lambda_min to"
+                " warmup_lambda_max: it needs lambda_min <= warmup_lambda_max <= 1,"
+                f" got {self.lambda_min} and {self.warmup_lambda_max}."
+            )
+        for name in ("mask_rate", "scale_rate"):
+            if not 0.0 < getattr(self, name) <= 1.0:
+                raise ValueError(
+                    f"CHEQ's {name} is a share in (0, 1], got {getattr(self, name)}."
+                )
+
+    def check_stack(self, stack: Sequence[Extension]) -> None:
+        """CHEQ's masks subtract rows from the critics' mean squared error,
+        so they cannot mask another extension's critic objective."""
+        objectives = [
+            e.name for e in stack if "critic_objective" in e.implemented_phases()
+        ]
+        if objectives and self.mask_rate < 1.0:
+            raise ValueError(
+                "CHEQ masks rows out of the critics' mean squared error, and"
+                f" {objectives[0]} replaces that loss: set CHEQ's mask_rate=1.0"
+                " to train them together."
+            )
 
     def uses_expert_actions_as_policy_actions(self) -> bool:
         return True

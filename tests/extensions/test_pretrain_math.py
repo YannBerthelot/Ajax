@@ -356,3 +356,15 @@ def test_mc_pretrain_refuses_a_critic_phi_star_cannot_be_read_through(setting, v
         MCPretrain(expert_policy=abs).bind_to_agent(
             env_args=agent.env_args, network_args=network_args, expert_policy=abs
         )
+
+
+@pytest.mark.parametrize("n_mc_steps, n_mc_episodes", [(25, 10), (255, 1)])
+def test_mc_pretraining_with_fewer_transitions_than_one_batch_is_refused(
+    n_mc_steps: int, n_mc_episodes: int
+) -> None:
+    """Bug caught: a rollout of fewer than 256 transitions (one batch of its
+    regression) built, then divided by zero batches while it was traced."""
+    with pytest.raises(ValueError, match="n_mc_steps"):
+        MCPretrain(
+            lambda obs: obs[..., :1], n_mc_steps=n_mc_steps, n_mc_episodes=n_mc_episodes
+        )

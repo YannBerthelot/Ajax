@@ -106,6 +106,11 @@ def _first_and_last(losses: jax.Array) -> PretrainLosses:
     return PretrainLosses(first_loss=losses[0], last_loss=losses[-1])
 
 
+#: The transitions in one batch of MCPretrain's regression of phi* on the
+#: MC returns.
+MC_BATCH_SIZE = 256
+
+
 def mc_rollout_steps(n_mc_steps: int, n_mc_episodes: int, n_envs: int) -> int:
     """The steps each of n_envs environments takes in the Monte Carlo
     pretraining rollout, so that the envs together collect about
@@ -138,7 +143,7 @@ def pretrain_critic_mc(
     n_mc_steps: int = 10_000,
     n_mc_episodes: int = 500,
     n_steps: int = 5_000,
-    batch_size: int = 256,
+    batch_size: int = MC_BATCH_SIZE,
 ) -> Tuple[Any, FrozenDict, jax.Array, jax.Array, MCPretrainAux, LoadedTrainState]:
     """Pre-train critic using Monte Carlo returns from expert trajectories.
 
@@ -602,6 +607,16 @@ class MCPretrain(Extension):
         {"critic_optimizer_args", "env_args", "gamma", "network_args", "reward_scale"}
     )
     expert_fields: ClassVar[frozenset[str]] = frozenset({"expert_policy"})
+
+    def __post_init__(self) -> None:
+        transitions = self.n_mc_steps * self.n_mc_episodes
+        if transitions < MC_BATCH_SIZE:
+            raise ValueError(
+                f"MCPretrain's rollout of n_mc_steps={self.n_mc_steps} times"
+                f" n_mc_episodes={self.n_mc_episodes} holds {transitions}"
+                " transitions, fewer than one batch of its regression"
+                f" ({MC_BATCH_SIZE}): raise n_mc_steps or n_mc_episodes."
+            )
 
     def uses_expert_actions_as_policy_actions(self) -> bool:
         return True

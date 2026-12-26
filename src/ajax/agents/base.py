@@ -1599,7 +1599,16 @@ class ActorCritic:
             stopped(printer)
             raise
         stop_async_logging()
-        return self._labelled(finished(result, printer))
+        state, out = self._labelled(finished(result, printer))
+        self.check_result(state, out)
+        return state, out
+
+    def check_result(self, state: Any, out: Any) -> None:
+        """Called with what each train call returns, before it returns, to
+        refuse or warn about a run its family cannot vouch for. A
+        checkpointed call checks each of the calls it trains in, not their
+        joined result. Nothing to check by default."""
+        del state, out
 
     def _labelled(self, result: tuple[Any, Any]) -> tuple[Any, Any]:
         """train's (state, out), its evaluations labelled with this call's

@@ -434,7 +434,7 @@ def test_phi_refresh_keeps_its_interval_when_n_envs_does_not_divide_it():
             expert_policy=expert,
             extensions=(_mc(expert), refresh, ExpertActionInput()),
         )
-        state, _ = agent.train(seed=0, n_timesteps=63)
+        state: Any = agent.train(seed=0, n_timesteps=63)[0]
         return int(state.expert_critic_state.step[0])
 
     assert phi_star_steps(10) - phi_star_steps(1_000) == 5 * 2

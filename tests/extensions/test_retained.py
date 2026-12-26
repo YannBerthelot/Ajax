@@ -307,6 +307,6 @@ def test_retained_rows_keep_a_minatar_replays_packed_pixels() -> None:
         extensions=(RetainedDemonstrations(0, dataset=data),),
     )
     state, _ = agent.train(seed=0, n_timesteps=24, logging_config=None)
-    online = state.collector_state.buffer_state
+    online: Any = state.collector_state.buffer_state
     assert online.experience["obs"].dtype == np.uint8
     assert online.experience["obs"].shape[-1] == 400 // 8

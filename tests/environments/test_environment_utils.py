@@ -167,3 +167,20 @@ def test_brax_dict_observation_shape_is_the_envs_observation_size():
     for env in (raw, wrapped):
         assert get_state_action_shapes(env)[0] == (env.observation_size,)
     assert raw.observation_size == {"state": (3,), "pixels": (2, 5)}
+
+
+def test_evaluation_rebuilds_a_hand_built_brax_stack_from_its_task():
+    """Bug caught: evaluation rebuilt a hand-built brax stack from its class
+    name, and "invertedpendulum" is no brax id (inverted_pendulum), so the
+    first evaluation raised. Contract (prepare_env docstring): evaluation
+    wraps the same task object again in Ajax's stack."""
+    import brax.envs
+
+    from ajax.evaluate import setup_environment
+
+    task = brax.envs.get_environment("inverted_pendulum")
+    hand_built = brax_training.VmapWrapper(brax_training.EpisodeWrapper(task, 100, 1))
+    env, _, _, _ = prepare_env(hand_built)
+    evaluation_env, mode, _ = setup_environment(env, None, 3, None)
+    assert mode == "brax"
+    assert get_raw_env(evaluation_env) is task

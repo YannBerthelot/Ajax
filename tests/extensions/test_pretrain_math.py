@@ -205,6 +205,48 @@ def test_mc_returns_carry_the_reward_scale():
     )
 
 
+def test_mc_regression_draws_a_fresh_order_of_its_rows_on_each_pass():
+    """Bug caught: the regression stepped through time-ordered slices of
+    the rollout, in the same order on every pass, so each batch held
+    consecutive, correlated steps. Contract: each pass is a permutation of
+    the rollout's rows (every row once), in its own order. 16 rows in
+    batches of 4 over 8 steps make 2 passes of 4 batches."""
+    agent = SAC("Pendulum-v1", actor_architecture=("8",), critic_architecture=("8",))
+    state = jax.tree.map(
+        lambda x: x[0], agent.train(seed=0, n_timesteps=0, logging_config=None)[0]
+    )
+    seen = []
+
+    def recording_apply(variables, x, *args, **kwargs):
+        jax.debug.callback(lambda rows: seen.append(np.asarray(rows)), x, ordered=True)
+        return state.critic_state.apply_fn(variables, x, *args, **kwargs)
+
+    pretrain_critic_mc(
+        state,
+        state.critic_state.replace(apply_fn=recording_apply),
+        lambda obs: jnp.zeros(obs.shape[:-1] + (1,)),
+        agent.env_args.mode,
+        agent.env_args,
+        gamma=0.9,
+        reward_scale=1.0,
+        n_mc_steps=8,
+        n_mc_episodes=2,
+        n_steps=8,
+        batch_size=4,
+    )
+    jax.effects_barrier()
+    # The first call is the initial loss on the rollout's first slice, the
+    # last the diagnostics over every row in the rollout's order.
+    time_ordered = seen[-1].reshape(16, -1)
+    passes = np.stack(seen[1:-1]).reshape(2, 16, -1)
+    for rows in passes:
+        np.testing.assert_array_equal(
+            np.sort(rows, axis=0), np.sort(time_ordered, axis=0)
+        )
+    assert not np.array_equal(passes[0], time_ordered)
+    assert not np.array_equal(passes[0], passes[1])
+
+
 def test_bellman_pretrain_needs_the_agent_context_and_a_seeded_replay():
     """Unbound, its pretrain phase raises; without a seeder (ExpertPrefill
     or PriorData) the replay is empty when it runs, so SAC refuses it when

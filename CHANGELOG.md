@@ -35,6 +35,11 @@ PyPI as `ajax-rl`.
   Hopper runs on Warp: 15 min) trained one tick and saved, over and over.
   The timer now starts after a call's first piece, and that piece no longer
   sets the piece length.
+- **Fixed: 1-tick checkpoint pieces never growing back.** A piece grew back
+  only when it trained in under a quarter of its 1 s target. With 250 packed
+  runs, a piece's fixed cost alone was 0.3 s, so 1-tick pieces stayed at
+  1 tick. Pieces now grow back under half the target, the mirror of the
+  bound that shrinks them (twice the target).
 - **Fixed: a resumed packed run saving after one piece.** A packed run
   resuming from a save traces its training once without running it, to
   find the leaves its seeds share. That trace carried the call's stop, which

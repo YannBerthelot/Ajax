@@ -281,7 +281,9 @@ class UDRLWiring(
         if env_args.observers:
             # The next observation's features (the reset one's where an
             # episode ended), from the expert's state after this step's call,
-            # before the command joins them.
+            # before the command joins them. They read the env's own reward,
+            # as evaluation and a deployed policy do (collect_experience).
+            own_reward = info.get(RAW_REWARD_KEY, reward).astype(reward.dtype)
             final_obs = get_final_obs(info, new_env_obs).astype(new_env_obs.dtype)
             next_columns, _, observer_states = step_features(
                 env_args,
@@ -293,7 +295,7 @@ class UDRLWiring(
                 expert_state,
                 done > 0,
                 env_action,
-                reward,
+                own_reward,
                 timestep=collector.timestep,
                 horizon=collector.max_timesteps,
             )

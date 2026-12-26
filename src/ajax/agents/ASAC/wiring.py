@@ -51,7 +51,9 @@ class ASACWiring(
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
             "target_entropy_per_dim": (
-                "not shown to reach ASAC's training (a member and the base trained alike)."
+                "with fixed_alpha (the default) the temperature never steps, so"
+                " the target entropy reaches no training; with fixed_alpha=False"
+                " it is swept."
             ),
             "torch_linear_init": "its layers start as torch's nn.Linear already.",
         }
@@ -77,6 +79,13 @@ class ASACWiring(
     supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
         {"raw_next_obs"}
     ).union(BEHAVIOUR_FIELDS)
+
+    def sweepable_fields(self: Any) -> frozenset[str]:
+        # A learnt temperature steps towards the target entropy, as SAC's does.
+        fields = super().sweepable_fields()
+        if self.fixed_alpha:
+            return fields
+        return fields.union({"target_entropy_per_dim"})
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self: Any) -> dict[str, Any]:

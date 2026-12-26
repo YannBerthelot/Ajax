@@ -538,6 +538,8 @@
       
         
       
+        
+      
     
     
     
@@ -1031,6 +1033,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1455,6 +1485,17 @@
     <span class="md-ellipsis">
       
         Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-a-trained-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a trained model
       
     </span>
   </a>
@@ -3190,6 +3231,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reading-a-trained-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a trained model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#key-hyperparameters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3444,6 +3496,52 @@ task vector from them:</p>
 <code>representation/psi_loss</code>), the orthonormality terms, the mean latent and
 task-vector norms, and the actor's loss and value (<code>policy/actor_loss</code>,
 <code>policy/value</code>).</p>
+<h2 id="reading-a-trained-model">Reading a trained model<a class="headerlink" href="#reading-a-trained-model" title="Permanent link">&para;</a></h2>
+<p>A trained state's networks can be read on any batch, apart from training,
+for example to act on a reward the agent was never evaluated on.
+<code>train_offline</code> returns the seeds' states on a leading axis; take one with
+<code>jax.tree.map(lambda x: x[i], state)</code>, or map a reader over them with
+<code>jax.vmap</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent.task_features(state, obs)</code></td>
+<td><code>ψ(s)</code>, <code>[N, d]</code>, on the sphere of radius <code>sqrt(d)</code></td>
+</tr>
+<tr>
+<td><code>agent.infer_task(state, obs, rewards)</code></td>
+<td>the least-squares weights of the rewards on <code>ψ(obs)</code>, on the sphere of radius <code>sqrt(d)</code>, <code>[d]</code>: the task vector the reward's policy reads</td>
+</tr>
+<tr>
+<td><code>agent.task_actions(state, obs, z)</code></td>
+<td><code>π(φ(s), z)</code>, <code>[N, action_dim]</code>, with no noise, in <code>[-1, 1]</code></td>
+</tr>
+<tr>
+<td><code>agent.successor_features(state, obs, actions, z)</code></td>
+<td><code>T_φ(φ(s), a, z)</code> of each predictor, <code>[n_predictors, N, d]</code>: the policy <code>π_z</code>'s successor features of <code>ψ</code>, counted from the next state on</td>
+</tr>
+</tbody>
+</table>
+<p>The rewards are a reward's values at the observations, which should be
+states drawn from the training data, as the replay's next observations are.
+For a reward that is linear in <code>ψ</code>, with weights <code>w</code>, <code>T_φ(φ(s), a, z)ᵀ w</code>
+is the policy <code>π_z</code>'s value for it. For a reward computed at the data's
+states (here, how upright the pendulum is):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">one</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">state</span><span class="p">)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">data_obs</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">next_obs</span>                                 <span class="c1"># states from the data</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">upright</span> <span class="o">=</span> <span class="n">data_obs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>                                 <span class="c1"># cos θ: 1 when upright</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">z</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">infer_task</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">data_obs</span><span class="p">,</span> <span class="n">upright</span><span class="p">)</span>             <span class="c1"># the task: be upright</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">obs</span> <span class="o">=</span> <span class="n">data_obs</span><span class="p">[:</span><span class="mi">8</span><span class="p">]</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">actions</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">task_actions</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">obs</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="n">z</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])))</span>
+</code></pre></div>
+<p><code>ajax.zero_shot.infer_task_from_rewards</code> is the same inference without an
+agent.</p>
 <h2 id="key-hyperparameters">Key hyperparameters<a class="headerlink" href="#key-hyperparameters" title="Permanent link">&para;</a></h2>
 <p>The defaults are the authors' DeepMind Control configuration from
 proprioception. The <a href="#api">API</a> section lists every argument.</p>

@@ -538,6 +538,8 @@
       
         
       
+        
+      
     
     
     
@@ -1018,6 +1020,34 @@
     
   
     World models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
   
 
     
@@ -3297,7 +3327,7 @@ variants measured on the way and the owner's decision. What the rule forbids
 is a slowdown nobody has explained.</p>
 <h2 id="the-benchmark">The benchmark<a class="headerlink" href="#the-benchmark" title="Permanent link">&para;</a></h2>
 <p><a href="https://github.com/YannBerthelot/Ajax/blob/main/benchmarks/agent_bench.py"><code>benchmarks/agent_bench.py</code></a> times a fixed
-training run for each agent:</p>
+training run for each agent but five:</p>
 <ul>
 <li><strong>The run.</strong> Discrete-action agents train on <code>CartPole-v1</code>, continuous ones
   on <code>Pendulum-v1</code>, with 4 environments for 8,000 steps, logging off. The
@@ -3314,8 +3344,10 @@ training run for each agent:</p>
   guide's PD controller on Pendulum (it needs an expert), and DreamerV3 and
   TD-MPC2 run shrunken models that keep every code path. SAC has a second
   scenario, <code>SAC/inverted_pendulum</code>, a Brax task whose episodes terminate, for
-  the auto-reset and terminal targets. The offline agents (TD-JEPA, FB and
-  <code>TDMPC2MultiTask</code>) are not benchmarked.</li>
+  the auto-reset and terminal targets. Five agents are not benchmarked yet,
+  so the 10% guardrail cannot see a slowdown in them: the offline agents
+  (TD-JEPA, FB and <code>TDMPC2MultiTask</code>), REINFORCE and RVI-SAC. The script has
+  no entry for them: <code>--only REINFORCE</code> prints "unknown agent, skipped".</li>
 <li><strong>The measurement.</strong> For each agent the script first runs a 400-step
   warm-up (recorded as <code>compile_s</code>, compilation included), then three
   measured trials, each on a freshly built agent. A fresh agent traces and

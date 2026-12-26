@@ -538,6 +538,8 @@
       
         
       
+        
+      
     
     
     
@@ -1018,6 +1020,34 @@
     
   
     World models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
   
 
     
@@ -3759,6 +3789,16 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>TD-JEPA's readers</strong>: <code>infer_task</code>, <code>task_actions</code> and
+  <code>successor_features</code>, as FB's, with a "Reading a trained model" section on
+  its page.</li>
+<li><strong>Progress outside labd</strong>: the progress file is read from
+  <code>AJAX_PROGRESS_FILE</code>, then <code>LAB_PROGRESS</code>. <code>ajax.prune_compile_cache</code>
+  prunes the compile cache from user code.</li>
+<li><strong>Docs</strong>: a troubleshooting page with a glossary; a shorter README (one
+  speed figure, "What is in Ajax" in place of "Why Ajax"); FB and TD-JEPA in
+  the compatibility table; the performance pages name the agents the CPU
+  benchmark lacks.</li>
 <li><strong>SAC's critics as an ensemble.</strong> Three options, off by default; the
   default run is unchanged to the bit.</li>
 <li><code>ensemble_target</code>: <code>"min"</code> (SAC's), <code>"mean"</code> (one target from the

@@ -540,6 +540,8 @@
       
         
       
+        
+      
     
     
     
@@ -1166,6 +1168,34 @@
     
   
     World models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
   
 
     
@@ -3639,7 +3669,7 @@ given an <code>expert_policy</code>.</p>
 <td><code>ImitationLoss</code></td>
 <td>Adds TD3+BC's cloning term towards the expert's actions, weighted by <code>coef</code>. <code>q_filter=True</code> keeps the rows where the critic rates the expert higher; <code>target="replay"</code> clones the logged actions instead (<a href="../expert-guidance/#imitation-alongside-the-reward">details</a>).</td>
 <td><code>actor_loss</code>, <code>eval_metrics</code></td>
-<td>continuous actions: the off-policy actor-critics, APO, DAgger, PPO, APG and UDRL (on PPO, APG and UDRL a stateless expert); <code>q_filter</code> needs a Q critic, <code>target="replay"</code> a replay</td>
+<td>continuous actions: the off-policy actor-critics, APO, DAgger, PPO, APG, UDRL, TD-JEPA and FB (on PPO, APG and UDRL a stateless expert); <code>q_filter</code> needs a Q critic, <code>target="replay"</code> a replay</td>
 </tr>
 <tr>
 <td><code>ResidualPolicy</code></td>
@@ -3842,7 +3872,7 @@ given an <code>expert_policy</code>.</p>
 <td><code>CloningPretrain</code></td>
 <td>Before training, trains the actor to reproduce the expert's actions over <code>n_steps</code> steps of its rollouts per copy (<a href="../expert-guidance/#before-training">details</a>).</td>
 <td><code>pretrain</code>, <code>eval_metrics</code></td>
-<td>the off-policy actor-critics, APO and DAgger, with continuous actions</td>
+<td>the off-policy actor-critics, APO, DAgger, TD-JEPA and FB, with continuous actions</td>
 </tr>
 <tr>
 <td><code>MCPretrain</code></td>
@@ -3866,13 +3896,13 @@ given an <code>expert_policy</code>.</p>
 <td><code>PriorData</code></td>
 <td>Adds a transition <code>dataset</code> to the replay, then runs <code>offline_updates</code> of the agent's own update on it; pair it with <code>learning_starts=0</code> (<a href="../../api/extensions/#ajax.extensions.pretrain.PriorData">details</a>).</td>
 <td><code>pretrain</code></td>
-<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN</td>
+<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, DQN, TD-JEPA and FB</td>
 </tr>
 <tr>
 <td><code>ExpertPrefill</code></td>
 <td>The expert acts <code>n_steps</code> steps in every copy before training, and its transitions go to the replay as expert rows (<a href="../expert-guidance/#before-training">details</a>).</td>
 <td><code>pretrain</code></td>
-<td>as <code>PriorData</code>, with an expert or an <code>expert</code> of its own</td>
+<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN, with an expert or an <code>expert</code> of its own</td>
 </tr>
 </tbody>
 </table>
@@ -3892,13 +3922,13 @@ given an <code>expert_policy</code>.</p>
 <td><code>RetainedDemonstrations</code></td>
 <td>Keeps <code>n_steps</code> steps of the expert per copy, or a transition <code>dataset</code>, for the whole run, as a <code>share</code> of each batch (DDPGfD) (<a href="../../api/extensions/#ajax.extensions.retained.RetainedDemonstrations">details</a>).</td>
 <td><code>pretrain</code></td>
-<td>as <code>PriorData</code></td>
+<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN</td>
 </tr>
 <tr>
 <td><code>RLPD</code></td>
 <td>The same rows as half of every batch, on critics with LayerNorm, which it checks unless <code>critic_layer_norm=False</code> (<a href="../../api/extensions/#ajax.extensions.retained.RLPD">details</a>).</td>
 <td><code>pretrain</code>, <code>on_target</code></td>
-<td>as <code>PriorData</code></td>
+<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN</td>
 </tr>
 </tbody>
 </table>
@@ -3922,7 +3952,7 @@ expert needs its memory in <code>features</code> (<code>ExpertStateInput</code>,
 <td><code>EpsilonGreedyPresample</code></td>
 <td>For the first <code>presample_steps</code> steps, acts with the actor's mean action, or a uniform one with probability <code>epsilon</code> (<a href="../../api/extensions/#ajax.extensions.porl.EpsilonGreedyPresample">details</a>).</td>
 <td><code>action</code>, <code>pretrain</code>, <code>post_update</code></td>
-<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, UDRL and DAgger, with continuous actions and no action transform</td>
+<td>SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL, UDRL, DAgger, TD-JEPA and FB, with continuous actions and no action transform</td>
 </tr>
 </tbody>
 </table>

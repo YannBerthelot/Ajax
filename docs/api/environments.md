@@ -40,4 +40,4 @@ expert speaks the environment's units, and the agent reads it through
 
 ## Running a trained policy
 
-::: ajax.environments.interaction.get_pi
+::: ajax.environments.acting.get_pi

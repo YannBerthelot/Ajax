@@ -59,6 +59,7 @@ src/ajax/
 ├── agents/presets.py, sweep.py, devices.py   per-task presets; train(sweep=); train(devices=, runs_at_once=)
 ├── extensions/base.py   Extension, ExtensionStack, ExtensionContext, the phases
 ├── environments/interaction.py  collect_experience: act, step and store
+├── environments/env_io.py, acting.py, expert_acting.py   env steps; the agent's and the expert's actions
 ├── perf_utils.py        build_resumable_train: initialise or resume, then one jitted scan;
 │                        build_chunked_train: the same in chunks, evaluating between them
 ├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes

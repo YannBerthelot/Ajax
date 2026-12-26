@@ -15,7 +15,7 @@ import pytest
 
 from ajax.agents.loop import TrainLoop
 from ajax.controller import ActingState
-from ajax.environments import interaction
+from ajax.environments import expert_acting, interaction
 from ajax.environments.action_stage import (
     apply_action_extensions,
     as_env_column,
@@ -308,6 +308,6 @@ def test_collection_traces_the_same_program_with_and_without_the_stage(
     program as it was, to the jaxpr text."""
     with_stage = _collection_program(name, monkeypatch)
     monkeypatch.setattr(
-        interaction, "apply_action_extensions", lambda pipeline, *_: pipeline
+        expert_acting, "apply_action_extensions", lambda pipeline, *_: pipeline
     )
     assert _collection_program(name, monkeypatch) == with_stage

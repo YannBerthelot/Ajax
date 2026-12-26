@@ -519,6 +519,7 @@
 "ajax.agents.policy_gradient:PolicyAuxiliaries",
 "ajax.agents.policy_gradient:extensions_actor_term",
 "ajax.agents.policy_gradient:extensions_critic_term",
+"ajax.agents.policy_gradient:normalise_advantages",
 "ajax.agents.presets:Preset",
 "ajax.agents.presets:presets_of",
 "ajax.agents.recurrent:NI_LAYOUT",

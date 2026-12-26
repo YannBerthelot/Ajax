@@ -46,7 +46,11 @@ from ajax.agents.minibatch import (
     rollout_steps_and_envs,
     train_on_minibatches_for_epochs,
 )
-from ajax.agents.policy_gradient import AuxiliaryLogs, PolicyAuxiliaries
+from ajax.agents.policy_gradient import (
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    normalise_advantages,
+)
 from ajax.agents.PPO.presets import PRESETS as PRESETS  # read by PPO.preset
 from ajax.agents.PPO.wiring import (
     PPO_HIDDEN_INIT,
@@ -539,7 +543,7 @@ def compute_policy_loss(
     new_log_probs = recompute_log_prob(policy, actions, minibatch["raw_actions"])
     ratio = jnp.exp(new_log_probs - log_probs)
 
-    gae = switch(normalize_advantage, (gae - gae.mean()) / (gae.std() + 1e-8), gae)
+    gae = switch(normalize_advantage, normalise_advantages(gae), gae)
     surrogate, clip_fraction = clipped_surrogate(ratio, gae, clip_coef)
     loss_actor = surrogate.mean()
     entropy = policy_entropy(policy, entropy_key).mean()

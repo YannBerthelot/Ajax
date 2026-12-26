@@ -42,6 +42,7 @@ from ajax.agents.diagnostics import approximate_kl, explained_variance, mean_pol
 from ajax.agents.families import TrainContext
 from ajax.agents.minibatch import get_actions_and_log_probs
 from ajax.agents.policy_gradient import AuxiliaryLogs
+from ajax.agents.policy_gradient import normalise_advantages as normalise
 from ajax.agents.recurrent import compute_rollout_values, get_policy_on_minibatch
 from ajax.agents.REINFORCE.presets import PRESETS as PRESETS  # REINFORCE.preset
 from ajax.agents.REINFORCE.wiring import (
@@ -136,6 +137,8 @@ class REINFORCE(REINFORCEWiring):
             rollout, values, next_values, self.gamma, self.gae_lambda, self.baseline
         )
         if self.normalize_advantage:
+            # Over the steps that weigh, as vpg over its whole batch; vpg
+            # divides by the bare deviation, without the 1e-8.
             advantages = normalise(advantages, weights)
         actions, old_log_probs = get_actions_and_log_probs(rollout)
         batch = {
@@ -215,17 +218,6 @@ def compute_returns(
     # or after it.
     finished = jax.lax.cummax(ends.astype(returns.dtype), axis=0, reverse=True)
     return returns, returns, finished
-
-
-def normalise(advantages: jax.Array, weights: jax.Array) -> jax.Array:
-    """The advantages less their mean, over their standard deviation, both
-    over the steps that weigh (vpg's, over the whole batch). The
-    1e-8 keeps a rollout of equal advantages finite; vpg divides by the
-    bare deviation."""
-    count = jnp.maximum(weights.sum(), 1.0)
-    mean = (weights * advantages).sum() / count
-    std = jnp.sqrt((weights * (advantages - mean) ** 2).sum() / count)
-    return (advantages - mean) / (std + 1e-8)
 
 
 def compute_policy_loss(

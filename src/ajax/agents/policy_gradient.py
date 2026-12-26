@@ -1,7 +1,9 @@
 """What the policy-gradient agents (PPO, its average-reward descendant APO,
 and REINFORCE) share beside their equations: the update's logs, the
-policy metrics of the two clipped-surrogate agents, and the extensions'
-loss terms in the shape their losses add them.
+policy metrics of the two clipped-surrogate agents, the extensions' loss
+terms in the shape their losses add them, and PPO's and REINFORCE's
+normalisation of the advantages. APO normalises its own way, its
+reference's (APO.update).
 
 Each agent keeps its own critic metrics (PPO logs the residual, APO the
 value bias and the reward rate), and REINFORCE its own policy metrics: its
@@ -35,6 +37,21 @@ class PolicyAuxiliaries:
     # The loss builds these metrics before the gradient exists; the update
     # fills it in after the step.
     grad_norm: jax.Array | float = jnp.nan
+
+
+def normalise_advantages(
+    advantages: jax.Array, weights: Optional[jax.Array] = None
+) -> jax.Array:
+    """The advantages less their mean, over their standard deviation, both
+    over the steps that weigh (every step without weights): PPO's over each
+    minibatch, REINFORCE's over the rollout. The 1e-8 added to the deviation
+    keeps a batch of equal advantages finite."""
+    if weights is None:
+        weights = jnp.ones_like(advantages)
+    count = jnp.maximum(weights.sum(), 1.0)
+    mean = (weights * advantages).sum() / count
+    std = jnp.sqrt((weights * (advantages - mean) ** 2).sum() / count)
+    return (advantages - mean) / (std + 1e-8)
 
 
 @struct.dataclass

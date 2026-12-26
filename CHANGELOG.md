@@ -6,6 +6,13 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Checking an environment you wrote**: `ajax.environments.check_env`
+  lists, in one error, each way a JAX environment would fail in Ajax (spaces,
+  shapes and dtypes, jit and vmap, the end of an episode and auto-reset),
+  with what to change.
+- **Results over several tasks**: `ajax.stats.probability_of_improvement`
+  and `ajax.stats.performance_profile` (Agarwal et al., 2021), with
+  intervals from a bootstrap that resamples each task's runs on its own.
 - **SAC's critics as an ensemble.** Three options, off by default; the
   default run is unchanged to the bit.
   - `ensemble_target`: `"min"` (SAC's), `"mean"` (one target from the

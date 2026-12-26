@@ -6,6 +6,13 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **One core for the soft actor-critics.** SAC, ASAC, AVG, CrossQ, REDQ,
+  RVI-SAC and TQC build their networks and temperature through
+  `ajax.agents.soft_actor_critic` and `create_temperature_state`; the five
+  replay agents share one wiring base, and the seven share their
+  capabilities and log types. Each agent keeps its own equations and key
+  scheme, and its old log names still import. Training is unchanged to the
+  bit.
 - **Environment code in smaller modules.** `ajax.environments.interaction`
   is split into `env_io` (reset, step and what a step reports), `acting`
   (policies and action pipelines) and `expert_acting` (the expert's state

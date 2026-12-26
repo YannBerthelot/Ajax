@@ -6,6 +6,11 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **One module for the policy-gradient agents' shared pieces.** PPO, APO
+  and REINFORCE take their update logs, policy metrics, initial state,
+  extension loss terms and (PPO and REINFORCE) advantage normalisation from
+  `ajax.agents.policy_gradient`. Their old names still import. Training is
+  unchanged to the bit.
 - **Environment code in smaller modules.** `ajax.environments.interaction`
   is split into `env_io` (reset, step and what a step reports), `acting`
   (policies and action pipelines) and `expert_acting` (the expert's state

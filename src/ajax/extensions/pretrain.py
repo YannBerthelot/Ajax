@@ -52,7 +52,7 @@ from ajax.extensions.base import Extension, ExtensionContext, ExtensionStack
 from ajax.extensions.expert import extension_expert_actions, reads_stored_expert_actions
 from ajax.networks.networks import phi_star_critic_state, predict_value
 from ajax.networks.sharing import take_actor_encoder
-from ajax.random_keys import EXPERT_PREFILL_KEY_TAG, derive_key
+from ajax.random_keys import EXPERT_PREFILL_KEY_TAG, derive_key, split_by_index
 from ajax.state import EnvironmentConfig, LoadedTrainState, Transition
 from ajax.types import BufferType
 
@@ -238,9 +238,7 @@ def pretrain_critic_mc(
     n_passes = max(1, n_steps // n_batches)
     n_rows = n_batches * batch_size
     rows = (obs_flat[:n_rows], action_flat[:n_rows], mc_flat[:n_rows])
-    pass_keys = jax.random.split(
-        derive_key(agent_state.rng, "mc_batch_order"), n_passes
-    )
+    pass_keys = split_by_index(derive_key(agent_state.rng, "mc_batch_order"), n_passes)
 
     def one_pass(carry, pass_key):
         # The rows come in time order, the envs in lockstep: consecutive rows

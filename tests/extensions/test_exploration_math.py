@@ -1,11 +1,15 @@
 """The EDGE gates' and the value box's maths."""
 
+from types import SimpleNamespace
+
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from ajax.extensions.base import ExtensionContext
 from ajax.extensions.exploration import (
+    EDGEExploration,
     edge_argmax_gate,
     edge_boltzmann_gate,
     edge_compute_decay,
@@ -93,9 +97,32 @@ def test_edge_boltzmann_gate_draws_a_bool_mask_on_its_key():
 @pytest.mark.parametrize("fixed_prob, fires", [(0.0, False), (1.0, True)])
 def test_edge_fixed_gate_follows_its_probability_at_the_extremes(fixed_prob, fires):
     mask = edge_fixed_gate(
-        jnp.ones((3, 1)), jax.random.PRNGKey(0), fixed_prob=fixed_prob
+        jnp.ones((3, 1)), jax.random.PRNGKey(0), fixed_prob=fixed_prob, shape=(3, 1)
     )
     assert jnp.all(mask == fires)
+
+
+def test_edges_fixed_gate_hands_each_env_its_own_draw():
+    """Bug caught: the default fixed gate drew once per step for all envs,
+    so with p = 0.5 either every env followed the expert or none did.
+    Contract (EDGE paper, the other gates): each env draws apart, so about
+    half of 512 envs take the expert's action. Binomial(512, 0.5) has
+    standard deviation 0.022 in share; the band is about 4.5 of them."""
+    n_envs = 512
+    edge = EDGEExploration(gate="fixed", decay_frac=0.0, fixed_prob=0.5)
+    obs = {
+        "expert_action": jnp.ones((n_envs, 2)),
+        "post_warmup_action": jnp.zeros((n_envs, 2)),
+        "observations": jnp.zeros((n_envs, 3)),
+    }
+    agent_state = SimpleNamespace(collector_state=SimpleNamespace(timestep=0))
+    context = ExtensionContext(
+        step=jnp.asarray(0), rng=jax.random.PRNGKey(1), total_steps=1_000
+    )
+    action = edge.action(agent_state, None, obs, jax.random.PRNGKey(0), context)
+    expert_share = float(jnp.mean(action[:, 0]))
+    assert 0.4 < expert_share < 0.6
+    assert obs["expert_mask"].shape == (n_envs, 1)
 
 
 # ---------------------------------------------------------------------------

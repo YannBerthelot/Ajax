@@ -52,6 +52,7 @@ src/ajax/
 ├── agents/loop.py       TrainLoop, the shared loop (brax's forced resets included)
 ├── agents/update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 ├── agents/minibatch.py  the on-policy minibatch schemes, minibatches and epochs
+├── agents/policy_gradient.py  what PPO, APO and REINFORCE share: logs, policy metrics, initial state, extensions' loss terms, advantage normalisation
 ├── agents/critics.py    the Q-critics' regression (continuous and discrete actions)
 ├── agents/diagnostics.py  KL, explained variance, policy std
 ├── agents/recurrent.py  replay buffers and R2D2-style sequence replay for memory=, and PPO's networks with or without memory

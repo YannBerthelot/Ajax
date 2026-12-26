@@ -3785,7 +3785,7 @@ built:</p>
 </tr>
 <tr>
 <td><code>OnlineBC</code>, <code>CriticBlend</code>, <code>MCVarianceCorrection</code>, <code>ValueBox</code>, <code>PhiRefresh</code></td>
-<td><code>MCPretrain</code> in the stack, which runs on SAC</td>
+<td><code>MCPretrain</code> in the stack, which runs on SAC with a plain feedforward critic: no <code>share_encoder</code>, <code>critics_share_encoder</code>, <code>critic_quantiles</code> or <code>memory</code></td>
 </tr>
 <tr>
 <td><code>IBRL</code>, <code>LCBGatedBootstrap</code></td>
@@ -3844,7 +3844,10 @@ state; they are refused otherwise.</p>
    critic, the <em>frozen expert critic</em> <code>φ*</code>, to its Monte-Carlo returns, and
    records the range of values it predicts. Unlike a Bellman target, a
    Monte-Carlo return does not lean on an untrained critic, so it is
-   unbiased. <code>BellmanPretrain</code> instead runs ordinary critic updates on the
+   unbiased. The extensions read <code>φ*</code> through the online critic's network,
+   without the agent's observation statistics or its randomized prior
+   (<code>critic_prior_scale</code>), as <code>φ*</code> is fitted with neither.
+   <code>BellmanPretrain</code> instead runs ordinary critic updates on the
    prefilled replay; it is kept for ablations.</li>
 </ol>
 <h3 id="warm-up">Warm-up<a class="headerlink" href="#warm-up" title="Permanent link">&para;</a></h3>

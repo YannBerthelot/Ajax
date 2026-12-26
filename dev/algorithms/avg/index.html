@@ -3495,7 +3495,7 @@ argument.</p>
 <tr>
 <td><code>num_critics</code></td>
 <td><code>1</code></td>
-<td>critics; with more, the actor and the target use their minimum</td>
+<td>critics; with more, each regresses on the target (their losses summed, as TD3 does) and the actor and the target use their minimum</td>
 </tr>
 <tr>
 <td><code>reward_scale</code></td>
@@ -3770,8 +3770,8 @@ defaults are the authors' (sources in docs/algorithms/avg.md).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The critics, whose minimum the target and the actor
-read.</p>
+                <p>The critics; each regresses on the target, and the
+target and the actor read their minimum.</p>
               </div>
             </td>
             <td>

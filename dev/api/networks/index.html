@@ -9420,7 +9420,8 @@ for critic ensembles.</p>
         <p>The critic state the frozen expert critic phi<em>'s parameters
 (expert_critic_params) are applied with: the online critic's
 network without the agent's observation statistics, as MC pretraining
-and PhiRefresh fit phi</em> on the observations as stored.</p>
+and PhiRefresh fit phi</em> on the observations as stored, and without its
+randomized prior (critic_prior_scale), as phi* is fitted with none.</p>
 
 
     </div>

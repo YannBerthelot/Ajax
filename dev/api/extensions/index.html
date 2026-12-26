@@ -13719,6 +13719,9 @@ critic_optimizer_args, num_critics, gamma,
 reward_scale) onto a new instance, and keep
 phi-star's optimiser when the stack (extensions) holds a
 PhiRefresh.</p>
+<p>Raises ValueError when the agent's critic lays out its parameters
+otherwise than phi-star's plain feedforward ensemble, which every
+reader applies with the online critic's network.</p>
 
 
     </div>

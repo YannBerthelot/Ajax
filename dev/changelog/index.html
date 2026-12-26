@@ -3817,6 +3817,34 @@ PyPI as <code>ajax-rl</code>.</p>
     <code>store_expert_transitions</code>.</li>
 <li>Removed the alias <code>sg</code> (for <code>jax.lax.stop_gradient</code>) from DreamerV3's
     learner and world model modules.</li>
+<li><strong>Fixed: bugs found by the same review.</strong> Default training is unchanged;
+  numbers move only in the settings named.</li>
+<li><code>train(checkpoint_path=...)</code>:<ul>
+<li>episodic TD-MPC2 with several seeds no longer stops with "the seeds'
+  n_updates differ";</li>
+<li>a file written by <code>agent.save</code> gets an error saying to pass it as
+  <code>initial_state</code>, instead of a <code>KeyError</code>;</li>
+<li>a resume under other agent arguments or evaluation settings
+  (<code>num_episode_test</code>, <code>log_frequency</code>, <code>evaluate_last_fifth_only</code>) is
+  refused, naming each difference;</li>
+<li>under the default logging, evaluations stay where the run without
+  saves puts them, under one progress printer.</li>
+</ul>
+</li>
+<li>phi<em> (<code>MCPretrain</code>) is read without the online critic's random prior
+    (<code>critic_prior_scale</code>), and <code>MCPretrain</code> refuses critics it cannot read
+    phi</em> through (<code>share_encoder</code>, <code>critics_share_encoder</code>, quantile and
+    memory critics).</li>
+<li>REDQ reads its 0.2 temperature at the first update only, then
+    <code>alpha_init</code>, even when <code>alpha_update_start</code> holds the temperature back.</li>
+<li>AVG with <code>num_critics</code> above 1 regresses every critic on the target,
+    not only the lower one.</li>
+<li>IQL's online cosine decay of the actor's learning rate ends at the
+    actor's last optimiser step under <code>gradient_steps</code>, <code>train_frequency</code>,
+    <code>policy_update_start</code> and <code>learning_starts</code>.</li>
+<li>A run without a <code>run_name</code> is named by its run id alone, not
+    <code>None_&lt;run id&gt;</code>.</li>
+<li>Pruning the compile cache skips files another process removes meanwhile.</li>
 </ul>
 <h2 id="090">0.9.0<a class="headerlink" href="#090" title="Permanent link">&para;</a></h2>
 <p>2026-12-19. What a user of 0.8.0 meets:</p>

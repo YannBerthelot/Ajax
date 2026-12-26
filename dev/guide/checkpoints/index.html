@@ -3313,10 +3313,20 @@ on their steps.</p>
 the uninterrupted one, so it is the same run up to float32 rounding
 (<a href="#what-the-tests-guarantee">below</a>).</p>
 <p>The call must be made again with the same arguments; a file from another
-call (other seeds, sweep or length) is refused. <code>checkpoint_path</code> takes no
+call (other seeds, sweep or length), another agent's arguments or other
+evaluations (<code>num_episode_test</code>, <code>log_frequency</code>,
+<code>evaluate_last_fifth_only</code>) is refused, naming each
+difference. Only <code>replay_final_share</code> and <code>replay_on_host</code>, which decide
+where and how the replay keeps its rows, may change. Arguments that are
+objects or functions (extensions, a
+schedule, a prebuilt environment) cannot be stored, so they are not
+compared: pass them again unchanged. <code>checkpoint_path</code> takes no
 <code>runs_at_once</code>, <code>devices</code> or Gymnasium environment, whose members train
 apart and would stop apart, and no APG, which trains in one program.
-Logging backends file the resumed part under new run ids.</p>
+Under the default logging the evaluations stay where the uninterrupted call
+puts them, under one printer. Logging backends file each part of the call
+after a periodic save or a resume under new run ids; the evaluations <code>train</code>
+returns are joined whole.</p>
 <h2 id="saving-by-hand">Saving by hand<a class="headerlink" href="#saving-by-hand" title="Permanent link">&para;</a></h2>
 <p><code>ajax.checkpoint</code> has four functions:</p>
 <table>

@@ -3685,7 +3685,9 @@ whole action's value over the task's action dimensions.</p>
   code's <code>log_alpha</code> starting at 0. And the code then reads <code>alpha=0.2</code>
   until its first temperature step (its constructor sets the temperature
   twice), so the first update's critic targets and actor loss read 0.2 in
-  Ajax too.</li>
+  Ajax too. Only the first update does: with the temperature held by a late
+  <code>alpha_update_start</code>, which the code does not have, the later updates read
+  <code>alpha_init</code> until the temperature's first step.</li>
 </ul>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3833,7 +3835,8 @@ official code, which learns log_alpha from 0. That code then
 reads 0.2 until its first temperature step, on the last of the
 20 critic updates of the first env step that trains: those
 updates' targets and the first actor loss read 0.2, and so do
-Ajax's (FIRST_ALPHA).</p>
+Ajax's (FIRST_ALPHA). Later updates read alpha_init until the
+temperature's first step, should alpha_update_start delay it.</p>
               </div>
             </td>
             <td>

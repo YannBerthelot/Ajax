@@ -3534,7 +3534,7 @@ section lists every argument.</p>
 <tr>
 <td><code>actor_learning_rate_decay</code></td>
 <td><code>"cosine"</code></td>
-<td>the actor's rate decays to 0 by a cosine over the run's updates; <code>None</code> keeps it constant (<a href="#notes">Notes</a>)</td>
+<td>the actor's rate decays to 0 by a cosine over the actor's optimiser steps; <code>None</code> keeps it constant (<a href="#notes">Notes</a>)</td>
 </tr>
 <tr>
 <td><code>actor_architecture</code>, <code>critic_architecture</code></td>
@@ -3709,7 +3709,11 @@ dataset's rows and each step collected, as on the other agents.</p>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Learning-rate schedule.</strong> The actor's cosine decay is the reference's
-  offline training's. A decayed rate carries into a
+  offline training's, over the actor's optimiser steps. Online it spans
+  the steps the run takes: <code>gradient_steps</code> per updating tick (one under
+  <code>gradient_steps_repeat="critic"</code>), on the ticks <code>train_frequency</code> and
+  <code>learning_starts</code> let update, from <code>policy_update_start</code> on. A decayed
+  rate carries into a
   <code>train(initial_state=...)</code> that fine-tunes the state: to fine-tune at a
   constant rate, as the reference's fine-tuning configuration does, build
   the agent with <code>actor_learning_rate_decay=None</code>.</li>

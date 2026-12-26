@@ -887,13 +887,20 @@ class ExtensionStack:
         # On a key lent off the agent's, as the pretraining (apply_pretrain).
         keys, updates_key = self._keys(rng), agent_state.rng
         lent_keys = self._keys(updates_key)
-        ext_states = list(agent_state.ext_state)
         for i, ext in enumerate(self.extensions):
             context = ExtensionContext(step=step, rng=keys[i], total_steps=total_steps)
             lent = agent_state.replace(rng=lent_keys[i])
-            agent_state, ext_states[i] = ext.post_update(lent, ext_states[i], context)
-            agent_state = agent_state.replace(rng=updates_key)
-        return agent_state.replace(ext_state=tuple(ext_states))
+            agent_state, own_state = ext.post_update(
+                lent, agent_state.ext_state[i], context
+            )
+            # An agent update run inside a post_update moves the states of
+            # the extensions learning from its targets: keep those moves.
+            ext_states = list(agent_state.ext_state)
+            ext_states[i] = own_state
+            agent_state = agent_state.replace(
+                rng=updates_key, ext_state=tuple(ext_states)
+            )
+        return agent_state
 
     def apply_reward(
         self,

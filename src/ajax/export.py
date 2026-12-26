@@ -60,7 +60,15 @@ def export_policy(
     (batch,) = export.symbolic_shape("batch")
     observations = jax.ShapeDtypeStruct((batch, *obs_shape), jnp.float32)
     exported = export.export(jax.jit(act), platforms=platforms)(observations)
-    serialised = bytes(exported.serialize())
+    try:
+        serialised = bytes(exported.serialize())
+    except ImportError as error:
+        # jax.export writes its bytes with flatbuffers, which JAX does not
+        # install.
+        raise ImportError(
+            "export_policy needs flatbuffers here, which Ajax's export extra"
+            f" installs: pip install 'ajax-rl[export]' ({error})"
+        ) from error
     if path is not None:
         with open(path, "wb") as file:
             file.write(serialised)

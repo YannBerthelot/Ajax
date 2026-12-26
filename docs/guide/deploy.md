@@ -230,8 +230,9 @@ goes.
 
 `export_policy` turns a trained policy into a self-contained program, its
 parameters included, with `jax.export`. Use it to act where Ajax is not
-installed: a robot's computer, a service, a colleague's script. Loading it
-needs only JAX:
+installed: a robot's computer, a service, a colleague's script. Exporting
+needs the `export` extra (`pip install "ajax-rl[export]"`, for
+`flatbuffers`); loading needs only JAX and `flatbuffers`:
 
 ```python
 from jax import export

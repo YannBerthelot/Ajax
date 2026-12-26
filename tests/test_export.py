@@ -84,3 +84,27 @@ def test_the_program_runs_with_jax_alone():
     assert out.stdout.decode().strip() == str(
         agent.predict(state, jnp.zeros((2, 4))).tolist()
     )
+
+
+def test_a_missing_flatbuffers_names_the_export_extra():
+    """Catches JAX's bare 'install flatbuffers' error reaching a user who
+    has not installed the export extra: in a fresh interpreter where
+    flatbuffers fails to import, export_policy names the extra."""
+    import subprocess
+    import sys
+
+    script = (
+        "import sys; sys.modules['flatbuffers'] = None\n"
+        "from ajax import DQN\n"
+        "from ajax.export import export_policy\n"
+        "agent = DQN('CartPole-v1', n_envs=1)\n"
+        "state, _ = agent.train(seed=0, n_timesteps=0, logging_config=None)\n"
+        "try:\n"
+        "    export_policy(agent, state)\n"
+        "except ImportError as error:\n"
+        "    print(error)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=True
+    )
+    assert "ajax-rl[export]" in result.stdout, result.stdout + result.stderr

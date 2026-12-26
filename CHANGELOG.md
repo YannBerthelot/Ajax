@@ -6,6 +6,16 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **TD-JEPA's readers**: `infer_task`, `task_actions` and
+  `successor_features`, as FB's, with a "Reading a trained model" section on
+  its page.
+- **Progress outside labd**: the progress file is read from
+  `AJAX_PROGRESS_FILE`, then `LAB_PROGRESS`. `ajax.prune_compile_cache`
+  prunes the compile cache from user code.
+- **Docs**: a troubleshooting page with a glossary; a shorter README (one
+  speed figure, "What is in Ajax" in place of "Why Ajax"); FB and TD-JEPA in
+  the compatibility table; the performance pages name the agents the CPU
+  benchmark lacks.
 - **SAC's critics as an ensemble.** Three options, off by default; the
   default run is unchanged to the bit.
   - `ensemble_target`: `"min"` (SAC's), `"mean"` (one target from the

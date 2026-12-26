@@ -44,9 +44,17 @@ saying how often it evaluates and where it logs, and nothing more until
 
 ### A progress file
 
-With the environment variable `LAB_PROGRESS` set to a path, as the labd
-scheduler sets it, a run with evaluations replaces that file as it trains
-with `{"done": share, "total": 1}`, its share done, at most every 10 seconds.
+A job scheduler or a dashboard can follow a run through a small file. With
+the environment variable `AJAX_PROGRESS_FILE` set to a path, a run with
+evaluations replaces that file as it trains with
+`{"done": share, "total": 1}`, its share done, at most every 10 seconds:
+
+```bash
+AJAX_PROGRESS_FILE=/tmp/my-run.json python train.py
+```
+
+`LAB_PROGRESS` works the same way, for schedulers that set that name; when
+both are set, `AJAX_PROGRESS_FILE` wins.
 
 ### The run configuration
 

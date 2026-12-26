@@ -145,6 +145,7 @@ nav:
       - Representations during training: guide/representations.md
       - Differentiable simulation: guide/differentiable-simulation.md
       - World models: guide/world-models.md
+      - Troubleshooting: guide/troubleshooting.md
   - Algorithms:
       - algorithms/index.md
       - SAC: algorithms/sac.md

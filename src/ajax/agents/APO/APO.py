@@ -229,13 +229,8 @@ class APO(APOWiring):
             )
             agent_state = agent_state.replace(ext_state=extension_states)
 
-        # Normalised once over the rollout, by the trained rows' mean and
-        # torch's unbiased std, floored at 1e-6.
         if self.normalize_advantage:
-            n_trained = valid.sum()
-            mean = (gae * valid).sum() / n_trained
-            std = jnp.sqrt(((gae - mean) ** 2 * valid).sum() / (n_trained - 1))
-            gae = (gae - mean) / jnp.maximum(std, 1e-6)
+            gae = normalise_advantages(gae, valid)
 
         actions, log_probs = get_actions_and_log_probs(rollout)
         batch = {
@@ -362,6 +357,19 @@ class APO(APOWiring):
 
 
 # -- APO's equations, in the order the update calls them ---------------------
+def normalise_advantages(gae: jax.Array, valid: jax.Array) -> jax.Array:
+    """The advantages normalised once over the rollout, as APO's reference
+    does: less the trained rows' mean, over torch's unbiased standard
+    deviation of those rows, floored at 1e-6. The counts are floored at 1, as
+    valid_mean's is: with one trained row the reference's n - 1 is 0 and
+    every advantage would turn NaN; that row has no spread, so it becomes 0."""
+    n_trained = valid.sum()
+    mean = (gae * valid).sum() / jnp.maximum(n_trained, 1.0)
+    spread = ((gae - mean) ** 2 * valid).sum()
+    std = jnp.sqrt(spread / jnp.maximum(n_trained - 1, 1.0))
+    return (gae - mean) / jnp.maximum(std, 1e-6)
+
+
 def valid_mean(row_values: jax.Array, valid: Optional[jax.Array]) -> jax.Array:
     """The mean over the rows trained on, rlpyt's valid_mean; every row when
     valid is None. A minibatch with no row to train on gives 0, not rlpyt's

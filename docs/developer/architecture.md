@@ -34,8 +34,10 @@ src/ajax/
 │   ├── loop.py          TrainLoop, the shared loop (brax's forced resets included)
 │   ├── update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 │   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
+│   ├── soft_actor_critic.py   what else the soft actor-critics share: their networks, the replay ones' families (SoftActorCriticWiring), their capabilities and logs
 │   ├── minibatch.py     the on-policy minibatch schemes (MinibatchScheme), minibatches and epochs
 │   ├── returns.py       discounted returns and advantages over an on-policy rollout
+│   ├── policy_gradient.py   what PPO, APO and REINFORCE share: logs, policy metrics, initial state, extensions' loss terms, advantage normalisation
 │   ├── critics.py       the Q-critics' regression (continuous and discrete actions)
 │   ├── centering.py, reset_cost.py   reward centering and the reset cost, for continuing tasks
 │   ├── diagnostics.py   KL, explained variance, policy std

@@ -36,7 +36,6 @@ from typing import Any, Callable, Literal, Optional, Union
 import jax
 import jax.numpy as jnp
 from flax.core import FrozenDict
-from flax.serialization import to_state_dict
 
 from ajax.agents import update_steps
 from ajax.agents.critics import ensemble_members
@@ -60,9 +59,10 @@ from ajax.agents.SAC.SAC import (
     compute_temperature_loss,
     sample_next_actions,
 )
+from ajax.agents.soft_actor_critic import make_soft_networks
 from ajax.agents.temperature import (
     apply_actor_step_when_due_then_update_temperature,
-    create_alpha_train_state,
+    create_temperature_state,
     get_alpha,
     update_soft_actor,
 )
@@ -130,12 +130,8 @@ class REDQ(REDQWiring):
         """A squashed Gaussian actor, num_critics Q critics with their
         targets, and the temperature."""
         training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=True,
-            action_value=True,
-            squash=True,
-            num_critics=self.num_critics,
+        actor_state, critic_state = make_soft_networks(
+            context, init_key, self.num_critics
         )
         collector_state = context.make_collector(collector_key)
         # REDQ's official critics read act_limit * tanh, the env's units:
@@ -150,7 +146,7 @@ class REDQ(REDQWiring):
             eval_rng=evaluation_key,
             actor_state=actor_state,
             critic_state=critic_state.replace(action_units=units),
-            alpha=create_alpha_train_state(**to_state_dict(self.alpha_args)),
+            alpha=create_temperature_state(self.alpha_args),
             collector_state=collector_state,
         )
 

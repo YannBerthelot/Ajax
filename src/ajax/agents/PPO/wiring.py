@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Union
 
@@ -29,6 +30,7 @@ from ajax.agents.families import (
 )
 from ajax.agents.loop import LOOP_PHASES, POLICY_NOISE_PHASES
 from ajax.agents.minibatch import check_minibatch_scheme
+from ajax.agents.policy_gradient import extensions_actor_term, extensions_critic_term
 from ajax.buffers.utils import as_read
 from ajax.extensions.base import ExtensionStack
 from ajax.state import BaseAgentState, LoadedTrainState
@@ -233,23 +235,15 @@ def make_extensions_critic_loss(
     term for the critic at critic_params; None without extensions."""
     if not extensions:
         return None
-
-    def compute_extensions_critic_loss(observations, value_targets):
-        critic_batch = {
-            "observations": observations,
-            "targets": value_targets,
-            "critic_params": critic_params,
-            "critic_state": critic_state,
-        }
-        return extensions.compute_extensions_critic_loss(
-            agent_state,
-            critic_batch,
-            agent_state.collector_state.timestep,
-            key,
-            total_timesteps,
-        )
-
-    return compute_extensions_critic_loss
+    return partial(
+        extensions_critic_term,
+        extensions,
+        agent_state,
+        critic_params=critic_params,
+        critic_state=critic_state,
+        key=key,
+        total_timesteps=total_timesteps,
+    )
 
 
 def make_extensions_actor_loss(
@@ -266,24 +260,16 @@ def make_extensions_actor_loss(
     the actor at actor_params; None without extensions."""
     if not extensions:
         return None
-
-    def compute_extensions_actor_loss(observations, pi_mean):
-        actor_batch = {
-            "observations": observations,
-            "raw_observations": raw_observations,
-            "pi_mean": pi_mean,
-            "actor_params": actor_params,
-            "actor_state": actor_state,
-        }
-        return extensions.compute_extensions_actor_loss(
-            agent_state,
-            actor_batch,
-            agent_state.collector_state.timestep,
-            key,
-            total_timesteps,
-        )
-
-    return compute_extensions_actor_loss
+    return partial(
+        extensions_actor_term,
+        extensions,
+        agent_state,
+        raw_observations=raw_observations,
+        actor_params=actor_params,
+        actor_state=actor_state,
+        key=key,
+        total_timesteps=total_timesteps,
+    )
 
 
 # -- State and logged metrics -------------------------------------------------
@@ -297,20 +283,6 @@ class PPOState(BaseAgentState):
 
 
 @struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_probs: jax.Array
-    old_log_probs: jax.Array
-    clip_fraction: jax.Array
-    entropy: jax.Array
-    approx_kl: jax.Array
-    policy_std: jax.Array
-    # The loss builds these metrics before the gradient exists; the update
-    # fills it in after the step.
-    grad_norm: jax.Array | float = jnp.nan
-
-
-@struct.dataclass
 class ValueAuxiliaries:
     critic_loss: jax.Array
     predictions: jax.Array
@@ -319,10 +291,3 @@ class ValueAuxiliaries:
     residual_mean: jax.Array  # V - target, signed, before any clip
     residual_var: jax.Array
     grad_norm: jax.Array | float = jnp.nan  # filled in after the step, as the policy's
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics

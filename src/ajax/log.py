@@ -585,27 +585,21 @@ def evaluate_and_log(
             value_estimate=value_estimate,
             command=command,
         )
-        (
-            eval_rewards,
-            eval_entropy,
-            avg_avg_reward,
-            value_bias,
-            step_count,
-            expert_rewards,
-        ) = outputs[:6]
         scored = {
-            "Eval/episodic mean reward": eval_rewards.mean(),
-            "Eval/episodic mean expert reward": expert_rewards.mean(),
-            "Eval/expert bias": eval_rewards.mean() - expert_rewards.mean(),
-            "Eval/mean average reward": avg_avg_reward,
-            "Eval/mean episodic length": step_count,
+            "Eval/episodic mean reward": outputs.mean_return.mean(),
+            "Eval/episodic mean expert reward": outputs.expert_return.mean(),
+            "Eval/expert bias": (
+                outputs.mean_return.mean() - outputs.expert_return.mean()
+            ),
+            "Eval/mean average reward": outputs.average_reward,
+            "Eval/mean episodic length": outputs.episode_length,
             # The critic's estimate minus the realised return (evaluate()).
-            "Eval/mean bias": value_bias,
-            "Eval/episodic entropy": eval_entropy,
+            "Eval/mean bias": outputs.value_bias,
+            "Eval/episodic entropy": outputs.entropy,
         }
         if choosers:
             # The share of evaluated steps the choosers handed the expert.
-            scored["Eval/expert share"] = outputs[6]
+            scored["Eval/expert share"] = outputs.expert_share
         return scored
 
     def run_and_log(agent_state: BaseAgentState, aux: Any, index: int):

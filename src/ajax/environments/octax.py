@@ -181,8 +181,16 @@ class OctaxGame(environment.Environment):
         self,
         params: environment.EnvParams,  # noqa: ARG002
     ) -> spaces.Box:
-        width, height = self._game.cached_reset_state.display.shape
-        return spaces.Box(0, 1, (height, width, self._game.frame_skip), jnp.bool_)
+        # The shape of the frames reset returns, the one octax promises:
+        # octax 0.2 stores the emulator's screen packed into bits.
+        frames = jax.eval_shape(self._game.reset, jax.random.PRNGKey(0))[1]
+        return spaces.Box(0, 1, _image_shape(frames.shape), jnp.bool_)
+
+
+def _image_shape(frames_shape: tuple[int, ...]) -> tuple[int, int, int]:
+    """The image shape of octax's (frames, width, height) screens."""
+    frames, width, height = frames_shape
+    return (height, width, frames)
 
 
 def _image(frames: jax.Array) -> jax.Array:

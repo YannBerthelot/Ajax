@@ -27,7 +27,13 @@ from ajax.agents.families import (
     PolicyUpdateStart,
     refuse_counts_below,
 )
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MinimumPolicyAuxiliaries,
+    SoftActorCriticLogs,
+    every_layer_from,
+)
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.state import AlphaConfig
 from ajax.types import Replaceable
 
@@ -49,22 +55,7 @@ class AVGWiring(
     )
     # No replay: AVG learns from each step as it comes. Its warm-up, before a
     # learning_starts above 0, acts uniformly or by the warm-up's chooser.
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "reward_learning",
-            "warmup",
-        }
-    )
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union({"discounted", "warmup"})
     phase_batch_keys = {  # noqa: RUF012
         "on_target": update_steps.TARGET_KEYS,
         "critic_loss": update_steps.CRITIC_LOSS_KEYS,
@@ -84,15 +75,8 @@ class AVGWiring(
     def actor_critic_args(self) -> dict[str, Any]:
         """AVG always normalises its observations and squashes its actions,
         and starts every layer as its reference does."""
-        args: dict[str, Any] = {
-            "normalize_observations": True,
-            "squash": True,
-            "encoder_kernel_init": ORTHOGONAL,
-            "value_kernel_init": ORTHOGONAL,
-            "mean_kernel_init": ORTHOGONAL,
-            "log_std_kernel_init": ORTHOGONAL,
-            "log_std_init": 0.0,
-        }
+        args: dict[str, Any] = {"normalize_observations": True, "squash": True}
+        args.update(every_layer_from(ORTHOGONAL, 0.0))
         return args
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
@@ -134,11 +118,7 @@ class AVGState(SoftActorCriticState):
     scaling_coef: jnp.ndarray
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
+PolicyAuxiliaries = MinimumPolicyAuxiliaries
 
 
 @struct.dataclass
@@ -150,9 +130,4 @@ class ValueAuxiliaries:
     scaling_coef: jax.Array
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

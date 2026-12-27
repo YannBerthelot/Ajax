@@ -36,12 +36,8 @@ from ajax.agents.APO.wiring import (
     TORCH_CLIP_EPS,
     APOState,
     APOWiring,
-    AuxiliaryLogs,
-    PolicyAuxiliaries,
     ValueAuxiliaries,
     adjust_value_targets_by_extensions,
-    extensions_actor_term,
-    extensions_critic_term,
 )
 from ajax.agents.diagnostics import (
     explained_variance,
@@ -55,6 +51,13 @@ from ajax.agents.minibatch import (
     resolve_num_minibatches,
     train_on_minibatches_for_epochs,
 )
+from ajax.agents.policy_gradient import (
+    AuxiliaryLogs,
+    PolicyAuxiliaries,
+    extensions_actor_term,
+    extensions_critic_term,
+    initial_fields,
+)
 from ajax.agents.PPO.PPO import clipped_surrogate
 from ajax.agents.recurrent import policy_and_values_on_minibatch
 from ajax.agents.returns import compute_gae
@@ -63,7 +66,6 @@ from ajax.agents.update_steps import (
     compute_gradients,
     derive_extensions_key,
 )
-from ajax.environments.utils import check_if_environment_has_continuous_actions
 from ajax.extensions.base import merge_metrics
 from ajax.networks.distributions import policy_entropy, recompute_log_prob
 from ajax.networks.networks import predict_value
@@ -139,28 +141,7 @@ class APO(APOWiring):
     def init(self, key: jax.Array, context: TrainContext) -> APOState:
         """PPO's initial actor, critic and collector, on PPO's key layout,
         and the reward rate and the value bias at 0."""
-        training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
-        env_args = context.env_args
-        continuous = check_if_environment_has_continuous_actions(
-            env_args.env, env_params=env_args.env_params
-        )
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=continuous,
-            action_value=False,
-            squash=context.network_args.squash,
-            num_critics=1,
-        )
-        return APOState(
-            rng=training_key,
-            eval_rng=evaluation_key,
-            actor_state=actor_state,
-            critic_state=critic_state,
-            collector_state=context.make_collector(collector_key),
-            n_updates=0,
-            average_reward=0.0,
-            b=0.0,
-        )
+        return APOState(**initial_fields(key, context), average_reward=0.0, b=0.0)
 
     def update(
         self,
@@ -229,13 +210,8 @@ class APO(APOWiring):
             )
             agent_state = agent_state.replace(ext_state=extension_states)
 
-        # Normalised once over the rollout, by the trained rows' mean and
-        # torch's unbiased std, floored at 1e-6.
         if self.normalize_advantage:
-            n_trained = valid.sum()
-            mean = (gae * valid).sum() / n_trained
-            std = jnp.sqrt(((gae - mean) ** 2 * valid).sum() / (n_trained - 1))
-            gae = (gae - mean) / jnp.maximum(std, 1e-6)
+            gae = normalise_advantages(gae, valid)
 
         actions, log_probs = get_actions_and_log_probs(rollout)
         batch = {
@@ -316,18 +292,29 @@ class APO(APOWiring):
                 minibatch.get("valid"),
             )
             critic_extra, critic_metrics = extensions_critic_term(
-                agent_state, minibatch, critic_params, critic_state, critic_key, context
+                context.extensions,
+                agent_state,
+                minibatch["obs"],
+                minibatch["targets"],
+                critic_params,
+                critic_state,
+                critic_key,
+                context.total_timesteps,
             )
             actor_extra, actor_metrics = extensions_actor_term(
+                context.extensions,
                 agent_state,
-                minibatch,
+                minibatch["obs"],
                 pi_mean,
+                minibatch["raw_obs"],
                 actor_params,
                 # An actor sharing the critic's encoder reads it from
                 # critic_params, so the extensions' policy terms train it too.
                 use_critic_encoder(actor_state, critic_params),
                 actor_key,
-                context,
+                context.total_timesteps,
+                stores_expert_actions=self.stores_expert_actions,
+                a_expert=minibatch["a_expert"],
             )
             loss = policy_loss + value_loss + critic_extra + actor_extra
             metrics = merge_metrics(critic_metrics, actor_metrics)
@@ -362,6 +349,19 @@ class APO(APOWiring):
 
 
 # -- APO's equations, in the order the update calls them ---------------------
+def normalise_advantages(gae: jax.Array, valid: jax.Array) -> jax.Array:
+    """The advantages normalised once over the rollout, as APO's reference
+    does: less the trained rows' mean, over torch's unbiased standard
+    deviation of those rows, floored at 1e-6. The counts are floored at 1, as
+    valid_mean's is: with one trained row the reference's n - 1 is 0 and
+    every advantage would turn NaN; that row has no spread, so it becomes 0."""
+    n_trained = valid.sum()
+    mean = (gae * valid).sum() / jnp.maximum(n_trained, 1.0)
+    spread = ((gae - mean) ** 2 * valid).sum()
+    std = jnp.sqrt(spread / jnp.maximum(n_trained - 1, 1.0))
+    return (gae - mean) / jnp.maximum(std, 1e-6)
+
+
 def valid_mean(row_values: jax.Array, valid: Optional[jax.Array]) -> jax.Array:
     """The mean over the rows trained on, rlpyt's valid_mean; every row when
     valid is None. A minibatch with no row to train on gives 0, not rlpyt's

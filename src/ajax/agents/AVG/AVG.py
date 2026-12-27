@@ -34,7 +34,6 @@ from typing import Any, Callable
 import jax
 import jax.numpy as jnp
 from flax.core import FrozenDict
-from flax.serialization import to_state_dict
 
 from ajax.agents import update_steps
 from ajax.agents.AVG.wiring import ORTHOGONAL as ORTHOGONAL  # a public name
@@ -49,9 +48,10 @@ from ajax.agents.AVG.wiring import (
 from ajax.agents.families import TrainContext
 from ajax.agents.recurrent import q_values
 from ajax.agents.SAC.SAC import compute_soft_bellman_target, sample_next_actions
+from ajax.agents.soft_actor_critic import make_soft_networks
 from ajax.agents.temperature import (
     TemperatureAuxiliaries,
-    create_alpha_train_state,
+    create_temperature_state,
     get_alpha,
 )
 from ajax.controller import leave_unchanged
@@ -93,12 +93,8 @@ class AVG(AVGWiring):
         """A squashed Gaussian actor, num_critics Q critics without targets,
         the fixed temperature and the TD-error scale's statistics."""
         training_key, init_key, collector_key, evaluation_key = jax.random.split(key, 4)
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=True,
-            action_value=True,
-            squash=True,
-            num_critics=self.num_critics,
+        actor_state, critic_state = make_soft_networks(
+            context, init_key, self.num_critics
         )
         collector_state = context.make_collector(collector_key)
         # One running statistic per scalar (reward, discount, return), shared
@@ -114,7 +110,7 @@ class AVG(AVGWiring):
             eval_rng=evaluation_key,
             actor_state=actor_state,
             critic_state=critic_state,
-            alpha=create_alpha_train_state(**to_state_dict(self.alpha_args)),
+            alpha=create_temperature_state(self.alpha_args),
             collector_state=collector_state,
             reward=no_moments,
             gamma=no_moments,

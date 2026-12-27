@@ -41,7 +41,6 @@ from typing import Any, Callable, Optional, Union
 import jax
 import jax.numpy as jnp
 from flax.core import FrozenDict
-from flax.serialization import to_state_dict
 
 from ajax.agents import update_steps
 from ajax.agents.critics import compute_mean_critic_loss
@@ -63,7 +62,7 @@ from ajax.agents.SAC.wiring import (
 from ajax.agents.temperature import (
     TemperatureAuxiliaries,
     apply_actor_step_when_due_then_update_temperature,
-    create_alpha_train_state,
+    create_temperature_state,
     get_alpha,
 )
 from ajax.controller import leave_unchanged
@@ -153,7 +152,7 @@ class SAC(SACWiring):
             eval_rng=evaluation_key,
             actor_state=actor_state,
             critic_state=critic_state,
-            alpha=create_alpha_train_state(**to_state_dict(self.alpha_args)),
+            alpha=create_temperature_state(self.alpha_args),
             collector_state=collector_state,
         )
 

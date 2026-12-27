@@ -523,8 +523,8 @@ def write_rollout(
     replay: BestEpisodes, rollout: Transition, dones: jax.Array
 ) -> BestEpisodes:
     """The tick's steps into the replay, in order: each env's observation
-    without its command, the action taken, the reward, and the episode's
-    end."""
+    without its command, the choice the actor fits (the transition's
+    executed_action), the reward, and the episode's end."""
 
     def write(replay: BestEpisodes, step: tuple) -> tuple[BestEpisodes, None]:
         observations, actions, rewards, ended = step
@@ -535,7 +535,7 @@ def write_rollout(
         )
         return replay, None
 
-    steps = (rollout.obs, rollout.action, rollout.reward, dones)
+    steps = (rollout.obs, rollout.executed_action, rollout.reward, dones)
     replay, _ = jax.lax.scan(write, replay, steps)
     return replay
 

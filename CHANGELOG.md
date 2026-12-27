@@ -6,10 +6,40 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **UDRL collects through the shared collector.** Its own copy, which had
+  already drifted once, is gone; the collector gains an `ObservationTail`
+  hook for the columns an agent appends to its observations (UDRL's
+  command). One number moves: without an acting extension UDRL now records
+  the expert's share as 0, as every other agent does, where it was NaN.
+- **APO's advantage normalisation stays finite with one trained row.** With
+  `normalize_advantage=True`, a rollout with a single trained row made every
+  advantage NaN (the unbiased deviation's n - 1 was 0); its counts are now
+  floored at 1. Rollouts with two or more trained rows are unchanged.
 - **The replay agents' train shows its arguments.** `help(SAC.train)`, IDEs
   and the API pages list train's documented parameters for every replay
   agent, instead of `*args, **kwargs`. The checks it ran after training move
   to a `check_result` hook on `ActorCritic`, with the same errors.
+- **One core for the soft actor-critics.** SAC, ASAC, AVG, CrossQ, REDQ,
+  RVI-SAC and TQC build their networks and temperature through
+  `ajax.agents.soft_actor_critic` and `create_temperature_state`; the five
+  replay agents share one wiring base, and the seven share their
+  capabilities and log types. Each agent keeps its own equations and key
+  scheme, and its old log names still import. Training is unchanged to the
+  bit.
+- **One module for the policy-gradient agents' shared pieces.** PPO, APO
+  and REINFORCE take their update logs, policy metrics, initial state,
+  extension loss terms and (PPO and REINFORCE) advantage normalisation from
+  `ajax.agents.policy_gradient`. Their old names still import. Training is
+  unchanged to the bit.
+- **octax 0.2.** `octax:` games build on octax 0.2, which stores the
+  emulator's screen packed into bits; the image's shape now comes from the
+  frames octax's reset returns. On octax 0.2 a game with levels named
+  without one (`octax:space_flight`) builds its first level, as octax does.
+- **evaluate's outputs have names.** `ajax.evaluate.evaluate` returns an
+  `EvaluationResult` (mean_return, entropy, average_reward, value_bias,
+  episode_length, expert_return), or with a controller's choosers a
+  `ControlledEvaluationResult` that adds expert_share. Both are named
+  tuples, so unpacking by position works as before.
 - **FB has a wiring module**, as the other agents do: its declarations,
   checks and metric classes are in `ajax/agents/FB/wiring.py`, and FB.py
   holds the algorithm. REDQ's ensemble divergence diagnostics move to its

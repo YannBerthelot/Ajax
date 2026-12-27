@@ -57,8 +57,8 @@ class GreedyQPolicy:
 
     legal, a boolean mask over the actions (ActionMask), or None where every
     action is legal: the random draws of exploration and warm-up read it
-    (ajax.environments.acting.uniform_actions), and the network has already set the illegal actions'
-    values to ILLEGAL_LOGIT (masked_q_policy).
+    (ajax.environments.acting.legal_uniform_actions), and the network has already set the illegal
+    actions' values to ILLEGAL_LOGIT (masked_q_policy).
     """
 
     def __init__(self, q_values: jax.Array, legal: Optional[jax.Array] = None):

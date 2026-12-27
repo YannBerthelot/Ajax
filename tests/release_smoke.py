@@ -2,7 +2,7 @@
 Release workflow's installed-package gate: the core install, and each extra
 installed on its own.
 
-    python tests/release_smoke.py core|brax|playground|gymnasium|gymnasium-mjx|octax|compare|reproduction|manifolds|render|wandb|cuda
+    python tests/release_smoke.py core|brax|playground|gymnasium|gymnasium-mjx|octax|compare|reproduction|manifolds|render|export|wandb|cuda
 
 Each check is the smallest real use, seconds long. It imports only the
 standard library and what the install it checks brings, not even pytest,
@@ -197,6 +197,24 @@ def manifolds() -> None:
     assert embeddings.aligned_umap(trace).shape == (8, 32, 2)
 
 
+def export_policy() -> None:
+    """A trained policy exported and run where Ajax is not imported: the
+    export extra brings jax.export's serialiser."""
+    import jax
+    import numpy as np
+
+    from ajax import DQN
+    from ajax.export import export_policy
+
+    agent = DQN("CartPole-v1", n_envs=1)
+    state, _ = agent.train(seed=0, n_timesteps=0, logging_config=None)
+    program = jax.export.deserialize(bytearray(export_policy(agent, state)))
+    observations = np.zeros((3, 4), np.float32)
+    actions = np.asarray(program.call(observations))
+    expected = np.asarray(agent.predict(state, observations))
+    assert actions.tolist() == expected.tolist(), (actions, expected)
+
+
 def render() -> None:
     """A classic-control episode drawn to a GIF: matplotlib, pygame and the
     GIF writer are all there."""
@@ -220,6 +238,7 @@ CHECKS = {
     "reproduction": reproduction,
     "manifolds": manifolds,
     "render": render,
+    "export": export_policy,
     "wandb": wandb_backend,
     "cuda": cuda,
 }

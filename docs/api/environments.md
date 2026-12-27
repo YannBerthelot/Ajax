@@ -9,6 +9,11 @@ expert speaks the environment's units, and the agent reads it through
 `ExpertInAgentUnits`. See [Environments](../guide/environments.md) and
 [Differentiable simulation](../guide/differentiable-simulation.md).
 
+To check an environment of your own before training on it, see
+[Checking one](../guide/environments.md#checking-one).
+
+::: ajax.environments.check
+
 ::: ajax.environments.create
 
 ::: ajax.environments.gymnasium

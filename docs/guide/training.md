@@ -221,8 +221,9 @@ member the same way. The evaluations keep their own call's members, while
   the agent says why not: `print(agent.sweepable_fields())` lists them, and
   a refused field's message gives the reason. APG, the world models, TD-JEPA
   and FB take no sweep. A setting that changes array shapes or the program
-  (the network sizes, `n_envs`, `batch_size`, `buffer_size`) takes one
-  `train` call per value.
+  (the network sizes, `n_envs`, `batch_size`, `buffer_size`) trains a
+  program per value, in the same call
+  ([Sweeping settings that change shapes](#sweeping-settings-that-change-shapes)).
 - **Implementation details vary too**: `adam_eps`, `max_grad_norm`,
   `normalize_observations`, `normalize_rewards`, `bootstrap_truncations` and
   `torch_linear_init` on the agents that have them, and PPO's
@@ -260,6 +261,45 @@ To tell whether one configuration beats another, give each one's per-seed
 scores (`returns[:, -1]` above) to the tests of
 [Comparing agents](comparing-agents.md). To search a space rather than train
 a grid, see [Hyperparameter search](hyperparameter-search.md).
+
+#### Sweeping settings that change shapes
+
+A network's width or a batch size changes the arrays the program is built
+for, so one program cannot hold two values. The same `sweep` still takes
+them: `train` groups the configurations by those settings, trains each
+group as an ordinary sweep, one group after another, and joins the results
+in your order.
+
+```python
+from ajax import SAC
+
+agent = SAC("Pendulum-v1", learning_starts=100)
+states, evaluations = agent.train(
+    seed=[1, 2],
+    n_timesteps=500,
+    sweep={
+        "actor_architecture": [("32", "relu"), ("64", "relu")],
+        "actor_learning_rate": [1e-4, 3e-4],
+    },
+)
+for configuration, returns in evaluations.by_configuration():
+    print(configuration, "final return", returns[:, -1].mean())
+len(states)  # 2: one state per width
+```
+
+- **What groups.** Every setting the agent is built with, outside
+  `agent.sweepable_fields()`. Their values may be anything the agent takes,
+  such as an architecture's tuple. Each group compiles once.
+- **What comes back.** The evaluations and `agent.members` list every
+  member in the sweep's order, labelled with its whole configuration. The
+  state is a list, one per group in the order their values first appear,
+  each over its group's members; pass that list as `initial_state` to resume.
+  The groups must evaluate at the same steps: with settings that change
+  an on-policy agent's iteration (`n_envs`, `n_steps`), give a
+  `log_frequency` every iteration divides.
+- **What is refused.** A field the agent does not take, a value other than a
+  number for a sweepable field, a repeated configuration, `checkpoint_path`
+  and `on_ids_ready`, which a single program's call needs.
 
 In an agent or an extension of your own, every field annotated as a number
 (`float`, or a schedule) joins the sweepable ones. The class attribute

@@ -356,6 +356,37 @@ than its maximum pads the rest with -1 (the timestep) and NaN (everything
 else). APG returns its per-update metrics instead
 ([APG](../algorithms/apg.md)).
 
+#### Results as rows
+
+`evaluations.to_records()` turns the arrays into a list of rows, one per
+member and evaluation. Each row is a dict of the member's seed, its swept
+values, the `timestep` and every logged name. Rows go member by member, in
+the same order as the rows of `evaluations.returns`, and an evaluation the
+call did not reach makes no row. `evaluations.to_frame()` gives the same
+rows as a pandas DataFrame (`pip install pandas` if you do not have it),
+ready for a groupby or a seaborn plot. `evaluations.save(path)` writes the
+arrays and the members to a NumPy `.npz` file, and
+`Evaluations.load(path)` reads them back unchanged:
+
+```python
+from ajax import PPO
+from ajax.logging.progress import RETURN, Evaluations
+
+agent = PPO("CartPole-v1", n_envs=2, n_steps=8, n_epochs=1)
+_, evaluations = agent.train(
+    seed=[0, 1], n_timesteps=64, sweep={"ent_coef": [0.0, 0.01]}
+)
+evaluations.to_records()[0]
+# {'seed': 0, 'ent_coef': 0.0, 'timestep': 16, 'Eval/episodic mean reward': ...}
+
+frame = evaluations.to_frame()
+print(frame.groupby(["ent_coef", "timestep"])[RETURN].mean())
+# With seaborn: sns.lineplot(data=frame, x="timestep", y=RETURN, hue="ent_coef")
+
+evaluations.save("evaluations.npz")
+same = Evaluations.load("evaluations.npz")
+```
+
 `state` is the agent's whole state, each leaf with the seed axis first:
 
 | Field | What it holds |

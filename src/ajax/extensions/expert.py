@@ -246,6 +246,28 @@ def td3bc_lambda(
     return jax.lax.stop_gradient(alpha / jnp.mean(jnp.abs(q1)))
 
 
+def squared_action_error(
+    pi_mean: jax.Array, target: jax.Array, action_scale: Optional[tuple]
+) -> jax.Array:
+    """The cloning error per row, the mean over action dims of
+    (mu(s) - a)^2. With action_scale, the env's half-ranges, the actions
+    are compared in the env's units, as TD3+BC's actor reads them."""
+    diff = pi_mean - target
+    if action_scale is not None:
+        diff = diff * jnp.asarray(action_scale, diff.dtype)
+    return jnp.mean(jnp.square(diff), axis=-1, keepdims=True)
+
+
+def env_action_half_ranges(agent_context: Mapping[str, Any]) -> Optional[tuple]:
+    """The env's action half-ranges, None on a [-1, 1] box or without
+    env_args: what squared_action_error scales by to compare env actions."""
+    env_args = agent_context.get("env_args")
+    if env_args is None:
+        return None
+    units = critic_action_units(env_args.env, env_args.env_params)
+    return None if units is None else units[1]
+
+
 @dataclass(frozen=True)
 class ImitationLoss(Extension):
     """Behavioural-cloning regulariser: coef · mean((μ(s) - a_E(s))²) / 4.
@@ -385,10 +407,8 @@ class ImitationLoss(Extension):
         expert = self.target == "expert"
         stored = expert and reads_stored_expert_actions(self, agent_context)
         bound = dataclasses.replace(self, reads_stored_expert=stored)
-        env_args = agent_context.get("env_args")
-        if self.alpha is not None and env_args is not None:
-            units = critic_action_units(env_args.env, env_args.env_params)
-            scale = None if units is None else units[1]
+        if self.alpha is not None and agent_context.get("env_args") is not None:
+            scale = env_action_half_ranges(agent_context)
             bound = dataclasses.replace(bound, action_scale=scale)
         if not self.q_filter:
             return bound
@@ -425,10 +445,8 @@ class ImitationLoss(Extension):
             a_expert = jax.lax.stop_gradient(batch["actions"])
         else:
             a_expert = extension_expert_actions(self, obs, batch.get("a_expert"))
-        diff = pi_mean - a_expert
-        if self.alpha is not None and self.action_scale is not None:
-            diff = diff * jnp.asarray(self.action_scale, diff.dtype)  # env units
-        sq = jnp.mean(jnp.square(diff), axis=-1, keepdims=True)
+        scale = None if self.alpha is None else self.action_scale
+        sq = squared_action_error(pi_mean, a_expert, scale)
         mse = jnp.mean(sq)  # before the filter and the schedule
         if self.q_filter:
             if "critic_state" not in batch:

@@ -64,7 +64,7 @@ def test_every_test_directory_is_a_package():
 #: jax.random.split, split_carry_first and get_keys_and_new_state call but a
 #: stream's single advance (one key after the carry). A step following the
 #: rule adds none; removing one lowers this count.
-KEYS_BY_POSITION = 95
+KEYS_BY_POSITION = 94
 
 
 def _key_calls() -> list[tuple[str, str, ast.Call]]:

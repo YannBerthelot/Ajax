@@ -6,6 +6,20 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **The networks' trunk options are declared once.** `Actor`, `Critic` and
+  `MultiCritic` inherit their 14 shared options from a `Trunk` base in
+  `ajax.networks.networks`, and those options are now keyword-only (every
+  call in Ajax and its known users passes them by name). The parameter tree
+  is unchanged, and a test now pins it.
+- **TD3+BC is its own extension.** `ajax.extensions.offline.TD3BC(alpha=2.5)`
+  (Fujimoto and Gu, 2021) replaces `ImitationLoss(target="replay",
+  alpha=...)`, which still works as before. The D4RL preset and the docs
+  use TD3BC; its runs log `td3bc/term` and `td3bc/mse`.
+- **Smaller consolidations.** TD3 and IQL share one summed critic loss
+  (`ajax.agents.critics.compute_summed_critic_loss`; IQL's own wrapper is
+  now `compute_critic_loss`). Instrumentation's helpers that other modules
+  import have public names, the old ones kept as aliases.
+  `ajax.types.FloatOrCallable` is now an alias of `ajax.schedule.Schedule`.
 - **UDRL collects through the shared collector.** Its own copy, which had
   already drifted once, is gone; the collector gains an `ObservationTail`
   hook for the columns an agent appends to its observations (UDRL's

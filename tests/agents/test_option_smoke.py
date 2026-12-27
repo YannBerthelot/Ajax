@@ -41,6 +41,7 @@ from ajax.extensions import (
     expert,
     exploration,
     instrumentation,
+    masking,
     observe,
     offline,
     porl,
@@ -189,6 +190,15 @@ ELSEWHERE = {
     "command_return_max": "agents/UDRL/test_UDRL.py",
     "action_units": "agents/PPO/test_ppo_sb3_exploration.py",
 }
+
+
+def cartpole_legal_actions(obs: jax.Array) -> jax.Array:
+    """CartPole's push left legal only while the pole leans left of 0.1 rad,
+    its push right always: a mask that changes within an episode."""
+    left = obs[..., 2] < 0.1
+    return jnp.stack([left, jnp.ones_like(left)], axis=-1)
+
+
 #: Each src extension's builder and the agents whose rows take it, in stack
 #: order (cloning seeds the statistics the other pretraining reads).
 EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
@@ -260,6 +270,7 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "ValueCentering": (centering.ValueCentering, "SAC TD3"),
     # Its rows read nothing of the episode a termination ended (check_stack).
     "ResetCost": (reset_cost.ResetCost, "DQN"),
+    "ActionMask": (lambda: masking.ActionMask(cartpole_legal_actions), "PPO"),
     # Last too, as CloningPretrain refuses a pretraining before it.
     "RepresentationProbe": (
         lambda: representation.RepresentationProbe(tempfile.mkdtemp(), 16, n_states=8),
@@ -294,6 +305,8 @@ NEEDS_EXPERT = (
 REQUIRES = {o: {"MCPretrain"} for o in (*PHI_STAR.split(), "BellmanPretrain")}
 REQUIRES.update({o: {"expert_policy"} for o in NEEDS_EXPERT})
 REQUIRES.update({"MCPretrain": {"expert_policy", "ExpertPrefill"}})
+# The mask is over CartPole's two discrete actions.
+REQUIRES.update({"ActionMask": {"CartPole-v1"}})
 # The rows' expert has memory, which CHEQ's observations must then hold.
 REQUIRES.update({"CHEQ": {"expert_policy", "PIDTermsInput"}})
 REQUIRES.update(
@@ -313,6 +326,7 @@ FEATURES_ON_OBSERVATIONS = (
     "PIDTermsInput",
     "PreviousAction",
     "PreviousReward",
+    "ActionMask",  # its mask joins the observation as columns
 )
 #: Options no row takes together: one of each group, and no pair across these.
 ONE_OF = [{"normalize_rewards", "reward_normalization_gamma"}, MEMORY, set(ENVS)]

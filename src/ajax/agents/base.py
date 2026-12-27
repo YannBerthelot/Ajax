@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import difflib
 import inspect
 import os
@@ -29,12 +30,14 @@ from ajax.agents.devices import (
 from ajax.agents.sweep import (
     Sweep,
     by_configuration,
+    caller_rows,
     configuration_label,
     extension_fields,
     extensions_with,
     member_row,
     member_values,
     number_settings,
+    shape_groups,
     traced_refusals,
 )
 from ajax.agents.sweep import check as check_sweep
@@ -76,6 +79,7 @@ from ajax.interrupt import (
     stop_on_signals,
 )
 from ajax.logging.progress import (
+    TIMESTEP,
     Evaluations,
     finished,
     run_logging,
@@ -550,6 +554,32 @@ def release_replaced(given: Any, resumed: Any) -> None:
 REWARD_NORMALIZATION_GAMMA = 0.99
 
 
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class TrainCall:
+    """The options of one train call that every family's train function
+    takes: train builds one and the family's make_train hands it, whole, to
+    make_call_context. A new option is a field here, and reaches every
+    family without a change to their signatures. A config left None is the
+    agent's own, as are the extensions."""
+
+    #: The run's horizon, which every schedule runs over.
+    total_timesteps: int
+    #: The episodes each evaluation averages.
+    num_episode_test: int = 1
+    env_args: Optional[EnvironmentConfig] = None
+    actor_optimizer_args: Optional[OptimizerConfig] = None
+    critic_optimizer_args: Optional[OptimizerConfig] = None
+    network_args: Optional[NetworkConfig] = None
+    extensions: Optional[Sequence[Extension]] = None
+    #: The identifiers each member's run logs under, one per member.
+    run_ids: Optional[Sequence[str]] = None
+    logging_config: Any = None
+    #: The timestep the call starts at (a resumed run's) and the one it ends
+    #: at, None for the horizon.
+    start_timestep: int = 0
+    end_timestep: Optional[int] = None
+
+
 class ActorCritic:
     #: The agent's name, its run config's algo_name.
     name: str
@@ -660,7 +690,10 @@ class ActorCritic:
     default_precision: ClassVar[str] = "float32"
     #: Each leading row of the last train call's state: its seed and its
     #: configuration's swept values, configuration-major.
-    members: list[dict[str, float]]
+    members: list[dict[str, Any]]
+    #: The last train call's run ids, one per member in that order (empty
+    #: without a LoggingConfig).
+    run_ids: list[str]
     # Set, before this initialiser, by the agents that take an expert.
     expert_policy: Any
     #: The agent's train module's make_train (get_make_train).
@@ -1103,6 +1136,13 @@ class ActorCritic:
         ("MEW.speed", ajax.agents.sweep.extension_fields)."""
         return self.sweepable.union(extension_fields(self.extension_stack.extensions))
 
+    def inert_settings(self) -> frozenset[str]:
+        """The settings this configuration's training never reads (ASAC's
+        target entropy under a fixed temperature): a sweep of one is refused
+        with its unsweepable reason, where another setting outside the
+        sweepable ones trains a program per value, each the same here."""
+        return frozenset()
+
     def member(self, values: Mapping[str, Any]) -> "ActorCritic":
         """This agent as one member of a sweep: the fields named in values
         set to them, traced numbers, and what construction built from them
@@ -1155,7 +1195,7 @@ class ActorCritic:
     def _check_traced_members(
         self,
         configurations: Sequence[Mapping[str, float]],
-        call_options: Mapping[str, Any],
+        call: TrainCall,
         train_options: Mapping[str, Any],
         dtype: str,
     ) -> None:
@@ -1178,7 +1218,7 @@ class ActorCritic:
             # first update (a resume's n_timesteps=0 skeleton) plans none, and
             # every setting only an update reads would look unused.
             agent.plans_ticks = False
-            run = agent._make_member_runner(True, call_options, train_options)
+            run = agent._make_member_runner(True, call, train_options)
 
             # The values last: the program's inputs past the first three
             # (key, index, seed) are the swept fields.
@@ -1304,14 +1344,9 @@ class ActorCritic:
             )
 
     def get_make_train(self) -> Callable:
-        """make_train with the agent's own arguments
-        (train_kwargs) and its extensions; train passes the
-        rest."""
-        return partial(
-            self.make_train,
-            **self.train_kwargs,
-            extensions=tuple(self.extension_stack.extensions),
-        )
+        """make_train with the agent's own arguments (train_kwargs); train
+        passes the call's options (a TrainCall) and the rest."""
+        return partial(self.make_train, **self.train_kwargs)
 
     def smallest_evaluation_spacing(self) -> int:
         """The environment steps of one iteration, between two of which a
@@ -1374,7 +1409,15 @@ class ActorCritic:
                 configurations, over the agent's sweepable fields
                 (sweepable_fields), its extensions' named
                 "CLASS.FIELD" ({"MEW.speed": [1e-6, 1e-4]}). A
-                sweep resumes with the same seed and sweep.
+                sweep resumes with the same seed and sweep. The agent's
+                other settings, those that change shapes or the program
+                (actor_architecture, batch_size, n_envs), group the
+                configurations: each group of their values trains as a
+                sweep of the agent built with them, one group after
+                another. The state is then a list, one per group in the
+                order their values first appear, which resumes the call; the
+                evaluations are joined in the sweep's order, and need the
+                groups to evaluate at the same steps.
             devices: JAX devices (jax.devices()) to split the members
                 over, each training a slice of them at the same time; the
                 results come back on the first. A member trains as it does
@@ -1428,16 +1471,16 @@ class ActorCritic:
         (ajax.logging.progress.Evaluations: the dict of every logged
         name, with returns and timesteps).
         """
+        # The call's own arguments, read before any other local exists: a
+        # local of this body would reach the calls below as a train option.
+        options = dict(locals())
+        for name in ("self", "kwargs", "__class__"):
+            options.pop(name, None)
+        shaped = self._shape_fields(sweep)
+        if shaped:
+            return self._train_shape_groups(shaped, options, kwargs)
         if checkpoint_path is not None:
-            options = dict(locals())
-            for name in (
-                "self",
-                "checkpoint_path",
-                "checkpoint_every",
-                "kwargs",
-                "__class__",
-            ):
-                options.pop(name, None)
+            del options["checkpoint_path"], options["checkpoint_every"]
             return self._train_with_checkpoint(
                 checkpoint_path, checkpoint_every, options, kwargs
             )
@@ -1473,23 +1516,30 @@ class ActorCritic:
         )
         if given is not None:
             release_replaced(given, initial_state)
-        # The start and the end are passed only when they differ from 0 and
-        # the horizon, so other calls are unchanged.
-        call_options: dict[str, Any] = {
-            "total_timesteps": horizon,
-            "num_episode_test": num_episode_test,
-        }
-        if start:
-            call_options["start_timestep"] = start
-        if end != horizon:
-            call_options["end_timestep"] = end
-        call_options.update(call_arguments)
+        call = TrainCall(
+            total_timesteps=horizon,
+            num_episode_test=num_episode_test,
+            start_timestep=start,
+            end_timestep=None if end == horizon else end,
+        )
+        # The agent's own options for its train function: train's other
+        # keywords and those the call's preparation adds.
+        # A key both give is refused, as a call given it twice would be: one
+        # value would otherwise be dropped without a word.
+        twice = sorted(set(kwargs).intersection(call_arguments))
+        if twice:
+            raise TypeError(
+                f"{type(self).__name__}'s train function got {', '.join(twice)}"
+                " both from train's keywords and from the call's preparation."
+            )
+        train_options = dict(kwargs)
+        train_options.update(call_arguments)
         # Checked when the sweep started: a resumed one keeps its fields.
         if swept and given is None:
             self._check_traced_members(
                 [configuration for configuration, _ in pairs],
-                {**call_options, "run_ids": [], "logging_config": None},
-                kwargs,
+                dataclasses.replace(call, run_ids=[]),
+                train_options,
                 dtype,
             )
         logging_config, printer = self._start_logging(
@@ -1497,8 +1547,10 @@ class ActorCritic:
         )
         if on_ids_ready is not None:
             on_ids_ready(self.run_ids)
-        call_options.update(run_ids=self.run_ids, logging_config=logging_config)
-        run = self._make_member_runner(swept, call_options, kwargs)
+        call = dataclasses.replace(
+            call, run_ids=self.run_ids, logging_config=logging_config
+        )
+        run = self._make_member_runner(swept, call, train_options)
 
         values = member_values([configuration for configuration, _ in pairs])
         index = jnp.arange(len(pairs))
@@ -1549,7 +1601,7 @@ class ActorCritic:
                 # hour). A sweep's members are built in the trace.
                 stop, self.stops_on = self.stops_on, None
                 try:
-                    traced = self._make_member_runner(swept, call_options, kwargs)
+                    traced = self._make_member_runner(swept, call, train_options)
                     kept = kept_unbatched(
                         partial(resumed, traced, counters, offset_kwargs, shared),
                         *batched,
@@ -1610,6 +1662,88 @@ class ActorCritic:
         checkpointed call checks each of the calls it trains in, not their
         joined result. Nothing to check by default."""
         del state, out
+
+    def _shape_fields(self, sweep: Optional[Sweep]) -> frozenset[str]:
+        """The fields sweep names that are settings of this agent outside its
+        sweepable and inert ones: each of their values builds a program of
+        its own (train's sweep). None on an agent whose train refuses every sweep."""
+        if sweep is None or self.refuses_sweeps is not None:
+            return frozenset()
+        names = sweep if isinstance(sweep, Mapping) else next(iter(sweep), {})
+        takes = set(inspect.signature(type(self)).parameters).difference({"extensions"})
+        outside = takes.intersection(names).difference(self.sweepable_fields())
+        return frozenset(outside.difference(self.inert_settings()))
+
+    def _train_shape_groups(
+        self, shaped: frozenset[str], options: dict, kwargs: dict
+    ) -> tuple[Any, Any]:
+        """train over a sweep of settings that change shapes: each group of
+        their values (ajax.agents.sweep.shape_groups) trains as an ordinary
+        sweep of the agent built with them, one after another, and the
+        evaluations are joined in the sweep's order."""
+        named = ", ".join(sorted(shaped))
+        for option in ("checkpoint_path", "on_ids_ready"):
+            if options[option] is not None:
+                raise ValueError(
+                    f"A sweep of {named}, settings that change shapes, trains a"
+                    f" program per value one after another: it takes no {option}."
+                )
+        found = sweep_configurations(options["sweep"], any_value=shaped)
+        groups = shape_groups(found, shaped)
+        given = options["initial_state"]
+        if isinstance(given, tuple) and len(given) == 2:
+            given = given[0]
+        if given is not None and not (
+            isinstance(given, list) and len(given) == len(groups)
+        ):
+            raise ValueError(
+                f"A sweep of {named} resumes from the list of states it returned,"
+                f" one per group of their values ({len(groups)} here)."
+            )
+        sweeps = []
+        for values, places in groups:
+            rest = [
+                {k: v for k, v in found[place].items() if k not in shaped}
+                for place in places
+            ]
+            if not rest[0] and len(rest) > 1:
+                raise ValueError(f"The sweep repeats {values}: it would train twice.")
+            sweeps.append(rest if rest[0] else None)
+        seeds = checked_seeds(options["seed"])
+        states: list[Any] = []
+        outs: list[Any] = []
+        group_ids: list[str] = []
+        for place, (values, _) in enumerate(groups):
+            agent = self._rebuilt(values)
+            options.update(
+                sweep=sweeps[place],
+                initial_state=None if given is None else given[place],
+            )
+            state, out = agent.train(**options, **kwargs)
+            first = outs[0] if outs else out
+            if isinstance(out, Evaluations) and not np.array_equal(
+                out[TIMESTEP][0], first[TIMESTEP][0]
+            ):
+                raise ValueError(
+                    f"The groups {groups[0][0]} and {values} evaluate at other"
+                    f" steps ({first[TIMESTEP][0]} and {out[TIMESTEP][0]}): give"
+                    " logging_config a log_frequency each group's iterations divide."
+                )
+            states.append(state)
+            outs.append(out)
+            group_ids.extend(agent.run_ids)
+        rows = caller_rows(groups, len(seeds))
+        self.members = [member_row(c, s) for c in found for s in seeds]
+        self.run_ids = [group_ids[row] for row in rows] if group_ids else []
+        joined: Any = outs
+        if all(out is None for out in outs):
+            joined = None
+        elif all(isinstance(out, Evaluations) for out in outs):
+            joined = Evaluations(
+                (name, np.concatenate([np.asarray(o[name]) for o in outs])[rows])
+                for name in outs[0]
+            )
+        return self._labelled((states, joined))
 
     def _labelled(self, result: tuple[Any, Any]) -> tuple[Any, Any]:
         """train's (state, out), its evaluations labelled with this call's
@@ -1910,24 +2044,17 @@ class ActorCritic:
     def _make_member_runner(
         self,
         swept: bool,
-        call_options: Mapping[str, Any],
+        call: TrainCall,
         train_options: Mapping[str, Any],
     ) -> Callable:
         """run(key, index, values, seed, then the options), one member's training:
-        its train function takes the call's options and train's own. An env
-        varying with the seed (takes_seed) trains each member on its own
-        (with_seed)."""
+        its train function takes the call and the agent's own options, on the
+        member's configs and extensions. An env varying with the seed
+        (takes_seed) trains each member on its own (with_seed)."""
         seeded = takes_seed(self.env_args.env)
 
         def make_train(agent: ActorCritic) -> Callable:
-            return agent.get_make_train()(
-                env_args=agent.env_args,
-                actor_optimizer_args=agent.actor_optimizer_args,
-                critic_optimizer_args=agent.critic_optimizer_args,
-                network_args=agent.network_args,
-                **call_options,
-                **train_options,
-            )
+            return agent.get_make_train()(call, **train_options)
 
         # A sweep's members, or the seeds of an env varying with them, each
         # build their train function while the vmap traces it, from their
@@ -1959,9 +2086,15 @@ class ActorCritic:
         """Refuse a keyword neither train nor this agent's train function
         takes, before anything is built: left to the train function, the
         error comes after the logging has started and names an internal."""
-        takes = inspect.signature(self.get_make_train()).parameters
-        if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in takes.values()):
+        parameters = inspect.signature(self.get_make_train()).parameters
+        if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
             return
+        # The call itself (a TrainCall) is positional: no keyword reaches it.
+        takes = {
+            name
+            for name, parameter in parameters.items()
+            if parameter.kind is not inspect.Parameter.POSITIONAL_ONLY
+        }
         own = [
             name
             for name in inspect.signature(ActorCritic.train).parameters

@@ -350,6 +350,9 @@ class Extension:
     #: Whether the observation normaliser covers the columns observe
     #: appends (an expert's action, already in action units, stays raw).
     observes_normalised: ClassVar[bool] = True
+    #: Whether the columns observe appends are a legal-action mask, which a
+    #: discrete policy applies to its logits (ActionMask).
+    masks_actions: ClassVar[bool] = False
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

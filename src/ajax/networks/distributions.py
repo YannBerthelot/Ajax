@@ -218,6 +218,22 @@ def latent(pi: Any) -> Any:
     return pi.distribution if isinstance(pi, Squash) else pi
 
 
+#: The logit an illegal action takes: Huang and Ontanon's -1e8 (FLAIRS 2022,
+#: their CategoricalMasked), finite so that a row with no legal action left
+#: (a terminal board) reads as uniform rather than NaN.
+ILLEGAL_LOGIT = -1e8
+
+
+def masked_categorical(logits: jax.Array, legal: jax.Array) -> distrax.Categorical:
+    """The categorical policy over the legal actions alone: each illegal
+    action's logit replaced by ILLEGAL_LOGIT before the softmax, so it has
+    probability zero and the legal ones renormalise, for sampling, the
+    greedy action, log-probabilities and entropy alike (Huang and Ontanon,
+    "A Closer Look at Invalid Action Masking in Policy Gradient
+    Algorithms", FLAIRS 2022)."""
+    return distrax.Categorical(logits=jnp.where(legal, logits, ILLEGAL_LOGIT))
+
+
 def sample_with_raw(pi: Any, seed: jax.Array):
     """(action, log_prob, raw): raw is the latent sample, the
     action itself when pi is not squashed."""

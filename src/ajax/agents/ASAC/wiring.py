@@ -54,6 +54,12 @@ class ASACWiring(SoftActorCriticWiring):
             return fields
         return fields.union({"target_entropy_per_dim"})
 
+    def inert_settings(self: Any) -> frozenset[str]:
+        # A fixed temperature never steps towards the target entropy.
+        if self.fixed_alpha:
+            return frozenset({"target_entropy_per_dim"})
+        return frozenset()
+
     # -- How the options reach the networks and optimisers -------------------
     def reference_initialisation(self: Any) -> dict[str, Any]:
         """The reference's initialisation: its actor is stable-baselines3's

@@ -46,6 +46,7 @@ from gymnax import EnvParams
 from ajax.agents import update_steps
 from ajax.agents.base import (
     ActorCritic,
+    TrainCall,
     extra_positional_arguments,
     named_arguments,
     one_member,
@@ -1282,32 +1283,38 @@ class DeclaredAgent(ActorCritic):
         total_timesteps: int,
         num_episode_test: int = 1,
         *,
-        env_args: Optional[EnvironmentConfig] = None,
-        actor_optimizer_args: Optional[OptimizerConfig] = None,
-        critic_optimizer_args: Optional[OptimizerConfig] = None,
-        network_args: Optional[NetworkConfig] = None,
-        extensions: Optional[Sequence[Extension]] = None,
-        run_ids: Optional[Sequence[str]] = None,
-        logging_config: Any = None,
-        start_timestep: int = 0,
-        end_timestep: Optional[int] = None,
         offline_data: Any = None,
+        **options: Any,
+    ) -> tuple[TrainLoop, TrainContext]:
+        """make_call_context on the call of these options (TrainCall's
+        fields): a test calls agent.make_context(n) to call init or update
+        alone."""
+        call = TrainCall(
+            total_timesteps=total_timesteps,
+            num_episode_test=num_episode_test,
+            **options,
+        )
+        return self.make_call_context(call, offline_data)
+
+    def make_call_context(
+        self, call: TrainCall, offline_data: Any = None
     ) -> tuple[TrainLoop, TrainContext]:
         """The loop and the context of one train function, on the agent's
-        own configs and extensions unless others are given: the extensions
-        bound to the keys of its extension_context. Its family's
-        make_train builds the run on them; a test calls
-        agent.make_context(n) to call init or update alone."""
+        own configs and extensions unless the call gives others: the
+        extensions bound to the keys of its extension_context. Its family's
+        make_train builds the run on them; offline_data is a replay agent's
+        dataset (train_offline)."""
         configs: dict[str, Any] = {
-            "env_args": env_args,
-            "actor_optimizer_args": actor_optimizer_args,
-            "critic_optimizer_args": critic_optimizer_args,
-            "network_args": network_args,
+            "env_args": call.env_args,
+            "actor_optimizer_args": call.actor_optimizer_args,
+            "critic_optimizer_args": call.critic_optimizer_args,
+            "network_args": call.network_args,
         }
         configs = {
             name: getattr(self, name) if config is None else config
             for name, config in configs.items()
         }
+        extensions = call.extensions
         if extensions is None:
             extensions = tuple(self.extension_stack.extensions)
         # The networks this call's extensions shape (GSDE's actor head), as
@@ -1356,13 +1363,13 @@ class DeclaredAgent(ActorCritic):
             self.check_recurrent_options(bound)
         loop = TrainLoop.create(
             env_args,
-            total_timesteps,
-            num_episode_test,
-            run_ids,
-            logging_config,
+            call.total_timesteps,
+            call.num_episode_test,
+            call.run_ids,
+            call.logging_config,
             bound,
-            start_timestep=start_timestep,
-            end_timestep=end_timestep,
+            start_timestep=call.start_timestep,
+            end_timestep=call.end_timestep,
             expert_policy=self.expert,
             offline_data=offline_data,
             unroll_ticks=getattr(self, "unrolls_ticks", False),
@@ -1372,7 +1379,7 @@ class DeclaredAgent(ActorCritic):
         context = TrainContext(
             **configs,
             extensions=loop.extensions,
-            total_timesteps=total_timesteps,
+            total_timesteps=call.total_timesteps,
             make_collector=partial(
                 self.make_collector, loop=loop, network_args=network_args
             ),
@@ -1843,37 +1850,10 @@ class ReplayAgent(
             **options,
         )
 
-    def make_train(
-        self,
-        env_args: EnvironmentConfig,
-        actor_optimizer_args: OptimizerConfig,
-        critic_optimizer_args: OptimizerConfig,
-        network_args: NetworkConfig,
-        total_timesteps: int,
-        num_episode_test: int,
-        run_ids: Optional[Sequence[str]] = None,
-        logging_config: Any = None,
-        start_timestep: int = 0,
-        end_timestep: Optional[int] = None,
-        offline_data: Any = None,
-        extensions: Sequence[Extension] = (),
-    ) -> Callable:
+    def make_train(self, call: TrainCall, /, offline_data: Any = None) -> Callable:
         """The train function ActorCritic.train builds: the loop
         over init and update."""
-        loop, context = self.make_context(
-            total_timesteps,
-            num_episode_test,
-            env_args=env_args,
-            actor_optimizer_args=actor_optimizer_args,
-            critic_optimizer_args=critic_optimizer_args,
-            network_args=network_args,
-            extensions=extensions,
-            run_ids=run_ids,
-            logging_config=logging_config,
-            start_timestep=start_timestep,
-            end_timestep=end_timestep,
-            offline_data=offline_data,
-        )
+        loop, context = self.make_call_context(call, offline_data)
         recurrent = context.recurrent
         offline = self.before_env_steps()
         # Offline, every tick updates once and the timestep counts the updates.
@@ -2082,36 +2062,11 @@ class IncrementalAgent(
         del transition, context
         return agent_state
 
-    def make_train(
-        self,
-        env_args: EnvironmentConfig,
-        actor_optimizer_args: OptimizerConfig,
-        critic_optimizer_args: OptimizerConfig,
-        network_args: NetworkConfig,
-        total_timesteps: int,
-        num_episode_test: int,
-        run_ids: Optional[Sequence[str]] = None,
-        logging_config: Any = None,
-        start_timestep: int = 0,
-        end_timestep: Optional[int] = None,
-        extensions: Sequence[Extension] = (),
-    ) -> Callable:
+    def make_train(self, call: TrainCall, /) -> Callable:
         """The train function ActorCritic.train builds: the loop over init,
         update_step_statistics and update. It takes no dataset: without a
         replay there is no offline training (train_offline refuses it)."""
-        loop, context = self.make_context(
-            total_timesteps,
-            num_episode_test,
-            env_args=env_args,
-            actor_optimizer_args=actor_optimizer_args,
-            critic_optimizer_args=critic_optimizer_args,
-            network_args=network_args,
-            extensions=extensions,
-            run_ids=run_ids,
-            logging_config=logging_config,
-            start_timestep=start_timestep,
-            end_timestep=end_timestep,
-        )
+        loop, context = self.make_call_context(call)
         stores_raw_next_obs = "raw_next_obs" in loop.extensions.buffer_fields()
         # The update learns from the step itself: its critic scores the action
         # the step executed, as a replay agent's scores its rows' actions.
@@ -2197,37 +2152,12 @@ class OnPolicyAgent(
         del context
         return None
 
-    def make_train(
-        self,
-        env_args: EnvironmentConfig,
-        actor_optimizer_args: OptimizerConfig,
-        critic_optimizer_args: OptimizerConfig,
-        network_args: NetworkConfig,
-        total_timesteps: int,
-        num_episode_test: int,
-        run_ids: Optional[Sequence[str]] = None,
-        logging_config: Any = None,
-        start_timestep: int = 0,
-        end_timestep: Optional[int] = None,
-        extensions: Sequence[Extension] = (),
-    ) -> Callable:
+    def make_train(self, call: TrainCall, /) -> Callable:
         """The train function ActorCritic.train builds: the loop
         over init and update. It takes no dataset: an
         on-policy agent learns from its own rollouts (train_offline
         refuses it)."""
-        loop, context = self.make_context(
-            total_timesteps,
-            num_episode_test,
-            env_args=env_args,
-            actor_optimizer_args=actor_optimizer_args,
-            critic_optimizer_args=critic_optimizer_args,
-            network_args=network_args,
-            extensions=extensions,
-            run_ids=run_ids,
-            logging_config=logging_config,
-            start_timestep=start_timestep,
-            end_timestep=end_timestep,
-        )
+        loop, context = self.make_call_context(call)
         # An update that stays correct on actions its policy did not choose
         # (PQN's Q-learning) learns from the actions the steps executed, which
         # the action stage may substitute (JSRL): their rewards and next
@@ -2334,44 +2264,18 @@ class OwnIterationAgent(DeclaredAgent):
         del aux
         return evaluations
 
-    def make_train(
-        self,
-        env_args: EnvironmentConfig,
-        actor_optimizer_args: OptimizerConfig,
-        critic_optimizer_args: OptimizerConfig,
-        network_args: NetworkConfig,
-        total_timesteps: int,
-        num_episode_test: int,
-        run_ids: Optional[Sequence[str]] = None,
-        logging_config: Any = None,
-        start_timestep: int = 0,
-        end_timestep: Optional[int] = None,
-        extensions: Sequence[Extension] = (),
-        **call_options: Any,
-    ) -> Callable:
+    def make_train(self, call: TrainCall, /, **call_options: Any) -> Callable:
         """The train function ActorCritic.train builds: the loop over init
         and iterate, call_options going to configure_call. It takes no
         dataset (train_offline refuses it)."""
         # An option configure_call does not take is refused before
-        # make_context starts the logging worker.
+        # make_call_context starts the logging worker.
         options = set(inspect.signature(self.configure_call).parameters)
         options = options.difference({"context", "n_iterations"})
         unknown = sorted(set(call_options).difference(options))
         if unknown:
             raise TypeError(f"{self.name}.train takes no {', '.join(unknown)}.")
-        loop, context = self.make_context(
-            total_timesteps,
-            num_episode_test,
-            env_args=env_args,
-            actor_optimizer_args=actor_optimizer_args,
-            critic_optimizer_args=critic_optimizer_args,
-            network_args=network_args,
-            extensions=extensions,
-            run_ids=run_ids,
-            logging_config=logging_config,
-            start_timestep=start_timestep,
-            end_timestep=end_timestep,
-        )
+        loop, context = self.make_call_context(call)
         steps, unit = self.count_iteration_steps(context)
         loop.warn_if_partial(steps, unit)
         n_iterations = max(loop.budget // steps, 1)
@@ -2382,7 +2286,7 @@ class OwnIterationAgent(DeclaredAgent):
             evaluate=partial(
                 self.evaluation_metrics,
                 context=context,
-                num_episode_test=num_episode_test,
+                num_episode_test=call.num_episode_test,
             ),
         )
 
@@ -2600,41 +2504,15 @@ class OwnReplayAgent(DeclaredAgent):
         return state, out
 
     def make_train(
-        self,
-        env_args: EnvironmentConfig,
-        actor_optimizer_args: OptimizerConfig,
-        critic_optimizer_args: OptimizerConfig,
-        network_args: NetworkConfig,
-        total_timesteps: int,
-        num_episode_test: int,
-        run_ids: Optional[Sequence[str]] = None,
-        logging_config: Any = None,
-        start_timestep: int = 0,
-        end_timestep: Optional[int] = None,
-        extensions: Sequence[Extension] = (),
-        *,
-        replay: Any,
-        start_tick: int = 0,
+        self, call: TrainCall, /, *, replay: Any, start_tick: int = 0
     ) -> Callable:
         """The train function ActorCritic.train builds: off_policy's ticks of
         the agent's collect, count_updates and update on the call's replay,
         evaluating every log_frequency timesteps. It takes no dataset
         (train_offline refuses it)."""
-        loop, context = self.make_context(
-            total_timesteps,
-            num_episode_test,
-            env_args=env_args,
-            actor_optimizer_args=actor_optimizer_args,
-            critic_optimizer_args=critic_optimizer_args,
-            network_args=network_args,
-            extensions=extensions,
-            run_ids=run_ids,
-            logging_config=logging_config,
-            start_timestep=start_timestep,
-            end_timestep=end_timestep,
-        )
+        loop, context = self.make_call_context(call)
         context = dataclasses.replace(context, buffer=replay)
-        loop.warn_if_partial(env_args.n_envs, "n_envs")
+        loop.warn_if_partial(context.env_args.n_envs, "n_envs")
         log_frequency = loop.log_frequency
         evaluation = Evaluation(
             metrics=self.report,
@@ -2642,7 +2520,7 @@ class OwnReplayAgent(DeclaredAgent):
             evaluate=partial(
                 self.evaluation_metrics,
                 context=context,
-                num_episode_test=num_episode_test,
+                num_episode_test=call.num_episode_test,
             ),
             after_log=self.make_after_log(),
             steps_before=self.steps_before,

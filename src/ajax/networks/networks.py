@@ -24,7 +24,11 @@ from ajax.modules.pid_actor import PIDActor, PIDPolicy, check_pid_actor
 from ajax.networks import values
 from ajax.networks.context import CONTEXT_LAYERS, ContextLayer
 from ajax.networks.convolution import per_seed_convolution
-from ajax.networks.distributions import StateDependentNormal, squash
+from ajax.networks.distributions import (
+    StateDependentNormal,
+    masked_categorical,
+    squash,
+)
 from ajax.networks.ensembles import stacked
 from ajax.networks.memory import (
     MemoryCell,
@@ -607,6 +611,10 @@ class Actor(Trunk):
     # entry starting at log_std_init, in place of the log-std head; the
     # policy is a StateDependentNormal.
     state_dependent_noise: bool = False
+    # The (start, stop) columns of the input holding a legal-action mask (the
+    # ActionMask feature, ajax.extensions.masking), which a discrete policy
+    # applies to its logits; None: every action is legal.
+    action_mask_columns: Optional[Tuple[int, int]] = None
 
     @property
     def reads_context_at_output(self) -> bool:
@@ -691,11 +699,13 @@ class Actor(Trunk):
                 ],
             )
 
-    def policy_from_features(self, embedding) -> distrax.Distribution:
+    def policy_from_features(self, embedding, obs=None) -> distrax.Distribution:
         """The policy at the features of its encoder (and memory block):
         the layers after them. Also read alone, on a shared encoder's
         features computed once for the actor and the critic
-        (recurrent.policy_and_values_on_minibatch)."""
+        (recurrent.policy_and_values_on_minibatch). obs, the input the
+        features were computed from, carries the legal-action mask where
+        action_mask_columns is set."""
         context = None
         if self.reads_context_at_output:
             # The CNN encoder joins the context columns after its features.
@@ -725,8 +735,15 @@ class Actor(Trunk):
             std = jnp.exp(0.5 * log_std if self.log_variance_head else log_std)
             return distrax.Normal(mean, std)
         if context is not None:
-            return distrax.Categorical(self.logits(embedding, context))
-        return self.model(embedding)
+            policy = distrax.Categorical(self.logits(embedding, context))
+        else:
+            policy = self.model(embedding)
+        if self.action_mask_columns is None:
+            return policy
+        if obs is None:
+            raise ValueError("A masked policy needs the input holding its mask.")
+        start, stop = self.action_mask_columns
+        return masked_categorical(policy.logits, obs[..., start:stop] > 0.5)
 
     def __call__(self, obs, hidden_state=None, done=None):
         embedding = self.encoder(obs)
@@ -738,8 +755,8 @@ class Actor(Trunk):
             hidden_state, embedding = self.memory_cell(hidden_state, embedding, done)
             if self.input_embedding:
                 embedding = self.head(join_after_memory(self, embedding, obs))
-            return self.policy_from_features(embedding), hidden_state
-        return self.policy_from_features(embedding)
+            return self.policy_from_features(embedding, obs), hidden_state
+        return self.policy_from_features(embedding, obs)
 
 
 def check_state_dependent_noise_head(actor: "Actor") -> None:
@@ -799,9 +816,11 @@ class Squashed(nn.Module):
             return (policy, *out[1:])
         return squash(out, self.log_det_eps, self.sigma_point_mean)
 
-    def policy_from_features(self, features: jax.Array) -> distrax.Distribution:
+    def policy_from_features(
+        self, features: jax.Array, obs: Optional[jax.Array] = None
+    ) -> distrax.Distribution:
         """actor's policy at its encoder's features, squashed."""
-        policy = self.actor.policy_from_features(features)
+        policy = self.actor.policy_from_features(features, obs)
         return squash(policy, self.log_det_eps, self.sigma_point_mean)
 
 
@@ -1153,6 +1172,21 @@ def previous_step_columns(env_config: EnvironmentConfig) -> Tuple[Tuple[int, int
     return tuple(columns)
 
 
+def action_mask_columns(env_config: EnvironmentConfig) -> Optional[Tuple[int, int]]:
+    """The (start, stop) observation columns of the legal-action mask a
+    feature appends (one with masks_actions, ajax.extensions.masking); None
+    without one."""
+    masks = [f for f in env_config.observers if getattr(f, "masks_actions", False)]
+    if not masks:
+        return None
+    if len(masks) > 1:
+        raise ValueError("One legal-action mask at most: the policy reads one.")
+    env_width = get_state_action_shapes(env_config.env)[0][-1]
+    layout = observation_layout(env_width, env_config.observers, env_config)
+    found = layout.slice(masks[0].name)
+    return (found.start, found.stop)
+
+
 def with_torch_linear_layers(network_args: NetworkConfig) -> NetworkConfig:
     """network_args with every dense layer, and a CNN's, at torch
     nn.Linear's default init (TORCH_LINEAR, which draws the biases too), as
@@ -1247,6 +1281,11 @@ def get_initialized_actor_critic(
         "embedding_kernel_init": network_config.embedding_kernel_init,
     }
 
+    mask_columns = action_mask_columns(env_config)
+    if mask_columns is not None and (continuous or actor is not None):
+        # The mask acts on the logits of the Actor built below; a prebuilt or
+        # continuous actor has none, and would act unmasked.
+        raise ValueError("A legal-action mask needs a discrete policy over logits.")
     if actor is not None:
         pass
     elif isinstance(network_config.actor_architecture, PIDPolicy):
@@ -1291,6 +1330,7 @@ def get_initialized_actor_critic(
             context_layer=network_config.context_layer,
             context_width=extra_obs_dim,
             state_dependent_noise=network_config.state_dependent_noise,
+            action_mask_columns=mask_columns,
             **trunk,
         )
     if squash and continuous:  # a discrete policy has no range to bound

@@ -26,6 +26,7 @@ import jax
 import jax.numpy as jnp
 
 from ajax import SAC
+from ajax.agents.base import TrainCall
 from ajax.extensions.representation import RepresentationProbe
 
 
@@ -33,14 +34,12 @@ def compiled_run(args: argparse.Namespace, extensions: tuple) -> Callable:
     """A run of a fresh agent, compiled by this call."""
     agent = SAC(args.env, n_envs=args.n_envs, extensions=extensions)
     train = agent.get_make_train()(
-        env_args=agent.env_args,
-        actor_optimizer_args=agent.actor_optimizer_args,
-        critic_optimizer_args=agent.critic_optimizer_args,
-        network_args=agent.network_args,
-        total_timesteps=args.timesteps,
-        num_episode_test=1,
-        run_ids=[],
-        logging_config=None,
+        TrainCall(
+            total_timesteps=args.timesteps,
+            num_episode_test=1,
+            run_ids=[],
+            logging_config=None,
+        )
     )
     run = jax.jit(jax.vmap(train))
     keys = jax.vmap(jax.random.PRNGKey)(jnp.arange(args.seeds))

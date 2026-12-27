@@ -255,10 +255,11 @@ and steps its environments from Python.
   one: it has no `pmap` or sharding. Brax's training agents and Stoix train
   across devices ([Brax][brax-agents], [Stoix][stoix]).
 - **You want to sweep any hyperparameter of any agent in one program.**
-  `train(sweep=...)` varies an agent's numbers, not the settings that set
-  shapes or code, and APG, the world models, TD-JEPA and FB take no sweep
-  ([Hyperparameter sweeps](../guide/training.md#hyperparameter-sweeps)). Any
-  other value compiles a program of its own. Rejax vmaps over
+  `train(sweep=...)` varies an agent's numbers in one program. The settings
+  that set shapes or code join the same call, but each of their values
+  compiles a program of its own, trained one after another, and APG, the
+  world models, TD-JEPA and FB take no sweep
+  ([Hyperparameter sweeps](../guide/training.md#hyperparameter-sweeps)). Rejax vmaps over
   hyperparameters as well as seeds ([README][rejax]).
 - **You want a mature, stable library.** SB3 describes itself as stable,
   focused on bug fixes and maintenance, with documentation, high code
@@ -277,9 +278,10 @@ and steps its environments from Python.
   an Ajax agent's file holds its algorithm, on a shared loop, networks and
   logging. [Performance](../guide/performance.md#against-other-libraries)
   times the two side by side.
-- **You need an algorithm Ajax does not have,** such as A2C, TRPO or
-  invalid-action masking: SB3, sb3-contrib or SBX have them
-  ([algorithms][sb3-algos], [contrib][contrib], [README][sbx]).
+- **You need an algorithm Ajax does not have,** such as A2C or TRPO: SB3,
+  sb3-contrib or SBX have them ([algorithms][sb3-algos], [contrib][contrib],
+  [README][sbx]). Invalid-action masking, sb3-contrib's MaskablePPO, is
+  Ajax's [`ActionMask`](../guide/extensions.md#masking-illegal-actions).
 
 Coming from Stable-Baselines3? [Coming from SB3](coming-from-sb3.md) puts
 its calls and defaults beside Ajax's.

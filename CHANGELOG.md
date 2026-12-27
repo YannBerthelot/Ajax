@@ -17,6 +17,11 @@ PyPI as `ajax-rl`.
   capabilities and log types. Each agent keeps its own equations and key
   scheme, and its old log names still import. Training is unchanged to the
   bit.
+- **One module for the policy-gradient agents' shared pieces.** PPO, APO
+  and REINFORCE take their update logs, policy metrics, initial state,
+  extension loss terms and (PPO and REINFORCE) advantage normalisation from
+  `ajax.agents.policy_gradient`. Their old names still import. Training is
+  unchanged to the bit.
 - **FB has a wiring module**, as the other agents do: its declarations,
   checks and metric classes are in `ajax/agents/FB/wiring.py`, and FB.py
   holds the algorithm. REDQ's ensemble divergence diagnostics move to its

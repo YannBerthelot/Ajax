@@ -105,10 +105,3 @@ class ValueAuxiliaries:
     critic_loss: jax.Array | float
     explained_variance: jax.Array | float
     grad_norm: jax.Array | float = jnp.nan  # filled in after the step
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics (none here)

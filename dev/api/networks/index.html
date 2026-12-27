@@ -2841,6 +2841,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.Trunk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trunk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.Actor" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3111,6 +3122,17 @@
     <span class="md-ellipsis">
       
         check_log_std_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.trunk_options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        trunk_options
       
     </span>
   </a>
@@ -5493,6 +5515,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.Trunk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trunk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.Actor" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5763,6 +5796,17 @@
     <span class="md-ellipsis">
       
         check_log_std_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.networks.trunk_options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        trunk_options
       
     </span>
   </a>
@@ -8154,6 +8198,59 @@ before flattening so reshape(H, W, C) recovers the right layout.</p>
 
 
 
+<h3 id="ajax.networks.networks.Trunk" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">Trunk</span>
+
+
+<a href="#ajax.networks.networks.Trunk" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="flax.linen.Module">Module</span></code></p>
+
+
+
+        <p>The options of a network's trunk, the layers between its input and
+its output layers: the encoder its observations go through (an MLP, a
+CNN or Ni et al.'s input embedding), then the memory block and the head
+layers. Actor, Critic and MultiCritic take them under these names, so
+the builder and MultiCritic pass them on as one set (trunk_options).
+Keyword-only, so each network keeps its own positional arguments.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
 <h3 id="ajax.networks.networks.Actor" class="doc doc-heading">
             <span class="doc doc-object-name doc-class-name">Actor</span>
 
@@ -8163,7 +8260,7 @@ before flattening so reshape(H, W, C) recovers the right layout.</p>
 
     <div class="doc doc-contents ">
             <p class="doc doc-class-bases">
-              Bases: <code><span title="flax.linen.Module">Module</span></code></p>
+              Bases: <code><a class="autorefs autorefs-internal" title="Trunk (ajax.networks.networks.Trunk)" href="#ajax.networks.networks.Trunk">Trunk</a></code></p>
 
 
 
@@ -8360,7 +8457,7 @@ share one scope, so the parameters are actor's alone.</p>
 
     <div class="doc doc-contents ">
             <p class="doc doc-class-bases">
-              Bases: <code><span title="flax.linen.Module">Module</span></code></p>
+              Bases: <code><a class="autorefs autorefs-internal" title="Trunk (ajax.networks.networks.Trunk)" href="#ajax.networks.networks.Trunk">Trunk</a></code></p>
 
 
 
@@ -8467,7 +8564,7 @@ ajax.extensions.instrumentation.CriticDiagnostics).</p>
 
     <div class="doc doc-contents ">
             <p class="doc doc-class-bases">
-              Bases: <code><span title="flax.linen.Module">Module</span></code></p>
+              Bases: <code><a class="autorefs autorefs-internal" title="Trunk (ajax.networks.networks.Trunk)" href="#ajax.networks.networks.Trunk">Trunk</a></code></p>
 
 
 
@@ -8796,6 +8893,27 @@ learned parameter needs a float log_std_init and has no kernel; the
 Dense head takes log_std_init as its bias (a float: a constant; a
 string: an initializer) unless its kernel init is "torch_linear", whose
 layer draws the bias (log_std_init None).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.networks.trunk_options" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">trunk_options</span>
+
+
+<a href="#ajax.networks.networks.trunk_options" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">trunk_options</span><span class="p">(</span><span class="n">network</span><span class="p">,</span> <span class="o">**</span><span class="n">changes</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The trunk options of network, with changes, to build another
+network with the same trunk.</p>
 
 
     </div>

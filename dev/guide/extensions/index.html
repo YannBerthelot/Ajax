@@ -3275,7 +3275,7 @@
 <p>An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-seven of them,
+or measurements logged at each evaluation. Ajax ships forty-eight of them,
 listed in the <a href="#catalogue">catalogue</a>. This page shows how to pass them, which
 agent takes which, and what each one does.</p>
 <h2 id="using-extensions">Using extensions<a class="headerlink" href="#using-extensions" title="Permanent link">&para;</a></h2>
@@ -4003,6 +4003,12 @@ expert needs its memory in <code>features</code> (<code>ExpertStateInput</code>,
 <td>ReBRAC's critic penalty: the target less <code>beta</code> times the distance from its next actions to the dataset's (<a href="../../algorithms/td3/#rebrac-offline">details</a>).</td>
 <td><code>on_target</code></td>
 <td>SAC, TD3, REDQ, CrossQ and TQC</td>
+</tr>
+<tr>
+<td><code>TD3BC</code></td>
+<td>TD3+BC's actor loss: the agent's own scaled by <code>alpha</code> over the critic's mean magnitude, plus cloning of the replayed actions in the environment's units (<a href="../../algorithms/td3/#td3bc-offline">details</a>).</td>
+<td><code>actor_loss</code></td>
+<td>the off-policy actor-critics but AVG</td>
 </tr>
 </tbody>
 </table>

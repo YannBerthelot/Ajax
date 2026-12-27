@@ -3855,6 +3855,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.expert.squared_action_error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        squared_action_error
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.expert.env_action_half_ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        env_action_half_ranges
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.expert.next_stage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4706,6 +4728,34 @@
       
     </span>
   </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.offline.TD3BC" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TD3BC
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="TD3BC">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.offline.TD3BC.bind_to_agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bind_to_agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -6074,6 +6124,28 @@
     <span class="md-ellipsis">
       
         dormant_fraction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.instrumentation.sample_measurement_batch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sample_measurement_batch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.instrumentation.is_ensemble_critic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_ensemble_critic
       
     </span>
   </a>
@@ -7842,6 +7914,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.expert.squared_action_error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        squared_action_error
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.expert.env_action_half_ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        env_action_half_ranges
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.expert.next_stage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8693,6 +8787,34 @@
       
     </span>
   </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.offline.TD3BC" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TD3BC
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="TD3BC">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.offline.TD3BC.bind_to_agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bind_to_agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -10061,6 +10183,28 @@
     <span class="md-ellipsis">
       
         dormant_fraction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.instrumentation.sample_measurement_batch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sample_measurement_batch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.instrumentation.is_ensemble_critic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_ensemble_critic
       
     </span>
   </a>
@@ -12150,7 +12294,9 @@ weights population-based training tunes. None keeps the weight at 1.</p>
 which the replay actor-critics, SAC, TD3, REDQ, CrossQ, TQC, ASAC,
 RVI-SAC and IQL, put in their actor-loss batch) instead of
 an expert's: logged data needs no expert, and expert_policy may be
-None. alpha makes the actor loss TD3+BC's (Fujimoto and Gu, 2021),
+None. alpha makes the actor loss TD3+BC's (Fujimoto and Gu, 2021), the
+loss the TD3BC extension (ajax.extensions.offline) computes on its own;
+this earlier form stays for the code built on it:
 λ · (the agent's own) + coef · mean((μ(s) - a)²) with λ = alpha /
 mean|Q_1(s, μ(s))| (td3bc_lambda), the actions compared in
 the env's units and without the division by 4: the term adds (λ - 1) times
@@ -13223,6 +13369,49 @@ with Q_1 the first critic, the one TD3's actor follows
 (sfujim/TD3_BC@8791ad7, TD3_BC.py:141-143: lmbda = alpha /
 Q.abs().mean().detach(), actor loss -lmbda * Q.mean() +
 mse_loss(pi, action)).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.extensions.expert.squared_action_error" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">squared_action_error</span>
+
+
+<a href="#ajax.extensions.expert.squared_action_error" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">squared_action_error</span><span class="p">(</span><span class="n">pi_mean</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">action_scale</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The cloning error per row, the mean over action dims of
+(mu(s) - a)^2. With action_scale, the env's half-ranges, the actions
+are compared in the env's units, as TD3+BC's actor reads them.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.extensions.expert.env_action_half_ranges" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">env_action_half_ranges</span>
+
+
+<a href="#ajax.extensions.expert.env_action_half_ranges" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">env_action_half_ranges</span><span class="p">(</span><span class="n">agent_context</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The env's action half-ranges, None on a [-1, 1] box or without
+env_args: what squared_action_error scales by to compare env actions.</p>
 
 
     </div>
@@ -15604,6 +15793,8 @@ classifies right, gail/expert_acc and gail/policy_acc.</p>
 <li>CalQL         — the same term, its policy-action values floored at
   the data's Monte-Carlo returns (Cal-QL).</li>
 <li>TargetBC      — ReBRAC's penalty on the target's next actions.</li>
+<li>TD3BC         — TD3+BC's actor loss: the critic's term rescaled, plus
+  cloning of the dataset's actions.</li>
 </ul>
 
 
@@ -15842,6 +16033,94 @@ target_bc/known_frac, the share of rows with an a'.</p>
 
 
 
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.extensions.offline.TD3BC" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">TD3BC</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#ajax.extensions.offline.TD3BC" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">TD3BC</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">action_scale</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">&#39;td3bc&#39;</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="Extension (ajax.extensions.base.Extension)" href="#ajax.extensions.base.Extension">Extension</a></code></p>
+
+
+
+        <p>TD3+BC's actor loss (Fujimoto and Gu, A Minimalist Approach to
+Offline Reinforcement Learning, NeurIPS 2021, eq. 3; sfujim/TD3_BC@8791ad7,
+TD3_BC.py:141-143):</p>
+<div class="highlight"><pre><span></span><code>-lambda mean Q_1(s, pi(s)) + mean((pi(s) - a)^2),
+lambda = alpha / mean |Q_1(s, pi(s))|, held constant,
+</code></pre></div>
+<p>with a the replayed row's own action and the actions compared in the
+env's units. The term adds (lambda - 1) times the agent's own actor
+loss, which the agent already counts: on TD3, whose own loss is
+-mean Q_1, the sum is the paper's. With a transition dataset trained
+offline (train_offline) and normalize_observations=True (the dataset's
+statistics, sqrt(var + 1e-8) in place of the reference's std + 1e-3),
+TD3 with it is TD3+BC; TD3's D4RL preset sets both. Logs td3bc/term
+and td3bc/mse, the cloning error.</p>
+<p>It shares its cloning error with ImitationLoss, whose earlier form
+ImitationLoss(None, target="replay", alpha=...) computes the same loss.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.offline.TD3BC.bind_to_agent" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">bind_to_agent</span>
+
+
+<a href="#ajax.extensions.offline.TD3BC.bind_to_agent" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">bind_to_agent</span><span class="p">(</span><span class="o">**</span><span class="n">agent_context</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>TD3+BC compares env actions: bind the env's half-ranges.</p>
+
+
+    </div>
+
+</div>
 
 
 
@@ -19832,6 +20111,59 @@ total spectral mass. feats is the (batch, d) feature matrix.</p>
 <p>A unit is dormant when its mean-|activation| score, normalised by
 the layer mean, is &lt;= tau. feats is the (batch, d) post-
 activation feature matrix.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.extensions.instrumentation.sample_measurement_batch" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">sample_measurement_batch</span>
+
+
+<a href="#ajax.extensions.instrumentation.sample_measurement_batch" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">sample_measurement_batch</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">agent_state</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">buffer</span><span class="p">,</span> <span class="n">on_policy_take</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return (obs, act, reward, next_obs, done) for a measurement
+batch, one (N, features) row per transition.</p>
+<p>Off-policy: sample from the replay buffer via the public
+get_batch_from_buffer seam; its next_obs is the observation a
+target bootstraps on, so only a termination ends the episode. On-policy:
+flatten the (T, n_envs) steps of agent_state.last_rollout into
+rows and keep the first on_policy_take; srank and the dormant
+fraction need one feature row per sample. A rollout's episode ends at a
+termination or a truncation. Raises ValueError if neither source is
+populated — extensions need to fail loudly when their state-batch
+contract is broken.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.extensions.instrumentation.is_ensemble_critic" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">is_ensemble_critic</span>
+
+
+<a href="#ajax.extensions.instrumentation.is_ensemble_critic" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">is_ensemble_critic</span><span class="p">(</span><span class="n">train_state</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>A MultiCritic (ajax.networks.networks) exposes its members'
+encoder features; a Q-network does not.</p>
 
 
     </div>

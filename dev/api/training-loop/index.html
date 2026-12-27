@@ -3358,6 +3358,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.policy_step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_step
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.update_steps.actor_step" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4732,6 +4743,17 @@
     <span class="md-ellipsis">
       
         bootstrap_cuts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.policy_step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        policy_step
       
     </span>
   </a>
@@ -6383,7 +6405,7 @@ ticks to gate their updates.</p>
         <p>The steps an agent's update is written in: a loss's gradients
 (compute_gradients), gradient steps with the extensions' loss terms added
 (critic_step, which hands the extensions the Q critics' value readers,
-critic_value_readers; actor_step; apply_gradients_clipped_together for two
+critic_value_readers; policy_step; apply_gradients_clipped_together for two
 networks clipped together), the extensions' target and post-update phases,
 the gates (run_if, run_actor_if) and keys (derive_extensions_key) around
 them, and the target critics' Polyak update (update_target_networks).</p>
@@ -6912,12 +6934,12 @@ replay stores there (ResetCost).</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="ajax.agents.update_steps.actor_step" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">actor_step</span>
+<h3 id="ajax.agents.update_steps.policy_step" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">policy_step</span>
 
 
-<a href="#ajax.agents.update_steps.actor_step" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">actor_step</span><span class="p">(</span>
+<a href="#ajax.agents.update_steps.policy_step" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_step</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">agent_state</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">policy_loss</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">extensions</span><span class="p">,</span>
@@ -6941,8 +6963,32 @@ critic_state, the critics the agent's loss reads, None where it reads
 none), with the differentiated actor_params, the actor_state, pi_mean
 and agent_loss. An extension reads only the keys the agent declares
 (phase_batch_keys), those its rows hold.
-Returns the stepped actor state, aux, the gradients' norm
-(gradient_step) and the phase's metrics.</p>
+Returns agent_state with the stepped actor, aux, the gradients' norm
+(gradient_step) and the phase's metrics: the same order as critic_step,
+so an update chains the two steps on one agent state.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.update_steps.actor_step" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">actor_step</span>
+
+
+<a href="#ajax.agents.update_steps.actor_step" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">actor_step</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>policy_step, returning the stepped actor state alone instead of the
+agent state: the form agents written before policy_step call. It goes
+in a later release (CLAUDE.md, refactoring rule 10: expand, then
+contract).</p>
 
 
     </div>

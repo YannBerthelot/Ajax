@@ -3413,7 +3413,7 @@ follow <a href="../contributing/">Contributing</a> and
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── base.py          ActorCritic: environment and network setup, extensions=, train(); run_config
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── families.py      declared agents (fields as hyperparameters) and their families&#39; train functions
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── loop.py          TrainLoop, the shared loop (brax&#39;s forced resets included)
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── update_steps.py  critic_step, policy_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── soft_actor_critic.py   what else the soft actor-critics share: their networks, the replay ones&#39; families (SoftActorCriticWiring), their capabilities and logs
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── minibatch.py     the on-policy minibatch schemes (MinibatchScheme), minibatches and epochs
@@ -3675,15 +3675,18 @@ alone, its other inputs fixed. PPO and APO step their two networks on it with
 <code>apply_gradients_clipped_together</code>, which clips both gradients to one global
 norm and returns each network's norm before the clip.</p>
 <p>Three helpers serve the replay agents: <code>gradient_step(train_state, loss_fn)</code>,
-one optimiser step; <code>actor_step(...)</code>, an actor step that folds the
+one optimiser step; <code>policy_step(...)</code>, an actor step that folds the
 extensions' <code>actor_loss</code> phase; and <code>critic_step(...)</code>, a replay critic step
 that folds the extensions' <code>on_target</code> and <code>critic_loss</code> phases. All three
-return the gradients' global norm, before the optimiser clips it. SAC, TD3,
+return the gradients' global norm, before the optimiser clips it. The two
+steps take and return the agent state, so an update chains them; <code>actor_step</code>,
+the older form returning the actor state alone, still works until a later
+release. SAC, TD3,
 TQC, REDQ, ASAC, RVISAC, AVG and IQL use <code>critic_step</code>. Its two halves are
 public too: <code>adjust_value_targets</code> and <code>compute_extensions_critic_loss</code>. An agent
 whose target comes out of its own critic pass calls them inside its loss.
 SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger, IQL, TD-JEPA and FB
-use <code>actor_step</code>, SAC's descendants on SAC's soft policy objective.</p>
+use <code>policy_step</code>, SAC's descendants on SAC's soft policy objective.</p>
 <p>Two more keep control flow out of the updates. <code>run_if(condition, update,
 state)</code> runs <code>update</code> where <code>condition</code> holds and leaves the state as it is
 elsewhere, its metrics then NaN: DQN's target refresh, SAC's warm-ups and the
@@ -3808,7 +3811,7 @@ instead.</p>
 </tr>
 <tr>
 <td><code>compute_extensions_actor_loss</code></td>
-<td>in the agent's actor step; <code>actor_step</code> for the agents listed above</td>
+<td>in the agent's actor step; <code>policy_step</code> for the agents listed above</td>
 </tr>
 <tr>
 <td>the <code>action</code> phase</td>

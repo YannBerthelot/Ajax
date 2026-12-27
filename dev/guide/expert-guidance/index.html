@@ -3654,7 +3654,7 @@ actor-critics" are</p>
 </tr>
 <tr>
 <td>Keep the actor near the dataset's actions</td>
-<td><code>ImitationLoss(None, target="replay", alpha=2.5)</code> (the off-policy actor-critics but AVG)</td>
+<td><code>TD3BC(alpha=2.5)</code> (the off-policy actor-critics but AVG)</td>
 <td>TD3+BC (Fujimoto and Gu, 2021) on TD3</td>
 </tr>
 <tr>
@@ -3779,7 +3779,7 @@ catalogue describes every one:</p>
 </tr>
 <tr>
 <td><code>ajax.extensions.offline</code></td>
-<td><code>ConservativeQ</code>, <code>CalQL</code>, <code>TargetBC</code></td>
+<td><code>ConservativeQ</code>, <code>CalQL</code>, <code>TargetBC</code>, <code>TD3BC</code></td>
 </tr>
 <tr>
 <td><code>ajax.extensions.adversarial</code></td>

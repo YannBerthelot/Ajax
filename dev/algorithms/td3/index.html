@@ -3648,13 +3648,14 @@ section lists every argument.</p>
 </tbody>
 </table>
 <p>Cloning an expert into the actor before training is the <code>CloningPretrain</code>
-extension; a cloning term during training, of the TD3+BC form, is
-<code>ImitationLoss</code> (<a href="../../guide/expert-guidance/">Expert guidance</a>).</p>
+extension; a cloning term during training is <code>ImitationLoss</code>
+(<a href="../../guide/expert-guidance/">Expert guidance</a>), and TD3+BC's actor loss
+is <code>TD3BC</code> (<a href="#td3bc-offline">TD3+BC</a>).</p>
 <h2 id="presets">Presets<a class="headerlink" href="#presets" title="Permanent link">&para;</a></h2>
 <p><code>TD3.preset("D4RL", env_id)</code> is TD3+BC as its authors run it on the D4RL
 datasets (<code>sfujim/TD3_BC</code> at <code>8791ad7</code>, <code>main.py:56-57</code>;
-<a href="../../guide/training/#presets">Presets</a>): <code>ImitationLoss</code> cloning the
-dataset's actions at <code>alpha=2.5</code>, and <code>normalize_observations=True</code>. Train
+<a href="../../guide/training/#presets">Presets</a>): <code>TD3BC</code> at <code>alpha=2.5</code>, cloning
+the dataset's actions, and <code>normalize_observations=True</code>. Train
 it with <code>train_offline</code> (<a href="#td3bc-offline">TD3+BC</a>).</p>
 <h2 id="defaults-and-their-sources">Defaults and their sources<a class="headerlink" href="#defaults-and-their-sources" title="Permanent link">&para;</a></h2>
 <p>Where each default comes from. Unless noted, paths are in <code>sfujim/TD3</code>.</p>
@@ -3711,7 +3712,7 @@ it with <code>train_offline</code> (<a href="#td3bc-offline">TD3+BC</a>).</p>
 <td>same, <code>policies/rl/td3.py:45-47, :60</code></td>
 </tr>
 <tr>
-<td>The D4RL preset: <code>ImitationLoss</code> at <code>alpha=2.5</code>, observations normalised by the dataset's statistics</td>
+<td>The D4RL preset: <code>TD3BC</code> at <code>alpha=2.5</code>, observations normalised by the dataset's statistics</td>
 <td><code>sfujim/TD3_BC</code> at <code>8791ad7</code>, <code>TD3_BC.py:76</code>, <code>main.py:56-57, :106-107</code></td>
 </tr>
 </tbody>
@@ -3757,24 +3758,25 @@ and ReBRAC list their own differences below.</p>
 Learning</em>, NeurIPS 2021, <a href="https://arxiv.org/abs/2106.06860">arXiv:2106.06860</a>)
 is TD3 trained on a fixed dataset with a behaviour-cloning term in the
 actor's loss. Its reference code is <code>sfujim/TD3_BC</code> at <code>8791ad7</code>. In Ajax
-it is TD3 with <code>ImitationLoss</code>, the dataset's own actions as the target,
-trained with the <a href="../../guide/training/#training-offline">offline mode</a>:</p>
+it is TD3 with <code>TD3BC</code>, which clones the dataset's own actions, trained
+with the <a href="../../guide/training/#training-offline">offline mode</a>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">TD3</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">ImitationLoss</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.offline</span><span class="w"> </span><span class="kn">import</span> <span class="n">TD3BC</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">TD3</span><span class="p">(</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">normalize_observations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># the dataset&#39;s statistics, as the paper&#39;s</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">ImitationLoss</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="s2">&quot;replay&quot;</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">2.5</span><span class="p">),),</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">TD3BC</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">2.5</span><span class="p">),),</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">)</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># state, evaluations = agent.train_offline(dataset, n_updates=1_000_000)</span>
 </code></pre></div>
 <p><code>TD3.preset("D4RL", env_id)</code> builds the same agent (<a href="#presets">Presets</a>).</p>
 <p>The paper's actor loss is <code>-λ mean Q(s, π(s)) + mean((π(s) - a)²)</code>, with
 <code>λ = α / mean|Q(s, π(s))|</code> and α = 2.5 (<code>TD3_BC.py:141-143</code>), the actions
-compared in the environment's units. With <code>alpha</code>, <code>ImitationLoss</code> makes
-TD3's actor loss exactly that. The other settings are TD3's defaults, which
+compared in the environment's units. <code>TD3BC</code> makes TD3's actor loss
+exactly that. Its earlier form, <code>ImitationLoss(None, target="replay",
+alpha=2.5)</code>, computes the same loss and still works. The other settings are TD3's defaults, which
 match the reference's. The offline mode evaluates every <code>log_frequency</code>
 updates, as the reference does every 5,000. A conformance check
 (<code>tests/conformance/test_td3bc_sfujim.py</code>) makes one update of each from
@@ -3792,24 +3794,23 @@ larger batches. Its reference code is <code>tinkoff-ai/ReBRAC</code> at <code>69
 Ajax it is TD3 with TD3+BC's actor term and <code>TargetBC</code>, the target
 penalty, trained with the offline mode:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">TD3</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">ImitationLoss</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.offline</span><span class="w"> </span><span class="kn">import</span> <span class="n">TargetBC</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">hidden</span> <span class="o">=</span> <span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">)</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">TD3</span><span class="p">(</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="n">hidden</span> <span class="o">*</span> <span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">,</span> <span class="s2">&quot;layernorm&quot;</span><span class="p">)</span> <span class="o">*</span> <span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">1024</span><span class="p">,</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>        <span class="n">ImitationLoss</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="s2">&quot;replay&quot;</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>  <span class="c1"># actor_bc_coef 1</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>        <span class="n">TargetBC</span><span class="p">(</span><span class="n">beta</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>  <span class="c1"># critic_bc_coef 1</span>
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>    <span class="p">),</span>
-<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="p">)</span>
-<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="c1"># state, evaluations = agent.train_offline(dataset, n_updates=1_000_000)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.offline</span><span class="w"> </span><span class="kn">import</span> <span class="n">TD3BC</span><span class="p">,</span> <span class="n">TargetBC</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">hidden</span> <span class="o">=</span> <span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">)</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">TD3</span><span class="p">(</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">actor_architecture</span><span class="o">=</span><span class="n">hidden</span> <span class="o">*</span> <span class="mi">3</span><span class="p">,</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">critic_architecture</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;256&quot;</span><span class="p">,</span> <span class="s2">&quot;relu&quot;</span><span class="p">,</span> <span class="s2">&quot;layernorm&quot;</span><span class="p">)</span> <span class="o">*</span> <span class="mi">3</span><span class="p">,</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">critic_learning_rate</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="n">batch_size</span><span class="o">=</span><span class="mi">1024</span><span class="p">,</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>        <span class="n">TD3BC</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>  <span class="c1"># actor_bc_coef 1</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>        <span class="n">TargetBC</span><span class="p">(</span><span class="n">beta</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>  <span class="c1"># critic_bc_coef 1</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>    <span class="p">),</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="p">)</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="c1"># state, evaluations = agent.train_offline(dataset, n_updates=1_000_000)</span>
 </code></pre></div>
 <p><code>TargetBC</code> subtracts <code>γ (1 − d) β Σ (ã′ − a′)²</code> from the target, with <code>ã′</code>
 the next actions TD3's target scored (its target policy plus clipped

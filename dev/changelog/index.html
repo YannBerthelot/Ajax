@@ -3789,6 +3789,20 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>The networks' trunk options are declared once.</strong> <code>Actor</code>, <code>Critic</code> and
+  <code>MultiCritic</code> inherit their 14 shared options from a <code>Trunk</code> base in
+  <code>ajax.networks.networks</code>, and those options are now keyword-only (every
+  call in Ajax and its known users passes them by name). The parameter tree
+  is unchanged, and a test now pins it.</li>
+<li><strong>TD3+BC is its own extension.</strong> <code>ajax.extensions.offline.TD3BC(alpha=2.5)</code>
+  (Fujimoto and Gu, 2021) replaces <code>ImitationLoss(target="replay",
+  alpha=...)</code>, which still works as before. The D4RL preset and the docs
+  use TD3BC; its runs log <code>td3bc/term</code> and <code>td3bc/mse</code>.</li>
+<li><strong>Smaller consolidations.</strong> TD3 and IQL share one summed critic loss
+  (<code>ajax.agents.critics.compute_summed_critic_loss</code>; IQL's own wrapper is
+  now <code>compute_critic_loss</code>). Instrumentation's helpers that other modules
+  import have public names, the old ones kept as aliases.
+  <code>ajax.types.FloatOrCallable</code> is now an alias of <code>ajax.schedule.Schedule</code>.</li>
 <li><strong>UDRL collects through the shared collector.</strong> Its own copy, which had
   already drifted once, is gone; the collector gains an <code>ObservationTail</code>
   hook for the columns an agent appends to its observations (UDRL's
@@ -3798,6 +3812,11 @@ PyPI as <code>ajax-rl</code>.</p>
   <code>normalize_advantage=True</code>, a rollout with a single trained row made every
   advantage NaN (the unbiased deviation's n - 1 was 0); its counts are now
   floored at 1. Rollouts with two or more trained rows are unchanged.</li>
+<li><strong>The replay steps return the agent state alike.</strong> <code>update_steps.policy_step</code>,
+  the actor step, returns the agent state with the stepped actor, as
+  <code>critic_step</code> does with the stepped critic. <code>actor_step</code>, which returned
+  the actor state alone, still works with a FutureWarning and goes in a
+  later release.</li>
 <li><strong>The replay agents' train shows its arguments.</strong> <code>help(SAC.train)</code>, IDEs
   and the API pages list train's documented parameters for every replay
   agent, instead of <code>*args, **kwargs</code>. The checks it ran after training move

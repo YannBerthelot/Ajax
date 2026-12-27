@@ -3799,7 +3799,7 @@ several draws in one phase, derive each key by a registered name
 rather than split one key in a count an option can change.</p>
 <p>Each fold's key is one no other fold gets and one the agent draws nothing
 else on (<code>tests/extensions/test_phase_contract.py</code> checks both on every
-agent). <code>critic_step</code> and <code>actor_step</code> derive their folds' keys from the
+agent). <code>critic_step</code> and <code>policy_step</code> derive their folds' keys from the
 step's key with <code>derive_extensions_key(key)</code> (<code>ajax.agents.update_steps</code>),
 so an agent hands them the key its step draws on and never splits one for
 the extensions. When you add a fold to an agent outside them, fold on

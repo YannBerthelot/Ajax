@@ -3392,7 +3392,7 @@ These are the pieces every agent shares:</p>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>├── agents/base.py       ActorCritic: environment and network setup, extensions=, train()
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>├── agents/families.py   declared agents: fields as hyperparameters, the replay, incremental, on-policy, own-iteration and own-replay families
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>├── agents/loop.py       TrainLoop, the shared loop (brax&#39;s forced resets included)
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>├── agents/update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>├── agents/update_steps.py  critic_step, policy_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>├── agents/minibatch.py  the on-policy minibatch schemes, minibatches and epochs
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>├── agents/policy_gradient.py  what PPO, APO and REINFORCE share: logs, policy metrics, initial state, extensions&#39; loss terms, advantage normalisation
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>├── agents/critics.py    the Q-critics&#39; regression (continuous and discrete actions)
@@ -3519,7 +3519,7 @@ is built instead of being silently ignored;
 test-only extensions of known effect. An agent also declares in
 <code>phase_batch_keys</code> the keys its folds put in the extensions' batches beyond
 the common ones (<code>COMMON_BATCH_KEYS</code>, in <code>ajax/extensions/base.py</code>): an
-agent on <code>critic_step</code> and <code>actor_step</code> declares their sets
+agent on <code>critic_step</code> and <code>policy_step</code> declares their sets
 (<code>REPLAY_BATCH_KEYS</code>, or <code>TARGET_KEYS</code>, <code>CRITIC_LOSS_KEYS</code> and
 <code>ACTOR_STEP_KEYS</code> with its own rows'), plus any it adds. An extension
 reading an undeclared key is refused when the agent is built. A declared
@@ -3537,7 +3537,7 @@ goes to a shared module: <code>agents/update_steps.py</code>, <code>agents/minib
 imports no agent.
 <code>tests/agents/test_agent_imports.py</code> holds the lineages and each parent's
 equations, and fails on any other cross-agent import. Use <code>critic_step</code> (a
-replay critic step), <code>actor_step</code> (an actor step), <code>gradient_step</code> (an
+replay critic step), <code>policy_step</code> (an actor step), <code>gradient_step</code> (an
 optimiser step), <code>compute_gradients</code> (a loss's gradients) and
 <code>apply_gradients_clipped_together</code> (two networks stepped on one clip) from
 <code>agents/update_steps.py</code> rather than writing your own.</p>
@@ -3649,33 +3649,32 @@ on-policy agent's files have the same parts.</p>
 <a id="__codelineno-2-48" name="__codelineno-2-48" href="#__codelineno-2-48"></a>            <span class="n">rewards</span><span class="o">=</span><span class="n">batch</span><span class="o">.</span><span class="n">reward</span><span class="p">,</span> <span class="n">dones</span><span class="o">=</span><span class="n">batch</span><span class="o">.</span><span class="n">terminated</span><span class="p">,</span>
 <a id="__codelineno-2-49" name="__codelineno-2-49" href="#__codelineno-2-49"></a>            <span class="n">gamma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="n">reward_scale</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">reward_scale</span><span class="p">,</span>
 <a id="__codelineno-2-50" name="__codelineno-2-50" href="#__codelineno-2-50"></a>        <span class="p">)</span>
-<a id="__codelineno-2-51" name="__codelineno-2-51" href="#__codelineno-2-51"></a>        <span class="n">actor_state</span><span class="p">,</span> <span class="n">actor_aux</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">actor_metrics</span> <span class="o">=</span> <span class="n">update_steps</span><span class="o">.</span><span class="n">actor_step</span><span class="p">(</span>
+<a id="__codelineno-2-51" name="__codelineno-2-51" href="#__codelineno-2-51"></a>        <span class="n">agent_state</span><span class="p">,</span> <span class="n">actor_aux</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">actor_metrics</span> <span class="o">=</span> <span class="n">update_steps</span><span class="o">.</span><span class="n">policy_step</span><span class="p">(</span>
 <a id="__codelineno-2-52" name="__codelineno-2-52" href="#__codelineno-2-52"></a>            <span class="n">agent_state</span><span class="p">,</span> <span class="n">partial</span><span class="p">(</span><span class="n">compute_foo_policy_loss</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">),</span>
 <a id="__codelineno-2-53" name="__codelineno-2-53" href="#__codelineno-2-53"></a>            <span class="n">context</span><span class="o">.</span><span class="n">extensions</span><span class="p">,</span> <span class="n">actor_key</span><span class="p">,</span> <span class="n">context</span><span class="o">.</span><span class="n">total_timesteps</span><span class="p">,</span>
 <a id="__codelineno-2-54" name="__codelineno-2-54" href="#__codelineno-2-54"></a>            <span class="n">batch</span><span class="p">,</span> <span class="n">agent_state</span><span class="o">.</span><span class="n">critic_state</span><span class="p">,</span>
 <a id="__codelineno-2-55" name="__codelineno-2-55" href="#__codelineno-2-55"></a>        <span class="p">)</span>
 <a id="__codelineno-2-56" name="__codelineno-2-56" href="#__codelineno-2-56"></a>        <span class="n">agent_state</span> <span class="o">=</span> <span class="n">agent_state</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span>
-<a id="__codelineno-2-57" name="__codelineno-2-57" href="#__codelineno-2-57"></a>            <span class="n">actor_state</span><span class="o">=</span><span class="n">actor_state</span><span class="p">,</span>
-<a id="__codelineno-2-58" name="__codelineno-2-58" href="#__codelineno-2-58"></a>            <span class="n">critic_state</span><span class="o">=</span><span class="n">agent_state</span><span class="o">.</span><span class="n">critic_state</span><span class="o">.</span><span class="n">soft_update</span><span class="p">(</span><span class="n">tau</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">),</span>
-<a id="__codelineno-2-59" name="__codelineno-2-59" href="#__codelineno-2-59"></a>            <span class="n">n_updates</span><span class="o">=</span><span class="n">agent_state</span><span class="o">.</span><span class="n">n_updates</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-2-60" name="__codelineno-2-60" href="#__codelineno-2-60"></a>        <span class="p">)</span>
-<a id="__codelineno-2-61" name="__codelineno-2-61" href="#__codelineno-2-61"></a>        <span class="n">metrics</span> <span class="o">=</span> <span class="n">merge_metrics</span><span class="p">(</span><span class="n">critic_metrics</span><span class="p">,</span> <span class="n">actor_metrics</span><span class="p">)</span>
-<a id="__codelineno-2-62" name="__codelineno-2-62" href="#__codelineno-2-62"></a>        <span class="k">return</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">AuxiliaryLogs</span><span class="p">(</span>
-<a id="__codelineno-2-63" name="__codelineno-2-63" href="#__codelineno-2-63"></a>            <span class="n">value</span><span class="o">=</span><span class="n">critic_aux</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">actor_aux</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="n">metrics</span>
-<a id="__codelineno-2-64" name="__codelineno-2-64" href="#__codelineno-2-64"></a>        <span class="p">)</span>
+<a id="__codelineno-2-57" name="__codelineno-2-57" href="#__codelineno-2-57"></a>            <span class="n">critic_state</span><span class="o">=</span><span class="n">agent_state</span><span class="o">.</span><span class="n">critic_state</span><span class="o">.</span><span class="n">soft_update</span><span class="p">(</span><span class="n">tau</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">),</span>
+<a id="__codelineno-2-58" name="__codelineno-2-58" href="#__codelineno-2-58"></a>            <span class="n">n_updates</span><span class="o">=</span><span class="n">agent_state</span><span class="o">.</span><span class="n">n_updates</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-2-59" name="__codelineno-2-59" href="#__codelineno-2-59"></a>        <span class="p">)</span>
+<a id="__codelineno-2-60" name="__codelineno-2-60" href="#__codelineno-2-60"></a>        <span class="n">metrics</span> <span class="o">=</span> <span class="n">merge_metrics</span><span class="p">(</span><span class="n">critic_metrics</span><span class="p">,</span> <span class="n">actor_metrics</span><span class="p">)</span>
+<a id="__codelineno-2-61" name="__codelineno-2-61" href="#__codelineno-2-61"></a>        <span class="k">return</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">AuxiliaryLogs</span><span class="p">(</span>
+<a id="__codelineno-2-62" name="__codelineno-2-62" href="#__codelineno-2-62"></a>            <span class="n">value</span><span class="o">=</span><span class="n">critic_aux</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">actor_aux</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="n">metrics</span>
+<a id="__codelineno-2-63" name="__codelineno-2-63" href="#__codelineno-2-63"></a>        <span class="p">)</span>
+<a id="__codelineno-2-64" name="__codelineno-2-64" href="#__codelineno-2-64"></a>
 <a id="__codelineno-2-65" name="__codelineno-2-65" href="#__codelineno-2-65"></a>
-<a id="__codelineno-2-66" name="__codelineno-2-66" href="#__codelineno-2-66"></a>
-<a id="__codelineno-2-67" name="__codelineno-2-67" href="#__codelineno-2-67"></a><span class="c1"># FOO&#39;s equations, in the order update calls them; a function returning a</span>
-<a id="__codelineno-2-68" name="__codelineno-2-68" href="#__codelineno-2-68"></a><span class="c1"># loss or a target value starts with compute_.</span>
-<a id="__codelineno-2-69" name="__codelineno-2-69" href="#__codelineno-2-69"></a><span class="k">def</span><span class="w"> </span><span class="nf">compute_foo_target</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">reward_scale</span><span class="p">):</span> <span class="o">...</span>  <span class="c1"># -&gt; target</span>
-<a id="__codelineno-2-70" name="__codelineno-2-70" href="#__codelineno-2-70"></a><span class="k">def</span><span class="w"> </span><span class="nf">compute_foo_value_loss</span><span class="p">(</span><span class="n">critic</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span> <span class="o">...</span>  <span class="c1"># -&gt; (loss, aux)</span>
-<a id="__codelineno-2-71" name="__codelineno-2-71" href="#__codelineno-2-71"></a><span class="k">def</span><span class="w"> </span><span class="nf">compute_foo_policy_loss</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">params</span><span class="p">):</span> <span class="o">...</span>  <span class="c1"># -&gt; (loss, aux, pi_mean)</span>
+<a id="__codelineno-2-66" name="__codelineno-2-66" href="#__codelineno-2-66"></a><span class="c1"># FOO&#39;s equations, in the order update calls them; a function returning a</span>
+<a id="__codelineno-2-67" name="__codelineno-2-67" href="#__codelineno-2-67"></a><span class="c1"># loss or a target value starts with compute_.</span>
+<a id="__codelineno-2-68" name="__codelineno-2-68" href="#__codelineno-2-68"></a><span class="k">def</span><span class="w"> </span><span class="nf">compute_foo_target</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">reward_scale</span><span class="p">):</span> <span class="o">...</span>  <span class="c1"># -&gt; target</span>
+<a id="__codelineno-2-69" name="__codelineno-2-69" href="#__codelineno-2-69"></a><span class="k">def</span><span class="w"> </span><span class="nf">compute_foo_value_loss</span><span class="p">(</span><span class="n">critic</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span> <span class="o">...</span>  <span class="c1"># -&gt; (loss, aux)</span>
+<a id="__codelineno-2-70" name="__codelineno-2-70" href="#__codelineno-2-70"></a><span class="k">def</span><span class="w"> </span><span class="nf">compute_foo_policy_loss</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">params</span><span class="p">):</span> <span class="o">...</span>  <span class="c1"># -&gt; (loss, aux, pi_mean)</span>
 </code></pre></div>
 <p>A declared agent has no <code>&lt;AGENT&gt;Config</code>: its fields are its configuration.</p>
 <p><code>init</code> splits the run's key on the agent's own layout, which its pins hold.
 <code>update_steps.critic_step</code> applies <code>on_target</code> and <code>critic_loss</code>; its
 keywords are what the target used (<code>dones</code>: where it cut the bootstrap).
-<code>update_steps.actor_step</code> applies <code>actor_loss</code>; its keywords are the rows the
+<code>update_steps.policy_step</code> applies <code>actor_loss</code>; its keywords are the rows the
 extensions read. Both derive
 the extensions' keys from the step's
 (<a href="../writing-an-extension/#randomness">Randomness</a>), so the

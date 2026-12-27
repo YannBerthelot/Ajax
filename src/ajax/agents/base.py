@@ -1503,6 +1503,14 @@ class ActorCritic:
         )
         # The agent's own options for its train function: train's other
         # keywords and those the call's preparation adds.
+        # A key both give is refused, as a call given it twice would be: one
+        # value would otherwise be dropped without a word.
+        twice = sorted(set(kwargs).intersection(call_arguments))
+        if twice:
+            raise TypeError(
+                f"{type(self).__name__}'s train function got {', '.join(twice)}"
+                " both from train's keywords and from the call's preparation."
+            )
         train_options = dict(kwargs)
         train_options.update(call_arguments)
         # Checked when the sweep started: a resumed one keeps its fields.

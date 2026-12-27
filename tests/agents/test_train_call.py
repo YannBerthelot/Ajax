@@ -93,3 +93,19 @@ def test_a_misspelt_option_is_refused() -> None:
     instead of being dropped, as a mapping of options would drop it."""
     with pytest.raises(TypeError):
         TrainCall(total_timesteps=8, num_episodes_test=3)  # type: ignore[call-arg]
+
+
+def test_a_family_option_given_twice_is_refused_instead_of_losing_a_value() -> None:
+    """A keyword passed to train and also added by the call's preparation
+    (_prepare_call) reaches the train function once: merged silently, one
+    of the two values would be lost without a word."""
+
+    @dataclasses.dataclass(kw_only=True, eq=False, repr=False)
+    class Preparing(SAC):
+        def _prepare_call(self, state: Any, *args: Any) -> tuple[Any, dict]:
+            return state, {"offline_data": "prepared"}
+
+    agent = Preparing("Pendulum-v1")
+
+    with pytest.raises(TypeError, match="offline_data"):
+        agent.train(seed=0, n_timesteps=8, logging_config=None, offline_data="given")

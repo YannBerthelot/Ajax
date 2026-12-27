@@ -1136,6 +1136,13 @@ class ActorCritic:
         ("MEW.speed", ajax.agents.sweep.extension_fields)."""
         return self.sweepable.union(extension_fields(self.extension_stack.extensions))
 
+    def inert_settings(self) -> frozenset[str]:
+        """The settings this configuration's training never reads (ASAC's
+        target entropy under a fixed temperature): a sweep of one is refused
+        with its unsweepable reason, where another setting outside the
+        sweepable ones trains a program per value, each the same here."""
+        return frozenset()
+
     def member(self, values: Mapping[str, Any]) -> "ActorCritic":
         """This agent as one member of a sweep: the fields named in values
         set to them, traced numbers, and what construction built from them
@@ -1464,22 +1471,16 @@ class ActorCritic:
         (ajax.logging.progress.Evaluations: the dict of every logged
         name, with returns and timesteps).
         """
+        # The call's own arguments, read before any other local exists: a
+        # local of this body would reach the calls below as a train option.
+        options = dict(locals())
+        for name in ("self", "kwargs", "__class__"):
+            options.pop(name, None)
         shaped = self._shape_fields(sweep)
         if shaped:
-            options = dict(locals())
-            for name in ("self", "kwargs", "shaped", "__class__"):
-                options.pop(name, None)
             return self._train_shape_groups(shaped, options, kwargs)
         if checkpoint_path is not None:
-            options = dict(locals())
-            for name in (
-                "self",
-                "checkpoint_path",
-                "checkpoint_every",
-                "kwargs",
-                "__class__",
-            ):
-                options.pop(name, None)
+            del options["checkpoint_path"], options["checkpoint_every"]
             return self._train_with_checkpoint(
                 checkpoint_path, checkpoint_every, options, kwargs
             )
@@ -1664,13 +1665,14 @@ class ActorCritic:
 
     def _shape_fields(self, sweep: Optional[Sweep]) -> frozenset[str]:
         """The fields sweep names that are settings of this agent outside its
-        sweepable ones: each of their values builds a program of its own
-        (train's sweep). None on an agent whose train refuses every sweep."""
+        sweepable and inert ones: each of their values builds a program of
+        its own (train's sweep). None on an agent whose train refuses every sweep."""
         if sweep is None or self.refuses_sweeps is not None:
             return frozenset()
         names = sweep if isinstance(sweep, Mapping) else next(iter(sweep), {})
         takes = set(inspect.signature(type(self)).parameters).difference({"extensions"})
-        return frozenset(takes.intersection(names).difference(self.sweepable_fields()))
+        outside = takes.intersection(names).difference(self.sweepable_fields())
+        return frozenset(outside.difference(self.inert_settings()))
 
     def _train_shape_groups(
         self, shaped: frozenset[str], options: dict, kwargs: dict

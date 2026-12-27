@@ -19,6 +19,7 @@ Contract (the owner's request, train's docstring and the sweeps guide):
 
 from __future__ import annotations
 
+import re
 from typing import Any, cast
 
 import numpy as np
@@ -159,3 +160,64 @@ def test_a_shape_sweep_that_cannot_be_grouped_is_refused_before_training(
         tiny_sac().train(
             seed=0, n_timesteps=16, sweep=sweep, logging_config=None, **options
         )
+
+
+# -- Settings that reach no training ---------------------------------------------
+
+#: The settings whose refusal reason says they change nothing whatever the
+#: configuration (their unsweepable reasons): torch_linear_init where the
+#: agent's layers start as torch's already, bootstrap_truncations on DAgger,
+#: which never bootstraps; ASAC's target entropy under its default fixed
+#: temperature. Each is inert on an agent built with its defaults.
+EXPECTED_INERT = {
+    "TD3": {"torch_linear_init"},
+    "TQC": {"torch_linear_init"},
+    "DQN": {"torch_linear_init"},
+    "REINFORCE": {"torch_linear_init"},
+    "ASAC": {"torch_linear_init", "target_entropy_per_dim"},
+    "DAgger": {"bootstrap_truncations"},
+}
+
+
+def _pendulum_push(obs: Any) -> Any:
+    return obs[..., :1] * 0.0
+
+
+def _built_with_defaults(name: str) -> Any:
+    from ajax import ASAC, DQN, REINFORCE, TD3, TQC, DAgger
+
+    if name == "DQN":
+        return DQN("CartPole-v1", n_envs=1)
+    if name == "REINFORCE":
+        return REINFORCE("CartPole-v1", n_envs=1)
+    if name == "DAgger":
+        return DAgger("Pendulum-v1", expert_policy=_pendulum_push, n_envs=1)
+    classes = {"TD3": TD3, "TQC": TQC, "ASAC": ASAC}
+    return classes[name]("Pendulum-v1", n_envs=1)
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED_INERT))
+def test_each_setting_its_reason_calls_inert_is_declared_inert(name: str) -> None:
+    """Catches a setting whose refusal says it changes nothing, left out of
+    inert_settings: a sweep of it would build and train a program per value,
+    each the same, instead of being refused with its reason."""
+    assert EXPECTED_INERT[name] <= _built_with_defaults(name).inert_settings()
+
+
+@pytest.mark.parametrize(
+    "name, setting",
+    sorted((name, s) for name, settings in EXPECTED_INERT.items() for s in settings),
+)
+def test_a_sweep_of_an_inert_setting_is_refused_with_its_reason(
+    name: str, setting: str
+) -> None:
+    """Catches an inert setting grouped as one that changes shapes, which
+    trains a program per value to the same result: refused before training,
+    naming the reason the agent gives for it."""
+    agent = _built_with_defaults(name)
+    value = getattr(agent, setting)
+    other = (not value) if isinstance(value, bool) else value - 0.5
+    sweep = {setting: [value, other]}
+    reason = type(agent).unsweepable[setting]
+    with pytest.raises(ValueError, match=re.escape(reason)):
+        agent.train(seed=0, n_timesteps=16, sweep=sweep, logging_config=None)

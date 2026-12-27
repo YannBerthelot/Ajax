@@ -51,6 +51,7 @@ class REINFORCEWiring(
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {"torch_linear_init": "its layers start as torch's nn.Linear already."}
     )
+    inert: ClassVar[frozenset[str]] = frozenset({"torch_linear_init"})
     capabilities = frozenset(
         {
             "actor",

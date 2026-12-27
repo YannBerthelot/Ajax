@@ -974,7 +974,10 @@ def policy_and_values_on_minibatch(
     critic_variables = network_variables(critic_state, critic_params)
     observations = critic_input(critic_state, minibatch["obs"])
     features = critic_state.apply_fn(critic_variables, observations, method="encode")
-    policy = actor_state.apply(actor_params, features, method="policy_from_features")
+    # The observations carry a legal-action mask, where one is set.
+    policy = actor_state.apply(
+        actor_params, features, observations, method="policy_from_features"
+    )
     values = critic_state.apply_fn(
         critic_variables, features, method="values_from_features"
     )

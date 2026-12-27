@@ -3675,6 +3675,12 @@ its code's on DeepMind Control (<code>controllable_agent@5a9950b</code>,
 <td>Ajax's option</td>
 </tr>
 <tr>
+<td><code>actor_members</code></td>
+<td><code>0</code></td>
+<td>how many members, the first ones, the policy maximises; 0 is every member</td>
+<td>Ajax's option</td>
+</tr>
+<tr>
 <td><code>forward_learning_rate</code>, <code>backward_learning_rate</code>, <code>actor_learning_rate</code></td>
 <td><code>1e-4</code></td>
 <td>Adam step sizes (epsilon <code>1e-8</code>, torch's)</td>
@@ -3763,7 +3769,8 @@ The paper's 10⁶ gradient steps are <code>train_offline</code>'s <code>n_update
 <p>By default F's members share its embeddings and regress on one target,
 their minimum, so they stay close to one another. Three options, off by
 default, train them apart, so that their disagreement can be read as a
-doubt about F. The default run is unchanged.</p>
+doubt about F; a fourth leaves members out of the policy's objective. The
+default run is unchanged.</p>
 <ul>
 <li><strong>Separate networks</strong> (<code>share_forward_embeddings=False</code>). Each member is
   a whole network of F's architecture, its embeddings included, initialised
@@ -3782,6 +3789,13 @@ doubt about F. The default run is unchanged.</p>
   <code>agent.forward</code>, is its trained network's plus <code>forward_prior_scale</code>
   times its prior's. The prior is never trained: no gradient, no optimiser
   state and no EMA.</li>
+<li><strong>Members held out of the policy</strong> (<code>actor_members</code>). The policy
+  maximises the minimum or mean of the first <code>actor_members</code> members only;
+  the others train on the same data and targets but never enter the
+  policy's loss. A held-out member then values actions chosen on the other
+  members' errors, not on its own: the double estimator's decoupling (van
+  Hasselt, <em>Double Q-learning</em>, NeurIPS 2010), applied to the policy. <code>0</code>,
+  the default, keeps every member in the policy's loss.</li>
 </ul>
 <p>B stays one network shared by every member. FB is identified only up to a
 rotation of its task vectors, so members read against backward maps of
@@ -3902,17 +3916,18 @@ everywhere.</p>
 <a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">share_forward_embeddings</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">ensemble_target</span><span class="o">=</span><span class="s2">&quot;min&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">forward_prior_scale</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">forward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">backward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.98</span><span class="p">,</span>
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">orthonormality</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
-<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">goal_ratio</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    <span class="n">action_noise</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
-<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">action_noise_clip</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
-<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    <span class="n">inference_samples</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span>
-<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a><span class="p">)</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">actor_members</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">forward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">backward_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">actor_learning_rate</span><span class="o">=</span><span class="mf">0.0001</span><span class="p">,</span>
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">gamma</span><span class="o">=</span><span class="mf">0.98</span><span class="p">,</span>
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">orthonormality</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">tau</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span>
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    <span class="n">goal_ratio</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">action_noise</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    <span class="n">action_noise_clip</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>    <span class="n">inference_samples</span><span class="o">=</span><span class="mi">10000</span><span class="p">,</span>
+<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -4087,6 +4102,25 @@ option.</p>
             </td>
             <td>
                   <code>0.0</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>actor_members</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>How many of F's members, the first ones, the policy
+maximises (their minimum or mean, as ensemble_target says); the
+others train as before but never enter the policy's loss. 0:
+every member. Ajax's option.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0</code>
             </td>
           </tr>
           <tr class="doc-section-item">

@@ -279,6 +279,10 @@ def agent_class(name: str) -> Any:
     return getattr(ajax, name)
 
 
+def _both_actions_legal(obs: Any) -> Any:
+    return jnp.ones((*obs.shape[:-1], 2), bool)
+
+
 #: Values for an extension's fields without a default.
 def field_values(env: str) -> dict[str, Any]:
     expert = _discrete_expert if env == "CartPole-v1" else _expert
@@ -299,6 +303,8 @@ def field_values(env: str) -> dict[str, Any]:
         # A PID's error x[1] - x[0], on every row's observation.
         "current_idx": (0,),
         "target_idx": (1,),
+        # Every one of CartPole's two actions legal at every observation.
+        "legal_actions": _both_actions_legal,
     }
 
 

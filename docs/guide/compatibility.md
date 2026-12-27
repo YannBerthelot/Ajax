@@ -6,6 +6,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 
 | Module | SAC | TD3 | REDQ | ASAC | RVISAC | AVG | CrossQ | TQC | IQL | APG | TDMPC2 | TDJEPA | FB | PPO | PPO/discrete | APO | APO/discrete | REINFORCE | REINFORCE/discrete | UDRL | UDRL/discrete | DAgger | DAgger/discrete | DreamerV3 | DreamerV3/discrete | DQN | PQN | TDMPC2MultiTask |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `ActionMask` | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | yes | no | yes | no | yes | no | no | no | no | no | no | no |
 | `AdversarialReward` | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | yes | no | not yet | no | not yet | no | not yet | no | not yet | no | not yet | no | no | no | not yet |
 | `BellmanPretrain` | yes | yes | yes | not yet | not yet | no | no | yes | not yet | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet | no | not yet |
 | `BiasVoreDecomposition` | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | no | no | yes | yes | yes | yes | yes | yes | no | no | no | no | yes | yes | yes | yes | yes |
@@ -61,6 +62,12 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 
 ## Refused: what the algorithm lacks
 
+- `ActionMask` needs discrete_actions: not on SAC, REDQ, ASAC, RVISAC, AVG, CrossQ, TQC, IQL, PPO, APO, REINFORCE, UDRL
+- `ActionMask` needs discrete_actions, obs_networks: not on TDMPC2, DreamerV3, TDMPC2MultiTask
+- `ActionMask` needs discrete_actions, obs_networks, policy_density: not on TDJEPA, FB
+- `ActionMask` needs discrete_actions, policy_density: not on TD3, APG, DAgger
+- `ActionMask` needs obs_networks: not on DreamerV3/discrete
+- `ActionMask` needs policy_density: not on DAgger/discrete, DQN, PQN
 - `AdversarialReward` needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DAgger/discrete, DreamerV3/discrete, DQN, PQN
 - `BellmanPretrain` needs critic, off_policy, replay, target_critic: not on APG
 - `BellmanPretrain` needs critic, target_critic: not on FB, UDRL, UDRL/discrete, DAgger, DAgger/discrete

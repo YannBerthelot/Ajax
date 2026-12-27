@@ -277,9 +277,10 @@ and steps its environments from Python.
   an Ajax agent's file holds its algorithm, on a shared loop, networks and
   logging. [Performance](../guide/performance.md#against-other-libraries)
   times the two side by side.
-- **You need an algorithm Ajax does not have,** such as A2C, TRPO or
-  invalid-action masking: SB3, sb3-contrib or SBX have them
-  ([algorithms][sb3-algos], [contrib][contrib], [README][sbx]).
+- **You need an algorithm Ajax does not have,** such as A2C or TRPO: SB3,
+  sb3-contrib or SBX have them ([algorithms][sb3-algos], [contrib][contrib],
+  [README][sbx]). Invalid-action masking, sb3-contrib's MaskablePPO, is
+  Ajax's [`ActionMask`](../guide/extensions.md#masking-illegal-actions).
 
 Coming from Stable-Baselines3? [Coming from SB3](coming-from-sb3.md) puts
 its calls and defaults beside Ajax's.

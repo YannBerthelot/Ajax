@@ -540,6 +540,8 @@
       
         
       
+        
+      
     
     
     
@@ -600,6 +602,34 @@
     
   
     Training an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The command line
   
 
     
@@ -2911,6 +2941,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="TensorBoardBackend">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.logging.backends.TensorBoardBackend.log_episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        log_episode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2921,6 +2968,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="WandbBackend">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.logging.backends.WandbBackend.log_episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        log_episode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -3894,6 +3958,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="TensorBoardBackend">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.logging.backends.TensorBoardBackend.log_episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        log_episode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -3904,6 +3985,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="WandbBackend">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.logging.backends.WandbBackend.log_episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        log_episode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -4727,6 +4825,10 @@ each run before training starts, for what must happen at once (W&amp;B
 creates its run there, so a missing account fails before training and
 the run shows in the W&amp;B UI at once). What a backend gathers in the
 worker stays there: to get it back, write it to a file.</p>
+<p>A backend may also have log_episode(run_id, step, path, episode_return),
+called in the caller's process by agent.log_episode, after training:
+the animation of one episode saved at path (a .gif, or an .html page on
+Brax) and its return, at environment step step.</p>
 <p>A backend of your own, here one printing each step:</p>
 <div class="highlight"><pre><span></span><code>class PrintBackend:
     def open(self, run):
@@ -4880,6 +4982,29 @@ left out.</p>
 
 
 
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.logging.backends.TensorBoardBackend.log_episode" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">log_episode</span>
+
+
+<a href="#ajax.logging.backends.TensorBoardBackend.log_episode" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">log_episode</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">episode_return</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The episode as an image under the tag episode (TensorBoard's
+image page plays an animated GIF, as its videos are) and its return
+as the scalar episode/return. A Brax page, which TensorBoard cannot
+show, is logged as its path.</p>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -4937,6 +5062,27 @@ sweep's runs did with use_wandb and sweep=True.</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.logging.backends.WandbBackend.log_episode" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">log_episode</span>
+
+
+<a href="#ajax.logging.backends.WandbBackend.log_episode" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">log_episode</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">episode_return</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The episode as a W&amp;B video (a GIF) or page (Brax's .html) under
+the key episode, and its return as episode/return.</p>
+
+
+    </div>
+
+</div>
 
 
 

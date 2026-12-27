@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://yannberthelot.github.io/Ajax/dev/guide/deploy/">
       
       
-        <link rel="prev" href="../training/">
+        <link rel="prev" href="../command-line/">
       
       
         <link rel="next" href="../environments/">
@@ -542,6 +542,8 @@
       
         
       
+        
+      
     
     
     
@@ -602,6 +604,34 @@
     
   
     Training an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The command line
   
 
     
@@ -3295,6 +3325,8 @@ saves it as an animation:</p>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">animation</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">(),</span> <span class="s2">&quot;breakout.gif&quot;</span><span class="p">)</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">breakout</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">breakout_state</span><span class="p">,</span> <span class="n">animation</span><span class="p">,</span> <span class="n">max_steps</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
 </code></pre></div>
+<p>To log the episode next to a run's evaluations, in TensorBoard or W&amp;B, use
+<code>agent.log_episode</code> (<a href="../logging/#watching-the-policy">Logging</a>).</p>
 <p>The policy acts as in <code>evaluate</code>. <code>seed_index</code> picks the seed whose policy
 plays, <code>seed</code> draws the episode's start, and <code>max_steps</code> cuts a long
 episode short. The file, and what drawing needs beyond Ajax, depend on the

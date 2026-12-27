@@ -542,6 +542,8 @@
       
         
       
+        
+      
     
     
     
@@ -602,6 +604,34 @@
     
   
     Training an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The command line
   
 
     
@@ -873,6 +903,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#watching-the-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Watching the policy
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3338,6 +3379,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#watching-the-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Watching the policy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-logging-worker" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3968,6 +4020,11 @@ seed's run:</p>
 <td>in your process, for each run, before training</td>
 <td>a <code>RunInfo</code>, for what must happen at once</td>
 </tr>
+<tr>
+<td><code>log_episode(run_id, step, path, episode_return)</code>, optional</td>
+<td>in your process, by <code>agent.log_episode</code></td>
+<td>an episode's animation file and its return (below)</td>
+</tr>
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
@@ -4000,6 +4057,65 @@ seed's run:</p>
 reaches the worker by pickling, so define its class in a module or a
 script, not a notebook cell, and write what it gathers to a file to get it
 back.</p>
+<h2 id="watching-the-policy">Watching the policy<a class="headerlink" href="#watching-the-policy" title="Permanent link">&para;</a></h2>
+<p>Scores alone can hide a policy that games its reward. <code>agent.log_episode</code>
+plays one fresh episode of a trained seed's policy, saves its animation as
+<code>agent.render</code> does, and logs it with its return next to that seed's
+evaluations:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoggingConfig</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="c1"># TensorBoard, the default backend, writes in folder/tensorboard/.</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="n">logging</span> <span class="o">=</span> <span class="n">LoggingConfig</span><span class="p">(</span><span class="n">log_frequency</span><span class="o">=</span><span class="mi">4_096</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">())</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">n_steps</span><span class="o">=</span><span class="mi">128</span><span class="p">)</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>    <span class="n">state</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">8_192</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="n">logging</span><span class="p">)</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>    <span class="n">path</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">log_episode</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">logging</span><span class="p">,</span> <span class="n">step</span><span class="o">=</span><span class="mi">8_192</span><span class="p">,</span> <span class="n">max_steps</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>  <span class="c1"># folder/videos/RUN_ID/step_8192.gif</span>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>
+<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>    <span class="n">main</span><span class="p">()</span>
+</code></pre></div>
+<p>The episode is the one <code>agent.evaluate(state, episodes=1, seed=seed)</code>
+scores for that seed, so the logged return and the score agree.
+<code>seed_index</code> picks the seed, <code>seed</code> draws the episode's start, and
+<code>max_steps</code> cuts a long episode short. The animation has a frame per
+action: the state at the reset and after each step but the last.</p>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>The animation</th>
+<th>The return</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TensorBoardBackend</code></td>
+<td>an image, <code>episode</code>, which TensorBoard's Images tab plays</td>
+<td>the scalar <code>episode/return</code></td>
+</tr>
+<tr>
+<td><code>WandbBackend</code></td>
+<td>a video, <code>episode</code> (a page on Brax)</td>
+<td><code>episode/return</code></td>
+</tr>
+</tbody>
+</table>
+<p>The file is saved under the config's <code>folder</code>, <code>videos/RUN_ID/</code>, and goes
+to the run the last <code>train</code> call logged for that seed. Which environments
+can be drawn, and what drawing needs (the <code>render</code> extra for gymnax's
+classic control), is in
+<a href="../deploy/#watch-the-policy">Train, evaluate, deploy</a>. An environment with no
+drawing is refused before anything is logged; pass <code>draw=</code> as for
+<code>agent.render</code>. To watch the policy as training goes on, train in pieces,
+resuming the state, and log an episode after each: each <code>train</code> call logs
+runs of its own, so each piece's episode sits with that piece's
+evaluations.</p>
 <h2 id="the-logging-worker">The logging worker<a class="headerlink" href="#the-logging-worker" title="Permanent link">&para;</a></h2>
 <p>Training runs inside one compiled program, which must not wait on a network
 or a disk. At each evaluation, the program hands the metrics to Python

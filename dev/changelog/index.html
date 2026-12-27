@@ -540,6 +540,8 @@
       
         
       
+        
+      
     
     
     
@@ -600,6 +602,34 @@
     
   
     Training an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The command line
   
 
     
@@ -3789,6 +3819,17 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Episodes in the logs.</strong> <code>agent.log_episode(state, logging_config,
+  step, ...)</code> records one evaluation episode after a <code>train</code> call, the one
+  <code>agent.evaluate</code> scores, and logs it with its return to the run's
+  TensorBoard (a GIF image and <code>episode/return</code>) or W&amp;B (a video, or a page
+  on Brax). Envs with no drawing are refused, naming <code>draw=</code>.</li>
+<li><strong>A command line.</strong> <code>python -m ajax train AGENT ENV [--preset NAME]
+  [--steps N] [--seeds N] [--set key=value ...] [--out DIR]</code> trains an
+  agent, writes <code>config.json</code> and <code>evaluations.npz</code>, and prints each seed's
+  mean return at the last evaluation; <code>python -m ajax list</code> lists agents
+  and presets. Values are read as Python literals, never run. The package
+  installs the same as an <code>ajax</code> command.</li>
 <li><strong>Train options travel as one object.</strong> <code>ActorCritic.train</code> builds a
   frozen <code>TrainCall</code> (total steps, evaluation episodes, env, optimizer and
   network configs, extensions, run ids, logging, start and end steps) and

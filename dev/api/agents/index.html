@@ -540,6 +540,8 @@
       
         
       
+        
+      
     
     
     
@@ -600,6 +602,34 @@
     
   
     Training an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The command line
   
 
     
@@ -3431,6 +3461,17 @@
     <span class="md-ellipsis">
       
         render
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.families.DeclaredAgent.log_episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        log_episode
       
     </span>
   </a>
@@ -6432,6 +6473,17 @@
     <span class="md-ellipsis">
       
         render
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.families.DeclaredAgent.log_episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        log_episode
       
     </span>
   </a>
@@ -11771,6 +11823,49 @@ agent.render(state, &quot;cartpole.gif&quot;)
 of your own: a function from one environment state (its own
 fields, without a leading axis) to a (height, width, 3)
 picture, 8-bit or floats in [0, 1]. Given, it is what draws.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.agents.families.DeclaredAgent.log_episode" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">log_episode</span>
+
+
+<a href="#ajax.agents.families.DeclaredAgent.log_episode" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">log_episode</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">agent_state</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">logging_config</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">step</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">seed_index</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">max_steps</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">draw</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Saves one fresh episode of seed seed_index's trained policy, as
+agent.render does, and logs it with its return at environment step
+step to the run the last train call logged for that seed, through
+each backend of logging_config with a log_episode method
+(TensorBoardBackend, WandbBackend). Returns the file's path,
+folder/videos/RUN_ID/step_STEP.gif (.html on Brax)::</p>
+<div class="highlight"><pre><span></span><code>logging = LoggingConfig(backends=(TensorBoardBackend(&quot;runs&quot;),))
+state, _ = agent.train(seed=0, n_timesteps=50_000, logging_config=logging)
+agent.log_episode(state, logging, step=50_000)
+</code></pre></div>
+<p>The episode is the one agent.evaluate(state, episodes=1, seed=seed)
+scores for that seed, and the logged return is its score; it is cut
+short after max_steps steps, if given. The animation has a frame per
+action: the state at the reset and after every step but the last,
+whose state is already the next episode's (and after the last too,
+when max_steps cuts the episode).</p>
 
 
     </div>

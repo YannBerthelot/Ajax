@@ -83,7 +83,7 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.12", "3.14"]
-        check: [docs, core, brax, playground, gymnasium, gymnasium-mjx, octax, compare, reproduction, manifolds, render, export, wandb, cuda]
+        check: [docs, core, brax, playground, gymnasium, gymnasium-mjx, octax, craftax, navix, compare, reproduction, manifolds, render, export, wandb, cuda]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,9 +111,10 @@ jobs:
           case "$CHECK" in
             # render: the quickstart plots (matplotlib) and draws an episode.
             # gymnasium-mjx: the README builds an agent on a "mujoco:" task;
-            # octax: the environments guide builds agents on an "octax:" game;
+            # octax, craftax, navix: the environments guide builds agents on
+            # an "octax:" game, a "craftax:" task and a "navix:" task;
             # export: the deployment guide saves a policy with export_policy.
-            docs) requirements=("ajax-rl[playground,gymnasium-mjx,octax,compare,reproduction,wandb,render,export] @ file://$wheel" "$adastop") ;;
+            docs) requirements=("ajax-rl[playground,gymnasium-mjx,octax,craftax,navix,compare,reproduction,wandb,render,export] @ file://$wheel" "$adastop") ;;
             core) requirements=("ajax-rl @ file://$wheel") ;;
             compare) requirements=("ajax-rl[compare] @ file://$wheel" "$adastop") ;;
             *) requirements=("ajax-rl[$CHECK] @ file://$wheel") ;;

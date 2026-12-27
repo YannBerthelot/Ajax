@@ -137,7 +137,7 @@ agent = SAC("Pendulum-v1", extensions=(...))     DeclaredAgent.__post_init__, Ac
   └─ experts read in agent units                  ExpertInAgentUnits, the agent's and the extensions'
 
 agent.train(seed=[0, 1], n_timesteps=..., logging_config=..., initial_state=...)
-  ├─ get_make_train()(env_args, ..., total_timesteps, logging_config)
+  ├─ get_make_train()(TrainCall(...), ...)       the call's options, and the agent's own
   │    └─ make_train                              its family's, over the agent's init and update, with the extensions
   │         ├─ TrainLoop.create(...)              budget, extensions, logging
   │         └─ loop.off_policy(init, update, ...), loop.on_policy(...) or loop.train(...)
@@ -158,8 +158,10 @@ needing a capability the run lacks or a phase the agent never folds, an
 extension reading a replay field the agent does not store, and a stateful
 expert called without its state.
 
-`train` then calls the agent's `make_train` (its family's, bound by
-`get_make_train()` to the agent's extensions) with the run's settings.
+`train` then calls the agent's `make_train` (its family's, through
+`get_make_train()`) with the run's settings, gathered in one
+`TrainCall(total_timesteps=horizon, logging_config=logging_config)`; the family
+builds the loop and the context on the agent's own configs and extensions.
 The result is a jitted function of one seed's key. `train` maps it over the
 seeds with `jax.vmap` and waits for the result.
 

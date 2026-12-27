@@ -936,8 +936,8 @@ def program(name: str) -> str:
     make_train = agent.get_make_train
 
     def spy() -> Any:
-        def build(**kw: Any) -> None:
-            built.append(make_train()(**kw))
+        def build(*args: Any, **kw: Any) -> None:
+            built.append(make_train()(*args, **kw))
             raise _Built
 
         return build

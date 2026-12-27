@@ -24,6 +24,7 @@ import pytest
 
 import ajax
 from ajax.agents.APG.APG import APG
+from ajax.agents.base import TrainCall
 from ajax.agents.DQN import DQN as dqn_file
 from ajax.checkpoint import restore_into, save_checkpoint
 from ajax.networks.memory import MemoryConfig
@@ -197,13 +198,14 @@ def test_the_world_models_build_their_train_on_the_runs_horizon(
     """Their ``train`` takes ``total_timesteps`` by name, so it reaches
     :meth:`ActorCritic.train` only if they pass it on: the train function is
     built for the run's horizon, the call ending before it."""
-    agent, seen = REFUSING[name](), {}
+    agent = REFUSING[name]()
+    seen: dict[str, Any] = {}
 
-    def make_train(**kwargs: Any) -> Any:
-        seen.update(kwargs)
+    def make_train(call: TrainCall, /, **kwargs: Any) -> Any:
+        seen.update(total_timesteps=call.total_timesteps, end=call.end_timestep)
         raise _Built
 
     monkeypatch.setattr(agent, "make_train", make_train)
     with pytest.raises(_Built):
         agent.train(seed=0, n_timesteps=64, total_timesteps=96, logging_config=None)
-    assert (seen["total_timesteps"], seen.get("end_timestep")) == (96, 64)
+    assert (seen["total_timesteps"], seen["end"]) == (96, 64)

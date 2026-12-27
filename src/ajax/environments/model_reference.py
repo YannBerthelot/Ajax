@@ -35,9 +35,9 @@ from gymnax.environments import spaces
 
 from ajax.random_keys import derive_key
 from ajax.wrappers import (
-    _FINAL_OBS_KEYS,
+    FINAL_OBS_KEYS,
     GymnaxWrapper,
-    _call_if_any,
+    call_if_any,
     episode_draws_key,
 )
 
@@ -274,7 +274,7 @@ class ModelReferenceWrapper(GymnaxWrapper):
         # first observation, and the step's outcome, which the reward
         # scores, is the pre-reset one in info.
         done = jnp.logical_or(terminated, truncated)
-        final_raw = next((info[k] for k in _FINAL_OBS_KEYS if k in info), raw_obs)
+        final_raw = next((info[k] for k in FINAL_OBS_KEYS if k in info), raw_obs)
         final_raw = jnp.where(done, final_raw, raw_obs)
         y = self.output(final_raw)
         r_now = state.reference[state.t]
@@ -296,7 +296,7 @@ class ModelReferenceWrapper(GymnaxWrapper):
         # the last step of each episode. On the other steps it is zeros,
         # which the select below discards.
         reference_key = derive_key(episode_draws_key(env_state, key), "reference")
-        reference = _call_if_any(
+        reference = call_if_any(
             done, self.reference.sample, reference_key, advance=_draw_from_itself
         )
         fresh = self._fresh_task(reference, raw_obs, env_state)
@@ -304,7 +304,7 @@ class ModelReferenceWrapper(GymnaxWrapper):
         # The final observation in the controller's view, as wide as obs: a
         # collector bootstraps a time limit on it.
         info = {
-            k: self._controller_obs(continued, final_raw) if k in _FINAL_OBS_KEYS else v
+            k: self._controller_obs(continued, final_raw) if k in FINAL_OBS_KEYS else v
             for k, v in info.items()
         }
         info = {**info, "y": y, "y_desired": y_desired, "r": r_now}
@@ -337,9 +337,9 @@ class ModelReferenceWrapper(GymnaxWrapper):
 
 
 def _draw_from_itself(key: jax.Array) -> tuple[jax.Array, jax.Array]:
-    """_call_if_any's key advance: the reference is drawn from the key
+    """call_if_any's key advance: the reference is drawn from the key
     itself, as reset draws it, and the loop moves its copy on so that the
-    draw is not loop-invariant (see _call_if_any)."""
+    draw is not loop-invariant (see call_if_any)."""
     return jax.random.split(key)[0], key
 
 

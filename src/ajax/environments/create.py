@@ -331,8 +331,8 @@ def _patch_playground_reacher(reacher: Any) -> bool:
 
 
 @dataclasses.dataclass(frozen=True)
-class _EnvBuild:
-    """How Ajax built an env's stack, which _rebuild_for_evaluation repeats: its
+class EnvBuild:
+    """How Ajax built an env's stack, which rebuild_for_evaluation repeats: its
     id, the MuJoCo physics, the auto-reset (fresh_reset, episode_keys), a
     bare env object given in place of an id and the seed its task env was
     given (with_seed). The builders record it on the stack's outermost
@@ -346,18 +346,18 @@ class _EnvBuild:
     seed: Any = None
 
 
-def _record_build(env: Any, build: _EnvBuild) -> Any:
+def _record_build(env: Any, build: EnvBuild) -> Any:
     env._ajax_build = build
     return env
 
 
-def _build_of(env: Any) -> _EnvBuild:
-    """How env's stack was built (_EnvBuild), read through the wrappers over
+def build_record_of(env: Any) -> EnvBuild:
+    """How env's stack was built (EnvBuild), read through the wrappers over
     it. A registered builder's stack names its id in an _ajax_env_id
     attribute of its own (register_brax_builder), which comes first."""
     build = getattr(env, "_ajax_build", None)
     if build is None:
-        build = _EnvBuild()
+        build = EnvBuild()
     env_id = getattr(env, "_ajax_env_id", None)
     if env_id is None:
         return build
@@ -447,7 +447,7 @@ def _build_playground_env(
         differentiable_reset=differentiable_reset,
         episode_keys=episode_keys,
     )
-    build = _EnvBuild(env_id, physics, fresh_reset, episode_keys)
+    build = EnvBuild(env_id, physics, fresh_reset, episode_keys)
     return _record_build(env, build)
 
 
@@ -478,7 +478,7 @@ def wrap_playground_env(
     env = BatchRngWrapper(env, n_envs=n_envs)
     # The evaluation's rebuild keeps training's auto-reset.
     return _record_build(
-        env, _EnvBuild(fresh_reset=fresh_reset, episode_keys=episode_keys)
+        env, EnvBuild(fresh_reset=fresh_reset, episode_keys=episode_keys)
     )
 
 
@@ -488,12 +488,12 @@ def wrap_prebuilt_playground_env(
     """A bare mujoco_playground env object, such as gymnasium-mjx's
     PlaygroundTask, wrapped as one built from an id. It has no id to be
     rebuilt from, so the stack keeps the object, and evaluation wraps it
-    again (_rebuild_for_evaluation). The episode length defaults to the
+    again (rebuild_for_evaluation). The episode length defaults to the
     env's own (_native_episode_length)."""
     if episode_length is None:
         episode_length = _native_episode_length(raw)
     env = wrap_playground_env(raw, n_envs, int(episode_length), action_repeat)
-    return _record_build(env, _EnvBuild(env_id=type(raw).__name__, prebuilt=raw))
+    return _record_build(env, EnvBuild(env_id=type(raw).__name__, prebuilt=raw))
 
 
 def _build_brax_env(
@@ -544,7 +544,7 @@ def _build_brax_env(
     env = _wrap_brax_task(
         env, n_envs, episode_length, action_repeat, differentiable_reset, episode_keys
     )
-    return _record_build(env, _EnvBuild(env_id=env_id, episode_keys=episode_keys))
+    return _record_build(env, EnvBuild(env_id=env_id, episode_keys=episode_keys))
 
 
 def _wrap_brax_task(
@@ -837,7 +837,7 @@ def with_episode_keys(env: EnvType, on: bool = True) -> EnvType:
             " episode_keys=...)"
         )
     if not on:
-        return _record_build(copy.copy(env), _EnvBuild(episode_keys=False))
+        return _record_build(copy.copy(env), EnvBuild(episode_keys=False))
     if any(
         isinstance(layer, EpisodeKeyedAutoResetWrapper) for layer in wrapper_chain(env)
     ):
@@ -910,7 +910,7 @@ def strip_ajax_wrappers(env: EnvType) -> tuple[EnvType, dict]:
     raise ValueError(f"No task env under the Ajax wrappers of {env!r}")
 
 
-def _rebuild_for_evaluation(
+def rebuild_for_evaluation(
     env: Any,
     n_envs: int,
     episode_length: Optional[int],
@@ -918,14 +918,14 @@ def _rebuild_for_evaluation(
     physics: str,
 ) -> Any:
     """A brax or playground task env (Ajax's own layers off) built again
-    with n_envs envs, as its build record says (_build_of): from its id, a
+    with n_envs envs, as its build record says (build_record_of): from its id, a
     playground task on physics, or a bare env object wrapped again, with
     training's auto-reset; the wrappers over the stack its builder returned
     go back over it. episode_length counts simulator steps; None is the
     task's own (_native_episode_length), not 1000, which would run past a
     shorter time limit (150 on Playground's manipulation tasks)."""
     users = _over_the_built_stack(env)
-    build = _build_of(env)
+    build = build_record_of(env)
     env_id = build.env_id
     if env_id is None:
         env_id = type(get_raw_env(env)).__name__.lower()
@@ -982,7 +982,7 @@ def with_seed(env: EnvType, seed: Any) -> EnvType:
     others, and two configurations of a sweep on one seed share its tasks.
 
     A brax or playground stack's build record keeps the seed, so the
-    evaluation's rebuild (_rebuild_for_evaluation) seeds the env it builds;
+    evaluation's rebuild (rebuild_for_evaluation) seeds the env it builds;
     a gymnax evaluation keeps the training env's task."""
     layers = list(wrapper_chain(env))
     seeded = layers[-1].for_seed(seed)
@@ -997,7 +997,7 @@ def with_seed(env: EnvType, seed: Any) -> EnvType:
         # The record on its own layer, or a new one on the outermost when no
         # layer holds one (a deeper record would be shadowed).
         recorded = [c for c in copies if "_ajax_build" in c.__dict__] or [seeded]
-        build = recorded[-1].__dict__.get("_ajax_build", _EnvBuild())
+        build = recorded[-1].__dict__.get("_ajax_build", EnvBuild())
         recorded[-1].__dict__["_ajax_build"] = dataclasses.replace(build, seed=seed)
     return seeded
 
@@ -1094,7 +1094,7 @@ def prepare_env(
                 " (register_brax_builder / register_playground_builder) and pass"
                 " its id."
             )
-        build = _build_of(env)
+        build = build_record_of(env)
         if (
             get_env_type(env) == "brax"
             and build.env_id is None
@@ -1104,8 +1104,8 @@ def prepare_env(
             # class name is not one: InvertedPendulum's id is
             # inverted_pendulum), so evaluation wraps its task object again.
             raw = get_raw_env(env)
-            env = _record_build(env, _EnvBuild(env_id=type(raw).__name__, prebuilt=raw))
-    if get_env_type(env) == "gymnax" and _build_of(env).episode_keys:
+            env = _record_build(env, EnvBuild(env_id=type(raw).__name__, prebuilt=raw))
+    if get_env_type(env) == "gymnax" and build_record_of(env).episode_keys:
         env = with_episode_keys(env)
     continuous = check_if_environment_has_continuous_actions(env)
     env = add_ajax_wrappers(
@@ -1115,3 +1115,10 @@ def prepare_env(
         gamma=gamma,
     )
     return env, env_params, env_id, continuous
+
+
+# The old private names, for downstream projects that import them;
+# to be removed in a later release.
+_EnvBuild = EnvBuild
+_build_of = build_record_of
+_rebuild_for_evaluation = rebuild_for_evaluation

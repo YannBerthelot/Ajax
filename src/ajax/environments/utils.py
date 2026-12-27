@@ -281,7 +281,7 @@ def agent_episode_length(
     return sim_steps // action_repeat
 
 
-def _action_bounds(
+def action_centre_and_half_range(
     env: EnvType, env_params: Optional[EnvParams], n_envs: Optional[int] = None
 ) -> Optional[tuple[jax.Array, jax.Array]]:
     """The centre (high + low) / 2 and half-range (high - low) / 2
@@ -389,7 +389,7 @@ def agent_action_to_env(
             return action
         low, high = (jnp.asarray(x, dtype=action.dtype) for x in box)
         return jnp.clip(action, low, high)
-    bounds = _action_bounds(env, env_params, action.shape[0])
+    bounds = action_centre_and_half_range(env, env_params, action.shape[0])
     if bounds is None:
         return action
     centre, half = (jnp.asarray(x, dtype=action.dtype) for x in bounds)
@@ -415,7 +415,7 @@ def critic_action_units(
     while a train function is traced (jax.eval_shape); traced params
     cannot fix them, and raise."""
     with jax.ensure_compile_time_eval():
-        bounds = _action_bounds(env, env_params)
+        bounds = action_centre_and_half_range(env, env_params)
     if bounds is None:
         return None
     if any(isinstance(b, jax.core.Tracer) for b in bounds):
@@ -447,7 +447,9 @@ def env_action_to_agent(
     identity on [-1, 1] boxes, on a dimension with an infinite bound
     and on discrete actions.
     """
-    return _to_agent_units(action, _action_bounds(env, env_params, action.shape[0]))
+    return _to_agent_units(
+        action, action_centre_and_half_range(env, env_params, action.shape[0])
+    )
 
 
 def _to_agent_units(action: jax.Array, bounds: Optional[tuple[Any, Any]]) -> jax.Array:
@@ -501,7 +503,9 @@ class ExpertInAgentUnits:
         self, expert: Any, env: EnvType, env_params: Optional[EnvParams] = None
     ) -> None:
         with jax.ensure_compile_time_eval():
-            bounds: Optional[tuple[Any, ...]] = _action_bounds(env, env_params)
+            bounds: Optional[tuple[Any, ...]] = action_centre_and_half_range(
+                env, env_params
+            )
         if bounds is not None:
             bounds = tuple(np.asarray(x) for x in bounds)
         if bounds is not None and env_params_is_batched(env_params):
@@ -551,3 +555,8 @@ class ExpertInAgentUnits:
 
             return step_with_gains
         raise AttributeError(name)
+
+
+# The old private name, for downstream projects that import it;
+# to be removed in a later release.
+_action_bounds = action_centre_and_half_range

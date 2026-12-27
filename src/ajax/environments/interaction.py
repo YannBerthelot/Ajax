@@ -24,12 +24,12 @@ from ajax.buffers.utils import (
 )
 from ajax.controller import (
     ActingState,
-    _observe_inputs,
     acting_state,
     feature_columns,
     feature_width,
     init_observers,
     observe_features,
+    observe_inputs,
     read_the_residual,
     restart_observers,
 )
@@ -162,7 +162,7 @@ def step_features(
         ended, observers, observer_states, expert, expert_state, n_envs
     )
     raw_next = get_raw_obs(env_state, env_args.env, mode, env_args.env_params)
-    next_inputs = _observe_inputs(
+    next_inputs = observe_inputs(
         observers,
         raw_next.astype(jnp.float32),
         env_args.env,
@@ -662,7 +662,7 @@ def reset_features(
     n_envs = env_args.n_envs
     stateful = expert is not None and hasattr(expert, "init_state")
     raw = get_raw_obs(env_state, env_args.env, mode, env_args.env_params)
-    inputs = _observe_inputs(
+    inputs = observe_inputs(
         env_args.observers,
         raw.astype(jnp.float32),
         env_args.env,

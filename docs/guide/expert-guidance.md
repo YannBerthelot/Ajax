@@ -180,7 +180,7 @@ actor-critics" are
 | Learn online with half of each batch from recorded data | `RLPD` on LayerNorm critics (the off-policy actor-critics but AVG, and DQN) | RLPD (Ball et al., 2023) |
 | Clone the expert, warm up a fresh critic, then fine-tune | `porl(CloningPretrain(expert))`, the keyword arguments of SAC or REDQ | PORL (Xiao et al., 2025) |
 | Train on recorded transitions alone, then fine-tune online | `agent.train_offline(dataset, n_updates)` (<!-- agents: offline -->SAC, TD3, REDQ, TQC, CrossQ, ASAC, RVI-SAC, DQN, IQL, DAgger, TD-JEPA, FB<!-- /agents -->) | offline training on the agent's own update; IQL (Kostrikov et al., 2022) |
-| Keep the actor near the dataset's actions | `ImitationLoss(None, target="replay", alpha=2.5)` (the off-policy actor-critics but AVG) | TD3+BC (Fujimoto and Gu, 2021) on TD3 |
+| Keep the actor near the dataset's actions | `TD3BC(alpha=2.5)` (the off-policy actor-critics but AVG) | TD3+BC (Fujimoto and Gu, 2021) on TD3 |
 | Keep the critic's target near the dataset's actions too | `TargetBC`, with TD3+BC's term (SAC, TD3, REDQ, CrossQ, TQC) | ReBRAC (Tarasov et al., 2023) on TD3 |
 | Keep the critic low on actions the dataset lacks | `ConservativeQ` (the off-policy actor-critics but TD3), `CalQL` (SAC, REDQ, CrossQ, TQC, IQL) | CQL (Kumar et al., 2020), Cal-QL (Nakamoto et al., 2023) |
 | Imitate demonstrations, with no reward and no expert | `AdversarialReward` with a transition dataset (PPO, continuous actions) | GAIL (Ho and Ermon, 2016) |
@@ -210,7 +210,7 @@ catalogue describes every one:
 | `ajax.extensions.exploration` | `EDGEExploration` |
 | `ajax.extensions.target_mods` | `IBRL`, `LCBGatedBootstrap`, `CriticBlend`, `MCVarianceCorrection`, `ValueBox` |
 | `ajax.extensions.cheq` | `CHEQ` |
-| `ajax.extensions.offline` | `ConservativeQ`, `CalQL`, `TargetBC` |
+| `ajax.extensions.offline` | `ConservativeQ`, `CalQL`, `TargetBC`, `TD3BC` |
 | `ajax.extensions.adversarial` | `AdversarialReward` |
 | `ajax.extensions.observe` | `ExpertActionInput`, `ExpertStateInput`, `PIDTermsInput`, `TrainingProgressInput` |
 | `ajax.extensions.structure` | `OuterLoopReference`, `BumplessTracking`, `GainScheduledLaw`, `ExpertLaw` |

@@ -3,7 +3,7 @@
 An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-seven of them,
+or measurements logged at each evaluation. Ajax ships forty-eight of them,
 listed in the [catalogue](#catalogue). This page shows how to pass them, which
 agent takes which, and what each one does.
 
@@ -297,6 +297,7 @@ expert needs its memory in `features` (`ExpertStateInput`, or
 | `ConservativeQ` | CQL's critic term, weighted by `alpha`: it pushes the critic's values down on actions away from the data's ([details](../algorithms/sac.md#cql-and-cal-ql-offline)). | `critic_loss` | the off-policy actor-critics but TD3 |
 | `CalQL` | `ConservativeQ` with the values floored at the dataset's return to go ([details](../algorithms/sac.md#cql-and-cal-ql-offline)). | `critic_loss` | SAC, REDQ, CrossQ, TQC and IQL |
 | `TargetBC` | ReBRAC's critic penalty: the target less `beta` times the distance from its next actions to the dataset's ([details](../algorithms/td3.md#rebrac-offline)). | `on_target` | SAC, TD3, REDQ, CrossQ and TQC |
+| `TD3BC` | TD3+BC's actor loss: the agent's own scaled by `alpha` over the critic's mean magnitude, plus cloning of the replayed actions in the environment's units ([details](../algorithms/td3.md#td3bc-offline)). | `actor_loss` | the off-policy actor-critics but AVG |
 
 **Adversarial imitation** (`ajax.extensions.adversarial`)
 

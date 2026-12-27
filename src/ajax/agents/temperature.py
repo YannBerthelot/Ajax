@@ -142,18 +142,15 @@ def update_soft_actor(
         )
         return value, (value, log_probs, critic_values), policy.mean()
 
-    actor_state, (value, log_probs, critic_values), _, metrics = (
-        update_steps.actor_step(
-            agent_state,
-            actor_loss,
-            context.extensions,
-            actor_key,
-            context.total_timesteps,
-            batch,
-            critic_state,
-        )
+    stepped, (value, log_probs, critic_values), _, metrics = update_steps.policy_step(
+        agent_state,
+        actor_loss,
+        context.extensions,
+        actor_key,
+        context.total_timesteps,
+        batch,
+        critic_state,
     )
-    stepped = agent_state.replace(actor_state=actor_state)
     return stepped, value, log_probs, critic_values, metrics
 
 

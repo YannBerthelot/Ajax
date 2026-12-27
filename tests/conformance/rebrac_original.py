@@ -20,8 +20,7 @@ import numpy as np
 
 import ajax
 import ajax.agents.TD3.TD3 as td3_module
-from ajax.extensions.expert import ImitationLoss
-from ajax.extensions.offline import TargetBC
+from ajax.extensions.offline import TD3BC, TargetBC
 from tests.conformance import kit
 from tests.conformance.td3_sfujim import updater
 
@@ -52,7 +51,7 @@ CRITIC.update({"model": "Dense_3"})
 def extensions(beta: float = 1.0) -> tuple:
     """actor_bc_coef 1 (the actions' dimension is 1: TD3+BC's mean is ReBRAC's sum) and
     critic_bc_coef ``beta``."""
-    return (ImitationLoss(None, target="replay", alpha=1.0), TargetBC(beta=beta))
+    return (TD3BC(alpha=1.0), TargetBC(beta=beta))
 
 
 def rebrac_name(path: Any) -> str | None:

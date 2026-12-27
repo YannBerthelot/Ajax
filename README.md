@@ -87,7 +87,7 @@ Complete scripts are in [`examples/`](https://github.com/YannBerthelot/Ajax/tree
 - **Agents from papers**: twenty-two agents, each following the code behind its paper's results. Each agent's page lists where Ajax departs from that code ([Algorithms](https://yannberthelot.github.io/Ajax/latest/algorithms/)).
 - **One program for the whole run**: the environment steps beside the agent, on a CPU or a GPU, with no Python between two steps ([Speed](#speed)).
 - **Many runs in one call**: several seeds and several values of a hyperparameter train in the same compiled program, so ten seeds of three learning rates are one call ([Research in a few lines](#research-in-a-few-lines)).
-- **Variations and parts that add up**: recurrent PPO is PPO with a memory. Memories, CNN encoders, a PID policy and forty-seven extensions (cloning, an expert's transitions in the replay, diagnostics) go in one constructor. The [compatibility table](https://yannberthelot.github.io/Ajax/latest/guide/compatibility/) shows which go together.
+- **Variations and parts that add up**: recurrent PPO is PPO with a memory. Memories, CNN encoders, a PID policy and forty-eight extensions (cloning, an expert's transitions in the replay, diagnostics) go in one constructor. The [compatibility table](https://yannberthelot.github.io/Ajax/latest/guide/compatibility/) shows which go together.
 - **Discounted and average-reward agents** ([ASAC](https://yannberthelot.github.io/Ajax/latest/algorithms/asac/), [RVI-SAC](https://yannberthelot.github.io/Ajax/latest/algorithms/rvisac/), [APO](https://yannberthelot.github.io/Ajax/latest/algorithms/apo/)), model-free and model-based, online and offline.
 - **Learning from an expert**: cloning, imitation, prior data and offline training ([Expert guidance](https://yannberthelot.github.io/Ajax/latest/guide/expert-guidance/)).
 - **World models**: DreamerV3 and TD-MPC2, which their papers run on over a hundred tasks with one set of hyperparameters ([World models](https://yannberthelot.github.io/Ajax/latest/guide/world-models/)).
@@ -175,8 +175,8 @@ per agent.
 ## Learning from an expert or from data
 
 - **Before training**: behaviour cloning (`CloningPretrain`), expert transitions in the replay (`ExpertPrefill`), prior data as in RLPD (`PriorData`).
-- **During training**: TD3+BC's actor term, kickstarting and Q-filtered cloning (`ImitationLoss`), IBRL (`IBRL`), residual RL (`ResidualPolicy`), JSRL hand-over (`JSRLCurriculum`), GAIL (`AdversarialReward`), and the `DAgger` agent.
-- **Instead of online data**: `agent.train_offline(dataset, n_updates)`, then online fine-tuning if wanted: IQL, CQL and Cal-QL (`ConservativeQ`, `CalQL`), ReBRAC (`TargetBC`), TD3+BC; TD-MPC2's multi-task agent (`TDMPC2MultiTask`) on pooled datasets.
+- **During training**: TD3+BC's actor term (`TD3BC`), kickstarting and Q-filtered cloning (`ImitationLoss`), IBRL (`IBRL`), residual RL (`ResidualPolicy`), JSRL hand-over (`JSRLCurriculum`), GAIL (`AdversarialReward`), and the `DAgger` agent.
+- **Instead of online data**: `agent.train_offline(dataset, n_updates)`, then online fine-tuning if wanted: IQL, CQL and Cal-QL (`ConservativeQ`, `CalQL`), ReBRAC (`TargetBC`), TD3+BC (`TD3BC`); TD-MPC2's multi-task agent (`TDMPC2MultiTask`) on pooled datasets.
 
 [Choosing the pieces](https://yannberthelot.github.io/Ajax/latest/guide/expert-guidance/#choosing-the-pieces) gives
 each method's paper and the agents that take it.

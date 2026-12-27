@@ -22,7 +22,7 @@ import pytest
 from ajax import SAC
 from ajax.agents.families import DeclaredAgent
 from ajax.agents.presets import Preset, presets_of
-from ajax.extensions.expert import ImitationLoss
+from ajax.extensions.offline import TD3BC
 from tests.doc_examples import ROOT
 from tests.test_exports import library_agents
 
@@ -284,7 +284,7 @@ REFERENCE = {
     # sfujim/TD3_BC@8791ad7: alpha 2.5 (TD3_BC.py:76, main.py:56), states
     # normalised (main.py:57), the cloned actions the dataset's.
     ("TD3", "D4RL"): {
-        "extensions": (ImitationLoss(None, target="replay", alpha=2.5),),
+        "extensions": (TD3BC(alpha=2.5),),
         "normalize_observations": True,
     },
     # nicklashansen/tdmpc2@eece801 tdmpc2/envs/mujoco.py:57-58, in make_env,

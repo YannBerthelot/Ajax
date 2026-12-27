@@ -26,7 +26,7 @@ HELPERS = {
     "off_policy": loop.TrainLoop.off_policy,
     "on_policy": loop.TrainLoop.on_policy,
     "critic_step": update_steps.critic_step,
-    "actor_step": update_steps.actor_step,
+    "policy_step": update_steps.policy_step,
     "gradient_step": update_steps.gradient_step,
     "compute_gradients": update_steps.compute_gradients,
     "apply_gradients_clipped_together": update_steps.apply_gradients_clipped_together,
@@ -93,4 +93,4 @@ def test_template_shows_the_helpers():
     """The template still calls what it documents (else the check above
     passes on nothing)."""
     shown = {name for name, _, _ in _calls("CONTRIBUTING.md")}
-    assert {"off_policy", "on_policy", "critic_step", "actor_step"} <= shown
+    assert {"off_policy", "on_policy", "critic_step", "policy_step"} <= shown

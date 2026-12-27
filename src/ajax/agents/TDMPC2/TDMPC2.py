@@ -59,7 +59,7 @@ from ajax.agents.TDMPC2.wiring import (
     refuse_untrained,
 )
 from ajax.environments.row_collector import collect_row, init_row_collector_state
-from ajax.types import FloatOrCallable
+from ajax.schedule import Schedule
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -151,7 +151,7 @@ class TDMPC2(TDMPC2Wiring):
     consistency_coef: float = TDMPC2Config.consistency_coef
     reward_coef: float = TDMPC2Config.reward_coef
     value_coef: float = TDMPC2Config.value_coef
-    learning_rate: FloatOrCallable = 3e-4
+    learning_rate: Schedule = 3e-4
     enc_lr_scale: float = 0.3
     grad_clip_norm: float = TDMPC2Config.grad_clip_norm
     pi_eps: float = 1e-5

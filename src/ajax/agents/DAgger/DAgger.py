@@ -46,7 +46,7 @@ from ajax.agents.DAgger.wiring import (
     PolicyAuxiliaries,
 )
 from ajax.agents.families import TrainContext
-from ajax.agents.update_steps import actor_step
+from ajax.agents.update_steps import policy_step
 from ajax.buffers.utils import (
     as_read,
     as_replay_batch,
@@ -285,7 +285,7 @@ class DAgger(DAggerWiring):
                 loss = -jnp.mean(policy.log_prob(batch.a_expert[..., 0]))
             return loss, loss, policy_mean
 
-        actor_state, loss, grad_norm, metrics = actor_step(
+        agent_state, loss, grad_norm, metrics = policy_step(
             agent_state,
             compute_imitation_loss,
             context.extensions,
@@ -294,7 +294,7 @@ class DAgger(DAggerWiring):
             batch,
         )
         policy_aux = PolicyAuxiliaries(imitation_loss=loss, grad_norm=grad_norm)
-        return agent_state.replace(actor_state=actor_state), policy_aux, metrics
+        return agent_state, policy_aux, metrics
 
     def fit_replay(
         self, agent_state: DAggerState, context: TrainContext, fit: IterationFit
@@ -352,7 +352,7 @@ class DAgger(DAggerWiring):
                 loss = -jnp.mean(log_likelihood) - bonus
                 return loss, loss, policy_mean
 
-            actor_state, loss, grad_norm, metrics = actor_step(
+            stepped, loss, grad_norm, metrics = policy_step(
                 stepping,
                 compute_cloning_loss,
                 context.extensions,
@@ -360,7 +360,7 @@ class DAgger(DAggerWiring):
                 context.total_timesteps,
                 batch,
             )
-            return actor_state, loss, (grad_norm, metrics)
+            return stepped.actor_state, loss, (grad_norm, metrics)
 
         def run_epoch(epoch: jax.Array, carry: tuple) -> tuple:
             shuffle_key, batches_key = split_carry_first(fold_index(fit_key, epoch), 1)

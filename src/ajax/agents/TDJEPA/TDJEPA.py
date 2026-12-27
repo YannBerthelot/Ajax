@@ -238,7 +238,7 @@ class TDJEPA(TDJEPAWiring):
         agent_state, representation, target_metrics = self.update_representations(
             agent_state, batch, tasks, step_key, context
         )
-        actor_state, policy, _, metrics = update_steps.actor_step(
+        agent_state, policy, _, metrics = update_steps.policy_step(
             agent_state,
             partial(
                 compute_actor_loss,
@@ -257,9 +257,7 @@ class TDJEPA(TDJEPAWiring):
             agent_state.critic_state,
         )
         agent_state = update_targets(
-            agent_state.replace(
-                actor_state=actor_state, n_updates=agent_state.n_updates + 1
-            ),
+            agent_state.replace(n_updates=agent_state.n_updates + 1),
             self.encoder_tau,
             self.predictor_tau,
         )

@@ -284,7 +284,7 @@ class AVG(AVGWiring):
             pi_mean = get_pi(actor_state, params, transition.obs)[0].mean()
             return loss, aux, pi_mean
 
-        actor_state, aux, _, metrics = update_steps.actor_step(
+        agent_state, aux, _, metrics = update_steps.policy_step(
             agent_state,
             policy_loss,
             context.extensions,
@@ -293,7 +293,7 @@ class AVG(AVGWiring):
             transition,
             agent_state.critic_state,
         )
-        return agent_state.replace(actor_state=actor_state), aux, metrics
+        return agent_state, aux, metrics
 
 
 # -- AVG's equations, in the order update calls them -------------------------

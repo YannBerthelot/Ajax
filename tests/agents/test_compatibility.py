@@ -162,7 +162,7 @@ GAPS: dict[str, dict[str, str]] = {
         **dict.fromkeys(
             [
                 "ImitationLoss(target='replay', alpha=2.5)",
-                *("ConservativeQ", "CalQL", "TargetBC"),
+                *("ConservativeQ", "CalQL", "TargetBC", "TD3BC"),
             ],
             "TDMPC2 TDMPC2MultiTask",
         ),

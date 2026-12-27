@@ -30,7 +30,7 @@ import jax
 import jax.numpy as jnp
 
 from ajax.agents import update_steps
-from ajax.agents.critics import compute_mean_critic_loss
+from ajax.agents.critics import compute_summed_critic_loss
 from ajax.agents.families import TrainContext
 from ajax.agents.IQL.presets import PRESETS as PRESETS  # read by IQL.preset
 from ajax.agents.IQL.wiring import ORTHOGONAL_SQRT2 as ORTHOGONAL_SQRT2  # public
@@ -44,8 +44,9 @@ from ajax.agents.recurrent import q_values, sample_replay
 from ajax.environments.interaction import get_pi
 from ajax.extensions.base import merge_metrics
 from ajax.networks.networks import predict_value
+from ajax.schedule import Schedule
 from ajax.state import LoadedTrainState, Transition
-from ajax.types import Architecture, FloatOrCallable
+from ajax.types import Architecture
 
 #: Twin critics, whose losses are summed.
 NUM_CRITICS = 2
@@ -82,9 +83,9 @@ class IQL(IQLWiring):
             None. A schedule given as actor_learning_rate runs as given.
     """
 
-    actor_learning_rate: FloatOrCallable = 3e-4
-    critic_learning_rate: FloatOrCallable = 3e-4
-    value_learning_rate: FloatOrCallable = 3e-4
+    actor_learning_rate: Schedule = 3e-4
+    critic_learning_rate: Schedule = 3e-4
+    value_learning_rate: Schedule = 3e-4
     actor_architecture: Architecture = ("256", "relu", "256", "relu")
     critic_architecture: Architecture = ("256", "relu", "256", "relu")
     expectile: float = 0.7
@@ -203,7 +204,7 @@ class IQL(IQLWiring):
         chosen = batch.action if batch.policy_action is None else batch.policy_action
 
         def step_actor(state: IQLState) -> tuple[IQLState, tuple]:
-            actor_state, actor_loss, _, actor_metrics = update_steps.actor_step(
+            state, actor_loss, _, actor_metrics = update_steps.policy_step(
                 state,
                 partial(
                     compute_weighted_regression_loss,
@@ -218,7 +219,7 @@ class IQL(IQLWiring):
                 batch,
                 agent_state.critic_state,
             )
-            return state.replace(actor_state=actor_state), (actor_loss, actor_metrics)
+            return state, (actor_loss, actor_metrics)
 
         return update_steps.run_actor_if(
             self.policy_update_due(agent_state.collector_state.timestep),
@@ -246,7 +247,7 @@ class IQL(IQLWiring):
             agent_state,
             batch,
             target,
-            partial(compute_summed_critic_loss, critic, batch),
+            partial(compute_critic_loss, critic, batch),
             context.extensions,
             key,
             context.total_timesteps,
@@ -321,12 +322,12 @@ def compute_bellman_target(
     return target, jax.lax.stop_gradient(next_state_values)
 
 
-def compute_summed_critic_loss(
+def compute_critic_loss(
     critic: LoadedTrainState, batch: Transition, params: Any, target: jax.Array
 ) -> tuple[jax.Array, jax.Array]:
     """The critics' squared errors to the target, summed over the critics as
-    the reference sums them: compute_mean_critic_loss averages them, and averaging
-    would halve the gradient that Adam's eps and the clip weigh."""
-    loss, _ = compute_mean_critic_loss(params, critic, batch.obs, batch.action, target)
-    loss = loss * NUM_CRITICS
+    the reference sums them (compute_summed_critic_loss)."""
+    loss, _ = compute_summed_critic_loss(
+        params, critic, batch.obs, batch.action, target, NUM_CRITICS
+    )
     return loss, loss

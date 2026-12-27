@@ -1,3 +1,4 @@
+import dataclasses
 import math
 from collections.abc import Callable, Sequence
 from typing import Any, NamedTuple, Optional, Tuple, Union
@@ -473,7 +474,75 @@ def check_log_std_head(
         )
 
 
-class Actor(nn.Module):
+class Trunk(nn.Module):
+    """The options of a network's trunk, the layers between its input and
+    its output layers: the encoder its observations go through (an MLP, a
+    CNN or Ni et al.'s input embedding), then the memory block and the head
+    layers. Actor, Critic and MultiCritic take them under these names, so
+    the builder and MultiCritic pass them on as one set (trunk_options).
+    Keyword-only, so each network keeps its own positional arguments.
+    """
+
+    _: dataclasses.KW_ONLY
+    penultimate_normalization: bool = False
+    # The output layers' bias init (NetworkConfig.actor_bias_init or
+    # critic_bias_init).
+    bias_init: Optional[Union[str, InitializationFunction]] = None
+    encoder_kernel_init: Optional[Union[str, InitializationFunction]] = None
+    # Opt-in LayerNorm on the encoder's output (see Encoder.layer_norm).
+    encoder_layer_norm: bool = False
+    # The observation encoder's compute dtype (NetworkConfig.compute_dtype).
+    compute_dtype: Optional[str] = None
+    # A CNNEncoder over flat image observations in place of the MLP encoder
+    # (NetworkConfig.cnn_image_shape). The builder sets it on state-value
+    # critics only: an action-value critic joins the action to the
+    # observation, which the CNN's reshape does not expect, so SAC-style
+    # Q(s,a) critics keep the MLP encoder.
+    cnn_image_shape: Optional[Tuple[int, int, int]] = None
+    cnn_extra_obs_dim: int = 0
+    cnn_spec: Optional[CNNSpec] = None
+    # A memory block between the encoder and the output layers. When set,
+    # __call__ takes time-major (T, B, obs) plus (hidden_state, done) and
+    # returns (output, new_hidden_state); a MultiCritic's members each own
+    # their carry, stacked on a leading axis (hidden_state leaves are (num,
+    # batch, hidden)). None keeps the network feedforward and the call
+    # signature unchanged.
+    memory: Optional[MemoryConfig] = None
+    # The hidden layers the output layers read the memory's (or the
+    # encoder's) features through (NetworkConfig.head_architecture), after
+    # a Q-critic's action joins them.
+    head_architecture: Sequence[Union[str, ActivationFunction]] = ()
+    head_kernel_init: Optional[Union[str, InitializationFunction]] = None
+    # Ni et al.'s layout (NetworkConfig.input_embedding): the memory reads
+    # the parts' embeddings, and input_architecture runs after it (as head)
+    # on its output joined with the shortcut (shortcut_width,
+    # join_after_memory), which a Q-critic's reads with the action asked
+    # about (Ni et al.'s critic, recurrent_critic.py:70-99). With a
+    # MultiCritic's share_encoder, the input embedding, the memory and the
+    # shortcut are the members' one trunk, as Ni et al.'s qf1 and qf2 read
+    # one RNN (recurrent_critic.py:95-99, :184-186).
+    input_embedding: EmbeddingParts = ()
+    shortcut_width: int = 0
+    embedding_kernel_init: Optional[Union[str, InitializationFunction]] = None
+
+
+#: Trunk's options, by name (flax adds parent and name to every module).
+TRUNK_OPTIONS = tuple(
+    field.name
+    for field in dataclasses.fields(Trunk)
+    if field.name not in ("parent", "name")
+)
+
+
+def trunk_options(network: Trunk, **changes: Any) -> dict[str, Any]:
+    """The trunk options of network, with changes, to build another
+    network with the same trunk."""
+    options = {name: getattr(network, name) for name in TRUNK_OPTIONS}
+    options.update(changes)
+    return options
+
+
+class Actor(Trunk):
     """The stochastic policy of SAC, REDQ, ASAC, AVG, PPO, APO and UDRL: a
     Normal head for continuous actions (Squashed bounds it), a
     Categorical one for discrete. Expert guidance acts at the loss level,
@@ -483,9 +552,6 @@ class Actor(nn.Module):
     input_architecture: Sequence[Union[str, ActivationFunction]]
     action_dim: int
     continuous: bool = False
-    penultimate_normalization: bool = False
-    bias_init: Optional[Union[str, InitializationFunction]] = None
-    encoder_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # The log-std head, every std starting at exp(log_std_init). False (the
     # default here): a Dense layer over the encoder's features
     # (state-dependent, SAC's). True: one learned log-std per action
@@ -530,31 +596,6 @@ class Actor(nn.Module):
     # (rlpyt/models/pg/mujoco_ff_model.py:23, :40-41,
     # mu_nonlinearity=torch.nn.Tanh).
     tanh_mean: bool = False
-    # Opt-in LayerNorm on the encoder's output (see Encoder.layer_norm).
-    encoder_layer_norm: bool = False
-    # Its observation encoder's compute dtype (NetworkConfig.compute_dtype).
-    compute_dtype: Optional[str] = None
-    # Optional CNN encoder over flat image obs (see CNNEncoder); None
-    # keeps the MLP encoder.
-    cnn_image_shape: Optional[Tuple[int, int, int]] = None
-    cnn_extra_obs_dim: int = 0
-    cnn_spec: Optional[CNNSpec] = None
-    # Optional memory block between encoder and heads. When set, __call__
-    # takes time-major (T, B, obs) plus (hidden_state, done) and returns
-    # (distribution, new_hidden_state). None keeps the network feedforward
-    # and the call signature unchanged.
-    memory: Optional[MemoryConfig] = None
-    # The hidden layers the output layers read the memory's (or the
-    # encoder's) features through (NetworkConfig.head_architecture).
-    head_architecture: Sequence[Union[str, ActivationFunction]] = ()
-    head_kernel_init: Optional[Union[str, InitializationFunction]] = None
-    # Ni et al.'s layout (NetworkConfig.input_embedding): the memory reads
-    # the parts' embeddings, and input_architecture runs after it (as
-    # head) on its output joined with the shortcut (shortcut_width,
-    # join_after_memory).
-    input_embedding: EmbeddingParts = ()
-    shortcut_width: int = 0
-    embedding_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # The input's last context_width columns read through a ContextLayer of
     # this kind (NetworkConfig.context_layer): its first hidden layer on an
     # MLP, its output layers after a CNN (the mean's for continuous actions;
@@ -764,27 +805,8 @@ class Squashed(nn.Module):
         return squash(policy, self.log_det_eps, self.sigma_point_mean)
 
 
-class Critic(nn.Module):
+class Critic(Trunk):
     input_architecture: Sequence[Union[str, ActivationFunction]]
-    penultimate_normalization: bool = False
-    bias_init: Optional[Union[str, InitializationFunction]] = None
-    encoder_kernel_init: Optional[Union[str, InitializationFunction]] = None
-    # Opt-in LayerNorm on the encoder's output (see Encoder.layer_norm).
-    encoder_layer_norm: bool = False
-    # Its observation encoder's compute dtype (NetworkConfig.compute_dtype).
-    compute_dtype: Optional[str] = None
-    # When set, the encoder is a CNNEncoder over flat image obs rather
-    # than the MLP Encoder. See NetworkConfig.cnn_image_shape. Valid
-    # only for state-value critics (obs-only input); an action-value
-    # critic concatenates the action, which the CNN reshape does not
-    # expect, so SAC-style Q(s,a) critics keep the MLP encoder.
-    cnn_image_shape: Optional[Tuple[int, int, int]] = None
-    cnn_extra_obs_dim: int = 0
-    cnn_spec: Optional[CNNSpec] = None
-    # Optional memory block; see Actor.memory. When set, __call__ takes
-    # time-major (T, B, features) plus (hidden_state, done) and returns
-    # (values, new_hidden_state).
-    memory: Optional[MemoryConfig] = None
     # A recurrent Q-critic's current action: the input's last query_dim
     # features skip the encoder and the memory, which read the rest (the
     # observation and the previous action, action_value_input), and
@@ -806,18 +828,6 @@ class Critic(nn.Module):
     # its own architecture, as SAC-AE's critic (the action joins after the
     # encoder).
     reads_features: bool = False
-    # The hidden layers the value layer reads the features through, after
-    # the memory and the action (NetworkConfig.head_architecture).
-    head_architecture: Sequence[Union[str, ActivationFunction]] = ()
-    head_kernel_init: Optional[Union[str, InitializationFunction]] = None
-    # Ni et al.'s layout, as Actor's: with an input embedding, the memory
-    # reads its parts' embeddings and head (input_architecture) reads
-    # the memory's output joined with the shortcut, which a Q-critic's reads
-    # with the action asked about (Ni et al.'s critic, recurrent_critic.py:
-    # 70-99).
-    input_embedding: EmbeddingParts = ()
-    shortcut_width: int = 0
-    embedding_kernel_init: Optional[Union[str, InitializationFunction]] = None
 
     def setup(self):
         self.head_layers = head_layers(
@@ -886,23 +896,11 @@ class Critic(nn.Module):
         return self.encoder(x)
 
 
-class MultiCritic(nn.Module):
+class MultiCritic(Trunk):
     """Ensemble of num critics, vmapped over a leading parameter axis."""
 
     input_architecture: Sequence[Union[str, ActivationFunction]]
     num: int = 4
-    penultimate_normalization: bool = False
-    bias_init: Optional[Union[str, InitializationFunction]] = None
-    encoder_kernel_init: Optional[Union[str, InitializationFunction]] = None
-    encoder_layer_norm: bool = False
-    # Its observation encoder's compute dtype (NetworkConfig.compute_dtype).
-    compute_dtype: Optional[str] = None
-    cnn_image_shape: Optional[Tuple[int, int, int]] = None
-    cnn_extra_obs_dim: int = 0
-    cnn_spec: Optional[CNNSpec] = None
-    # Optional memory block; each ensemble member owns its carry, stacked
-    # on a leading axis: hidden_state leaves are (num, batch, hidden).
-    memory: Optional[MemoryConfig] = None
     query_dim: int = 0  # see Critic.query_dim
     value_kernel_init: Optional[Union[str, InitializationFunction]] = None
     n_quantiles: int = 1  # see Critic.n_quantiles
@@ -916,15 +914,6 @@ class MultiCritic(nn.Module):
     # reads it with. A Q-critic's members keep input_architecture for their
     # heads over its features and the action. None: input_architecture.
     encoder_architecture: Optional[Sequence[Union[str, ActivationFunction]]] = None
-    # Each member's hidden layers before its value layer (Critic's).
-    head_architecture: Sequence[Union[str, ActivationFunction]] = ()
-    head_kernel_init: Optional[Union[str, InitializationFunction]] = None
-    # Ni et al.'s layout (Critic's). With share_encoder, the input embedding,
-    # the memory and the shortcut are the members' one trunk, as Ni et al.'s
-    # qf1 and qf2 read one RNN (recurrent_critic.py:95-99, :184-186).
-    input_embedding: EmbeddingParts = ()
-    shortcut_width: int = 0
-    embedding_kernel_init: Optional[Union[str, InitializationFunction]] = None
 
     def setup(self):
         if self.share_encoder:
@@ -947,26 +936,18 @@ class MultiCritic(nn.Module):
             in_axes=in_axes,
             methods=("__call__", "apply_encoder", "quantiles"),
         )
+        # A shared trunk's shortcut is outside the members, as its memory.
         self.ensemble = Vmapped(
             input_architecture=self.input_architecture,
-            penultimate_normalization=self.penultimate_normalization,
-            bias_init=self.bias_init,
-            encoder_kernel_init=self.encoder_kernel_init,
-            encoder_layer_norm=self.encoder_layer_norm,
-            compute_dtype=self.compute_dtype,
-            cnn_image_shape=self.cnn_image_shape,
-            cnn_extra_obs_dim=self.cnn_extra_obs_dim,
-            cnn_spec=self.cnn_spec,
-            memory=member_memory,
             query_dim=self.query_dim,
             value_kernel_init=self.value_kernel_init,
             n_quantiles=self.n_quantiles,
             reads_features=self.share_encoder,
-            head_architecture=self.head_architecture,
-            head_kernel_init=self.head_kernel_init,
-            input_embedding=self.input_embedding,
-            shortcut_width=0 if self.share_encoder else self.shortcut_width,
-            embedding_kernel_init=self.embedding_kernel_init,
+            **trunk_options(
+                self,
+                memory=member_memory,
+                shortcut_width=0 if self.share_encoder else self.shortcut_width,
+            ),
         )
 
     def __call__(self, x: jax.Array, hidden_state=None, done=None):
@@ -1245,13 +1226,26 @@ def get_initialized_actor_critic(
     # critic (SAC's Q(s,a)) keeps the MLP.
     cnn_image_shape = network_config.cnn_image_shape
     critic_cnn_image_shape = None if action_value else cnn_image_shape
-    cnn_spec = network_config.cnn_spec
     # Dims appended to the env's observation at run time: UDRL's command
     # and the observation features. A CNN passes them through after the
     # convolutions, with the env's own trailing dims, the same way in the
     # actor and the critic.
     obs_extra = extra_obs_dim + feature_width(env_config)  # with the features
-    cnn_extra_obs_dim = network_config.cnn_extra_obs_dim + obs_extra
+    # What the actor's and the critics' trunks share; their bias inits,
+    # image shapes and shortcuts are their own.
+    trunk: dict[str, Any] = {
+        "penultimate_normalization": network_config.penultimate_normalization,
+        "encoder_kernel_init": network_config.encoder_kernel_init,
+        "encoder_layer_norm": network_config.encoder_layer_norm,
+        "compute_dtype": network_config.compute_dtype,
+        "cnn_extra_obs_dim": network_config.cnn_extra_obs_dim + obs_extra,
+        "cnn_spec": network_config.cnn_spec,
+        "memory": memory,
+        "head_architecture": network_config.head_architecture,
+        "head_kernel_init": network_config.head_kernel_init,
+        "input_embedding": parts,
+        "embedding_kernel_init": network_config.embedding_kernel_init,
+    }
 
     if actor is not None:
         pass
@@ -1282,12 +1276,9 @@ def get_initialized_actor_critic(
             input_architecture=network_config.actor_architecture,
             action_dim=action_dim,
             continuous=continuous,
-            penultimate_normalization=network_config.penultimate_normalization,
             bias_init=network_config.actor_bias_init,
-            encoder_kernel_init=network_config.encoder_kernel_init,
             cnn_image_shape=cnn_image_shape,
-            cnn_extra_obs_dim=cnn_extra_obs_dim,
-            cnn_spec=cnn_spec,
+            shortcut_width=actor_shortcut,
             log_std_state_independent=network_config.log_std_state_independent,
             log_variance_head=network_config.log_variance_head,
             log_std_init=network_config.log_std_init,
@@ -1297,17 +1288,10 @@ def get_initialized_actor_critic(
             logits_kernel_init=network_config.logits_kernel_init,
             log_std_kernel_init=network_config.log_std_kernel_init,
             tanh_mean=network_config.tanh_mean,
-            encoder_layer_norm=network_config.encoder_layer_norm,
-            compute_dtype=network_config.compute_dtype,
-            memory=memory,
-            head_architecture=network_config.head_architecture,
-            head_kernel_init=network_config.head_kernel_init,
-            input_embedding=parts,
-            shortcut_width=actor_shortcut,
-            embedding_kernel_init=network_config.embedding_kernel_init,
             context_layer=network_config.context_layer,
             context_width=extra_obs_dim,
             state_dependent_noise=network_config.state_dependent_noise,
+            **trunk,
         )
     if squash and continuous:  # a discrete policy has no range to bound
         actor = Squashed(
@@ -1326,16 +1310,10 @@ def get_initialized_actor_critic(
     members_share = network_config.share_encoder or network_config.critics_share_encoder
     critic = MultiCritic(
         input_architecture=network_config.critic_architecture,
-        penultimate_normalization=network_config.penultimate_normalization,
         num=num_critics,
         bias_init=network_config.critic_bias_init,
-        encoder_kernel_init=network_config.encoder_kernel_init,
-        encoder_layer_norm=network_config.encoder_layer_norm,
-        compute_dtype=network_config.compute_dtype,
         cnn_image_shape=critic_cnn_image_shape,
-        cnn_extra_obs_dim=cnn_extra_obs_dim,
-        cnn_spec=cnn_spec,
-        memory=memory,
+        shortcut_width=critic_shortcut,
         # The action joins after a recurrent or a shared encoder.
         query_dim=(
             action_dim if action_value and (memory is not None or members_share) else 0
@@ -1344,11 +1322,7 @@ def get_initialized_actor_critic(
         n_quantiles=network_config.critic_quantiles,
         share_encoder=members_share,
         encoder_architecture=shared_architecture,
-        head_architecture=network_config.head_architecture,
-        head_kernel_init=network_config.head_kernel_init,
-        input_embedding=parts,
-        shortcut_width=critic_shortcut,
-        embedding_kernel_init=network_config.embedding_kernel_init,
+        **trunk,
     )
 
     actor_tx = tx_from_config(actor_optimizer_config)

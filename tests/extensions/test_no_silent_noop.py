@@ -46,6 +46,7 @@ BUILD: dict[type, Callable[[], Extension]] = {
     offline.ConservativeQ: offline.ConservativeQ,
     offline.CalQL: offline.CalQL,
     offline.TargetBC: offline.TargetBC,
+    offline.TD3BC: offline.TD3BC,
     expert.OnlineBC: expert.OnlineBC,
     expert.ImitationLoss: lambda: expert.ImitationLoss(expert_policy=_expert),
     instrumentation.BiasVorePenalty: lambda: instrumentation.BiasVorePenalty(0.3),

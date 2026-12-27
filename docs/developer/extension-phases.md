@@ -83,7 +83,7 @@ a phase passes the keys of the first column (`COMMON_BATCH_KEYS`, in
 (`ajax.SAC.phase_batch_keys`, for instance), and
 `tests/extensions/test_phase_contract.py` checks every agent's batches against
 its declaration. The agents on the shared replay steps (`critic_step`,
-`actor_step`) pass the sets `ajax.agents.update_steps` lists (`TARGET_KEYS`,
+`policy_step`) pass the sets `ajax.agents.update_steps` lists (`TARGET_KEYS`,
 `CRITIC_LOSS_KEYS`, `REPLAY_ACTOR_KEYS`):
 
 | Phase | Every agent folding it | The shared replay steps add |

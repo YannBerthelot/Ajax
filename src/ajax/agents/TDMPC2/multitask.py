@@ -48,7 +48,7 @@ from ajax.agents.TDMPC2 import core
 from ajax.agents.TDMPC2.core import IntLike
 from ajax.agents.TDMPC2.planner import plan_for_envs
 from ajax.agents.TDMPC2.state import TDMPC2Config
-from ajax.types import FloatOrCallable
+from ajax.schedule import Schedule
 
 # Paper Table 8-9 (deviation T14: the code's 64 for mt30 at 5/19/48M).
 PAPER_TASK_DIM = 96
@@ -188,7 +188,7 @@ def create_update_state(
     tasks: TaskSet,
     *,
     task_dim: int = PAPER_TASK_DIM,
-    learning_rate: FloatOrCallable = 3e-4,
+    learning_rate: Schedule = 3e-4,
     enc_lr_scale: float = 0.3,
     pi_eps: float = 1e-5,
     weight_decay: float = 0.0,

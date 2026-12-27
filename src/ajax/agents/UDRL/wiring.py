@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from types import MappingProxyType
 from typing import Any, Callable, ClassVar, Optional, Union
 
@@ -33,28 +34,20 @@ from ajax.agents.families import (
     TrainContext,
     refuse_counts_below,
 )
-from ajax.agents.loop import with_obs_norm
 from ajax.buffers.best_episodes import BestEpisodes
-from ajax.controller import ActingState, Controller, make_run_controller
+from ajax.controller import Controller, make_run_controller
+from ajax.environments.acting import ActionPipelineResult
 from ajax.environments.interaction import (
+    ObservationTail,
+    collect_experience,
     expert_collect_kwargs,
-    get_final_obs,
     get_pi,
-    get_raw_final_obs,
-    get_raw_obs,
-    step,
-    step_features,
-    update_episodic_return,
 )
-from ajax.environments.obs_norm import update_obs_norm
-from ajax.environments.utils import agent_action_to_env, env_keys, raw_obs_columns
 from ajax.evaluate import evaluate
 from ajax.log import eval_norm_info
 from ajax.networks.utils import TORCH_LINEAR
 from ajax.policy import PolicyParts, evaluation_policy
-from ajax.random_keys import split_carry_first
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
-from ajax.wrappers import RAW_REWARD_KEY
 
 #: The notebook's initialisation: the hidden layers after the command's
 #: orthogonal with ReLU's gain, sqrt 2, every bias 0; the command's layer
@@ -198,170 +191,48 @@ class UDRLWiring(
                 f" {self.command_layer!r}."
             )
 
-    # -- Collection: the shared collector's work, for one step ---------------
+    # -- Collection: the shared collector, the command appended ------------
     def collect_step(
         self: Any,
         agent_state: UDRLState,
         context: TrainContext,
         warming_up: Union[bool, jax.Array] = False,
     ) -> tuple[UDRLState, Transition]:
-        """One env step, the own-iteration family's collect_experience: the
+        """One env step of the shared collector (collect_experience): the
         acting pipeline (make_acting_pipeline) reads the observation and its
-        command (the last two columns of last_obs), or acts at random while
-        warming_up; the env steps, and the next observation carries the next
-        command (next_commands). With an expert, called first as every
-        collector calls it (expert_collect_kwargs), the action is executed
-        through the run's transform (residual RL, gain mode) and the tracked
-        expert; the replay keeps the policy's own action, which the actor
-        fits."""
-        env_args, n_envs = context.env_args, context.env_args.n_envs
-        mode = env_args.mode
-        collector = agent_state.collector_state
-        # An action extension (JSRL, EDGE) acts in the action stage, its gates
-        # drawing on keys it derives from the collection's carry, as in
-        # collect_experience.
+        command, the last two columns, or acts at random while warming_up,
+        and the next observation carries the next command (next_commands).
+        With an expert, the action is executed through the run's transform
+        (residual RL, gain mode); the transition's executed_action is the
+        choice the actor fits, which the replay keeps."""
+        env_args = context.env_args
+        # An action extension (JSRL, EDGE) acts in the action stage, as in
+        # every collector.
         acts = any(
             "action" in extension.implemented_phases()
             for extension in context.extensions
         )
-        collection_key, action_key, step_key = split_carry_first(collector.rng, 2)
-        step_keys = env_keys(step_key, mode, n_envs)
-        last_obs = collector.last_obs  # (n_envs, env's columns + 2)
-        # The observation statistics take each observation once, when it is
-        # collected and before the actor reads it (as collect_experience).
-        if collector.obs_norm_info is not None:
-            _, stats = update_obs_norm(
-                last_obs[:, :-2], collector.obs_norm_info, raw_obs_columns(env_args.env)
-            )
-            collector = collector.replace(obs_norm_info=stats)
-            agent_state = with_obs_norm(agent_state.replace(collector_state=collector))
-        transform = next(iter(env_args.transforms), None)
         pipeline = expert_collect_kwargs(
             self.expert,
             self.make_acting_pipeline(context, keeps_choice=acts),
             False,
-            n_envs,
-            transform,
+            env_args.n_envs,
+            next(iter(env_args.transforms), None),
             extensions=context.extensions if acts else (),
             total_timesteps=context.total_timesteps,
         )["action_pipeline"]
-        acting = ActingState(
-            obs=last_obs,
-            done=jnp.logical_or(collector.last_terminated, collector.last_truncated),
-            timestep=jnp.asarray(collector.timestep),
-            expert_state=collector.expert_state,
+        return collect_experience(
+            agent_state,
+            None,
+            recurrent=False,
+            mode=env_args.mode,
+            env_args=env_args,
+            uniform=warming_up,
+            action_pipeline=partial(keep_the_choice, pipeline),
+            store_executed_action=True,
+            expert=self.expert,
+            observation_tail=ObservationTail(2, self.next_commands),
         )
-        # The env's own observation, which only the expert reads.
-        raw = None
-        if self.expert is not None:
-            raw = get_raw_obs(
-                collector.env_state, env_args.env, mode, env_args.env_params
-            )
-        result = pipeline(
-            agent_state, acting, raw, collection_key, warming_up, None, action_key
-        )
-        log_probs, env_action = result.log_probs, result.env_action
-        # The replay keeps the choice the actor fits: the one executing the
-        # expert's action where the stage handed it the step, unless the
-        # run's replay chooser (StorePolicyAction) picks the policy's own.
-        action = result.policy_action
-        if result.stored_policy_action is not None:
-            action = result.stored_policy_action
-        for chooser in env_args.replay_action_choosers:
-            action = chooser.choose_replay_action(action, result.policy_action)
-        expert_state = collector.expert_state
-        if result.new_expert_state is not None:
-            expert_state = result.new_expert_state
-        new_env_obs, new_env_state, reward, terminated, truncated, info = (
-            jax.lax.stop_gradient(
-                step(
-                    step_keys,
-                    collector.env_state,
-                    agent_action_to_env(env_action, env_args.env, env_args.env_params),
-                    env_args.env,
-                    mode,
-                    env_args.env_params,
-                )
-            )
-        )
-        done = jnp.logical_or(terminated.astype(bool), truncated.astype(bool))
-        done = done.astype(jnp.float32)
-        normalizes_rewards = collector.swept_reward_normalization
-        if normalizes_rewards is not None:  # a sweep member's (collect_experience)
-            reward = jnp.where(normalizes_rewards, reward, info[RAW_REWARD_KEY])
-        if env_args.observers:
-            # The next observation's features (the reset one's where an
-            # episode ended), from the expert's state after this step's call,
-            # before the command joins them. They read the env's own reward,
-            # as evaluation and a deployed policy do (collect_experience).
-            own_reward = info.get(RAW_REWARD_KEY, reward).astype(reward.dtype)
-            final_obs = get_final_obs(info, new_env_obs).astype(new_env_obs.dtype)
-            next_columns, _, observer_states = step_features(
-                env_args,
-                mode,
-                self.expert,
-                collector.observer_states,
-                new_env_state,
-                get_raw_final_obs(info, final_obs),
-                expert_state,
-                done > 0,
-                env_action,
-                own_reward,
-                timestep=collector.timestep,
-                horizon=collector.max_timesteps,
-            )
-            new_env_obs = jnp.concatenate([new_env_obs, next_columns], axis=-1)
-            collector = collector.replace(observer_states=observer_states)
-        # The command each env reads next: its own decayed, or a fresh one
-        # where its episode just ended.
-        collection_key, explore_key = split_carry_first(collection_key, 1)
-        new_command = self.next_commands(
-            agent_state, last_obs[:, -2:], reward, done, explore_key
-        )
-        new_last_obs = jnp.concatenate([new_env_obs, new_command], axis=-1)
-        transition = Transition(
-            obs=last_obs,
-            action=action,
-            reward=reward[:, None],
-            terminated=terminated[:, None],
-            truncated=truncated[:, None],
-            next_obs=new_last_obs,
-            log_prob=log_probs,
-        )
-        # Episodes span ticks: their returns are summed across ticks,
-        # in the env's own units (a reward normaliser keeps them in info), as
-        # collect_experience does.
-        paid = (
-            info[RAW_REWARD_KEY].astype(jnp.float32)
-            if RAW_REWARD_KEY in info
-            else reward
-        )
-        episodic_return_state, episodic_mean_return = update_episodic_return(
-            collector.episodic_return_state, paid, done > 0
-        )
-        collector = collector.replace(
-            rng=collection_key,
-            _env_state=new_env_state,
-            last_obs=new_last_obs,
-            timestep=collector.timestep + n_envs,
-            last_terminated=terminated,
-            last_truncated=truncated,
-            episodic_return_state=episodic_return_state,
-            episodic_mean_return=episodic_mean_return,
-        )
-        if expert_state is not None:
-            collector = collector.replace(expert_state=expert_state)
-        # Each env's step in its episode (JSRL's horizon), and the share of
-        # envs the stage handed the expert, as collect_experience keeps them.
-        if collector.step_in_episode is not None:
-            steps = jnp.where(done > 0, 0, collector.step_in_episode + 1)
-            collector = collector.replace(step_in_episode=steps)
-        if result.is_expert_flag is not None:
-            collector = collector.replace(
-                last_expert_frac=jnp.mean(result.is_expert_flag)
-            )
-        agent_state = agent_state.replace(collector_state=collector)
-        return agent_state, transition
 
     # -- What the loop, the logs and the evaluation read --------------------
     def update_metrics(self: Any, context: TrainContext) -> Callable[[Any], Any]:
@@ -450,6 +321,18 @@ class UDRLWiring(
 
 
 # -- The extensions' term, in the shape UDRL's fit calls it -------------------
+def keep_the_choice(pipeline: Callable, *args: Any) -> ActionPipelineResult:
+    """pipeline's result with the choice the actor fits as its buffer action:
+    the one executing the expert's action where the action stage handed it
+    the step, else the policy's own; the run's replay chooser
+    (StorePolicyAction) may still pick the policy's own."""
+    result = pipeline(*args)
+    choice = result.stored_policy_action
+    if choice is None:
+        choice = result.policy_action
+    return result._replace(buffer_action=choice)
+
+
 def extensions_actor_term(
     agent_state: Any,
     actor_params: FrozenDict,

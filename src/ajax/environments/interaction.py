@@ -8,7 +8,7 @@ ajax.environments.acting, and the expert's side of a step in
 ajax.environments.expert_acting.
 """
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable, NamedTuple, Optional
 
 import flashbax as fbx
 import jax
@@ -239,6 +239,19 @@ def replay_row(
     return {name: value for name, value in row.items() if name in schema}
 
 
+class ObservationTail(NamedTuple):
+    """Columns an agent appends to its observations after the env's and the
+    features' (UDRL's command: a desired return and horizon), which the
+    observation statistics leave out. next_columns gives the next
+    observation's from the step: next_columns(agent_state, tail, reward,
+    done, key), tail the current observation's columns, reward the reward
+    the agent learns from, done where an episode ended and key a draw of the
+    collection's own stream."""
+
+    width: int
+    next_columns: Callable
+
+
 @partial(
     jax.jit,
     static_argnames=[
@@ -254,6 +267,7 @@ def replay_row(
         "store_executed_action",
         "compact_observations",
         "expert",
+        "observation_tail",
     ],
 )
 def collect_experience(
@@ -272,6 +286,7 @@ def collect_experience(
     store_executed_action: bool = False,
     compact_observations: bool = False,
     expert: Any = None,
+    observation_tail: Optional[ObservationTail] = None,
 ) -> tuple[BaseAgentState, Transition]:
     """Collect one step of experience. store_raw_next_obs keeps the env's
     own next observation on the transition (raw_next_obs), for an agent
@@ -282,7 +297,9 @@ def collect_experience(
     them in (stored_observation_dtype: bool for 0/1 images, a quarter of
     float32's memory), for an update that reads them back with as_read.
     expert (the agent's, in agent units) is what its observation features
-    read (env_args.observers).
+    read (env_args.observers). observation_tail: the columns the agent
+    appends to every observation (ObservationTail); the transition's next
+    observation carries the next one's.
 
     Args:
         action_pipeline: Optional callable that handles agent-specific action
@@ -321,8 +338,11 @@ def collect_experience(
         agent_state.collector_state.obs_norm_info is not None
         and not env_args.store_normalized_obs
     ):
+        counted = agent_state.collector_state.last_obs
+        if observation_tail is not None:
+            counted = counted[:, : -observation_tail.width]
         _, new_obs_norm_info = update_obs_norm(
-            agent_state.collector_state.last_obs,
+            counted,
             agent_state.collector_state.obs_norm_info,
             raw_obs_columns(env_args.env),
         )
@@ -451,6 +471,20 @@ def collect_experience(
         terminated = jnp.logical_or(
             terminated.astype(bool), result.box_entry[..., 0] > 0
         ).astype(terminated.dtype)
+    if observation_tail is not None:
+        # The next observation's tail, read from the reward the agent learns
+        # from; a key of the collection's stream, drawn after the step's.
+        width = observation_tail.width
+        rng, tail_key = split_carry_first(rng, 1)
+        tail = observation_tail.next_columns(
+            agent_state,
+            agent_state.collector_state.last_obs[:, -width:],
+            reward,
+            jnp.logical_or(terminated, truncated),
+            tail_key,
+        )
+        obsv = jnp.concatenate([obsv, tail], axis=-1)
+        final_obs = jnp.concatenate([final_obs, tail], axis=-1)
     # What the agent learns from: a time limit it does not bootstrap through
     # stored as a termination. The collection's own bookkeeping (resets,
     # episode returns) keeps the env's flags.

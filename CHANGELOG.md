@@ -6,6 +6,15 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **UDRL collects through the shared collector.** Its own copy, which had
+  already drifted once, is gone; the collector gains an `ObservationTail`
+  hook for the columns an agent appends to its observations (UDRL's
+  command). One number moves: without an acting extension UDRL now records
+  the expert's share as 0, as every other agent does, where it was NaN.
+- **APO's advantage normalisation stays finite with one trained row.** With
+  `normalize_advantage=True`, a rollout with a single trained row made every
+  advantage NaN (the unbiased deviation's n - 1 was 0); its counts are now
+  floored at 1. Rollouts with two or more trained rows are unchanged.
 - **The replay agents' train shows its arguments.** `help(SAC.train)`, IDEs
   and the API pages list train's documented parameters for every replay
   agent, instead of `*args, **kwargs`. The checks it ran after training move

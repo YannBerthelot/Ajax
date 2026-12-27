@@ -335,7 +335,7 @@ RL). `zero_start=True` puts the actor's output head at 0, so that the policy
 starts as the expert (Silver et al., 2018). `critic_reads_residual=True`
 stores the residual and has the critics read it, as both Johannink et al.
 and Silver et al. do; it needs a Q critic. UDRL acts through the residual in
-its own collector, and APG in its differentiable rollout, whose gradient
+its own acting pipeline, and APG in its differentiable rollout, whose gradient
 runs through the residual and the expert.
 
 The replay flags the steps where the expert acted, and `replay/expert_share`

@@ -4,19 +4,27 @@
 * CalQL         — the same term, its policy-action values floored at
   the data's Monte-Carlo returns (Cal-QL).
 * TargetBC      — ReBRAC's penalty on the target's next actions.
+* TD3BC         — TD3+BC's actor loss: the critic's term rescaled, plus
+  cloning of the dataset's actions.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Optional
 
 import jax
 import jax.numpy as jnp
 
 from ajax.environments.interaction import get_pi
 from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
+from ajax.extensions.expert import (
+    env_action_half_ranges,
+    squared_action_error,
+    td3bc_lambda,
+)
 from ajax.networks.networks import predict_value
 
 
@@ -220,4 +228,72 @@ class TargetBC(Extension):
         }
 
 
-__all__ = ["CalQL", "ConservativeQ", "TargetBC"]
+@dataclass(frozen=True)
+class TD3BC(Extension):
+    """TD3+BC's actor loss (Fujimoto and Gu, A Minimalist Approach to
+    Offline Reinforcement Learning, NeurIPS 2021, eq. 3; sfujim/TD3_BC@8791ad7,
+    TD3_BC.py:141-143):
+
+        -lambda mean Q_1(s, pi(s)) + mean((pi(s) - a)^2),
+        lambda = alpha / mean |Q_1(s, pi(s))|, held constant,
+
+    with a the replayed row's own action and the actions compared in the
+    env's units. The term adds (lambda - 1) times the agent's own actor
+    loss, which the agent already counts: on TD3, whose own loss is
+    -mean Q_1, the sum is the paper's. With a transition dataset trained
+    offline (train_offline) and normalize_observations=True (the dataset's
+    statistics, sqrt(var + 1e-8) in place of the reference's std + 1e-3),
+    TD3 with it is TD3+BC; TD3's D4RL preset sets both. Logs td3bc/term
+    and td3bc/mse, the cloning error.
+
+    It shares its cloning error with ImitationLoss, whose earlier form
+    ImitationLoss(None, target="replay", alpha=...) computes the same loss.
+    """
+
+    alpha: float = 2.5
+    # Agent context, bound by bind_to_agent: the env's action half-ranges.
+    action_scale: Optional[tuple] = None
+    name: str = "td3bc"
+    requires: ClassVar[frozenset[str]] = frozenset(
+        {"continuous_actions", "q_critic", "replay"}
+    )
+    batch_keys: ClassVar[Mapping[str, frozenset[str]]] = {
+        "actor_loss": frozenset(
+            {"actions", "agent_loss", "critic_state", "observations", "pi_mean"}
+        )
+    }
+
+    def __post_init__(self) -> None:
+        # A sweep rebuilds TD3BC with a traced alpha, which Python cannot
+        # compare; the default and given values are checked.
+        if isinstance(self.alpha, jax.core.Tracer):
+            return
+        if self.alpha <= 0:
+            raise ValueError(f"TD3BC's alpha is positive, got {self.alpha}.")
+
+    def bind_to_agent(self, **agent_context: Any) -> "TD3BC":
+        """TD3+BC compares env actions: bind the env's half-ranges."""
+        if agent_context.get("env_args") is None:
+            return self
+        scale = env_action_half_ranges(agent_context)
+        return dataclasses.replace(self, action_scale=scale)
+
+    def actor_loss(
+        self,
+        agent_state: Any,
+        ext_state: Any,
+        batch: Any,
+        context: ExtensionContext,
+    ) -> Any:
+        del agent_state, ext_state, context
+        pi_mean = batch["pi_mean"]
+        actions = jax.lax.stop_gradient(batch["actions"])
+        mse = jnp.mean(squared_action_error(pi_mean, actions, self.action_scale))
+        lam = td3bc_lambda(
+            batch["critic_state"], batch["observations"], pi_mean, self.alpha
+        )
+        term = (lam - 1.0) * batch["agent_loss"] + mse
+        return term, {"td3bc/term": term, "td3bc/mse": mse}
+
+
+__all__ = ["TD3BC", "CalQL", "ConservativeQ", "TargetBC"]

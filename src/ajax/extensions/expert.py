@@ -316,7 +316,9 @@ class ImitationLoss(Extension):
     which the replay actor-critics, SAC, TD3, REDQ, CrossQ, TQC, ASAC,
     RVI-SAC and IQL, put in their actor-loss batch) instead of
     an expert's: logged data needs no expert, and expert_policy may be
-    None. alpha makes the actor loss TD3+BC's (Fujimoto and Gu, 2021),
+    None. alpha makes the actor loss TD3+BC's (Fujimoto and Gu, 2021), the
+    loss the TD3BC extension (ajax.extensions.offline) computes on its own;
+    this earlier form stays for the code built on it:
     λ · (the agent's own) + coef · mean((μ(s) - a)²) with λ = alpha /
     mean|Q_1(s, μ(s))| (td3bc_lambda), the actions compared in
     the env's units and without the division by 4: the term adds (λ - 1) times

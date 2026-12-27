@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Helpers other modules use have public names**:
+  `controller.observe_inputs`, `create.EnvBuild`, `create.build_record_of`,
+  `create.rebuild_for_evaluation`, `utils.action_centre_and_half_range`,
+  `hpo.search.progress_kept_from_train`, `read_record`, `write_record`,
+  `sharing.borrow_encoder`, `wrappers.FINAL_OBS_KEYS` and
+  `wrappers.call_if_any`. The underscore names stay as aliases until 0.11.
 - **Episodes in the logs.** `agent.log_episode(state, logging_config,
   step, ...)` records one evaluation episode after a `train` call, the one
   `agent.evaluate` scores, and logs it with its return to the run's

@@ -473,6 +473,7 @@
     "relu"
    ],
    "actor_learning_rate": 0.0001,
+   "actor_members": 0,
    "adam_eps": 1e-08,
    "algo_name": "FB",
    "backward_architecture": [

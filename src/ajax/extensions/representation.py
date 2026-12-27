@@ -26,9 +26,9 @@ from ajax.environments.obs_norm import apply_obs_norm, normalized_obs
 from ajax.environments.utils import raw_obs_columns
 from ajax.extensions.base import Extension, ExtensionContext
 from ajax.extensions.instrumentation import (
-    _is_ensemble_critic,
-    _sample_transitions,
     critic_takes_action,
+    is_ensemble_critic,
+    sample_measurement_batch,
 )
 from ajax.log import gated_log_callback, unevaluated
 from ajax.networks.networks import action_value_input
@@ -209,7 +209,7 @@ class RepresentationProbe(Extension):
         parameters = {"actor": actor.params}
         values = None
         critic: Any = getattr(agent_state, "critic_state", None)
-        if _is_ensemble_critic(critic):
+        if is_ensemble_critic(critic):
             takes_action = critic_takes_action(critic, observations, actions, rng)
             x = (
                 action_value_input(observations, actions)
@@ -277,7 +277,7 @@ class RepresentationProbe(Extension):
             "replay_observations": None,
         }
         if self.replay_states and replay_filled:
-            batch = _sample_transitions(agent_state, rng, self.buffer, 0)
+            batch = sample_measurement_batch(agent_state, rng, self.buffer, 0)
             record["replay_observations"] = batch[0][: self.replay_states]
         # Gated inside the callback: under a batched gate (a resumed run) the
         # cond is a select, and this branch runs at every update.

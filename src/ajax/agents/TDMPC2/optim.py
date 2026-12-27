@@ -14,7 +14,7 @@ import jax.numpy as jnp
 import optax
 
 from ajax.networks.utils import get_adam_tx
-from ajax.types import FloatOrCallable
+from ajax.schedule import Schedule
 
 Params = Any
 
@@ -39,9 +39,7 @@ def clip_grad_norm(
     return jax.tree_util.tree_map(lambda g: g * coef, grads), norm
 
 
-def scale_learning_rate(
-    learning_rate: FloatOrCallable, scale: float
-) -> FloatOrCallable:
+def scale_learning_rate(learning_rate: Schedule, scale: float) -> Schedule:
     """The learning rate times scale, a schedule's at every step."""
     if callable(learning_rate):
         schedule = learning_rate
@@ -50,7 +48,7 @@ def scale_learning_rate(
 
 
 def make_world_model_tx(
-    learning_rate: FloatOrCallable = 3e-4,
+    learning_rate: Schedule = 3e-4,
     enc_lr_scale: float = 0.3,
     weight_decay: float = 0.0,
 ) -> optax.GradientTransformation:
@@ -85,7 +83,7 @@ def make_world_model_tx(
 
 
 def make_policy_tx(
-    learning_rate: FloatOrCallable = 3e-4, eps: float = 1e-5, weight_decay: float = 0.0
+    learning_rate: Schedule = 3e-4, eps: float = 1e-5, weight_decay: float = 0.0
 ) -> optax.GradientTransformation:
     """Policy Adam(eps 1e-5) (tdmpc2.py:28); clipped in
     ajax.agents.TDMPC2.core.update;

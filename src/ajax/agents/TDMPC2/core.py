@@ -112,8 +112,8 @@ from ajax.agents.TDMPC2.state import TDMPC2Config, TDMPC2UpdateState
 from ajax.distributional import TwoHot
 from ajax.normalizers import RunningScale
 from ajax.random_keys import derive_key
+from ajax.schedule import Schedule
 from ajax.state import LoadedTrainState
-from ajax.types import FloatOrCallable
 
 Params = Any
 IntLike = Union[int, jax.Array]
@@ -663,7 +663,7 @@ def create_update_state(
     obs_dim: int,
     action_dim: int,
     *,
-    learning_rate: FloatOrCallable = 3e-4,
+    learning_rate: Schedule = 3e-4,
     enc_lr_scale: float = 0.3,
     pi_eps: float = 1e-5,
     weight_decay: float = 0.0,

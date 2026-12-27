@@ -66,6 +66,27 @@ def compute_mean_critic_loss(
     return compute_q_regression_loss(q_preds, target_q, objective)
 
 
+def compute_summed_critic_loss(
+    critic_params: FrozenDict,
+    critic_state,
+    observations: jax.Array,
+    actions: jax.Array,
+    target_q: jax.Array,
+    num_critics: int,
+    carries: Optional[RecurrentCarries] = None,
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]] = None,
+) -> Tuple[jax.Array, CoreCriticAux]:
+    """compute_mean_critic_loss summed over the num_critics critics instead
+    of averaged, as TD3's and IQL's references sum their critics' errors.
+    Averaging would divide the gradient by the number of critics, and
+    Adam's eps (and a gradient clip) would then weigh that much more. The
+    logs are compute_mean_critic_loss's, their critic_loss the mean."""
+    loss, aux = compute_mean_critic_loss(
+        critic_params, critic_state, observations, actions, target_q, carries, objective
+    )
+    return loss * num_critics, aux
+
+
 def ensemble_members(
     critic_state: LoadedTrainState, members: jax.Array
 ) -> LoadedTrainState:

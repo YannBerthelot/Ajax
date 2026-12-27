@@ -34,10 +34,10 @@ from ajax.extensions.instrumentation import (
     BiasVoreDecomposition,
     BiasVorePenalty,
     CriticDiagnostics,
-    _sample_transitions,
     critic_takes_action,
     dormant_fraction,
     evarest_coeff,
+    sample_measurement_batch,
     srank,
 )
 from ajax.logging.wandb_logging import LoggingConfig
@@ -125,7 +125,7 @@ def test_a_rollout_batch_is_one_row_per_step():
         next_obs=obs + 1.0,
     )
     state = SimpleNamespace(collector_state=None, last_rollout=rollout)
-    rows, actions, rewards, next_rows, done = _sample_transitions(
+    rows, actions, rewards, next_rows, done = sample_measurement_batch(
         state, jax.random.PRNGKey(0), None, 6
     )
     assert jnp.array_equal(rows, obs.reshape(8, 3)[:6])

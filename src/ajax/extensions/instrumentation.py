@@ -98,7 +98,7 @@ def _has_last_rollout(agent_state: Any) -> bool:
     return getattr(agent_state, "last_rollout", None) is not None
 
 
-def _sample_transitions(
+def sample_measurement_batch(
     agent_state: Any,
     rng: jax.Array,
     buffer: Optional[Any],
@@ -154,7 +154,7 @@ def _network(train_state: Any) -> Any:
     return getattr(getattr(train_state, "apply_fn", None), "__self__", None)
 
 
-def _is_ensemble_critic(train_state: Any) -> bool:
+def is_ensemble_critic(train_state: Any) -> bool:
     """A MultiCritic (ajax.networks.networks) exposes its members'
     encoder features; a Q-network does not."""
     return hasattr(_network(train_state), "apply_encoder_ensemble")
@@ -202,7 +202,7 @@ def _critic_kind(
     or the observation alone, "qnet" for a Q-network on actor_state
     (its output carries q_values)."""
     critic_state = getattr(agent_state, "critic_state", None)
-    if _is_ensemble_critic(critic_state):
+    if is_ensemble_critic(critic_state):
         return "q" if critic_takes_action(critic_state, obs, act, rng) else "v"
     actor = agent_state.actor_state
     if hasattr(actor.apply_fn(network_variables(actor, actor.params), obs), "q_values"):
@@ -213,8 +213,8 @@ def _critic_kind(
     )
 
 
-def _encoder_features_ppo_sac(critic_state: Any, x: jax.Array) -> jax.Array:
-    """Per-ensemble-member encoder features for SAC/PPO MultiCritic.
+def _ensemble_encoder_features(critic_state: Any, x: jax.Array) -> jax.Array:
+    """Per-ensemble-member encoder features of a MultiCritic.
 
     Returns (num_critics, batch, d).
     """
@@ -299,7 +299,7 @@ class CriticDiagnostics(Extension):
     def _loc(self, agent_state: Any) -> str:
         if self.critic_loc != "auto":
             return self.critic_loc
-        return "critic" if _is_ensemble_critic(agent_state.critic_state) else "actor"
+        return "critic" if is_ensemble_critic(agent_state.critic_state) else "actor"
 
     def _features(
         self, agent_state: Any, obs: jax.Array, act: jax.Array, rng: jax.Array
@@ -311,7 +311,7 @@ class CriticDiagnostics(Extension):
         if concat == "auto":
             concat = critic_takes_action(critic_state, obs, act, rng)
         x = action_value_input(obs, act.astype(obs.dtype)) if concat else obs
-        return _encoder_features_ppo_sac(critic_state, x)
+        return _ensemble_encoder_features(critic_state, x)
 
     def _critic_params(self, agent_state: Any) -> Any:
         return getattr(agent_state, f"{self._loc(agent_state)}_state").params
@@ -325,7 +325,7 @@ class CriticDiagnostics(Extension):
     ) -> dict:
         del ext_state, context
         try:
-            obs, act, *_ = _sample_transitions(
+            obs, act, *_ = sample_measurement_batch(
                 agent_state, rng, self.buffer, self.on_policy_batch
             )
         except ValueError:
@@ -482,7 +482,7 @@ class BiasVoreDecomposition(Extension):
         del ext_state, context
         tkey, skey = jax.random.split(rng)
         try:
-            transitions = _sample_transitions(
+            transitions = sample_measurement_batch(
                 agent_state, skey, self.buffer, self.on_policy_batch
             )
         except ValueError:
@@ -634,6 +634,11 @@ __all__ = [
     "evarest_coeff",
     "srank",
 ]
+
+# The helpers' old private names, for code that imported them across
+# modules (CLAUDE.md, refactoring rule 10: expand, then contract).
+_sample_transitions = sample_measurement_batch
+_is_ensemble_critic = is_ensemble_critic
 
 
 # ConditioningMetrics, CriticDiagnostics's old name, still imports, with a

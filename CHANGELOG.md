@@ -6,6 +6,18 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Results as rows.** `Evaluations.to_records()` gives one row per run
+  and evaluation (seed, the swept values, timestep and every logged
+  metric), and `to_frame()` the same as a pandas DataFrame (pandas is
+  imported only when called). `save(path)` and `Evaluations.load(path)`
+  keep evaluations in an .npz file, with no pickle.
+- **Evaluation on another environment.** `agent.evaluate(state, episodes,
+  seed, env=..., env_params=...)` evaluates a trained agent on a held-out
+  environment or with other env params, and refuses one whose observation
+  shape or kind of action differs from the training environment's.
+- **PPO stores the expert's actions**, as APO does: ImitationLoss and the
+  other cloning extensions now work on PPO with an expert that carries
+  memory between steps. PPO without an expert is unchanged.
 - **The networks' trunk options are declared once.** `Actor`, `Critic` and
   `MultiCritic` inherit their 14 shared options from a `Trunk` base in
   `ajax.networks.networks`, and those options are now keyword-only (every

@@ -184,3 +184,18 @@ def test_advantages_normalise_over_the_trained_rows_with_the_unbiased_deviation(
     np.testing.assert_allclose(
         normalised[:2], [-1 / np.sqrt(2), 1 / np.sqrt(2)], rtol=1e-6
     )
+
+
+@pytest.mark.parametrize("n_trained", [0, 1])
+def test_a_rollout_with_at_most_one_trained_row_keeps_its_advantages_finite(n_trained):
+    """Catches the n - 1 divisor's 0 / 0 at one trained row (and the mean's at
+    none), which made every advantage NaN and the update with them. One row
+    has no spread: its advantage less the mean is 0, so it becomes 0."""
+    gae = jnp.array([2.5, -1.0, 4.0])
+    valid = jnp.array([1.0, 0.0, 0.0]) if n_trained else jnp.zeros(3)
+
+    normalised = apo_module.normalise_advantages(gae, valid)
+
+    assert np.isfinite(np.asarray(normalised)).all()
+    if n_trained:
+        assert float(normalised[0]) == 0.0

@@ -360,10 +360,13 @@ class APO(APOWiring):
 def normalise_advantages(gae: jax.Array, valid: jax.Array) -> jax.Array:
     """The advantages normalised once over the rollout, as APO's reference
     does: less the trained rows' mean, over torch's unbiased standard
-    deviation of those rows, floored at 1e-6."""
+    deviation of those rows, floored at 1e-6. The counts are floored at 1, as
+    valid_mean's is: with one trained row the reference's n - 1 is 0 and
+    every advantage would turn NaN; that row has no spread, so it becomes 0."""
     n_trained = valid.sum()
-    mean = (gae * valid).sum() / n_trained
-    std = jnp.sqrt(((gae - mean) ** 2 * valid).sum() / (n_trained - 1))
+    mean = (gae * valid).sum() / jnp.maximum(n_trained, 1.0)
+    spread = ((gae - mean) ** 2 * valid).sum()
+    std = jnp.sqrt(spread / jnp.maximum(n_trained - 1, 1.0))
     return (gae - mean) / jnp.maximum(std, 1e-6)
 
 

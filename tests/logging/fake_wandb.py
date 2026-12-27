@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-__all__ = ["finish", "init", "log"]
+__all__ = ["Html", "Video", "finish", "init", "log"]
 
 LOG_ENV = "AJAX_FAKE_WANDB_LOG"
 
@@ -61,6 +61,27 @@ class Run:
 
     def finish(self) -> None:
         _record(self.run_id, "run.finish", {})
+
+
+class Video:
+    """wandb.Video of a file: recorded as the path and format it names."""
+
+    def __init__(self, data_or_path: Any, format: Optional[str] = None) -> None:
+        self.data_or_path = data_or_path
+        self.format = format
+
+    def __str__(self) -> str:
+        return f"Video({self.data_or_path}, format={self.format})"
+
+
+class Html:
+    """wandb.Html of a page's text: recorded as its length."""
+
+    def __init__(self, data: str) -> None:
+        self.data = data
+
+    def __str__(self) -> str:
+        return f"Html({len(self.data)} characters)"
 
 
 def init(**kwargs: Any) -> Run:

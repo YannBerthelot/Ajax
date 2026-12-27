@@ -325,6 +325,7 @@ seed's run:
 | `log(run_id, step, metrics)` | at each evaluation | the metrics, numpy arrays by name, at environment step `step`, without those that are NaN |
 | `close()` | once, when training ends | |
 | `start(run)`, optional | in your process, for each run, before training | a `RunInfo`, for what must happen at once |
+| `log_episode(run_id, step, path, episode_return)`, optional | in your process, by `agent.log_episode` | an episode's animation file and its return (below) |
 
 ```python
 import json
@@ -358,6 +359,55 @@ The backend runs in the logging worker (below), a process of its own: it
 reaches the worker by pickling, so define its class in a module or a
 script, not a notebook cell, and write what it gathers to a file to get it
 back.
+
+## Watching the policy
+
+Scores alone can hide a policy that games its reward. `agent.log_episode`
+plays one fresh episode of a trained seed's policy, saves its animation as
+`agent.render` does, and logs it with its return next to that seed's
+evaluations:
+
+```python
+import tempfile
+
+from ajax import PPO
+from ajax.logging import LoggingConfig
+
+
+def main():
+    # TensorBoard, the default backend, writes in folder/tensorboard/.
+    logging = LoggingConfig(log_frequency=4_096, folder=tempfile.mkdtemp())
+    agent = PPO("CartPole-v1", n_envs=8, n_steps=128)
+    state, _ = agent.train(seed=0, n_timesteps=8_192, logging_config=logging)
+    path = agent.log_episode(state, logging, step=8_192, max_steps=20)
+    print(path)  # folder/videos/RUN_ID/step_8192.gif
+
+
+if __name__ == "__main__":
+    main()
+```
+
+The episode is the one `agent.evaluate(state, episodes=1, seed=seed)`
+scores for that seed, so the logged return and the score agree.
+`seed_index` picks the seed, `seed` draws the episode's start, and
+`max_steps` cuts a long episode short. The animation has a frame per
+action: the state at the reset and after each step but the last.
+
+| Backend | The animation | The return |
+| --- | --- | --- |
+| `TensorBoardBackend` | an image, `episode`, which TensorBoard's Images tab plays | the scalar `episode/return` |
+| `WandbBackend` | a video, `episode` (a page on Brax) | `episode/return` |
+
+The file is saved under the config's `folder`, `videos/RUN_ID/`, and goes
+to the run the last `train` call logged for that seed. Which environments
+can be drawn, and what drawing needs (the `render` extra for gymnax's
+classic control), is in
+[Train, evaluate, deploy](deploy.md#watch-the-policy). An environment with no
+drawing is refused before anything is logged; pass `draw=` as for
+`agent.render`. To watch the policy as training goes on, train in pieces,
+resuming the state, and log an episode after each: each `train` call logs
+runs of its own, so each piece's episode sits with that piece's
+evaluations.
 
 ## The logging worker
 

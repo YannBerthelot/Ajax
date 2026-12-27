@@ -10,6 +10,10 @@ PyPI as `ajax-rl`.
   and the API pages list train's documented parameters for every replay
   agent, instead of `*args, **kwargs`. The checks it ran after training move
   to a `check_result` hook on `ActorCritic`, with the same errors.
+- **FB has a wiring module**, as the other agents do: its declarations,
+  checks and metric classes are in `ajax/agents/FB/wiring.py`, and FB.py
+  holds the algorithm. REDQ's ensemble divergence diagnostics move to its
+  wiring module. Every name still imports from where it did.
 - **Policies that run without Ajax**: `ajax.export.export_policy` saves a
   trained policy, its parameters included, as a `jax.export` program that
   any process with JAX can load and call on a batch of observations. It

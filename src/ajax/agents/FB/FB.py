@@ -39,8 +39,9 @@ members read against one B disagree in a common basis, as in Armengol Urpí,
 Vlastelica, Martius and Coros's ensemble of F for exploration (RLJ, RLC
 2025).
 
-The networks are in networks.py; docs/algorithms/fb.md gives each default's
-source.
+The networks are in networks.py; what FB shares with other agents (its
+declarations, checks and metrics) is in wiring.py; docs/algorithms/fb.md
+gives each default's source.
 """
 
 from __future__ import annotations
@@ -52,26 +53,28 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 import optax
-from flax import struct
 from flax.core import FrozenDict
 from flax.traverse_util import path_aware_map
 
 from ajax.agents import update_steps
-from ajax.agents.families import GradientClipping, ReplayAgent, TrainContext
+from ajax.agents.families import TrainContext
 from ajax.agents.FB.networks import ForwardBackward, task_policy
-from ajax.agents.loop import LOOP_PHASES
+from ajax.agents.FB.wiring import (
+    AuxiliaryLogs,
+    FBWiring,
+    MeasureAuxiliaries,
+    PolicyAuxiliaries,
+)
 from ajax.agents.recurrent import sample_replay
-from ajax.agents.update_steps import REPLAY_ACTOR_KEYS
 from ajax.environments.utils import get_state_action_shapes
 from ajax.latent import orthonormality_loss
 from ajax.networks.distributions import clipped_noise_action
-from ajax.networks.ensembles import ENSEMBLE_TARGETS, bootstrap_value
+from ajax.networks.ensembles import bootstrap_value
 from ajax.networks.utils import TORCH_LAYER_NORM, get_adam_tx, output_width
 from ajax.networks.values import add_prior
 from ajax.random_keys import derive_key
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.zero_shot import (
-    ReplayRewardTask,
     infer_task_from_measure,
     reward_task_vector,
     sample_task_vectors,
@@ -79,7 +82,7 @@ from ajax.zero_shot import (
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class FB(GradientClipping, ReplayAgent):
+class FB(FBWiring):
     """Forward-backward: a successor measure F^T B and a policy for every
     task vector, trained from reward-free transitions (the module's
     equations). The defaults are the ICLR 2023 paper's (its Table 1) and
@@ -163,58 +166,6 @@ class FB(GradientClipping, ReplayAgent):
     buffer_size: int = 5_000_000
     batch_size: int = 1024
     learning_starts: int = 0
-
-    # -- Declarations: what the framework and the extensions read ------------
-    name = "FB"
-    capabilities = frozenset({"actor", "discounted", "off_policy", "replay"})
-    trains_online = False
-    # B(s') counts the state each step reached, a termination's too.
-    keeps_terminal_obs = True
-    # The measure loss is no critic's regression on a value target: the
-    # extensions' actor terms and optimiser settings reach FB (the critic's
-    # settings F's optimiser, not B's), their critic phases do not.
-    supported_extension_phases = LOOP_PHASES.union({"actor_loss"})
-    phase_batch_keys = {"actor_loss": REPLAY_ACTOR_KEYS}  # noqa: RUF012
-    refuses_sweeps = "FB trains offline only, its fields fixed when built."
-
-    def check(self) -> None:
-        if self.torch_linear_init or not self.bootstrap_truncations:
-            raise ValueError(
-                "FB builds its own networks and trains offline on its"
-                " dataset's flags: torch_linear_init and bootstrap_truncations"
-                " do not reach it."
-            )
-        if not 0.0 <= self.goal_ratio <= 1.0:
-            raise ValueError(f"FB's goal_ratio is in [0, 1], got {self.goal_ratio}.")
-        # Task inference and the sampled z live on the sphere, as TD-JEPA's.
-        if self.backward_architecture[-1] != "sphere":
-            raise ValueError(
-                "FB's backward map B ends on the sphere: add 'sphere' last to"
-                f" backward_architecture, got {self.backward_architecture}."
-            )
-        if self.n_forward < 1:
-            raise ValueError(f"FB needs a forward map, got n_forward={self.n_forward}.")
-        if self.ensemble_target not in ENSEMBLE_TARGETS:
-            raise ValueError(
-                f"FB's ensemble_target is one of {ENSEMBLE_TARGETS}, got"
-                f" {self.ensemble_target!r}."
-            )
-        if self.forward_prior_scale < 0:
-            raise ValueError(
-                "FB's forward_prior_scale is at least 0, got"
-                f" {self.forward_prior_scale}."
-            )
-
-    def evaluation_options(self) -> dict[str, Any]:
-        # The evaluation's task is the one whose rewards the replay holds.
-        return {
-            "command": ReplayRewardTask(
-                self.buffer,
-                self.backward,
-                self.inference_samples,
-                infer_task_from_measure,
-            )
-        }
 
     def init(self, key: jax.Array, context: TrainContext) -> BaseAgentState:
         """F and B in one train state, each on its own Adam (the critic's
@@ -571,27 +522,3 @@ def compute_actor_loss(
 def update_targets(agent_state: BaseAgentState, tau: float) -> BaseAgentState:
     """F's and B's EMA targets."""
     return update_steps.update_target_networks(agent_state, tau)
-
-
-# -- Logged metrics -----------------------------------------------------------
-@struct.dataclass
-class MeasureAuxiliaries:
-    fb_loss: jax.Array
-    fb_diagonal: jax.Array
-    fb_off_diagonal: jax.Array
-    orthonormality: jax.Array
-    backward_norm: jax.Array
-    task_norm: jax.Array
-
-
-@struct.dataclass
-class PolicyAuxiliaries:
-    actor_loss: jax.Array
-    value: jax.Array
-
-
-@struct.dataclass
-class AuxiliaryLogs:
-    measure: MeasureAuxiliaries
-    policy: PolicyAuxiliaries
-    extensions: dict  # the extensions' training metrics

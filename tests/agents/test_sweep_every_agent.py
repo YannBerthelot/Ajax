@@ -176,7 +176,8 @@ def test_every_agent_with_a_row_declares_sweepable_fields(name: str) -> None:
 def test_a_mixins_fields_join_the_agents_own_less_those_it_refuses() -> None:
     """SAC takes the temperature's three from EntropyTemperature beside its
     own; CrossQ, with the same mixin, refuses its learning rate (None there:
-    the actor's) and says why, and takes the other two."""
+    the actor's) and says why, and takes the other two. A sweep of it
+    trains a program per value (tests/agents/test_shape_sweeps.py)."""
     temperature = {"alpha_learning_rate", "alpha_init", "target_entropy_per_dim"}
     sac = CASES["SAC"].cls
     assert temperature < sac.sweepable and "tau" in sac.sweepable
@@ -184,9 +185,8 @@ def test_a_mixins_fields_join_the_agents_own_less_those_it_refuses() -> None:
         "alpha_init",
         "target_entropy_per_dim",
     }
-    crossq = build(CASES["CrossQ"])
-    with pytest.raises(ValueError, match="actor's rate"):
-        crossq.train(seed=0, n_timesteps=16, sweep={"alpha_learning_rate": [1e-4]})
+    assert "actor's rate" in CrossQ.unsweepable["alpha_learning_rate"]
+    assert "alpha_learning_rate" not in build(CASES["CrossQ"]).sweepable_fields()
 
 
 @pytest.mark.parametrize("name", SWEEPING)

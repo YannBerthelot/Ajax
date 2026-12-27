@@ -3548,10 +3548,11 @@ and steps its environments from Python.</p>
   one: it has no <code>pmap</code> or sharding. Brax's training agents and Stoix train
   across devices (<a href="https://github.com/google/brax/tree/main/brax/training/agents">Brax</a>, <a href="https://github.com/EdanToledo/Stoix">Stoix</a>).</li>
 <li><strong>You want to sweep any hyperparameter of any agent in one program.</strong>
-  <code>train(sweep=...)</code> varies an agent's numbers, not the settings that set
-  shapes or code, and APG, the world models, TD-JEPA and FB take no sweep
-  (<a href="../../guide/training/#hyperparameter-sweeps">Hyperparameter sweeps</a>). Any
-  other value compiles a program of its own. Rejax vmaps over
+  <code>train(sweep=...)</code> varies an agent's numbers in one program. The settings
+  that set shapes or code join the same call, but each of their values
+  compiles a program of its own, trained one after another, and APG, the
+  world models, TD-JEPA and FB take no sweep
+  (<a href="../../guide/training/#hyperparameter-sweeps">Hyperparameter sweeps</a>). Rejax vmaps over
   hyperparameters as well as seeds (<a href="https://github.com/keraJLi/rejax">README</a>).</li>
 <li><strong>You want a mature, stable library.</strong> SB3 describes itself as stable,
   focused on bug fixes and maintenance, with documentation, high code
@@ -3570,9 +3571,10 @@ and steps its environments from Python.</p>
   an Ajax agent's file holds its algorithm, on a shared loop, networks and
   logging. <a href="../../guide/performance/#against-other-libraries">Performance</a>
   times the two side by side.</li>
-<li><strong>You need an algorithm Ajax does not have,</strong> such as A2C, TRPO or
-  invalid-action masking: SB3, sb3-contrib or SBX have them
-  (<a href="https://stable-baselines3.readthedocs.io/en/master/guide/algos.html">algorithms</a>, <a href="https://github.com/Stable-Baselines-Team/stable-baselines3-contrib">contrib</a>, <a href="https://github.com/araffin/sbx">README</a>).</li>
+<li><strong>You need an algorithm Ajax does not have,</strong> such as A2C or TRPO: SB3,
+  sb3-contrib or SBX have them (<a href="https://stable-baselines3.readthedocs.io/en/master/guide/algos.html">algorithms</a>, <a href="https://github.com/Stable-Baselines-Team/stable-baselines3-contrib">contrib</a>,
+  <a href="https://github.com/araffin/sbx">README</a>). Invalid-action masking, sb3-contrib's MaskablePPO, is
+  Ajax's <a href="../../guide/extensions/#masking-illegal-actions"><code>ActionMask</code></a>.</li>
 </ul>
 <p>Coming from Stable-Baselines3? <a href="../coming-from-sb3/">Coming from SB3</a> puts
 its calls and defaults beside Ajax's.</p>

@@ -3534,7 +3534,7 @@ every descendant. Some agents keep further modules of their own (TD-MPC2's
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>  └─ experts read in agent units                  ExpertInAgentUnits, the agent&#39;s and the extensions&#39;
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>agent.train(seed=[0, 1], n_timesteps=..., logging_config=..., initial_state=...)
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>  ├─ get_make_train()(env_args, ..., total_timesteps, logging_config)
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>  ├─ get_make_train()(TrainCall(...), ...)       the call&#39;s options, and the agent&#39;s own
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>  │    └─ make_train                              its family&#39;s, over the agent&#39;s init and update, with the extensions
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>  │         ├─ TrainLoop.create(...)              budget, extensions, logging
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>  │         └─ loop.off_policy(init, update, ...), loop.on_policy(...) or loop.train(...)
@@ -3553,8 +3553,10 @@ early: <code>memory=</code> on an agent whose <code>supports_memory</code> is fa
 needing a capability the run lacks or a phase the agent never folds, an
 extension reading a replay field the agent does not store, and a stateful
 expert called without its state.</p>
-<p><code>train</code> then calls the agent's <code>make_train</code> (its family's, bound by
-<code>get_make_train()</code> to the agent's extensions) with the run's settings.
+<p><code>train</code> then calls the agent's <code>make_train</code> (its family's, through
+<code>get_make_train()</code>) with the run's settings, gathered in one
+<code>TrainCall(total_timesteps=horizon, logging_config=logging_config)</code>; the family
+builds the loop and the context on the agent's own configs and extensions.
 The result is a jitted function of one seed's key. <code>train</code> maps it over the
 seeds with <code>jax.vmap</code> and waits for the result.</p>
 <p>The whole run is a single pytree, so this example's state carries both seeds:</p>

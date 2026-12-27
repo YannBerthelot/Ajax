@@ -3195,6 +3195,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.action_mask_columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        action_mask_columns
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.with_torch_linear_layers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3598,6 +3609,17 @@
     <span class="md-ellipsis">
       
         latent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.masked_categorical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        masked_categorical
       
     </span>
   </a>
@@ -5869,6 +5891,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.networks.action_mask_columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        action_mask_columns
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.networks.with_torch_linear_layers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6272,6 +6305,17 @@
     <span class="md-ellipsis">
       
         latent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.distributions.masked_categorical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        masked_categorical
       
     </span>
   </a>
@@ -8298,7 +8342,7 @@ not in the architecture, which keeps the policy unconstrained.</p>
 
 
 <a href="#ajax.networks.networks.Actor.policy_from_features" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_from_features</span><span class="p">(</span><span class="n">embedding</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_from_features</span><span class="p">(</span><span class="n">embedding</span><span class="p">,</span> <span class="n">obs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -8306,7 +8350,9 @@ not in the architecture, which keeps the policy unconstrained.</p>
         <p>The policy at the features of its encoder (and memory block):
 the layers after them. Also read alone, on a shared encoder's
 features computed once for the actor and the critic
-(recurrent.policy_and_values_on_minibatch).</p>
+(recurrent.policy_and_values_on_minibatch). obs, the input the
+features were computed from, carries the legal-action mask where
+action_mask_columns is set.</p>
 
 
     </div>
@@ -8424,7 +8470,7 @@ share one scope, so the parameters are actor's alone.</p>
 
 
 <a href="#ajax.networks.networks.Squashed.policy_from_features" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_from_features</span><span class="p">(</span><span class="n">features</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">policy_from_features</span><span class="p">(</span><span class="n">features</span><span class="p">,</span> <span class="n">obs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -9029,6 +9075,28 @@ every column no other part names.</p>
         <p>The observation's columns the PreviousAction and PreviousReward
 features append (those reading the previous action or reward), as
 (start, stop) ranges.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.networks.action_mask_columns" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">action_mask_columns</span>
+
+
+<a href="#ajax.networks.networks.action_mask_columns" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">action_mask_columns</span><span class="p">(</span><span class="n">env_config</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The (start, stop) observation columns of the legal-action mask a
+feature appends (one with masks_actions, ajax.extensions.masking); None
+without one.</p>
 
 
     </div>
@@ -10141,6 +10209,31 @@ density to correct).</p>
     <div class="doc doc-contents ">
 
         <p>The distribution pi squashes, or pi itself.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.distributions.masked_categorical" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">masked_categorical</span>
+
+
+<a href="#ajax.networks.distributions.masked_categorical" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">masked_categorical</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="n">legal</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The categorical policy over the legal actions alone: each illegal
+action's logit replaced by ILLEGAL_LOGIT before the softmax, so it has
+probability zero and the legal ones renormalise, for sampling, the
+greedy action, log-probabilities and entropy alike (Huang and Ontanon,
+"A Closer Look at Invalid Action Masking in Policy Gradient
+Algorithms", FLAIRS 2022).</p>
 
 
     </div>

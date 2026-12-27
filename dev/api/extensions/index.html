@@ -6302,6 +6302,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ajax.extensions.masking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        masking
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="masking">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.masking.ActionMask" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ActionMask
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ajax.extensions.representation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -10349,6 +10377,34 @@
     <span class="md-ellipsis">
       
         pid_terms_at
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ajax.extensions.masking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        masking
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="masking">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.masking.ActionMask" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ActionMask
       
     </span>
   </a>
@@ -20709,6 +20765,120 @@ first (an env that puts them there).</p>
     </div>
 
 </div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="ajax.extensions.masking" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.extensions.masking</span>
+
+
+<a href="#ajax.extensions.masking" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Invalid-action masking for discrete policies.</p>
+<p>Board-game and scheduling suites (pgx, Jumanji) give the actions legal at
+each step. ActionMask follows Huang and Ontanon, "A Closer Look at Invalid
+Action Masking in Policy Gradient Algorithms" (FLAIRS 2022): each illegal
+action's logit is replaced by a large negative number before the softmax
+(ajax.networks.distributions.masked_categorical), for sampling, the greedy
+action, log-probabilities and entropy alike.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.extensions.masking.ActionMask" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ActionMask</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#ajax.extensions.masking.ActionMask" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">ActionMask</span><span class="p">(</span><span class="n">legal_actions</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">&#39;action_mask&#39;</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="Extension (ajax.extensions.base.Extension)" href="#ajax.extensions.base.Extension">Extension</a></code></p>
+
+
+
+        <p>Mask the actions legal_actions marks illegal out of a discrete policy.</p>
+<p>legal_actions maps the environment's own observations, (n_envs, ...)
+before any normalisation, to a boolean (n_envs, n_actions) mask, True
+where an action is legal: obs[..., -9:] &gt; 0 for a task that writes its
+mask into the observation's last columns. The mask is read off the
+observation, not the environment's state, because the observation is
+what every collected row stores: the mask joins it as raw columns, so the
+update reads each row's log-probabilities under the mask the row was
+collected with, never one rebuilt from another state. The policy also
+reads those columns as inputs.</p>
+<p>It runs on agents with a stochastic discrete policy over the
+observation (PPO, APO, REINFORCE, UDRL). A value-based agent (DQN, PQN)
+draws its epsilon and warm-up actions uniformly over every action, which
+the mask does not reach yet: refused, as continuous actions are.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
 
 
 

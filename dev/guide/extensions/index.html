@@ -989,6 +989,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#masking-illegal-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Masking illegal actions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#measuring-a-replay-agents-critic" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3203,6 +3214,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#masking-illegal-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Masking illegal actions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#measuring-a-replay-agents-critic" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3275,7 +3297,7 @@
 <p>An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-eight of them,
+or measurements logged at each evaluation. Ajax ships forty-nine of them,
 listed in the <a href="#catalogue">catalogue</a>. This page shows how to pass them, which
 agent takes which, and what each one does.</p>
 <h2 id="using-extensions">Using extensions<a class="headerlink" href="#using-extensions" title="Permanent link">&para;</a></h2>
@@ -3783,6 +3805,25 @@ given an <code>expert_policy</code>.</p>
 </tr>
 </tbody>
 </table>
+<p><strong>Action masking</strong> (<code>ajax.extensions.masking</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Extension</th>
+<th>What it does</th>
+<th>Phases</th>
+<th>Works with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ActionMask</code></td>
+<td>Gives the actions <code>legal_actions</code> marks illegal probability zero in a discrete policy, for sampling, the greedy action, log-probabilities and entropy (<a href="#masking-illegal-actions">details</a>).</td>
+<td><code>observe</code></td>
+<td>discrete actions: PPO, APO, REINFORCE and UDRL</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Exploration</strong> (<code>ajax.extensions.exploration</code>)</p>
 <table>
 <thead>
@@ -4157,26 +4198,67 @@ Kumar et al., 2020, Cal-QL Nakamoto et al., 2023, and ReBRAC Tarasov et al.,
 residual RL is Johannink et al., 2019; JSRL is Uchendu et al., 2023; the
 kernel's bandwidth follows the median heuristic of SVGD (Liu and Wang, 2016);
 effective rank is Kumar et al., 2021, and dormant units Sokar et al., 2023;
-IBRL is Hu et al., <em>Imitation Bootstrapped Reinforcement Learning</em>, 2023 (all
-cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
+IBRL is Hu et al., <em>Imitation Bootstrapped Reinforcement Learning</em>, 2023;
+invalid-action masking is Huang and Ontañón, FLAIRS 2022 (all cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
 gates were developed with Ajax and have no external reference.</p>
+<h2 id="masking-illegal-actions">Masking illegal actions<a class="headerlink" href="#masking-illegal-actions" title="Permanent link">&para;</a></h2>
+<p>In board games and scheduling tasks the legal actions change at every step:
+a stone cannot go on an occupied point, a job cannot start before its
+machine is free. Suites such as pgx and Jumanji give a mask of the legal
+actions with each observation. <code>ActionMask</code> keeps a discrete policy on them,
+as Huang and Ontañón, "A Closer Look at Invalid Action Masking in Policy
+Gradient Algorithms" (FLAIRS 2022), do: before the softmax, each illegal
+action's logit becomes -10⁸. An illegal action then has probability zero,
+the legal ones share the rest in their old proportions, and the entropy
+counts the legal actions alone. Sampling, the greedy action and the loss's
+log-probabilities all read that one masked policy.</p>
+<p>You give it a function from the environment's observations, a batch of
+them, to a boolean mask with one column per action, true where the action is
+legal. Here, on CartPole, pushing left is made illegal while the cart is left
+of the centre:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.masking</span><span class="w"> </span><span class="kn">import</span> <span class="n">ActionMask</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">legal_actions</span><span class="p">(</span><span class="n">obs</span><span class="p">):</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">left_allowed</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="mf">0.0</span>  <span class="c1"># the cart&#39;s position</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">left_allowed</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">left_allowed</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">ActionMask</span><span class="p">(</span><span class="n">legal_actions</span><span class="p">),))</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_048</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+<p>The mask is read from the observation, not from the environment's internal
+state, because the observation is what each collected step stores. The mask
+joins it as extra columns, left as they are by observation normalisation,
+so the update reads every step's probabilities under the mask the step was
+taken with, never under one rebuilt later from another state. The policy also
+sees those columns as inputs. For a suite whose mask lives in its state,
+write it into the observation (pgx's <code>legal_action_mask</code>, Jumanji's
+<code>action_mask</code>) and read it back in <code>legal_actions</code>.</p>
+<p><code>ActionMask</code> runs on agents with a stochastic discrete policy: PPO, APO,
+REINFORCE and UDRL. Continuous actions are refused. DQN and PQN are refused
+too: their epsilon-greedy and warm-up steps draw from every action, which
+the mask does not reach yet.</p>
 <h2 id="measuring-a-replay-agents-critic">Measuring a replay agent's critic<a class="headerlink" href="#measuring-a-replay-agents-critic" title="Permanent link">&para;</a></h2>
 <p><code>CriticDiagnostics</code> and <code>BiasVoreDecomposition</code> need states the agent has
 visited. An on-policy or incremental agent keeps its latest rollout for them,
 as in the example at the top of this page; a replay agent's measurements
 sample its replay:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.instrumentation</span><span class="w"> </span><span class="kn">import</span> <span class="n">BiasVoreDecomposition</span><span class="p">,</span> <span class="n">CriticDiagnostics</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoggingConfig</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">CriticDiagnostics</span><span class="p">(),</span> <span class="n">BiasVoreDecomposition</span><span class="p">()),</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">)</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">logging</span> <span class="o">=</span> <span class="n">LoggingConfig</span><span class="p">(</span><span class="n">log_frequency</span><span class="o">=</span><span class="mi">1_000</span><span class="p">,</span> <span class="n">backends</span><span class="o">=</span><span class="p">())</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_000</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="n">logging</span><span class="p">)</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;Cond/critic_dormant_frac&quot;</span><span class="p">],</span> <span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;EVarEst/bias_sq&quot;</span><span class="p">])</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.instrumentation</span><span class="w"> </span><span class="kn">import</span> <span class="n">BiasVoreDecomposition</span><span class="p">,</span> <span class="n">CriticDiagnostics</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoggingConfig</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">CriticDiagnostics</span><span class="p">(),</span> <span class="n">BiasVoreDecomposition</span><span class="p">()),</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">logging</span> <span class="o">=</span> <span class="n">LoggingConfig</span><span class="p">(</span><span class="n">log_frequency</span><span class="o">=</span><span class="mi">1_000</span><span class="p">,</span> <span class="n">backends</span><span class="o">=</span><span class="p">())</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_000</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="n">logging</span><span class="p">)</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;Cond/critic_dormant_frac&quot;</span><span class="p">],</span> <span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;EVarEst/bias_sq&quot;</span><span class="p">])</span>
 </code></pre></div>
 <p>When the batch they need is not available yet (an evaluation before the
 first rollout, say), these extensions log nothing rather than wrong numbers.</p>

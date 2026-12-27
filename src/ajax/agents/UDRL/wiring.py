@@ -221,8 +221,7 @@ class UDRLWiring(
             extensions=context.extensions if acts else (),
             total_timesteps=context.total_timesteps,
         )["action_pipeline"]
-        expert_frac = agent_state.collector_state.last_expert_frac
-        agent_state, transition = collect_experience(
+        return collect_experience(
             agent_state,
             None,
             recurrent=False,
@@ -234,16 +233,6 @@ class UDRLWiring(
             expert=self.expert,
             observation_tail=ObservationTail(2, self.next_commands),
         )
-        if not acts:
-            # A deliberate workaround, kept until the owner decides: the shared
-            # collector writes a share of 0 where no action extension hands the
-            # expert a step, and UDRL's own collector left its initial NaN.
-            # Only an acting extension reads it.
-            collector = agent_state.collector_state.replace(
-                last_expert_frac=expert_frac
-            )
-            agent_state = agent_state.replace(collector_state=collector)
-        return agent_state, transition
 
     # -- What the loop, the logs and the evaluation read --------------------
     def update_metrics(self: Any, context: TrainContext) -> Callable[[Any], Any]:

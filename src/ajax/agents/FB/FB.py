@@ -293,7 +293,7 @@ class FB(FBWiring):
             ),
         )[:2]
         agent_state = agent_state.replace(critic_state=fb_state)
-        actor_state, policy, _, metrics = update_steps.actor_step(
+        agent_state, policy, _, metrics = update_steps.policy_step(
             agent_state,
             partial(
                 compute_actor_loss,
@@ -312,9 +312,7 @@ class FB(FBWiring):
             fb_state,
         )
         agent_state = update_targets(
-            agent_state.replace(
-                actor_state=actor_state, n_updates=agent_state.n_updates + 1
-            ),
+            agent_state.replace(n_updates=agent_state.n_updates + 1),
             self.tau,
         )
         return agent_state, AuxiliaryLogs(

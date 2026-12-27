@@ -1,7 +1,7 @@
 """The steps an agent's update is written in: a loss's gradients
 (compute_gradients), gradient steps with the extensions' loss terms added
 (critic_step, which hands the extensions the Q critics' value readers,
-critic_value_readers; actor_step; apply_gradients_clipped_together for two
+critic_value_readers; policy_step; apply_gradients_clipped_together for two
 networks clipped together), the extensions' target and post-update phases,
 the gates (run_if, run_actor_if) and keys (derive_extensions_key) around
 them, and the target critics' Polyak update (update_target_networks).
@@ -22,12 +22,12 @@ from ajax.log import unevaluated
 from ajax.networks.convolution import MIN_MULTIPLY_ADDS, one_seed_at_a_time
 from ajax.networks.sharing import mirror_shared_encoder
 from ajax.random_keys import EXTENSIONS_KEY_TAG, derive_key, fold_index
-from ajax.user_warnings import renamed_names
+from ajax.user_warnings import renamed_names, warn_user
 
 #: The keys of the extensions' batches the shared steps below build, which
 #: an agent on them declares (ActorCritic.phase_batch_keys), with any it
 #: adds: adjust_value_targets's, compute_extensions_critic_loss's, and
-#: actor_step's (ACTOR_STEP_KEYS, and with them the rows' entries,
+#: policy_step's (ACTOR_STEP_KEYS, and with them the rows' entries,
 #: REPLAY_ACTOR_KEYS, of which an agent declares those its rows hold).
 TARGET_KEYS = frozenset(
     {
@@ -501,7 +501,7 @@ def bootstrap_cuts(terminated: jax.Array, extensions: ExtensionStack) -> jax.Arr
     return terminated
 
 
-def actor_step(
+def policy_step(
     agent_state: Any,
     policy_loss: Callable[[Any], tuple[jax.Array, Any, Optional[jax.Array]]],
     extensions: ExtensionStack,
@@ -522,8 +522,9 @@ def actor_step(
     none), with the differentiated actor_params, the actor_state, pi_mean
     and agent_loss. An extension reads only the keys the agent declares
     (phase_batch_keys), those its rows hold.
-    Returns the stepped actor state, aux, the gradients' norm
-    (gradient_step) and the phase's metrics.
+    Returns agent_state with the stepped actor, aux, the gradients' norm
+    (gradient_step) and the phase's metrics: the same order as critic_step,
+    so an update chains the two steps on one agent state.
     """
     actor_state = agent_state.actor_state
     rows = {
@@ -560,7 +561,21 @@ def actor_step(
     actor_state, (aux, metrics), grad_norm = gradient_step(
         actor_state, total_actor_loss
     )
-    return actor_state, aux, grad_norm, metrics
+    return agent_state.replace(actor_state=actor_state), aux, grad_norm, metrics
+
+
+def actor_step(*args: Any, **kwargs: Any) -> tuple[Any, Any, jax.Array, dict]:
+    """policy_step, returning the stepped actor state alone instead of the
+    agent state: the form agents written before policy_step call. It goes
+    in a later release (CLAUDE.md, refactoring rule 10: expand, then
+    contract)."""
+    warn_user(
+        "ajax.agents.update_steps.actor_step is now policy_step, which returns"
+        " the agent state; actor_step still works and goes in a later release.",
+        FutureWarning,
+    )
+    agent_state, aux, grad_norm, metrics = policy_step(*args, **kwargs)
+    return agent_state.actor_state, aux, grad_norm, metrics
 
 
 def clip_global_norm(grads: Any, max_norm: Optional[float], eps: float = 0.0) -> Any:

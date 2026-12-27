@@ -267,8 +267,8 @@ class CrossQ(CrossQWiring):
             )
             return loss, (aux, log_probs, batch_stats), policy.mean()
 
-        actor_state, (aux, log_probs, batch_stats), _, metrics = (
-            update_steps.actor_step(
+        agent_state, (aux, log_probs, batch_stats), _, metrics = (
+            update_steps.policy_step(
                 agent_state,
                 policy_loss,
                 context.extensions,
@@ -278,7 +278,7 @@ class CrossQ(CrossQWiring):
                 critic_state,
             )
         )
-        actor_state = actor_state.replace(batch_stats=batch_stats)
+        actor_state = agent_state.actor_state.replace(batch_stats=batch_stats)
         agent_state = agent_state.replace(actor_state=actor_state)
         # The authors' temperature loss: alpha, not log alpha, times the gap.
         agent_state, temperature = update_temperature_when_due(

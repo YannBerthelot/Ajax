@@ -15,6 +15,11 @@ PyPI as `ajax-rl`.
   `normalize_advantage=True`, a rollout with a single trained row made every
   advantage NaN (the unbiased deviation's n - 1 was 0); its counts are now
   floored at 1. Rollouts with two or more trained rows are unchanged.
+- **The replay steps return the agent state alike.** `update_steps.policy_step`,
+  the actor step, returns the agent state with the stepped actor, as
+  `critic_step` does with the stepped critic. `actor_step`, which returned
+  the actor state alone, still works with a FutureWarning and goes in a
+  later release.
 - **The replay agents' train shows its arguments.** `help(SAC.train)`, IDEs
   and the API pages list train's documented parameters for every replay
   agent, instead of `*args, **kwargs`. The checks it ran after training move

@@ -32,7 +32,7 @@ src/ajax/
 │   ├── base.py          ActorCritic: environment and network setup, extensions=, train(); run_config
 │   ├── families.py      declared agents (fields as hyperparameters) and their families' train functions
 │   ├── loop.py          TrainLoop, the shared loop (brax's forced resets included)
-│   ├── update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
+│   ├── update_steps.py  critic_step, policy_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 │   ├── temperature.py   the entropy temperature every soft actor-critic shares (SoftActorCriticState, update_temperature)
 │   ├── soft_actor_critic.py   what else the soft actor-critics share: their networks, the replay ones' families (SoftActorCriticWiring), their capabilities and logs
 │   ├── minibatch.py     the on-policy minibatch schemes (MinibatchScheme), minibatches and epochs
@@ -274,15 +274,18 @@ alone, its other inputs fixed. PPO and APO step their two networks on it with
 norm and returns each network's norm before the clip.
 
 Three helpers serve the replay agents: `gradient_step(train_state, loss_fn)`,
-one optimiser step; `actor_step(...)`, an actor step that folds the
+one optimiser step; `policy_step(...)`, an actor step that folds the
 extensions' `actor_loss` phase; and `critic_step(...)`, a replay critic step
 that folds the extensions' `on_target` and `critic_loss` phases. All three
-return the gradients' global norm, before the optimiser clips it. SAC, TD3,
+return the gradients' global norm, before the optimiser clips it. The two
+steps take and return the agent state, so an update chains them; `actor_step`,
+the older form returning the actor state alone, still works until a later
+release. SAC, TD3,
 TQC, REDQ, ASAC, RVISAC, AVG and IQL use `critic_step`. Its two halves are
 public too: `adjust_value_targets` and `compute_extensions_critic_loss`. An agent
 whose target comes out of its own critic pass calls them inside its loss.
 SAC, TQC, REDQ, ASAC, RVISAC, CrossQ, TD3, AVG, DAgger, IQL, TD-JEPA and FB
-use `actor_step`, SAC's descendants on SAC's soft policy objective.
+use `policy_step`, SAC's descendants on SAC's soft policy objective.
 
 Two more keep control flow out of the updates. `run_if(condition, update,
 state)` runs `update` where `condition` holds and leaves the state as it is
@@ -360,7 +363,7 @@ instead.
 | `apply_eval_metrics` | at every evaluation, merged into the logged metrics (`compose_eval_metrics` in `log.py`) |
 | `apply_reward` | PPO's update, after each rollout and before its targets |
 | `adjust_value_targets`, `compute_extensions_critic_loss` | in the agent's critic step; `critic_step` for SAC, TD3, TQC, REDQ, ASAC, RVISAC, AVG and IQL |
-| `compute_extensions_actor_loss` | in the agent's actor step; `actor_step` for the agents listed above |
+| `compute_extensions_actor_loss` | in the agent's actor step; `policy_step` for the agents listed above |
 | the `action` phase | the shared collector's action stage (`ajax.environments.action_stage`), around the agent's pipeline, in the slot each extension names |
 | `transform_action`, `actuate` | the controller (`env_args.transforms`): the default pipeline before the choice, the shared collector after it (`expert_collect_kwargs`), evaluation, and `executed_actions` where the critics score executed actions |
 | `choose_warmup_action`, `choose_replay_action` | the controller in collection: the warm-up's choice (`env_args.warmups`), the action a replay row stores (`env_args.replay_action_choosers`) |

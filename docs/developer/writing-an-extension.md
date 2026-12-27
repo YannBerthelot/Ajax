@@ -425,7 +425,7 @@ rather than split one key in a count an option can change.
 
 Each fold's key is one no other fold gets and one the agent draws nothing
 else on (`tests/extensions/test_phase_contract.py` checks both on every
-agent). `critic_step` and `actor_step` derive their folds' keys from the
+agent). `critic_step` and `policy_step` derive their folds' keys from the
 step's key with `derive_extensions_key(key)` (`ajax.agents.update_steps`),
 so an agent hands them the key its step draws on and never splits one for
 the extensions. When you add a fold to an agent outside them, fold on

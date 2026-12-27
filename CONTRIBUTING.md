@@ -50,7 +50,7 @@ src/ajax/
 ├── agents/base.py       ActorCritic: environment and network setup, extensions=, train()
 ├── agents/families.py   declared agents: fields as hyperparameters, the replay, incremental, on-policy, own-iteration and own-replay families
 ├── agents/loop.py       TrainLoop, the shared loop (brax's forced resets included)
-├── agents/update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
+├── agents/update_steps.py  critic_step, policy_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 ├── agents/minibatch.py  the on-policy minibatch schemes, minibatches and epochs
 ├── agents/policy_gradient.py  what PPO, APO and REINFORCE share: logs, policy metrics, initial state, extensions' loss terms, advantage normalisation
 ├── agents/critics.py    the Q-critics' regression (continuous and discrete actions)
@@ -188,7 +188,7 @@ is built instead of being silently ignored;
 test-only extensions of known effect. An agent also declares in
 `phase_batch_keys` the keys its folds put in the extensions' batches beyond
 the common ones (`COMMON_BATCH_KEYS`, in `ajax/extensions/base.py`): an
-agent on `critic_step` and `actor_step` declares their sets
+agent on `critic_step` and `policy_step` declares their sets
 (`REPLAY_BATCH_KEYS`, or `TARGET_KEYS`, `CRITIC_LOSS_KEYS` and
 `ACTOR_STEP_KEYS` with its own rows'), plus any it adds. An extension
 reading an undeclared key is refused when the agent is built. A declared
@@ -208,7 +208,7 @@ goes to a shared module: `agents/update_steps.py`, `agents/minibatch.py`,
 imports no agent.
 `tests/agents/test_agent_imports.py` holds the lineages and each parent's
 equations, and fails on any other cross-agent import. Use `critic_step` (a
-replay critic step), `actor_step` (an actor step), `gradient_step` (an
+replay critic step), `policy_step` (an actor step), `gradient_step` (an
 optimiser step), `compute_gradients` (a loss's gradients) and
 `apply_gradients_clipped_together` (two networks stepped on one clip) from
 `agents/update_steps.py` rather than writing your own.
@@ -291,13 +291,12 @@ class FOO(FOOWiring):
             rewards=batch.reward, dones=batch.terminated,
             gamma=self.gamma, reward_scale=self.reward_scale,
         )
-        actor_state, actor_aux, _, actor_metrics = update_steps.actor_step(
+        agent_state, actor_aux, _, actor_metrics = update_steps.policy_step(
             agent_state, partial(compute_foo_policy_loss, agent_state),
             context.extensions, actor_key, context.total_timesteps,
             batch, agent_state.critic_state,
         )
         agent_state = agent_state.replace(
-            actor_state=actor_state,
             critic_state=agent_state.critic_state.soft_update(tau=self.tau),
             n_updates=agent_state.n_updates + 1,
         )
@@ -319,7 +318,7 @@ A declared agent has no `<AGENT>Config`: its fields are its configuration.
 `init` splits the run's key on the agent's own layout, which its pins hold.
 `update_steps.critic_step` applies `on_target` and `critic_loss`; its
 keywords are what the target used (`dones`: where it cut the bootstrap).
-`update_steps.actor_step` applies `actor_loss`; its keywords are the rows the
+`update_steps.policy_step` applies `actor_loss`; its keywords are the rows the
 extensions read. Both derive
 the extensions' keys from the step's
 ([Randomness](docs/developer/writing-an-extension.md#randomness)), so the

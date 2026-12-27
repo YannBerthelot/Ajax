@@ -242,6 +242,7 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "ConservativeQ": (lambda: offline.ConservativeQ(n_actions=2), "SAC"),
     "CalQL": (lambda: offline.CalQL(n_actions=2), "SAC"),
     "TargetBC": (offline.TargetBC, "TD3"),
+    "TD3BC": (offline.TD3BC, "TD3"),
     "AdversarialReward": (
         lambda: adversarial.AdversarialReward(pendulum_rows()),
         "PPO",
@@ -334,8 +335,8 @@ EXCLUSIVE = [
     # output is a target's change, not an action.
     ({"OuterLoopReference"}, ACTING.union({"ExpertGains", "ExpertWarmup"})),
     ({"OuterLoopReference"}, USES_EXPERT_ACTIONS),
-    # ImitationLoss reads a mean action.
-    ({"CartPole-v1"}, {"ImitationLoss"}),
+    # ImitationLoss and TD3BC read a mean action.
+    ({"CartPole-v1"}, {"ImitationLoss", "TD3BC"}),
     # The rows are Pendulum's own observations: the replay's of another env,
     # one widened by the training fraction, or one keeping the expert's next
     # action (an expert_policy) cannot take them; GAIL's discriminator reads

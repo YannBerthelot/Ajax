@@ -3669,7 +3669,7 @@ given an <code>expert_policy</code>.</p>
 <td><code>ImitationLoss</code></td>
 <td>Adds TD3+BC's cloning term towards the expert's actions, weighted by <code>coef</code>. <code>q_filter=True</code> keeps the rows where the critic rates the expert higher; <code>target="replay"</code> clones the logged actions instead (<a href="../expert-guidance/#imitation-alongside-the-reward">details</a>).</td>
 <td><code>actor_loss</code>, <code>eval_metrics</code></td>
-<td>continuous actions: the off-policy actor-critics, APO, DAgger, PPO, APG, UDRL, TD-JEPA and FB (on PPO, APG and UDRL a stateless expert); <code>q_filter</code> needs a Q critic, <code>target="replay"</code> a replay</td>
+<td>continuous actions: the off-policy actor-critics, APO, DAgger, PPO, APG, UDRL, TD-JEPA and FB (on APG and UDRL a stateless expert); <code>q_filter</code> needs a Q critic, <code>target="replay"</code> a replay</td>
 </tr>
 <tr>
 <td><code>ResidualPolicy</code></td>

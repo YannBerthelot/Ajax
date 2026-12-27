@@ -3789,6 +3789,18 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Results as rows.</strong> <code>Evaluations.to_records()</code> gives one row per run
+  and evaluation (seed, the swept values, timestep and every logged
+  metric), and <code>to_frame()</code> the same as a pandas DataFrame (pandas is
+  imported only when called). <code>save(path)</code> and <code>Evaluations.load(path)</code>
+  keep evaluations in an .npz file, with no pickle.</li>
+<li><strong>Evaluation on another environment.</strong> <code>agent.evaluate(state, episodes,
+  seed, env=..., env_params=...)</code> evaluates a trained agent on a held-out
+  environment or with other env params, and refuses one whose observation
+  shape or kind of action differs from the training environment's.</li>
+<li><strong>PPO stores the expert's actions</strong>, as APO does: ImitationLoss and the
+  other cloning extensions now work on PPO with an expert that carries
+  memory between steps. PPO without an expert is unchanged.</li>
 <li><strong>The networks' trunk options are declared once.</strong> <code>Actor</code>, <code>Critic</code> and
   <code>MultiCritic</code> inherit their 14 shared options from a <code>Trunk</code> base in
   <code>ajax.networks.networks</code>, and those options are now keyword-only (every

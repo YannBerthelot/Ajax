@@ -3673,7 +3673,7 @@ more. With demonstrations and no reward, see
 <tr>
 <td><code>expert_policy</code></td>
 <td><code>None</code></td>
-<td>an expert the collector tracks: its actions feed the observation features and a residual policy (<code>ResidualPolicy</code>), and the evaluation reports its return next to the agent's</td>
+<td>an expert the collector tracks: its actions feed the observation features and a residual policy (<code>ResidualPolicy</code>), each rollout row stores the action it took there, which <code>ImitationLoss</code> given the same expert clones (a stateful expert included), and the evaluation reports its return next to the agent's</td>
 </tr>
 <tr>
 <td><code>extensions</code></td>

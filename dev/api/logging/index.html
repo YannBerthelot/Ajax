@@ -3240,6 +3240,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.evaluate.held_out_env_args" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        held_out_env_args
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.evaluate.policy_episode" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4205,6 +4216,17 @@
     <span class="md-ellipsis">
       
         evaluate_policy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.evaluate.held_out_env_args" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        held_out_env_args
       
     </span>
   </a>
@@ -5897,6 +5919,34 @@ observations or rewards (the rebuild is the raw env, see
 ajax.environments.row_collector.check_unnormalized_env), and
 env_params describes one system (per-env, batched params cannot be
 rebuilt with num_episodes envs; evaluate a nominal system instead).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.evaluate.held_out_env_args" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">held_out_env_args</span>
+
+
+<a href="#ajax.evaluate.held_out_env_args" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">held_out_env_args</span><span class="p">(</span><span class="n">env_args</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">env_params</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The training environment env_args with env in its place (an id, as
+an agent's constructor takes, or an env object) and env_params as its
+params; env not given keeps the training environment under the given
+params. The policy must read the same observations and take the same
+actions there: an environment differing in either is refused.</p>
+<p>An id is built at its own defaults (episode length included) with the
+training action repeat; the policy's actions in [-1, 1] map onto this
+environment's action bounds, as in training they map onto the training
+environment's.</p>
 
 
     </div>

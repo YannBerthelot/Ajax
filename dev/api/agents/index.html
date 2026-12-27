@@ -11585,7 +11585,13 @@ agent's evaluation acts (ajax.policy.Policy).</p>
 
 
 <a href="#ajax.agents.families.DeclaredAgent.evaluate" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">evaluate</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">episodes</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">evaluate</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">agent_state</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">episodes</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">env</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">env_params</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -11599,6 +11605,15 @@ step in Python, a member after another. Its mean over a row is that
 member's score::</p>
 <div class="highlight"><pre><span></span><code>state, _ = agent.train(seed=[0, 1], n_timesteps=50_000)
 agent.evaluate(state).mean(axis=1)
+</code></pre></div>
+<p>The arguments env and env_params evaluate the policy elsewhere, for a
+generalisation or robustness study: env an environment by id (as
+the constructor takes it) or an env object, env_params its params,
+or the training environment's changed params when env is not given.
+The environment must give observations of the same shape and take
+the same actions as the training one; one that does not is refused::</p>
+<div class="highlight"><pre><span></span><code>longer = agent.env_args.env_params.replace(length=1.0)
+agent.evaluate(state, env_params=longer)
 </code></pre></div>
 
 

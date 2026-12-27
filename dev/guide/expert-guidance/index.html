@@ -3545,7 +3545,7 @@ the agents that run it.</p>
 where no expert state exists. A stateful expert is allowed there only when
 it is the agent's own <code>expert_policy</code> (the same object), on an agent that
 stores that expert's actions: <!-- agents: expert-actions -->SAC, TD3, REDQ,
-CrossQ, TQC, ASAC, RVI-SAC, IQL, AVG, DQN, DAgger and APO<!-- /agents -->.
+CrossQ, TQC, ASAC, RVI-SAC, IQL, AVG, DQN, DAgger, APO and PPO<!-- /agents -->.
 The extension then reads the actions the agent
 stored at collection, computed from the expert's tracked state. Any other
 stateful expert is refused when the agent is built.</p>
@@ -3684,7 +3684,7 @@ actor-critics" are</p>
 </tr>
 <tr>
 <td>Keep the actor near the expert early on</td>
-<td><code>ImitationLoss</code> (the off-policy actor-critics, APO, DAgger; with a stateless expert on PPO, APG, UDRL), <code>OnlineBC</code> (SAC)</td>
+<td><code>ImitationLoss</code> (the off-policy actor-critics, APO, DAgger, PPO; with a stateless expert on APG, UDRL), <code>OnlineBC</code> (SAC)</td>
 <td>TD3+BC's actor term (Fujimoto and Gu, 2021), kickstarting (Schmitt et al., 2018) with <code>anneal_frac</code>; <code>OnlineBC</code> developed with Ajax</td>
 </tr>
 <tr>

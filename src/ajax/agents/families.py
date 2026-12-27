@@ -112,7 +112,7 @@ from ajax.environments.utils import (
     shortest_time_limit,
     steps_in_python,
 )
-from ajax.evaluate import ValueEstimate, policy_returns
+from ajax.evaluate import ValueEstimate, held_out_env_args, policy_returns
 from ajax.extensions.base import Extension, ExtensionStack, holds_expert
 from ajax.interrupt import SAVE_SECONDS
 from ajax.logging.progress import Evaluations
@@ -1121,7 +1121,12 @@ class DeclaredAgent(ActorCritic):
     @named_arguments
     @acts_with_its_own_state
     def evaluate(
-        self, agent_state: Any, episodes: int = 10, seed: int = 0
+        self,
+        agent_state: Any,
+        episodes: int = 10,
+        seed: int = 0,
+        env: Any = None,
+        env_params: Any = None,
     ) -> jax.Array:
         """The returns of fresh episodes (their number is episodes) of each
         member's trained policy: a row per member of agent_state (train's state, or its
@@ -1133,16 +1138,33 @@ class DeclaredAgent(ActorCritic):
 
             state, _ = agent.train(seed=[0, 1], n_timesteps=50_000)
             agent.evaluate(state).mean(axis=1)
+
+        The arguments env and env_params evaluate the policy elsewhere, for a
+        generalisation or robustness study: env an environment by id (as
+        the constructor takes it) or an env object, env_params its params,
+        or the training environment's changed params when env is not given.
+        The environment must give observations of the same shape and take
+        the same actions as the training one; one that does not is refused::
+
+            longer = agent.env_args.env_params.replace(length=1.0)
+            agent.evaluate(state, env_params=longer)
         """
         agent_state = _train_state(agent_state)
-        build = self.policy_parts()
+        env_args = held_out_env_args(self.env_args, env, env_params)
+        acting = self
+        if env_args is not self.env_args:
+            # The policy maps its actions onto the bounds of the environment
+            # it acts in, and its controller reads that environment.
+            acting = copy.copy(self)
+            object.__setattr__(acting, "env_args", env_args)
+        build = acting.policy_parts()
         members = int(jax.tree.leaves(agent_state)[0].shape[0])
         keys = split_by_index(jax.random.PRNGKey(seed), members)
 
         def one_member(state: Any, key: jax.Array) -> jax.Array:
-            return policy_returns(self.env_args, build(state), episodes, key)[0]
+            return policy_returns(env_args, build(state), episodes, key)[0]
 
-        if not steps_in_python(self.env_args.env):
+        if not steps_in_python(env_args.env):
             return jax.jit(jax.vmap(one_member))(agent_state, keys)
         # A Gymnasium environment steps in Python on one pool of copies:
         # the members run one after another, as they train.

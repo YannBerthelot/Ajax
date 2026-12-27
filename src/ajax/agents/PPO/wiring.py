@@ -95,6 +95,7 @@ class PPOWiring(
         {
             "actor",
             "discounted",
+            "legal_action_mask",
             "obs_networks",
             "policy_density",
             "v_critic",

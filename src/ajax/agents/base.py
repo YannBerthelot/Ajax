@@ -669,6 +669,10 @@ class ActorCritic:
     # The settings this agent's sweep refuses, numbers included, each with
     # the reason the refusal gives.
     unsweepable: ClassVar[Mapping[str, str]] = {}
+    # The unsweepable settings this agent's training never reads, whatever
+    # its configuration (layers that start as torch's already): a sweep of
+    # one is refused with its reason, never grouped (inert_settings).
+    inert: ClassVar[frozenset[str]] = frozenset()
     # On/off settings a member switches off only on an agent built with them
     # on, whose program keeps what both levels read (a normaliser's
     # statistics). Their program differs with the built value by design, so
@@ -1129,6 +1133,9 @@ class ActorCritic:
             declared.clear()
         cls.unsweepable = refused
         cls.sweepable = frozenset(declared.difference(refused))
+        if not cls.inert.issubset(refused):
+            # An inert setting's sweep is refused with its unsweepable reason.
+            raise TypeError(f"{cls.__name__}: give each inert setting a reason.")
 
     def sweepable_fields(self) -> frozenset[str]:
         """The fields this agent's sweep may vary: the sweepable attribute, less
@@ -1141,7 +1148,7 @@ class ActorCritic:
         target entropy under a fixed temperature): a sweep of one is refused
         with its unsweepable reason, where another setting outside the
         sweepable ones trains a program per value, each the same here."""
-        return frozenset()
+        return self.inert
 
     def member(self, values: Mapping[str, Any]) -> "ActorCritic":
         """This agent as one member of a sweep: the fields named in values

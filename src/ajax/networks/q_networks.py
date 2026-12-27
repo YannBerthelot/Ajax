@@ -10,7 +10,7 @@ collection time via a custom action_pipeline.
 """
 
 from collections.abc import Sequence
-from typing import Optional, Tuple, Union
+from typing import Any, Optional, Tuple, Union
 
 import flax.linen as nn
 import jax
@@ -20,10 +20,12 @@ from flax.linen.initializers import orthogonal
 from ajax.controller import feature_width
 from ajax.environments.obs_norm import apply_obs_norm
 from ajax.environments.utils import get_state_action_shapes
+from ajax.networks.distributions import ILLEGAL_LOGIT
 from ajax.networks.networks import (
     CNNEncoder,
     CNNSpec,
     Encoder,
+    action_mask_columns,
     head_layers,
     init_network_state,
 )
@@ -52,15 +54,21 @@ class GreedyQPolicy:
     The implied policy is greedy: mode == sample == argmax_a Q(s, a).
     Exploration is *not* baked in here -- it is applied at collection
     time by the epsilon-greedy action_pipeline.
+
+    legal, a boolean mask over the actions (ActionMask), or None where every
+    action is legal: the random draws of exploration and warm-up read it
+    (ajax.environments.acting.uniform_actions), and the network has already set the illegal actions'
+    values to ILLEGAL_LOGIT (masked_q_policy).
     """
 
-    def __init__(self, q_values: jax.Array):
+    def __init__(self, q_values: jax.Array, legal: Optional[jax.Array] = None):
         self.q_values = q_values
+        self.legal = legal
 
     # A pytree, as distrax's distributions are, so a traced function can
     # return it (ajax.networks.convolution.one_seed_at_a_time).
-    def tree_flatten(self) -> tuple[tuple[jax.Array], None]:
-        return (self.q_values,), None
+    def tree_flatten(self) -> tuple[tuple[Any, ...], None]:
+        return (self.q_values, self.legal), None
 
     @classmethod
     def tree_unflatten(cls, aux: None, children: tuple) -> "GreedyQPolicy":
@@ -96,6 +104,20 @@ class GreedyQPolicy:
     def log_prob(self, value: jax.Array) -> jax.Array:
         log_p = jax.nn.log_softmax(self.q_values, axis=-1)
         return jnp.take_along_axis(log_p, value[..., None], axis=-1)[..., 0]
+
+
+def masked_q_policy(
+    q_values: jax.Array, obs: jax.Array, mask_columns: Optional[Tuple[int, int]]
+) -> GreedyQPolicy:
+    """The greedy policy over the legal actions alone: each illegal action's
+    value, by the mask in obs's mask_columns (ActionMask), set to
+    ILLEGAL_LOGIT, so neither the greedy action nor the bootstrap's max over
+    the next actions reaches it; the plain policy when mask_columns is None."""
+    if mask_columns is None:
+        return GreedyQPolicy(q_values)
+    start, stop = mask_columns
+    legal = obs[..., start:stop] > 0.5
+    return GreedyQPolicy(jnp.where(legal, q_values, ILLEGAL_LOGIT), legal)
 
 
 def _build_q_encoder(module: nn.Module) -> nn.Module:
@@ -139,6 +161,8 @@ class QNetwork(nn.Module):
     head_kernel_init: Optional[Union[str, InitializationFunction]] = None
     # The MLP encoder's compute dtype (NetworkConfig.compute_dtype).
     compute_dtype: Optional[str] = None
+    # The input's legal-action mask columns (ActionMask), as the Actor's.
+    action_mask_columns: Optional[Tuple[int, int]] = None
 
     def setup(self):
         self.encoder = _build_q_encoder(self)
@@ -155,7 +179,8 @@ class QNetwork(nn.Module):
         # probes. flax's sow is a no-op unless the caller marks "intermediates"
         # mutable, so it costs nothing during training.
         self.sow("intermediates", "encoder_features", features)
-        return GreedyQPolicy(self.head(self.head_layers(features)))
+        q_values = self.head(self.head_layers(features))
+        return masked_q_policy(q_values, obs, self.action_mask_columns)
 
 
 class DuelingQNetwork(QNetwork):
@@ -189,7 +214,7 @@ class DuelingQNetwork(QNetwork):
         value = self.value_head(features)
         advantage = self.advantage_head(features)
         q_values = value + advantage - jnp.mean(advantage, axis=-1, keepdims=True)
-        return GreedyQPolicy(q_values)
+        return masked_q_policy(q_values, obs, self.action_mask_columns)
 
 
 def predict_q(
@@ -244,6 +269,7 @@ def get_initialized_q_network(
         head_architecture=network_config.head_architecture,
         head_kernel_init=network_config.head_kernel_init,
         compute_dtype=network_config.compute_dtype,
+        action_mask_columns=action_mask_columns(env_config),
     )
     tx = tx_from_config(optimizer_config)
     shape, _ = get_state_action_shapes(env_config.env)

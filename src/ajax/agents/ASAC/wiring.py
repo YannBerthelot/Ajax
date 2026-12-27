@@ -43,6 +43,7 @@ class ASACWiring(SoftActorCriticWiring):
             "torch_linear_init": "its layers start as torch's nn.Linear already.",
         }
     )
+    inert: ClassVar[frozenset[str]] = frozenset({"torch_linear_init"})
     capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
         {"replay", "target_critic", "warmup"}
     )
@@ -56,9 +57,10 @@ class ASACWiring(SoftActorCriticWiring):
 
     def inert_settings(self: Any) -> frozenset[str]:
         # A fixed temperature never steps towards the target entropy.
+        inert = super().inert_settings()
         if self.fixed_alpha:
-            return frozenset({"target_entropy_per_dim"})
-        return frozenset()
+            return inert.union({"target_entropy_per_dim"})
+        return inert
 
     # -- How the options reach the networks and optimisers -------------------
     def reference_initialisation(self: Any) -> dict[str, Any]:

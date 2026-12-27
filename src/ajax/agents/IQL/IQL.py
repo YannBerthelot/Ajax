@@ -30,7 +30,7 @@ import jax
 import jax.numpy as jnp
 
 from ajax.agents import update_steps
-from ajax.agents.critics import compute_mean_critic_loss
+from ajax.agents.critics import compute_summed_critic_loss
 from ajax.agents.families import TrainContext
 from ajax.agents.IQL.presets import PRESETS as PRESETS  # read by IQL.preset
 from ajax.agents.IQL.wiring import ORTHOGONAL_SQRT2 as ORTHOGONAL_SQRT2  # public
@@ -246,7 +246,7 @@ class IQL(IQLWiring):
             agent_state,
             batch,
             target,
-            partial(compute_summed_critic_loss, critic, batch),
+            partial(compute_critic_loss, critic, batch),
             context.extensions,
             key,
             context.total_timesteps,
@@ -321,12 +321,12 @@ def compute_bellman_target(
     return target, jax.lax.stop_gradient(next_state_values)
 
 
-def compute_summed_critic_loss(
+def compute_critic_loss(
     critic: LoadedTrainState, batch: Transition, params: Any, target: jax.Array
 ) -> tuple[jax.Array, jax.Array]:
     """The critics' squared errors to the target, summed over the critics as
-    the reference sums them: compute_mean_critic_loss averages them, and averaging
-    would halve the gradient that Adam's eps and the clip weigh."""
-    loss, _ = compute_mean_critic_loss(params, critic, batch.obs, batch.action, target)
-    loss = loss * NUM_CRITICS
+    the reference sums them (compute_summed_critic_loss)."""
+    loss, _ = compute_summed_critic_loss(
+        params, critic, batch.obs, batch.action, target, NUM_CRITICS
+    )
     return loss, loss

@@ -750,13 +750,15 @@
    "v_critic"
   ],
   "extension_context": [
-   "env_args"
+   "env_args",
+   "expert_policy"
   ],
   "make_train": "ajax.agents.families:OnPolicyAgent.make_train",
   "name": "PPO",
   "per_seed_update_counts": false,
   "phase_batch_keys": {
    "actor_loss": [
+    "a_expert",
     "actor_state",
     "observations",
     "pi_mean",
@@ -783,7 +785,7 @@
    "seed_index"
   ],
   "replays_transitions": false,
-  "stores_expert_actions": false,
+  "stores_expert_actions": true,
   "supported_buffer_fields": [],
   "supported_extension_phases": [
    "action",

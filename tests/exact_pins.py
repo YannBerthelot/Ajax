@@ -819,6 +819,8 @@ CASES: dict[str, tuple[Any, dict[str, Any], int]] = {
         {**ON, **NORM, "extensions": (ImitationLoss(push, coef=1.0),)},
         128,
     ),
+    # ImitationLoss cloning the agent's own expert, as APO-bc.
+    "PPO-bc-expert": (PPO, {**ON, **NORM, **BC}, 128),
     "PPO-gail": (PPO, {**ON, "extensions": (AdversarialReward(GAIL_DATA),)}, 128),
     "PPO-reward": (PPO, {**ON, "extensions": (RewardKeyed(),)}, 128),
     "PPO-residual": (PPO, {**ON, **RESIDUAL}, 128),

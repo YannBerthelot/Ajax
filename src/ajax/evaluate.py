@@ -17,6 +17,7 @@ from ajax.environments.create import (
     _build_of,
     _rebuild_for_evaluation,
     add_ajax_wrappers,
+    prepare_env,
     strip_ajax_wrappers,
 )
 from ajax.environments.interaction import (
@@ -36,7 +37,9 @@ from ajax.environments.utils import (
     env_action_repeat,
     env_keys,
     flatten_action_column,
+    get_action_dim,
     get_env_type,
+    get_state_action_shapes,
     steps_in_python,
 )
 from ajax.networks.memory import tree_where_reset
@@ -1117,6 +1120,59 @@ def evaluate_policy(
     )
     final, _ = jax.lax.scan(body, init, None, length=horizon)
     return final[5].mean(), final[6].mean()
+
+
+def held_out_env_args(
+    env_args: EnvironmentConfig, env: Any = None, env_params: Any = None
+) -> EnvironmentConfig:
+    """The training environment env_args with env in its place (an id, as
+    an agent's constructor takes, or an env object) and env_params as its
+    params; env not given keeps the training environment under the given
+    params. The policy must read the same observations and take the same
+    actions there: an environment differing in either is refused.
+
+    An id is built at its own defaults (episode length included) with the
+    training action repeat; the policy's actions in [-1, 1] map onto this
+    environment's action bounds, as in training they map onto the training
+    environment's."""
+    if env is None and env_params is None:
+        return env_args
+    if env is None:
+        if get_env_type(env_args.env) == "brax":
+            raise ValueError(
+                "A Brax or Playground task takes no env_params: its builder"
+                " configures it. Pass env= a task built with other settings."
+            )
+        held_out = env_args.replace(env_params=env_params)
+    else:
+        built, params, _, continuous = prepare_env(
+            env, env_params=env_params, action_repeat=env_args.action_repeat
+        )
+        held_out = env_args.replace(env=built, env_params=params, continuous=continuous)
+    trained, other = _spaces(env_args), _spaces(held_out)
+    for name, train_space, other_space in zip(
+        ("observations", "actions"), trained, other, strict=False
+    ):
+        if train_space != other_space:
+            raise ValueError(
+                f"The policy cannot run on this environment: its {name} are"
+                f" {other_space}, the training environment's {train_space}."
+                " Evaluate on an environment with the same observations and"
+                " actions."
+            )
+    return held_out
+
+
+def _spaces(env_args: EnvironmentConfig) -> tuple[str, str]:
+    """How env_args' environment observes, and how it is acted on, in words
+    for an error: what a policy needs to be the same to run there."""
+    obs_shape, _ = get_state_action_shapes(env_args.env)
+    width = get_action_dim(env_args.env, env_params=env_args.env_params)
+    if env_args.continuous:
+        actions = f"{width} continuous"
+    else:
+        actions = f"one of {width} discrete"
+    return f"of shape {tuple(obs_shape)}", actions
 
 
 def _raw_evaluation_env(env_args: EnvironmentConfig, num_episodes: int) -> tuple:

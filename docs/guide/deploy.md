@@ -23,6 +23,36 @@ on fresh episodes: a row of returns per seed, so `.mean(axis=1)` is each
 seed's score. [Training an agent](training.md) and [Logging](logging.md)
 have the details.
 
+### On another environment
+
+A generalisation or robustness study scores the trained policy somewhere
+it did not train. `env_params` changes the training environment's
+parameters, and `env` takes another environment, by name as the agent's
+constructor takes it or as an object:
+
+```python
+# Pendulum under 15 m/s² of gravity, in place of the 10 it trained under.
+heavier = agent.env_args.env_params.replace(g=15.0)
+print(agent.evaluate(state, episodes=10, env_params=heavier).mean(axis=1))
+
+# An environment observing 2 numbers, where the policy reads 3: refused.
+try:
+    agent.evaluate(state, env="MountainCarContinuous-v0")
+except ValueError as refusal:
+    print(refusal)
+```
+
+The result has the same form as before: a row per seed, or per member of a
+[sweep](training.md#hyperparameter-sweeps). Given the training environment
+again, `evaluate` returns the numbers it returns without it. The policy
+needs observations of the same shape and the same kind and number of
+actions; an environment that differs is refused before anything runs. An
+environment given by name is built at its own defaults, its episode length
+included, with the training action repeat. The policy's actions map onto
+that environment's action bounds, as they map onto the training
+environment's during training. Brax and Playground tasks take no
+`env_params`: pass `env` a task built with other settings.
+
 ## Watch the policy
 
 `agent.render(state, path)` runs one fresh episode of a trained policy and

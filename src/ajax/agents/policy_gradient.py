@@ -130,7 +130,7 @@ def extensions_actor_term(
 ) -> tuple[jax.Array | float, dict]:
     """The extensions' additive actor-loss term for the actor at
     actor_params, and their metrics; pi_mean is None for a discrete policy.
-    An agent storing the expert's action at each row (APO) passes it as
+    An agent storing the expert's action at each row (APO, PPO) passes it as
     a_expert, None without an expert; the others' batches have no such key."""
     actor_batch = {
         "observations": observations,

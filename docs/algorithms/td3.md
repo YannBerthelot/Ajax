@@ -77,15 +77,16 @@ section lists every argument.
 | `extensions` | `()` | research features ([Extensions](../guide/extensions.md)) |
 
 Cloning an expert into the actor before training is the `CloningPretrain`
-extension; a cloning term during training, of the TD3+BC form, is
-`ImitationLoss` ([Expert guidance](../guide/expert-guidance.md)).
+extension; a cloning term during training is `ImitationLoss`
+([Expert guidance](../guide/expert-guidance.md)), and TD3+BC's actor loss
+is `TD3BC` ([TD3+BC](#td3bc-offline)).
 
 ## Presets
 
 `TD3.preset("D4RL", env_id)` is TD3+BC as its authors run it on the D4RL
 datasets (`sfujim/TD3_BC` at `8791ad7`, `main.py:56-57`;
-[Presets](../guide/training.md#presets)): `ImitationLoss` cloning the
-dataset's actions at `alpha=2.5`, and `normalize_observations=True`. Train
+[Presets](../guide/training.md#presets)): `TD3BC` at `alpha=2.5`, cloning
+the dataset's actions, and `normalize_observations=True`. Train
 it with `train_offline` ([TD3+BC](#td3bc-offline)).
 
 ## Defaults and their sources
@@ -105,7 +106,7 @@ Where each default comes from. Unless noted, paths are in `sfujim/TD3`.
 | With memory: Ni et al.'s recurrent TD3, its actor maximising `min(Q_1, Q_2)` | `twni2016/pomdp-baselines` at `e7c19c3`, `policies/rl/td3.py:155-157` |
 | With memory: the actor and both targets step at every update (`policy_delay` 1) | same, `policy_rnn.py:180-206` |
 | With memory: critics read the `[-1, 1]` actions | same, `policies/rl/td3.py:45-47, :60` |
-| The D4RL preset: `ImitationLoss` at `alpha=2.5`, observations normalised by the dataset's statistics | `sfujim/TD3_BC` at `8791ad7`, `TD3_BC.py:76`, `main.py:56-57, :106-107` |
+| The D4RL preset: `TD3BC` at `alpha=2.5`, observations normalised by the dataset's statistics | `sfujim/TD3_BC` at `8791ad7`, `TD3_BC.py:76`, `main.py:56-57, :106-107` |
 
 ## Differences from the reference
 
@@ -151,18 +152,18 @@ TD3+BC (Fujimoto and Gu, *A Minimalist Approach to Offline Reinforcement
 Learning*, NeurIPS 2021, [arXiv:2106.06860](https://arxiv.org/abs/2106.06860))
 is TD3 trained on a fixed dataset with a behaviour-cloning term in the
 actor's loss. Its reference code is `sfujim/TD3_BC` at `8791ad7`. In Ajax
-it is TD3 with `ImitationLoss`, the dataset's own actions as the target,
-trained with the [offline mode](../guide/training.md#training-offline):
+it is TD3 with `TD3BC`, which clones the dataset's own actions, trained
+with the [offline mode](../guide/training.md#training-offline):
 
 ```python
 from ajax import TD3
-from ajax.extensions.expert import ImitationLoss
+from ajax.extensions.offline import TD3BC
 
 agent = TD3(
     "Pendulum-v1",
     normalize_observations=True,  # the dataset's statistics, as the paper's
     learning_starts=0,
-    extensions=(ImitationLoss(None, target="replay", alpha=2.5),),
+    extensions=(TD3BC(alpha=2.5),),
 )
 # state, evaluations = agent.train_offline(dataset, n_updates=1_000_000)
 ```
@@ -171,8 +172,9 @@ agent = TD3(
 
 The paper's actor loss is `-λ mean Q(s, π(s)) + mean((π(s) - a)²)`, with
 `λ = α / mean|Q(s, π(s))|` and α = 2.5 (`TD3_BC.py:141-143`), the actions
-compared in the environment's units. With `alpha`, `ImitationLoss` makes
-TD3's actor loss exactly that. The other settings are TD3's defaults, which
+compared in the environment's units. `TD3BC` makes TD3's actor loss
+exactly that. Its earlier form, `ImitationLoss(None, target="replay",
+alpha=2.5)`, computes the same loss and still works. The other settings are TD3's defaults, which
 match the reference's. The offline mode evaluates every `log_frequency`
 updates, as the reference does every 5,000. A conformance check
 (`tests/conformance/test_td3bc_sfujim.py`) makes one update of each from
@@ -194,8 +196,7 @@ penalty, trained with the offline mode:
 
 ```python
 from ajax import TD3
-from ajax.extensions.expert import ImitationLoss
-from ajax.extensions.offline import TargetBC
+from ajax.extensions.offline import TD3BC, TargetBC
 
 hidden = ("256", "relu")
 agent = TD3(
@@ -207,7 +208,7 @@ agent = TD3(
     batch_size=1024,
     learning_starts=0,
     extensions=(
-        ImitationLoss(None, target="replay", alpha=1.0),  # actor_bc_coef 1
+        TD3BC(alpha=1.0),  # actor_bc_coef 1
         TargetBC(beta=1.0),  # critic_bc_coef 1
     ),
 )

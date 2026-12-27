@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import difflib
 import inspect
 import os
@@ -548,6 +549,32 @@ def release_replaced(given: Any, resumed: Any) -> None:
 #: agent without a discount of its own (the average-reward agents): SB3
 #: VecNormalize's default gamma.
 REWARD_NORMALIZATION_GAMMA = 0.99
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class TrainCall:
+    """The options of one train call that every family's train function
+    takes: train builds one and the family's make_train hands it, whole, to
+    make_call_context. A new option is a field here, and reaches every
+    family without a change to their signatures. A config left None is the
+    agent's own, as are the extensions."""
+
+    #: The run's horizon, which every schedule runs over.
+    total_timesteps: int
+    #: The episodes each evaluation averages.
+    num_episode_test: int = 1
+    env_args: Optional[EnvironmentConfig] = None
+    actor_optimizer_args: Optional[OptimizerConfig] = None
+    critic_optimizer_args: Optional[OptimizerConfig] = None
+    network_args: Optional[NetworkConfig] = None
+    extensions: Optional[Sequence[Extension]] = None
+    #: The identifiers each member's run logs under, one per member.
+    run_ids: Optional[Sequence[str]] = None
+    logging_config: Any = None
+    #: The timestep the call starts at (a resumed run's) and the one it ends
+    #: at, None for the horizon.
+    start_timestep: int = 0
+    end_timestep: Optional[int] = None
 
 
 class ActorCritic:
@@ -1155,7 +1182,7 @@ class ActorCritic:
     def _check_traced_members(
         self,
         configurations: Sequence[Mapping[str, float]],
-        call_options: Mapping[str, Any],
+        call: TrainCall,
         train_options: Mapping[str, Any],
         dtype: str,
     ) -> None:
@@ -1178,7 +1205,7 @@ class ActorCritic:
             # first update (a resume's n_timesteps=0 skeleton) plans none, and
             # every setting only an update reads would look unused.
             agent.plans_ticks = False
-            run = agent._make_member_runner(True, call_options, train_options)
+            run = agent._make_member_runner(True, call, train_options)
 
             # The values last: the program's inputs past the first three
             # (key, index, seed) are the swept fields.
@@ -1304,14 +1331,9 @@ class ActorCritic:
             )
 
     def get_make_train(self) -> Callable:
-        """make_train with the agent's own arguments
-        (train_kwargs) and its extensions; train passes the
-        rest."""
-        return partial(
-            self.make_train,
-            **self.train_kwargs,
-            extensions=tuple(self.extension_stack.extensions),
-        )
+        """make_train with the agent's own arguments (train_kwargs); train
+        passes the call's options (a TrainCall) and the rest."""
+        return partial(self.make_train, **self.train_kwargs)
 
     def smallest_evaluation_spacing(self) -> int:
         """The environment steps of one iteration, between two of which a
@@ -1473,23 +1495,22 @@ class ActorCritic:
         )
         if given is not None:
             release_replaced(given, initial_state)
-        # The start and the end are passed only when they differ from 0 and
-        # the horizon, so other calls are unchanged.
-        call_options: dict[str, Any] = {
-            "total_timesteps": horizon,
-            "num_episode_test": num_episode_test,
-        }
-        if start:
-            call_options["start_timestep"] = start
-        if end != horizon:
-            call_options["end_timestep"] = end
-        call_options.update(call_arguments)
+        call = TrainCall(
+            total_timesteps=horizon,
+            num_episode_test=num_episode_test,
+            start_timestep=start,
+            end_timestep=None if end == horizon else end,
+        )
+        # The agent's own options for its train function: train's other
+        # keywords and those the call's preparation adds.
+        train_options = dict(kwargs)
+        train_options.update(call_arguments)
         # Checked when the sweep started: a resumed one keeps its fields.
         if swept and given is None:
             self._check_traced_members(
                 [configuration for configuration, _ in pairs],
-                {**call_options, "run_ids": [], "logging_config": None},
-                kwargs,
+                dataclasses.replace(call, run_ids=[]),
+                train_options,
                 dtype,
             )
         logging_config, printer = self._start_logging(
@@ -1497,8 +1518,10 @@ class ActorCritic:
         )
         if on_ids_ready is not None:
             on_ids_ready(self.run_ids)
-        call_options.update(run_ids=self.run_ids, logging_config=logging_config)
-        run = self._make_member_runner(swept, call_options, kwargs)
+        call = dataclasses.replace(
+            call, run_ids=self.run_ids, logging_config=logging_config
+        )
+        run = self._make_member_runner(swept, call, train_options)
 
         values = member_values([configuration for configuration, _ in pairs])
         index = jnp.arange(len(pairs))
@@ -1549,7 +1572,7 @@ class ActorCritic:
                 # hour). A sweep's members are built in the trace.
                 stop, self.stops_on = self.stops_on, None
                 try:
-                    traced = self._make_member_runner(swept, call_options, kwargs)
+                    traced = self._make_member_runner(swept, call, train_options)
                     kept = kept_unbatched(
                         partial(resumed, traced, counters, offset_kwargs, shared),
                         *batched,
@@ -1910,24 +1933,17 @@ class ActorCritic:
     def _make_member_runner(
         self,
         swept: bool,
-        call_options: Mapping[str, Any],
+        call: TrainCall,
         train_options: Mapping[str, Any],
     ) -> Callable:
         """run(key, index, values, seed, then the options), one member's training:
-        its train function takes the call's options and train's own. An env
-        varying with the seed (takes_seed) trains each member on its own
-        (with_seed)."""
+        its train function takes the call and the agent's own options, on the
+        member's configs and extensions. An env varying with the seed
+        (takes_seed) trains each member on its own (with_seed)."""
         seeded = takes_seed(self.env_args.env)
 
         def make_train(agent: ActorCritic) -> Callable:
-            return agent.get_make_train()(
-                env_args=agent.env_args,
-                actor_optimizer_args=agent.actor_optimizer_args,
-                critic_optimizer_args=agent.critic_optimizer_args,
-                network_args=agent.network_args,
-                **call_options,
-                **train_options,
-            )
+            return agent.get_make_train()(call, **train_options)
 
         # A sweep's members, or the seeds of an env varying with them, each
         # build their train function while the vmap traces it, from their
@@ -1959,9 +1975,15 @@ class ActorCritic:
         """Refuse a keyword neither train nor this agent's train function
         takes, before anything is built: left to the train function, the
         error comes after the logging has started and names an internal."""
-        takes = inspect.signature(self.get_make_train()).parameters
-        if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in takes.values()):
+        parameters = inspect.signature(self.get_make_train()).parameters
+        if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
             return
+        # The call itself (a TrainCall) is positional: no keyword reaches it.
+        takes = {
+            name
+            for name, parameter in parameters.items()
+            if parameter.kind is not inspect.Parameter.POSITIONAL_ONLY
+        }
         own = [
             name
             for name in inspect.signature(ActorCritic.train).parameters

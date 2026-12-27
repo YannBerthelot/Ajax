@@ -18,6 +18,7 @@ from flax import struct
 
 from ajax import TD3
 from ajax.agents import families
+from ajax.agents.base import TrainCall
 from ajax.agents.families import (
     DeclaredAgent,
     ExpertGuided,
@@ -269,14 +270,7 @@ def test_make_train_refuses_an_extension_context_it_cannot_give() -> None:
 
     agent = Asking("Pendulum-v1")
     with pytest.raises(ValueError, match="extension_context names num_critics, whi"):
-        agent.get_make_train()(
-            agent.env_args,
-            agent.actor_optimizer_args,
-            agent.critic_optimizer_args,
-            agent.network_args,
-            total_timesteps=8,
-            num_episode_test=1,
-        )
+        agent.get_make_train()(TrainCall(total_timesteps=8))
 
 
 @dataclasses.dataclass(frozen=True)

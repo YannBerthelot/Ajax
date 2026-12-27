@@ -29,12 +29,14 @@ from ajax.agents.devices import (
 from ajax.agents.sweep import (
     Sweep,
     by_configuration,
+    caller_rows,
     configuration_label,
     extension_fields,
     extensions_with,
     member_row,
     member_values,
     number_settings,
+    shape_groups,
     traced_refusals,
 )
 from ajax.agents.sweep import check as check_sweep
@@ -76,6 +78,7 @@ from ajax.interrupt import (
     stop_on_signals,
 )
 from ajax.logging.progress import (
+    TIMESTEP,
     Evaluations,
     finished,
     run_logging,
@@ -660,7 +663,10 @@ class ActorCritic:
     default_precision: ClassVar[str] = "float32"
     #: Each leading row of the last train call's state: its seed and its
     #: configuration's swept values, configuration-major.
-    members: list[dict[str, float]]
+    members: list[dict[str, Any]]
+    #: The last train call's run ids, one per member in that order (empty
+    #: without a LoggingConfig).
+    run_ids: list[str]
     # Set, before this initialiser, by the agents that take an expert.
     expert_policy: Any
     #: The agent's train module's make_train (get_make_train).
@@ -1374,7 +1380,15 @@ class ActorCritic:
                 configurations, over the agent's sweepable fields
                 (sweepable_fields), its extensions' named
                 "CLASS.FIELD" ({"MEW.speed": [1e-6, 1e-4]}). A
-                sweep resumes with the same seed and sweep.
+                sweep resumes with the same seed and sweep. The agent's
+                other settings, those that change shapes or the program
+                (actor_architecture, batch_size, n_envs), group the
+                configurations: each group of their values trains as a
+                sweep of the agent built with them, one group after
+                another. The state is then a list, one per group in the
+                order their values first appear, which resumes the call; the
+                evaluations are joined in the sweep's order, and need the
+                groups to evaluate at the same steps.
             devices: JAX devices (jax.devices()) to split the members
                 over, each training a slice of them at the same time; the
                 results come back on the first. A member trains as it does
@@ -1428,6 +1442,12 @@ class ActorCritic:
         (ajax.logging.progress.Evaluations: the dict of every logged
         name, with returns and timesteps).
         """
+        shaped = self._shape_fields(sweep)
+        if shaped:
+            options = dict(locals())
+            for name in ("self", "kwargs", "shaped", "__class__"):
+                options.pop(name, None)
+            return self._train_shape_groups(shaped, options, kwargs)
         if checkpoint_path is not None:
             options = dict(locals())
             for name in (
@@ -1610,6 +1630,87 @@ class ActorCritic:
         checkpointed call checks each of the calls it trains in, not their
         joined result. Nothing to check by default."""
         del state, out
+
+    def _shape_fields(self, sweep: Optional[Sweep]) -> frozenset[str]:
+        """The fields sweep names that are settings of this agent outside its
+        sweepable ones: each of their values builds a program of its own
+        (train's sweep). None on an agent whose train refuses every sweep."""
+        if sweep is None or self.refuses_sweeps is not None:
+            return frozenset()
+        names = sweep if isinstance(sweep, Mapping) else next(iter(sweep), {})
+        takes = set(inspect.signature(type(self)).parameters).difference({"extensions"})
+        return frozenset(takes.intersection(names).difference(self.sweepable_fields()))
+
+    def _train_shape_groups(
+        self, shaped: frozenset[str], options: dict, kwargs: dict
+    ) -> tuple[Any, Any]:
+        """train over a sweep of settings that change shapes: each group of
+        their values (ajax.agents.sweep.shape_groups) trains as an ordinary
+        sweep of the agent built with them, one after another, and the
+        evaluations are joined in the sweep's order."""
+        named = ", ".join(sorted(shaped))
+        for option in ("checkpoint_path", "on_ids_ready"):
+            if options[option] is not None:
+                raise ValueError(
+                    f"A sweep of {named}, settings that change shapes, trains a"
+                    f" program per value one after another: it takes no {option}."
+                )
+        found = sweep_configurations(options["sweep"], any_value=shaped)
+        groups = shape_groups(found, shaped)
+        given = options["initial_state"]
+        if isinstance(given, tuple) and len(given) == 2:
+            given = given[0]
+        if given is not None and not (
+            isinstance(given, list) and len(given) == len(groups)
+        ):
+            raise ValueError(
+                f"A sweep of {named} resumes from the list of states it returned,"
+                f" one per group of their values ({len(groups)} here)."
+            )
+        sweeps = []
+        for values, places in groups:
+            rest = [
+                {k: v for k, v in found[place].items() if k not in shaped}
+                for place in places
+            ]
+            if not rest[0] and len(rest) > 1:
+                raise ValueError(f"The sweep repeats {values}: it would train twice.")
+            sweeps.append(rest if rest[0] else None)
+        seeds = checked_seeds(options["seed"])
+        states: list[Any] = []
+        outs: list[Any] = []
+        group_ids: list[str] = []
+        for place, (values, _) in enumerate(groups):
+            agent = self._rebuilt(values)
+            options.update(
+                sweep=sweeps[place],
+                initial_state=None if given is None else given[place],
+            )
+            state, out = agent.train(**options, **kwargs)
+            first = outs[0] if outs else out
+            if isinstance(out, Evaluations) and not np.array_equal(
+                out[TIMESTEP][0], first[TIMESTEP][0]
+            ):
+                raise ValueError(
+                    f"The groups {groups[0][0]} and {values} evaluate at other"
+                    f" steps ({first[TIMESTEP][0]} and {out[TIMESTEP][0]}): give"
+                    " logging_config a log_frequency each group's iterations divide."
+                )
+            states.append(state)
+            outs.append(out)
+            group_ids.extend(agent.run_ids)
+        rows = caller_rows(groups, len(seeds))
+        self.members = [member_row(c, s) for c in found for s in seeds]
+        self.run_ids = [group_ids[row] for row in rows] if group_ids else []
+        joined: Any = outs
+        if all(out is None for out in outs):
+            joined = None
+        elif all(isinstance(out, Evaluations) for out in outs):
+            joined = Evaluations(
+                (name, np.concatenate([np.asarray(o[name]) for o in outs])[rows])
+                for name in outs[0]
+            )
+        return self._labelled((states, joined))
 
     def _labelled(self, result: tuple[Any, Any]) -> tuple[Any, Any]:
         """train's (state, out), its evaluations labelled with this call's

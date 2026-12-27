@@ -13,10 +13,11 @@ Contract (the design decisions and train's docstring):
   loop takes) sweep as numbers, their on/off settings as 0 and 1 and their
   bounds' "none" as +inf, and a member at today's "off" trains as a
   separate run built with None or False does;
-- other fields, and SAC's gamma with an n-step replay (which sums rewards
-  with the gamma it was built with), are refused before training; so are a
-  normaliser the agent was built without and a value clip without the
-  values it clips around (unroll_length);
+- fields that are no setting of the agent, an extension's fields outside
+  its sweepable ones, and a value clip without the values it clips around
+  (unroll_length) are refused before training; the agent's other settings
+  (SAC's gamma with an n-step replay, a normaliser the agent was built
+  without) train a program per value (tests/agents/test_shape_sweeps.py);
 - an extension's sweepable fields ("MEW.speed") sweep as an agent's do, and a
   value its own checks refuse is refused before training;
 - a sweep resumed from its state continues as the uninterrupted sweep.
@@ -379,16 +380,7 @@ def test_every_sweepable_field_reaches_the_training(
 @pytest.mark.parametrize(
     "make, sweep, refused",
     [
-        (tiny_sac, {"batch_size": [8, 16]}, "batch_size"),
         (tiny_sac, {"tau": [0.01], "learning_rate": [1e-3]}, "learning_rate"),
-        (lambda: tiny_sac(n_step=2), {"gamma": [0.9, 0.99]}, "gamma"),
-        # The reward normaliser divides by the return discounted with the
-        # gamma it was built with; set apart, gamma sweeps again.
-        (lambda: tiny_ppo(normalize_rewards=True), {"gamma": [0.9, 0.99]}, "gamma"),
-        (tiny_ppo, {"n_epochs": [2, 4]}, "n_epochs"),
-        # Built without a normaliser, the agent keeps no statistics.
-        (tiny_ppo, {"normalize_rewards": [0, 1]}, "normalize_rewards"),
-        (tiny_ppo, {"observation_clip": [5.0, 10.0]}, "observation_clip"),
         (
             lambda: tiny_ppo(unroll_length=4, num_minibatches=2),
             {"clip_value_loss": [0, 1]},
@@ -408,13 +400,7 @@ def test_every_sweepable_field_reaches_the_training(
         ),
     ],
     ids=[
-        "shape",
         "unknown",
-        "n-step-gamma",
-        "normaliser-gamma",
-        "loop-length",
-        "reward-normaliser-off",
-        "observation-normaliser-off",
         "value-clip-unrolled",
         "extension-shape",
         "extension-own-check",

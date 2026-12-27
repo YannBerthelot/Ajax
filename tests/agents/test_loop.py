@@ -36,6 +36,7 @@ from ajax.agents.update_steps import (
     compute_gradients,
     critic_step,
     gradient_step,
+    policy_step,
     run_actor_if,
     run_if,
 )
@@ -52,8 +53,9 @@ from tests.agents.extension_stubs import CounterExt
 
 @struct.dataclass
 class AgentStateStub:
-    """The agent state's fields the critic step reads, replaceable as a real
-    agent state is (critic_step returns it with its critics stepped)."""
+    """The agent state's fields the critic and policy steps read,
+    replaceable as a real agent state is (each step returns it with its
+    network stepped)."""
 
     collector_state: Any
     critic_state: Any
@@ -553,33 +555,57 @@ class SquareTerm(Extension):
         return batch["actor_params"]["w"] ** 2, {"agent_loss": batch["agent_loss"]}
 
 
-def test_actor_step_steps_down_the_loss_plus_the_extensions_terms() -> None:
-    """The extensions see the rows' entries and the critics the agent passes
-    with the differentiated parameters, the mean action and the agent's
-    loss; the actor steps down the sum: d/dw (2w + w^2) at w = 3 is 8."""
+def _actor_step_arguments(term: Extension) -> tuple:
+    """policy_step's arguments: an actor at w = 3 under SGD at 0.5, the loss
+    2w with aux 1 and mean action w + 1, and term the one extension."""
     actor = TrainState.create(
         apply_fn=None, params={"w": jnp.asarray(3.0)}, tx=optax.sgd(0.5)
     )
-    state = SimpleNamespace(
-        collector_state=Collector(jnp.asarray(0)), actor_state=actor, ext_state=((),)
+    state = AgentStateStub(
+        collector_state=Collector(jnp.asarray(0)),
+        critic_state=None,
+        actor_state=actor,
+        ext_state=((),),
     )
-    term = SquareTerm()
     zeros = jnp.zeros((1, 1))
 
     def policy_loss(params):
         return 2.0 * params["w"], jnp.asarray(1.0), params["w"] + 1.0
 
-    stepped, aux, grad_norm, metrics = actor_step(
+    batch = Transition(zeros, zeros, zeros, zeros, zeros, zeros)
+    return (
         state,
         policy_loss,
         ExtensionStack((term,)),
         jax.random.PRNGKey(0),
         100,
-        Transition(zeros, zeros, zeros, zeros, zeros, zeros),
+        batch,
     )
-    assert float(stepped.params["w"]) == 3.0 - 0.5 * 8.0 and float(grad_norm) == 8.0
+
+
+def test_policy_step_steps_down_the_loss_plus_the_extensions_terms() -> None:
+    """The extensions see the rows' entries and the critics the agent passes
+    with the differentiated parameters, the mean action and the agent's
+    loss; the actor steps down the sum: d/dw (2w + w^2) at w = 3 is 8, and
+    the agent state comes back holding it, as critic_step's does."""
+    term = SquareTerm()
+
+    stepped, aux, grad_norm, metrics = policy_step(*_actor_step_arguments(term))
+
+    assert float(stepped.actor_state.params["w"]) == 3.0 - 0.5 * 8.0
+    assert float(grad_norm) == 8.0
     assert float(aux) == 1.0 and float(jax.tree.leaves(metrics)[0]) == 6.0
     assert set(term.seen) == set(REPLAY_ACTOR_KEYS)
+
+
+def test_actor_step_still_returns_the_actor_state_for_older_agents() -> None:
+    """Agents written before policy_step (downstream ones) unpack the
+    stepped actor state from actor_step: until it goes, it returns that,
+    with a FutureWarning naming its replacement."""
+    with pytest.warns(FutureWarning, match="policy_step"):
+        stepped, _, _, _ = actor_step(*_actor_step_arguments(SquareTerm()))
+
+    assert float(stepped.params["w"]) == 3.0 - 0.5 * 8.0
 
 
 def test_run_if_runs_the_update_only_where_the_condition_holds() -> None:

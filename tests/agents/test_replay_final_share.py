@@ -149,7 +149,11 @@ def cut_short(monkeypatch) -> Any:
             on_progress=lambda done, member: reports.append(done),
         )
         agent = _sac(4, share, buffer_size=400, learning_starts=360)
-        run = {"seed": [0, 1], "n_timesteps": 400, "num_episode_test": 1}
+        run: dict[str, Any] = {
+            "seed": [0, 1],
+            "n_timesteps": 400,
+            "num_episode_test": 1,
+        }
         return agent.train(logging_config=logging, **run, **options)[0]
 
     return SimpleNamespace(train=train, reports=reports)
@@ -189,7 +193,11 @@ def test_a_run_saved_at_another_share_trains_on_as_it_was(
     5 steps and once on 30. Catches a layout change that drops a final
     observation, the pending one, or puts one on another row."""
     options = {"buffer_size": 120, "learning_starts": 300, "n_envs": 2}
-    run = {"seed": [0, 1], "logging_config": None, "total_timesteps": 400}
+    run: dict[str, Any] = {
+        "seed": [0, 1],
+        "logging_config": None,
+        "total_timesteps": 400,
+    }
     path = str(tmp_path / "state.pkl")
     first = _sac(limit, saved_at, **options)
     first.save(first.train(n_timesteps=200, **run)[0], path)

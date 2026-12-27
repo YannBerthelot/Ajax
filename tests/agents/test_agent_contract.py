@@ -665,6 +665,23 @@ def test_every_src_agent_is_in_actor_critics() -> None:
     assert found == set(ACTOR_CRITICS.split()), "add the new agent to ACTOR_CRITICS"
 
 
+#: The arguments ActorCritic.train documents, by name.
+TRAIN_ARGUMENTS = (
+    "seed n_timesteps num_episode_test logging_config on_ids_ready initial_state"
+    " total_timesteps sweep devices precision runs_at_once unroll_ticks"
+    " checkpoint_path checkpoint_every"
+).split()
+
+
+@pytest.mark.parametrize("name", ACTOR_CRITICS.split())
+def test_an_agent_s_train_shows_the_documented_arguments(name: str) -> None:
+    """help(), IDEs and the API pages read train's signature. Catches an
+    override taking *args and **kwargs (ReplayAgent's did), which hides
+    every documented argument and their defaults."""
+    parameters = inspect.signature(getattr(ajax, name).train).parameters
+    assert list(parameters)[1 : 1 + len(TRAIN_ARGUMENTS)] == TRAIN_ARGUMENTS
+
+
 def test_no_agent_class_lets_its_seeds_update_unequally() -> None:
     """Every agent's seeds update in step, so a resume refuses unequal
     counts; only TD-MPC2's episodic mode lets them differ, per instance

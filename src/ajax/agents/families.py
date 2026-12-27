@@ -1713,20 +1713,18 @@ class ReplayAgent(
         # So do the rounding's settings, static in its program.
         return fields.difference({"replay_final_share", "replay_obs_clip"})
 
-    def train(self, *args: Any, **kwargs: Any) -> Any:
-        """ActorCritic's, refusing a result whose replay overwrote final
-        observations its rows still needed (replay_final_share), and warning
-        when its rounding clamped observations; a traced call is not
-        checked."""
-        state, out = super().train(*args, **kwargs)  # type: ignore[misc]
+    def check_result(self, state: Any, out: Any) -> None:
+        """Refuses a result whose replay overwrote final observations its
+        rows still needed (replay_final_share), and warns when its rounding
+        clamped observations; a traced call is not checked."""
+        del out
         replay = state.collector_state.buffer_state
         # A traced call (jax.eval_shape, or train inside the caller's own
         # program) holds no values to read: the checks read a run's result.
         if any(isinstance(x, jax.core.Tracer) for x in jax.tree.leaves(replay)):
-            return state, out
+            return
         check_final_observations(replay)
         warn_clipped_observations(replay)
-        return state, out
 
     def replay_window(self) -> Optional[int]:
         """The rows one replayed sample spans; None: rows alone."""

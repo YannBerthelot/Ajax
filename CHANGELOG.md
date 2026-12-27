@@ -26,6 +26,11 @@ PyPI as `ajax-rl`.
   emulator's screen packed into bits; the image's shape now comes from the
   frames octax's reset returns. On octax 0.2 a game with levels named
   without one (`octax:space_flight`) builds its first level, as octax does.
+- **evaluate's outputs have names.** `ajax.evaluate.evaluate` returns an
+  `EvaluationResult` (mean_return, entropy, average_reward, value_bias,
+  episode_length, expert_return), or with a controller's choosers a
+  `ControlledEvaluationResult` that adds expert_share. Both are named
+  tuples, so unpacking by position works as before.
 - **FB has a wiring module**, as the other agents do: its declarations,
   checks and metric classes are in `ajax/agents/FB/wiring.py`, and FB.py
   holds the algorithm. REDQ's ensemble divergence diagnostics move to its

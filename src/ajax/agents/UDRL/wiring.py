@@ -423,7 +423,7 @@ class UDRLWiring(
         the expert's return on the same episodes, eval_expert_policy's when
         given (read in agent units, as the family evaluation reads it)."""
         env_args = context.env_args
-        returns, entropy, _, _, length, expert_returns = evaluate(
+        outputs = evaluate(
             env_args.env,
             agent_state.actor_state,
             num_episode_test,
@@ -437,11 +437,13 @@ class UDRLWiring(
             controller=make_run_controller(env_args, SAMPLING),
         )
         return {
-            "Eval/episodic mean reward": returns,
-            "Eval/episodic entropy": entropy,
-            "Eval/mean episodic length": length,
-            "Eval/episodic mean expert reward": expert_returns.mean(),
-            "Eval/expert bias": jnp.mean(returns) - expert_returns.mean(),
+            "Eval/episodic mean reward": outputs.mean_return,
+            "Eval/episodic entropy": outputs.entropy,
+            "Eval/mean episodic length": outputs.episode_length,
+            "Eval/episodic mean expert reward": outputs.expert_return.mean(),
+            "Eval/expert bias": (
+                jnp.mean(outputs.mean_return) - outputs.expert_return.mean()
+            ),
             "Eval/commanded return": agent_state.command_target_return,
             "Eval/commanded horizon": agent_state.command_target_horizon,
         }

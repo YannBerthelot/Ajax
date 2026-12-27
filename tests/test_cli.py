@@ -27,8 +27,17 @@ import ajax
 from ajax.cli import agent_from_config, main, parse_setting
 from ajax.logging.progress import Evaluations
 
-# Two seeds of PPO on CartPole: 4 iterations of 2 envs x 16 steps.
-TINY = ["--set", "n_envs=2", "--set", "n_steps=16", "--steps", "128"]
+# PPO on CartPole: 2 iterations of 2 envs x 16 steps, one epoch each.
+TINY = [
+    "--set",
+    "n_envs=2",
+    "--set",
+    "n_steps=16",
+    "--set",
+    "n_epochs=1",
+    "--steps",
+    "64",
+]
 
 
 def train_tiny(out, *extra):
@@ -52,8 +61,8 @@ def test_the_run_writes_the_evaluations_of_the_same_python_call(tmp_path):
     assert train_tiny(tmp_path) == 0
     written = Evaluations.load(tmp_path / "evaluations.npz")
 
-    agent = ajax.PPO("CartPole-v1", n_envs=2, n_steps=16)
-    _, expected = agent.train(seed=[0, 1], n_timesteps=128)
+    agent = ajax.PPO("CartPole-v1", n_envs=2, n_steps=16, n_epochs=1)
+    _, expected = agent.train(seed=[0, 1], n_timesteps=64)
 
     np.testing.assert_array_equal(written.timesteps, expected.timesteps)
     np.testing.assert_allclose(written.returns, expected.returns, rtol=1e-6)
@@ -62,19 +71,42 @@ def test_the_run_writes_the_evaluations_of_the_same_python_call(tmp_path):
 def test_config_json_records_the_call_and_rebuilds_the_same_agent(tmp_path):
     """Catches a config.json that loses a setting or the preset, so the run
     cannot be repeated from it."""
-    assert train_tiny(tmp_path, "--preset", "SB3", "--set", "learning_rate=0.001") == 0
+    assert (
+        train_tiny(
+            tmp_path,
+            "--preset",
+            "SB3",
+            "--set",
+            "batch_size=32",
+            "--set",
+            "actor_learning_rate=0.001",
+        )
+        == 0
+    )
     config = json.loads((tmp_path / "config.json").read_text())
 
     assert config["agent"] == "PPO"
     assert config["env"] == "CartPole-v1"
     assert config["preset"] == "SB3"
-    assert config["settings"] == {"n_envs": 2, "n_steps": 16, "learning_rate": 0.001}
+    assert config["settings"] == {
+        "n_envs": 2,
+        "n_steps": 16,
+        "n_epochs": 1,
+        "batch_size": 32,
+        "actor_learning_rate": 0.001,
+    }
     assert config["seeds"] == [0, 1]
-    assert config["steps"] == 128
+    assert config["steps"] == 64
     assert config["ajax_version"] == ajax.__version__
     rebuilt = agent_from_config(config)
     direct = ajax.PPO.preset(
-        "SB3", "CartPole-v1", n_envs=2, n_steps=16, learning_rate=0.001
+        "SB3",
+        "CartPole-v1",
+        n_envs=2,
+        n_steps=16,
+        n_epochs=1,
+        batch_size=32,
+        actor_learning_rate=0.001,
     )
     assert repr(rebuilt.config) == repr(direct.config)
 

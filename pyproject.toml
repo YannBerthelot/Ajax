@@ -109,6 +109,10 @@ render = ["matplotlib>=3.8.0,<4", "gymnasium[classic-control]>=1.3"]
 # wandb`, or depend on `ajax-rl[wandb]`.
 wandb = ["wandb>=0.19.9"]
 
+[project.scripts]
+# The command line, as python -m ajax runs it (ajax.cli).
+ajax = "ajax.cli:run"
+
 [project.urls]
 Homepage = "https://github.com/YannBerthelot/Ajax"
 Documentation = "https://yannberthelot.github.io/Ajax/"

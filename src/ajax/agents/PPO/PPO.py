@@ -416,7 +416,8 @@ class PPO(PPOWiring):
                     use_critic_encoder(actor, critic_params),
                     minibatch["raw_obs"],
                     self.stores_expert_actions,
-                    minibatch["a_expert"],
+                    # A minibatch built without an expert may leave it out.
+                    minibatch.get("a_expert"),
                 ),
                 entropy_key=entropy_key,
             )

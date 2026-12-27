@@ -22,6 +22,10 @@ PyPI as `ajax-rl`.
   extension loss terms and (PPO and REINFORCE) advantage normalisation from
   `ajax.agents.policy_gradient`. Their old names still import. Training is
   unchanged to the bit.
+- **octax 0.2.** `octax:` games build on octax 0.2, which stores the
+  emulator's screen packed into bits; the image's shape now comes from the
+  frames octax's reset returns. On octax 0.2 a game with levels named
+  without one (`octax:space_flight`) builds its first level, as octax does.
 - **FB has a wiring module**, as the other agents do: its declarations,
   checks and metric classes are in `ajax/agents/FB/wiring.py`, and FB.py
   holds the algorithm. REDQ's ensemble divergence diagnostics move to its

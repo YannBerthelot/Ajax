@@ -19,6 +19,8 @@ riiswa/octax 3aa53b5; gymnax 1.0's step; docs/guide/environments.md):
   (tests/agents/test_reference_networks.py holds the choice).
 """
 
+import re
+
 import chex
 import jax
 import jax.numpy as jnp
@@ -97,12 +99,24 @@ def test_the_time_limit_truncates_and_does_not_terminate():
     assert flags == [(False, False), (False, False), (False, True)]
 
 
-@pytest.mark.parametrize("game", ["brixx", "space_flight", "space_flight99"])
+@pytest.mark.parametrize("game", ["brixx", "space_flight99"])
 def test_an_unknown_game_names_octaxs_games(game):
-    """Catches octax's own errors for a mistyped id, a game with levels
-    named without one, and a missing level, which do not say what exists."""
+    """Catches octax's own errors for a mistyped id and a missing level,
+    which do not say what exists."""
     with pytest.raises(ValueError, match=r"No octax game .*brix.*space_flight3"):
         build_env_from_id(f"octax:{game}")
+
+
+def test_a_game_with_levels_named_without_one_builds_or_names_the_games():
+    """Catches octax's bare error for a game with levels named without one.
+    octax 0.1 has no default level and Ajax names the games; octax 0.2
+    builds the first level, and Ajax builds it too."""
+    try:
+        env, params = build_env_from_id("octax:space_flight")
+    except ValueError as error:
+        assert re.search(r"No octax game .*brix.*space_flight3", str(error))
+    else:
+        assert env.observation_space(params).shape == (32 * 64 * 4,)
 
 
 def test_action_repeat_is_refused():

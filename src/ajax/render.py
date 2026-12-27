@@ -88,14 +88,16 @@ def render_episode(
     path: str,
     max_steps: Optional[int] = None,
     draw: Optional[Callable] = None,
-) -> None:
+) -> float:
     """Runs one episode of a trained policy's parts on env_args' env
-    (ajax.evaluate.policy_episode) and saves it at path.
-    draw(env_state), given, draws each state, one env's, as a
+    (ajax.evaluate.policy_episode), saves it at path and returns its
+    return. draw(env_state), given, draws each state, one env's, as a
     (height, width, 3) picture; else a Gymnasium env draws its own, and
     the others are drawn as save_episode does."""
     with _without_sound():
-        _render_episode(env_args, parts, key, path, max_steps, draw)
+        rewards = _render_episode(env_args, parts, key, path, max_steps, draw)
+    # Summed in float64 from the float32 rewards, as a scalar for a logger.
+    return float(np.sum(rewards, dtype=np.float64))
 
 
 @contextlib.contextmanager
@@ -122,12 +124,13 @@ def _render_episode(
     path: str,
     max_steps: Optional[int],
     draw: Optional[Callable],
-) -> None:
+) -> list[float]:
     if draw is not None:
-        _, states, _ = policy_episode(env_args, parts, key, max_steps)
+        _, states, rewards = policy_episode(env_args, parts, key, max_steps)
         frames = [np.asarray(draw(_one_env(state))) for state in states]
         _write_gif(frames, path, 1.0 / DEFAULT_FPS)
-    elif steps_in_python(env_args.env):
+        return rewards
+    if steps_in_python(env_args.env):
         from ajax.environments.gymnasium import (
             frames_per_second,
             rendered_frame,
@@ -137,7 +140,7 @@ def _render_episode(
         drawn = env_args.replace(
             env=with_own_copies(env_args.env, render_mode="rgb_array")
         )
-        env, frames, _ = policy_episode(
+        env, frames, rewards = policy_episode(
             drawn,
             parts,
             key,
@@ -145,9 +148,10 @@ def _render_episode(
             lambda env, _: rendered_frame(get_raw_env(env)),
         )
         _write_gif(frames, path, 1.0 / frames_per_second(get_raw_env(env), DEFAULT_FPS))
-    else:
-        env, states, rewards = policy_episode(env_args, parts, key, max_steps)
-        save_episode(env, states, rewards, path, env_args.action_repeat)
+        return rewards
+    env, states, rewards = policy_episode(env_args, parts, key, max_steps)
+    save_episode(env, states, rewards, path, env_args.action_repeat)
+    return rewards
 
 
 def _one_env(tree: Any) -> Any:

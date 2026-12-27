@@ -347,7 +347,7 @@ class SAC(SACWiring):
             )
             return loss, aux, policy.mean()
 
-        actor_state, aux, grad_norm, metrics = update_steps.actor_step(
+        agent_state, aux, grad_norm, metrics = update_steps.policy_step(
             agent_state,
             policy_loss,
             context.extensions,
@@ -361,10 +361,11 @@ class SAC(SACWiring):
             # as one column the temperature's step sums (update_temperature).
             log_probs = aux.log_pi.reshape(1)
         else:
+            actor_state = agent_state.actor_state
             policy = actor_dist(actor_state, actor_state.params, batch.obs, carries)
             _, log_probs = policy.sample_and_log_prob(seed=sample_key)
         return (
-            agent_state.replace(actor_state=actor_state),
+            agent_state,
             aux.replace(grad_norm=grad_norm),
             jax.lax.stop_gradient(log_probs),
             metrics,

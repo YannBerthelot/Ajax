@@ -1,7 +1,7 @@
 """The steps an agent's update is written in: a loss's gradients
 (compute_gradients), gradient steps with the extensions' loss terms added
 (critic_step, which hands the extensions the Q critics' value readers,
-critic_value_readers; actor_step; apply_gradients_clipped_together for two
+critic_value_readers; policy_step; apply_gradients_clipped_together for two
 networks clipped together), the extensions' target and post-update phases,
 the gates (run_if, run_actor_if) and keys (derive_extensions_key) around
 them, and the target critics' Polyak update (update_target_networks).
@@ -27,7 +27,7 @@ from ajax.user_warnings import renamed_names, warn_user
 #: The keys of the extensions' batches the shared steps below build, which
 #: an agent on them declares (ActorCritic.phase_batch_keys), with any it
 #: adds: adjust_value_targets's, compute_extensions_critic_loss's, and
-#: actor_step's (ACTOR_STEP_KEYS, and with them the rows' entries,
+#: policy_step's (ACTOR_STEP_KEYS, and with them the rows' entries,
 #: REPLAY_ACTOR_KEYS, of which an agent declares those its rows hold).
 TARGET_KEYS = frozenset(
     {

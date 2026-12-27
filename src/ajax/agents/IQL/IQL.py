@@ -203,7 +203,7 @@ class IQL(IQLWiring):
         chosen = batch.action if batch.policy_action is None else batch.policy_action
 
         def step_actor(state: IQLState) -> tuple[IQLState, tuple]:
-            actor_state, actor_loss, _, actor_metrics = update_steps.actor_step(
+            state, actor_loss, _, actor_metrics = update_steps.policy_step(
                 state,
                 partial(
                     compute_weighted_regression_loss,
@@ -218,7 +218,7 @@ class IQL(IQLWiring):
                 batch,
                 agent_state.critic_state,
             )
-            return state.replace(actor_state=actor_state), (actor_loss, actor_metrics)
+            return state, (actor_loss, actor_metrics)
 
         return update_steps.run_actor_if(
             self.policy_update_due(agent_state.collector_state.timestep),

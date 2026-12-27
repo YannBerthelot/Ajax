@@ -262,7 +262,7 @@ class TD3(TD3Wiring):
             )
             return loss, aux, pi_mean
 
-        actor_state, aux, grad_norm, metrics = update_steps.actor_step(
+        agent_state, aux, grad_norm, metrics = update_steps.policy_step(
             agent_state,
             policy_loss,
             context.extensions,
@@ -272,9 +272,7 @@ class TD3(TD3Wiring):
             agent_state.critic_state,
         )
         aux = aux.replace(grad_norm=grad_norm)
-        agent_state = update_targets(
-            agent_state.replace(actor_state=actor_state), self.tau
-        )
+        agent_state = update_targets(agent_state, self.tau)
         return agent_state, (aux, metrics)
 
 

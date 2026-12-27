@@ -6,6 +6,17 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Episodes in the logs.** `agent.log_episode(state, logging_config,
+  step, ...)` records one evaluation episode after a `train` call, the one
+  `agent.evaluate` scores, and logs it with its return to the run's
+  TensorBoard (a GIF image and `episode/return`) or W&B (a video, or a page
+  on Brax). Envs with no drawing are refused, naming `draw=`.
+- **A command line.** `python -m ajax train AGENT ENV [--preset NAME]
+  [--steps N] [--seeds N] [--set key=value ...] [--out DIR]` trains an
+  agent, writes `config.json` and `evaluations.npz`, and prints each seed's
+  mean return at the last evaluation; `python -m ajax list` lists agents
+  and presets. Values are read as Python literals, never run. The package
+  installs the same as an `ajax` command.
 - **Results as rows.** `Evaluations.to_records()` gives one row per run
   and evaluation (seed, the swept values, timestep and every logged
   metric), and `to_frame()` the same as a pandas DataFrame (pandas is

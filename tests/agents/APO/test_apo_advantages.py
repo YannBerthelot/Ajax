@@ -168,3 +168,19 @@ def test_a_time_limited_step_leaves_the_loss(monkeypatch: pytest.MonkeyPatch) ->
         assert len(seen) == 2  # one minibatch, two epochs
         for v in seen:
             assert (v == 0).sum() == dropped and (v == 1).sum() == T * N_ENVS - dropped
+
+
+def test_advantages_normalise_over_the_trained_rows_with_the_unbiased_deviation():
+    """Catches a normalisation that counts the rows dropped from the loss, or
+    divides by n where APO's reference (torch's std) divides by n - 1. By
+    hand: the trained advantages 1 and 3 have mean 2 and unbiased standard
+    deviation sqrt((1 + 1) / 1) = sqrt(2), so they become -1/sqrt(2) and
+    1/sqrt(2); the untrained 100 does not move them."""
+    gae = jnp.array([1.0, 3.0, 100.0])
+    valid = jnp.array([1.0, 1.0, 0.0])
+
+    normalised = apo_module.normalise_advantages(gae, valid)
+
+    np.testing.assert_allclose(
+        normalised[:2], [-1 / np.sqrt(2), 1 / np.sqrt(2)], rtol=1e-6
+    )

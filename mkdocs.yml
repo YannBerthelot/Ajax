@@ -130,6 +130,7 @@ nav:
       - Coming from SB3: getting-started/coming-from-sb3.md
   - User guide:
       - Training an agent: guide/training.md
+      - The command line: guide/command-line.md
       - Train, evaluate, deploy: guide/deploy.md
       - Environments: guide/environments.md
       - Logging: guide/logging.md

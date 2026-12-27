@@ -33,7 +33,10 @@ so that their disagreement measures the uncertainty about F:
 share_forward_embeddings False gives each member a whole network of its own,
 ensemble_target makes each member regress on the members' mean or on its own
 target network's measure, and forward_prior_scale adds a fixed random prior
-to each member (Osband, Aslanides and Cassirer, NeurIPS 2018). B stays one,
+to each member (Osband, Aslanides and Cassirer, NeurIPS 2018). A fourth,
+actor_members, leaves the last members out of the policy's objective, so
+that they value actions chosen on the others' errors only (the double
+estimator, van Hasselt, NeurIPS 2010). B stays one,
 shared: FB is identified up to a rotation of its task vectors, so only
 members read against one B disagree in a common basis, as in Armengol Urpí,
 Vlastelica, Martius and Coros's ensemble of F for exploration (RLJ, RLC
@@ -121,6 +124,10 @@ class FB(FBWiring):
             this scale is added to the member's, online, in the target and
             in the readers alike. Never trained. 0: no prior. Ajax's
             option.
+        actor_members: How many of F's members, the first ones, the policy
+            maximises (their minimum or mean, as ensemble_target says); the
+            others train as before but never enter the policy's loss. 0:
+            every member. Ajax's option.
         forward_learning_rate: Adam step size of F.
         backward_learning_rate: Adam step size of B.
         actor_learning_rate: Adam step size of the policy.
@@ -153,6 +160,7 @@ class FB(FBWiring):
     share_forward_embeddings: bool = True
     ensemble_target: str = "min"
     forward_prior_scale: float = 0.0
+    actor_members: int = 0
     forward_learning_rate: float = 1e-4
     backward_learning_rate: float = 1e-4
     actor_learning_rate: float = 1e-4
@@ -304,6 +312,7 @@ class FB(FBWiring):
                 self.action_noise,
                 self.action_noise_clip,
                 ensemble_target=self.ensemble_target,
+                actor_members=self.actor_members,
             ),
             context.extensions,
             actor_key,
@@ -499,11 +508,13 @@ def compute_actor_loss(
     params: FrozenDict,
     *,
     ensemble_target: str = "min",
+    actor_members: int = 0,
 ) -> tuple[jax.Array, PolicyAuxiliaries, jax.Array]:
     """-mean min_k F_k(s, a, z)^T z at a = clip_noise(pi(s, z)), F after its
     step and held constant (the members' mean in place of the minimum
-    unless ensemble_target is "min"); returns the loss, its metrics and the
-    policy's mean action."""
+    unless ensemble_target is "min"; k over the first actor_members members,
+    every member if 0); returns the loss, its metrics and the policy's mean
+    action."""
     fb, actor = agent_state.critic_state, agent_state.actor_state
     mean = actor.apply(params, batch.obs, tasks, method="from_latent").mean()
     actions = clipped_noise_action(
@@ -512,7 +523,7 @@ def compute_actor_loss(
     forward = forward_measure(
         fb, jax.lax.stop_gradient(fb.params), batch.obs, actions, tasks
     )
-    members = jnp.sum(forward * tasks, axis=-1)
+    members = jnp.sum(forward * tasks, axis=-1)[: actor_members or None]
     reduce = jnp.min if ensemble_target == "min" else jnp.mean
     values = reduce(members, axis=0)
     loss = -jnp.mean(values)

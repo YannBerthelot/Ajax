@@ -136,6 +136,7 @@ its code's on DeepMind Control (`controllable_agent@5a9950b`,
 | `share_forward_embeddings` | `True` | whether F's members share its two embeddings; `False` makes each member a whole network of its own ([ensemble options](#ensemble-options)) | Ajax's option |
 | `ensemble_target` | `"min"` | what each member regresses on: the target members' minimum, their mean (`"mean"`), or its own target network's measure (`"own"`); the policy maximises the mean unless `"min"` | Ajax's option |
 | `forward_prior_scale` | `0.0` | scale of each member's fixed random prior network; 0 is none | Ajax's option |
+| `actor_members` | `0` | how many members, the first ones, the policy maximises; 0 is every member | Ajax's option |
 | `forward_learning_rate`, `backward_learning_rate`, `actor_learning_rate` | `1e-4` | Adam step sizes (epsilon `1e-8`, torch's) | Table 1; `fb_ddpg.py:47, 146-151` |
 | `orthonormality` | `1.0` | weight of B's orthonormality term | Table 1; `fb_ddpg.py:69` |
 | `gamma` | `0.98` | discount | Table 1 |
@@ -183,7 +184,8 @@ Each evaluation infers its task vector, `E[r B]` on the sphere, from
 By default F's members share its embeddings and regress on one target,
 their minimum, so they stay close to one another. Three options, off by
 default, train them apart, so that their disagreement can be read as a
-doubt about F. The default run is unchanged.
+doubt about F; a fourth leaves members out of the policy's objective. The
+default run is unchanged.
 
 - **Separate networks** (`share_forward_embeddings=False`). Each member is
   a whole network of F's architecture, its embeddings included, initialised
@@ -202,6 +204,13 @@ doubt about F. The default run is unchanged.
   `agent.forward`, is its trained network's plus `forward_prior_scale`
   times its prior's. The prior is never trained: no gradient, no optimiser
   state and no EMA.
+- **Members held out of the policy** (`actor_members`). The policy
+  maximises the minimum or mean of the first `actor_members` members only;
+  the others train on the same data and targets but never enter the
+  policy's loss. A held-out member then values actions chosen on the other
+  members' errors, not on its own: the double estimator's decoupling (van
+  Hasselt, *Double Q-learning*, NeurIPS 2010), applied to the policy. `0`,
+  the default, keeps every member in the policy's loss.
 
 B stays one network shared by every member. FB is identified only up to a
 rotation of its task vectors, so members read against backward maps of

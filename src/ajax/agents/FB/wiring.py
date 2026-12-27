@@ -65,6 +65,11 @@ class FBWiring(GradientClipping, ReplayAgent):
                 "FB's forward_prior_scale is at least 0, got"
                 f" {self.forward_prior_scale}."
             )
+        if not 0 <= self.actor_members <= self.n_forward:
+            raise ValueError(
+                "FB's actor_members is between 0 (every member) and n_forward"
+                f" ({self.n_forward}), got {self.actor_members}."
+            )
 
     # -- How the options reach the evaluation --------------------------------
     def evaluation_options(self: Any) -> dict[str, Any]:

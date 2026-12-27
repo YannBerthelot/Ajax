@@ -1,5 +1,6 @@
-"""FB's options that train the forward members apart: separate networks, the
-ensemble's target and randomized priors.
+"""FB's options that train the forward members apart (separate networks, the
+ensemble's target and randomized priors) and the one that leaves members out
+of the policy's objective.
 
 Contract (the ensemble-diversity study's request, from the
 papers and FB's docstrings):
@@ -14,6 +15,10 @@ papers and FB's docstrings):
   member's output is its trained network's plus the scale times a fixed
   network of F's architecture, online, in the target and in the readers;
   the prior is never trained and each member's is its own;
+- actor_members (the double estimator's decoupling, van Hasselt, NeurIPS
+  2010, applied to the policy): the policy maximises the minimum or mean of
+  the first actor_members members only, every member if 0; the others still
+  train;
 - under every option the forward reader gives each member's F, [n_forward,
   N, d].
 
@@ -160,6 +165,19 @@ def test_under_own_a_members_target_reads_no_other_members_target_network(share)
     assert not np.allclose(target(moved, "min"), target(fb, "min"))
 
 
+def valued_1_2_6(state: Any) -> Any:
+    """state with F's three members valuing every action and task 1, 2 and 6."""
+
+    def members(variables: Any, obs: jax.Array, *rest: jax.Array, method: str) -> Any:
+        if method == "backward":
+            return jnp.ones((obs.shape[0], 4))
+        task = rest[-1]
+        unit = task / jnp.sum(task * task, axis=-1, keepdims=True)
+        return jnp.array([1.0, 2.0, 6.0])[:, None, None] * unit
+
+    return state.replace(critic_state=state.critic_state.replace(apply_fn=members))
+
+
 @pytest.mark.parametrize(
     "ensemble_target, value", [("min", 1), ("mean", 3), ("own", 3)]
 )
@@ -169,18 +187,46 @@ def test_the_policy_maximises_the_minimum_or_the_members_mean(ensemble_target, v
     1, 2 and 6."""
     _, step, state = fresh(n_forward=3, ensemble_target=ensemble_target)
 
-    def members(variables: Any, obs: jax.Array, *rest: jax.Array, method: str) -> Any:
-        if method == "backward":
-            return jnp.ones((obs.shape[0], 4))
-        task = rest[-1]
-        unit = task / jnp.sum(task * task, axis=-1, keepdims=True)
-        return jnp.array([1.0, 2.0, 6.0])[:, None, None] * unit
-
-    stubbed = state.replace(critic_state=state.critic_state.replace(apply_fn=members))
-
-    logs = step.update(stubbed, None)[1]
+    logs = step.update(valued_1_2_6(state), None)[1]
 
     np.testing.assert_allclose(logs.policy.value, value, rtol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "ensemble_target, actor_members, value", [("mean", 2, 1.5), ("own", 1, 1.0)]
+)
+def test_the_policy_maximises_only_the_first_actor_members(
+    ensemble_target, actor_members, value
+):
+    """Catches the option not reaching the policy's loss (every member's
+    mean, 3) or the last members read in place of the first (2 and 6, mean
+    4; 6). The members value every action and task 1, 2 and 6: the first
+    two's mean is 1.5, the first one's 1."""
+    _, step, state = fresh(
+        n_forward=3, ensemble_target=ensemble_target, actor_members=actor_members
+    )
+
+    logs = step.update(valued_1_2_6(state), None)[1]
+
+    np.testing.assert_allclose(logs.policy.value, value, rtol=1e-5)
+
+
+def test_a_member_held_out_of_the_policy_still_learns():
+    """Catches the held-out member left out of F's update along with the
+    policy's loss: member 2 of 3, its own target, moves in one update."""
+    _, step, state = fresh(**APART, ensemble_target="own", actor_members=2)
+    before = jax.device_get(state.critic_state.params["params"]["forward_map"])
+
+    after = step.update(state, None)[0].critic_state.params["params"]["forward_map"]
+
+    kernels = [
+        (a, b)
+        for a, b in zip(jax.tree.leaves(before), jax.tree.leaves(after), strict=True)
+        if a.ndim == 3
+    ]
+    assert kernels
+    for a, b in kernels:
+        assert not np.allclose(a[2], b[2])
 
 
 # -- Randomized priors --------------------------------------------------------
@@ -269,8 +315,12 @@ def test_with_every_option_a_resumed_run_computes_the_uninterrupted_run():
     assert agent.reward_vector(state, obs, jnp.arange(10.0)).shape == (4,)
 
 
-def test_unknown_targets_and_negative_prior_scales_are_refused():
+def test_unknown_targets_negative_prior_scales_and_too_many_actor_members_are_refused():
     with pytest.raises(ValueError, match="ensemble_target"):
         FB("Pendulum-v1", ensemble_target="max")
     with pytest.raises(ValueError, match="forward_prior_scale"):
         FB("Pendulum-v1", forward_prior_scale=-1.0)
+    with pytest.raises(ValueError, match="actor_members"):
+        FB("Pendulum-v1", n_forward=2, actor_members=3)
+    with pytest.raises(ValueError, match="actor_members"):
+        FB("Pendulum-v1", actor_members=-1)

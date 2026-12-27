@@ -94,8 +94,8 @@ class ToyAgent(ActorCritic):
         self.on_index = on_index
 
     def get_make_train(self):
-        def make_train(total_timesteps, **_):
-            return make_toy_train(total_timesteps, self.on_index)
+        def make_train(call, /, **_):
+            return make_toy_train(call.total_timesteps, self.on_index)
 
         return make_train
 
@@ -179,11 +179,11 @@ class CountingAgent(ActorCritic):
             )
             return state.replace(n_updates=state.n_updates + 1), i
 
-        def make_train(total_timesteps, **_):
+        def make_train(call, /, **_):
             return build_resumable_train(
                 init_fn=lambda *_: Counted(jnp.zeros((), jnp.int32)),
                 make_scan_fn=lambda *_: body,
-                num_updates=total_timesteps,
+                num_updates=call.total_timesteps,
             )
 
         return make_train

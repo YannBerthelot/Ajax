@@ -17,6 +17,23 @@ PyPI as `ajax-rl`.
   mean return at the last evaluation; `python -m ajax list` lists agents
   and presets. Values are read as Python literals, never run. The package
   installs the same as an `ajax` command.
+- **Train options travel as one object.** `ActorCritic.train` builds a
+  frozen `TrainCall` (total steps, evaluation episodes, env, optimizer and
+  network configs, extensions, run ids, logging, start and end steps) and
+  every agent family's `make_train` takes it whole, so a new train option
+  is one field instead of five signatures. `make_context` keeps its keyword
+  form; an option given twice raises a TypeError naming it. No number moves.
+- **Sweeps over settings that change shapes.** `train(sweep=...)` now
+  groups configurations by the settings that change array shapes (network
+  widths, `batch_size`, `n_envs`, `n_epochs`, SAC's `gamma` with
+  `n_step` > 1), runs one ordinary sweep per group and joins the
+  evaluations in the caller's member order; the state is a list, one per
+  group, which resumes the call. These settings were refused before.
+- **ActionMask** masks illegal actions of discrete policies (Huang and
+  Ontañón, FLAIRS 2022): `ActionMask(legal_actions)` maps observations to
+  a boolean mask, stores it with each row, and sets illegal logits to
+  -1e8 for sampling, log-probabilities and entropy. PPO, APO, REINFORCE
+  and UDRL; continuous actions and the DQN family are refused.
 - **Results as rows.** `Evaluations.to_records()` gives one row per run
   and evaluation (seed, the swept values, timestep and every logged
   metric), and `to_frame()` the same as a pandas DataFrame (pandas is

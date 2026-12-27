@@ -18,6 +18,7 @@ from ajax import log
 from ajax.agents.APO.APO import APO
 from ajax.agents.ASAC.ASAC import ASAC
 from ajax.agents.AVG.AVG import AVG
+from ajax.agents.base import TrainCall
 from ajax.agents.DQN.DQN import DQN
 from ajax.agents.PPO.PPO import PPO
 from ajax.agents.PQN.PQN import PQN
@@ -68,14 +69,12 @@ def test_a_logged_run_traces_the_evaluation(name: str) -> None:
     cls, kwargs = AGENTS[name]
     agent = cls(**kwargs)
     train = agent.get_make_train()(
-        env_args=agent.env_args,
-        actor_optimizer_args=agent.actor_optimizer_args,
-        critic_optimizer_args=agent.critic_optimizer_args,
-        network_args=agent.network_args,
-        total_timesteps=BUDGET,
-        num_episode_test=1,
-        run_ids=[],
-        logging_config=EVALUATE,
+        TrainCall(
+            total_timesteps=BUDGET,
+            num_episode_test=1,
+            run_ids=[],
+            logging_config=EVALUATE,
+        )
     )
     keys = jax.vmap(jax.random.PRNGKey)(jnp.arange(SEEDS))
     _, rows = jax.eval_shape(jax.vmap(train), keys, jnp.arange(SEEDS))

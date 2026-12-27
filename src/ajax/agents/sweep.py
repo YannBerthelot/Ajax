@@ -14,7 +14,9 @@ Only an agent's sweepable fields (ActorCritic.sweepable) vary: numbers
 its training reads as numbers. Every setting annotated as a number
 (NUMBERS) is one unless its class refuses it with a reason
 (unsweepable). A setting that sets a shape, a loop's length or which code
-is built needs a program of its own: one train call per value. An on/off
+is built needs a program of its own: train groups the configurations by
+the values of such settings (shape_groups) and trains one program per group,
+one after another. An on/off
 setting can vary too when its two levels compute arrays of the same shapes:
 the program computes both and each member reads its own (switch); its
 class declares it. An extension's sweepable fields (Extension.sweepable)
@@ -37,7 +39,7 @@ import numbers
 import os
 import traceback
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, Optional, Union
 
 import jax
@@ -50,8 +52,9 @@ import numpy as np
 from jax._src.interpreters.partial_eval import dce_jaxpr
 
 #: A sweep: a dict of value lists, whose grid is trained, or a list of
-#: configurations.
-Sweep = Union[Mapping[str, Sequence[float]], Sequence[Mapping[str, float]]]
+#: configurations. Values are numbers, but for the settings that change
+#: shapes (shape_groups), which take any value the agent takes.
+Sweep = Union[Mapping[str, Sequence[Any]], Sequence[Mapping[str, Any]]]
 
 #: The annotations of the settings a sweep varies unless their class refuses
 #: them: a number, or a number or a schedule of the timestep. A bool, an int
@@ -75,18 +78,25 @@ def number_settings(cls: type) -> frozenset[str]:
     return frozenset(name for name, number in found.items() if number)
 
 
-def configurations(sweep: Optional[Sweep]) -> list[dict[str, float]]:
+def configurations(
+    sweep: Optional[Sweep], any_value: Collection[str] = ()
+) -> list[dict[str, Any]]:
     """The sweep's configurations in order: a dict's grid (its last field
     varying fastest, as itertools.product) or the list given; none
-    without a sweep."""
+    without a sweep. The fields in any_value take values other than
+    numbers (an architecture's tuple), each building a program of its own."""
     if sweep is None:
         return []
     if isinstance(sweep, Mapping):
         names = list(sweep)
         for name in names:
             # One number fails inside itertools, and a string would sweep
-            # its characters.
-            if np.ndim(sweep[name]) != 1:
+            # its characters. A list of tuples has two dimensions.
+            if name in any_value:
+                listed = isinstance(sweep[name], (list, tuple))
+            else:
+                listed = np.ndim(sweep[name]) == 1
+            if not listed:
                 raise ValueError(
                     f"sweep[{name!r}] is {sweep[name]!r}: pass a list of values,"
                     f" such as sweep={{{name!r}: [1e-4, 3e-4]}}."
@@ -105,7 +115,7 @@ def configurations(sweep: Optional[Sweep]) -> list[dict[str, float]]:
             )
         for name, value in configuration.items():
             # bool is a Real: an on/off field's levels, read as 1 and 0.
-            if not isinstance(value, numbers.Real):
+            if name not in any_value and not isinstance(value, numbers.Real):
                 raise ValueError(f"A sweep's values are numbers: {name}={value!r}.")
     return found
 
@@ -184,9 +194,40 @@ def check(
     )
 
 
-def member_row(configuration: Mapping[str, float], seed: int) -> dict[str, float]:
+def shape_groups(
+    found: Sequence[Mapping[str, Any]], shaped: Collection[str]
+) -> list[tuple[dict[str, Any], list[int]]]:
+    """The configurations grouped by their values of the shaped fields, the
+    settings that change shapes or the program: each group's values with
+    the places of its configurations, in the order the values first appear.
+    Each group trains as an ordinary sweep of an agent built with its values."""
+    groups: list[tuple[dict[str, Any], list[int]]] = []
+    for place, configuration in enumerate(found):
+        values = {k: v for k, v in configuration.items() if k in shaped}
+        known = [places for group, places in groups if group == values]
+        if known:
+            known[0].append(place)
+        else:
+            groups.append((values, [place]))
+    return groups
+
+
+def caller_rows(groups: Sequence[tuple[Any, Sequence[int]]], n_seeds: int) -> list[int]:
+    """For each member in the sweep's order (configuration-major), its row
+    among the groups' members laid end to end, each group's own
+    configuration-major."""
+    row_of: dict[int, int] = {}
+    start = 0
+    for _, places in groups:
+        for rank, place in enumerate(places):
+            row_of[place] = start + rank * n_seeds
+        start += len(places) * n_seeds
+    return [row_of[k] + s for k in range(len(row_of)) for s in range(n_seeds)]
+
+
+def member_row(configuration: Mapping[str, Any], seed: int) -> dict[str, Any]:
     """A member's seed and values, as ActorCritic.members lists them."""
-    row: dict[str, float] = {"seed": int(seed)}
+    row: dict[str, Any] = {"seed": int(seed)}
     row.update(configuration)
     return row
 

@@ -3,7 +3,7 @@
 An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-eight of them,
+or measurements logged at each evaluation. Ajax ships forty-nine of them,
 listed in the [catalogue](#catalogue). This page shows how to pass them, which
 agent takes which, and what each one does.
 
@@ -234,6 +234,12 @@ given an `expert_policy`.
 | `PreviousReward` | Appends the reward paid before each observation, which recurrent networks read ([details](memory.md)). | `observe` | every agent but `TDMPC2MultiTask` and APG |
 | `TrainingProgressInput` | Appends the fraction of training done ([details](../api/extensions.md#ajax.extensions.observe.TrainingProgressInput)). | `observe` | every agent but `TDMPC2MultiTask` |
 
+**Action masking** (`ajax.extensions.masking`)
+
+| Extension | What it does | Phases | Works with |
+| --- | --- | --- | --- |
+| `ActionMask` | Gives the actions `legal_actions` marks illegal probability zero in a discrete policy, for sampling, the greedy action, log-probabilities and entropy ([details](#masking-illegal-actions)). | `observe` | discrete actions: PPO, APO, REINFORCE and UDRL |
+
 **Exploration** (`ajax.extensions.exploration`)
 
 | Extension | What it does | Phases | Works with |
@@ -346,9 +352,57 @@ Kumar et al., 2020, Cal-QL Nakamoto et al., 2023, and ReBRAC Tarasov et al.,
 residual RL is Johannink et al., 2019; JSRL is Uchendu et al., 2023; the
 kernel's bandwidth follows the median heuristic of SVGD (Liu and Wang, 2016);
 effective rank is Kumar et al., 2021, and dormant units Sokar et al., 2023;
-IBRL is Hu et al., *Imitation Bootstrapped Reinforcement Learning*, 2023 (all
-cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
+IBRL is Hu et al., *Imitation Bootstrapped Reinforcement Learning*, 2023;
+invalid-action masking is Huang and Ontañón, FLAIRS 2022 (all cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
 gates were developed with Ajax and have no external reference.
+
+## Masking illegal actions
+
+In board games and scheduling tasks the legal actions change at every step:
+a stone cannot go on an occupied point, a job cannot start before its
+machine is free. Suites such as pgx and Jumanji give a mask of the legal
+actions with each observation. `ActionMask` keeps a discrete policy on them,
+as Huang and Ontañón, "A Closer Look at Invalid Action Masking in Policy
+Gradient Algorithms" (FLAIRS 2022), do: before the softmax, each illegal
+action's logit becomes -10⁸. An illegal action then has probability zero,
+the legal ones share the rest in their old proportions, and the entropy
+counts the legal actions alone. Sampling, the greedy action and the loss's
+log-probabilities all read that one masked policy.
+
+You give it a function from the environment's observations, a batch of
+them, to a boolean mask with one column per action, true where the action is
+legal. Here, on CartPole, pushing left is made illegal while the cart is left
+of the centre:
+
+```python
+import jax.numpy as jnp
+
+from ajax import PPO
+from ajax.extensions.masking import ActionMask
+
+
+def legal_actions(obs):
+    left_allowed = obs[:, 0] >= 0.0  # the cart's position
+    return jnp.stack([left_allowed, jnp.ones_like(left_allowed)], axis=-1)
+
+
+agent = PPO("CartPole-v1", n_envs=4, extensions=(ActionMask(legal_actions),))
+state, evaluations = agent.train(seed=0, n_timesteps=2_048, logging_config=None)
+```
+
+The mask is read from the observation, not from the environment's internal
+state, because the observation is what each collected step stores. The mask
+joins it as extra columns, left as they are by observation normalisation,
+so the update reads every step's probabilities under the mask the step was
+taken with, never under one rebuilt later from another state. The policy also
+sees those columns as inputs. For a suite whose mask lives in its state,
+write it into the observation (pgx's `legal_action_mask`, Jumanji's
+`action_mask`) and read it back in `legal_actions`.
+
+`ActionMask` runs on agents with a stochastic discrete policy: PPO, APO,
+REINFORCE and UDRL. Continuous actions are refused. DQN and PQN are refused
+too: their epsilon-greedy and warm-up steps draw from every action, which
+the mask does not reach yet.
 
 ## Measuring a replay agent's critic
 

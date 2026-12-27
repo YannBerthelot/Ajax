@@ -3,7 +3,8 @@
 CONTRIBUTING.md and the architecture page show how an agent calls the shared
 loop. When a signature changes and they do not, a newcomer's first agent
 fails to build. Every call to a loop helper in their Python blocks and inline
-code is bound to the helper's signature (a trailing ``...`` elides the rest),
+code is bound to the helper's signature (a trailing ``...`` elides the rest;
+a shown TrainCall binds to its fields),
 and a result unpacked into a tuple must have the helper's arity.
 """
 
@@ -18,7 +19,8 @@ import typing
 
 import pytest
 
-from ajax.agents import loop, update_steps
+from ajax.agents import families, loop, update_steps
+from ajax.agents.base import TrainCall
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ("CONTRIBUTING.md", "docs/developer/architecture.md")
@@ -30,8 +32,10 @@ HELPERS = {
     "gradient_step": update_steps.gradient_step,
     "compute_gradients": update_steps.compute_gradients,
     "apply_gradients_clipped_together": update_steps.apply_gradients_clipped_together,
+    "make_context": families.DeclaredAgent.make_context,
+    "TrainCall": TrainCall,
 }
-METHODS = {"off_policy", "on_policy"}
+METHODS = {"off_policy", "on_policy", "make_context"}
 CODE = re.compile(r"^```python\n(.*?)^```|`([^`\n]+)`", re.MULTILINE | re.DOTALL)
 
 
@@ -94,3 +98,4 @@ def test_template_shows_the_helpers():
     passes on nothing)."""
     shown = {name for name, _, _ in _calls("CONTRIBUTING.md")}
     assert {"off_policy", "on_policy", "critic_step", "policy_step"} <= shown
+    assert {"make_context", "TrainCall"} <= shown

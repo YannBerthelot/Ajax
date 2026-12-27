@@ -333,14 +333,18 @@ collector (make_collector), the horizon, whether the run is recurrent and the
 residual-action hook. Other libraries keep these as attributes of the
 agent (SB3) or in closures (PureJaxRL); here they are passed explicitly, so one
 agent trains any number of runs and a test calls `init` or `update` alone on
-`agent.make_context(n)`.
+`agent.make_context(n)`. The options of one `train()` call that every family
+takes (the horizon, the start and end, the evaluations, the logging) come as
+one `TrainCall(total_timesteps=n, num_episode_test=10)` (`agents/base.py`),
+which each family's `make_train` hands whole to `make_call_context`: a new
+train option is one field of `TrainCall`, with no family signature to change.
 
 An agent writes `init(key, context)` and `update(agent_state, context)` (an
 on-policy agent's `update(agent_state, rollout, agent_state_at_rollout_start,
 context)`), and may add these hooks; each
 is a no-op on the family, which does its own part outside them, so none
 calls `super()`. A hook that builds an object is named make_ (the family's
-own: make_context, make_collector, make_replay_buffer), one that declares
+own: make_context, make_call_context, make_collector, make_replay_buffer), one that declares
 settings is a noun read as a property of the agent (actor_critic_args,
 optimizer_settings), and the others say what they do:
 

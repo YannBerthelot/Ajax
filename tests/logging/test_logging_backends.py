@@ -19,6 +19,9 @@ Contract (ajax.logging.backends):
 - WandbBackend(steps=False) creates each run and sends it no evaluation;
   use_wandb with sweep=True names it.
 - config defaults to an empty dict of each LoggingConfig's own.
+- WandbBackend.log_episode resumes the run and logs the GIF as a video and
+  its return, at the step given (tests/test_episode_video.py covers the
+  rest of agent.log_episode).
 """
 
 from __future__ import annotations
@@ -235,6 +238,30 @@ def test_a_wandb_backend_sends_the_evaluations_unless_told_not_to(
 
     calls = fake_wandb.read_calls(wandb_calls)
     assert "run.log" in {c["call"] for c in calls if c["run_id"] == "abcd1234"}
+
+
+def test_a_wandb_backend_logs_an_episode_to_its_run_at_its_step(
+    wandb_calls: str,
+) -> None:
+    """Catches an episode sent to a new run (W&B would show it apart from
+    the run's curves), at another step, or as a file wandb cannot play."""
+    WandbBackend(project="p").log_episode("abcd1234", 32, "episode.gif", 7.0)
+
+    calls = [(c["call"], c["arguments"]) for c in fake_wandb.read_calls(wandb_calls)]
+    assert calls == [
+        ("init", {"project": "p", "id": "abcd1234", "resume": "must"}),
+        (
+            "run.log",
+            {
+                "metrics": {
+                    "episode": "Video(episode.gif, format=gif)",
+                    "episode/return": 7.0,
+                },
+                "step": 32,
+            },
+        ),
+        ("run.finish", {}),
+    ]
 
 
 def test_a_wandb_backend_without_steps_creates_each_run_and_sends_it_nothing(

@@ -20,6 +20,17 @@ PyPI as `ajax-rl`.
   agent class): `torch_linear_init` on TD3, TQC, DQN, ASAC and REINFORCE,
   and DAgger's `bootstrap_truncations`. Sweeps refuse them with their
   reason instead of grouping them.
+- **Episodes in the logs.** `agent.log_episode(state, logging_config,
+  step, ...)` records one evaluation episode after a `train` call, the one
+  `agent.evaluate` scores, and logs it with its return to the run's
+  TensorBoard (a GIF image and `episode/return`) or W&B (a video, or a page
+  on Brax). Envs with no drawing are refused, naming `draw=`.
+- **A command line.** `python -m ajax train AGENT ENV [--preset NAME]
+  [--steps N] [--seeds N] [--set key=value ...] [--out DIR]` trains an
+  agent, writes `config.json` and `evaluations.npz`, and prints each seed's
+  mean return at the last evaluation; `python -m ajax list` lists agents
+  and presets. Values are read as Python literals, never run. The package
+  installs the same as an `ajax` command.
 - **Train options travel as one object.** `ActorCritic.train` builds a
   frozen `TrainCall` (total steps, evaluation episodes, env, optimizer and
   network configs, extensions, run ids, logging, start and end steps) and

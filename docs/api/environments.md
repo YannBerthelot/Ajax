@@ -2,8 +2,9 @@
 
 Agents take a gymnax, Brax or MuJoCo Playground environment, or its id, and
 wrap it themselves; a Gymnasium environment, which steps in Python, comes in
-through `"gymnasium:<id>"` or `GymnasiumEnv`, and octax's arcade games through
-`"octax:<game>"`. Every continuous agent acts in `[-1, 1]`, and
+through `"gymnasium:<id>"` or `GymnasiumEnv`, octax's arcade games through
+`"octax:<game>"`, and Craftax's and Navix's tasks through `"craftax:<id>"` and
+`"navix:<id>"`. Every continuous agent acts in `[-1, 1]`, and
 `agent_action_to_env` maps its action onto the environment's bounds; an
 expert speaks the environment's units, and the agent reads it through
 `ExpertInAgentUnits`. See [Environments](../guide/environments.md) and
@@ -21,6 +22,10 @@ To check an environment of your own before training on it, see
 ::: ajax.environments.dmc
 
 ::: ajax.environments.octax
+
+::: ajax.environments.craftax
+
+::: ajax.environments.navix
 
 
 ::: ajax.wrappers

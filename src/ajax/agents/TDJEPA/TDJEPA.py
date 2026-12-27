@@ -66,7 +66,7 @@ from ajax.latent import orthonormality_loss
 from ajax.latent.losses import latent_regression_loss, latent_td_target
 from ajax.networks.distributions import clipped_noise_action
 from ajax.networks.ensembles import pessimistic_mean
-from ajax.networks.sharing import _borrow_encoder
+from ajax.networks.sharing import borrow_encoder
 from ajax.networks.utils import get_adam_tx
 from ajax.random_keys import derive_key
 from ajax.state import LoadedTrainState, Transition
@@ -197,7 +197,7 @@ class TDJEPA(TDJEPAWiring):
         )
         variables = actor.init(actor_key, jnp.concatenate([obs, task], -1))
         params: FrozenDict[str, Any] = FrozenDict(variables)
-        actor_state = _borrow_encoder(
+        actor_state = borrow_encoder(
             LoadedTrainState.create(
                 params=params,
                 tx=get_adam_tx(

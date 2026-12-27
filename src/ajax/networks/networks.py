@@ -36,7 +36,7 @@ from ajax.networks.memory import (
     init_carry,
     parse_memory_config,
 )
-from ajax.networks.sharing import _borrow_encoder, shared_encoder_params
+from ajax.networks.sharing import borrow_encoder, shared_encoder_params
 from ajax.networks.utils import (
     TORCH_LINEAR,
     dense,
@@ -1423,7 +1423,7 @@ def get_initialized_actor_critic(
                 "share_encoder needs an actor reading its observations through"
                 f" an encoder; {type(actor).__name__} has none."
             )
-        actor_state = _borrow_encoder(
+        actor_state = borrow_encoder(
             actor_state, shared_encoder_params(critic_state.params)
         )
     return actor_state, critic_state

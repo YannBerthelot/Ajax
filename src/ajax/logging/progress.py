@@ -53,17 +53,82 @@ class Evaluations(dict):
         """values (returns when None), a row per member of this call, as
         (configuration, rows) pairs in its sweep's order, each
         configuration's rows one per seed."""
+        members = self._own_members()
+        # Deferred: ajax.agents imports this module.
+        from ajax.agents.sweep import by_configuration
+
+        return by_configuration(members, self.returns if values is None else values)
+
+    def to_records(self) -> list[dict[str, Any]]:
+        """Every evaluation of every member as one row: a dict of the
+        member's seed, its swept values, the timestep and every other
+        logged name, in plain Python numbers. Rows go member by member, as
+        the returns' rows do, each member's in time order. One row per
+        evaluation and a column per logged name is the long form seaborn and
+        pandas group and plot directly (hue="seed", x="timestep"), with no
+        reshaping. An evaluation the call did not reach (a timestep of -1)
+        makes no row."""
+        members = self._own_members()
+        arrays = {name: np.asarray(self[name]) for name in self}
+        metrics = sorted(name for name in arrays if name != TIMESTEP)
+        records = []
+        for row, member in enumerate(members):
+            steps = arrays[TIMESTEP][row].tolist()
+            values = {name: arrays[name][row].tolist() for name in metrics}
+            for column, step in enumerate(steps):
+                if step < 0:
+                    continue
+                record = dict(member)
+                record[TIMESTEP] = step
+                for name in metrics:
+                    record[name] = values[name][column]
+                records.append(record)
+        return records
+
+    def to_frame(self) -> Any:
+        """The rows of to_records as a pandas DataFrame."""
+        try:
+            import pandas
+        except ImportError as error:
+            raise ImportError(
+                "Evaluations.to_frame needs pandas: pip install pandas."
+                " Evaluations.to_records gives the same rows without it."
+            ) from error
+        return pandas.DataFrame.from_records(self.to_records())
+
+    def save(self, path: Any) -> None:
+        """Write these evaluations and their members to path, a NumPy .npz
+        file that Evaluations.load reads back exactly."""
+        names = sorted(self)
+        # The names go in as text, not as the file's keys: a key becomes a
+        # file name inside the archive, and logged names hold slashes.
+        arrays: dict[str, Any] = {
+            "names": np.array(json.dumps(names)),
+            "members": np.array(json.dumps(self.members, default=float)),
+        }
+        for i, name in enumerate(names):
+            arrays[f"array_{i}"] = np.asarray(self[name])
+        np.savez(path, **arrays)
+
+    @classmethod
+    def load(cls, path: Any) -> Evaluations:
+        """The evaluations Evaluations.save wrote to path, with their
+        members."""
+        with np.load(path, allow_pickle=False) as stored:
+            names = json.loads(str(stored["names"]))
+            evaluations = cls(
+                (name, stored[f"array_{i}"]) for i, name in enumerate(names)
+            )
+            evaluations.members = json.loads(str(stored["members"]))
+        return evaluations
+
+    def _own_members(self) -> list:
         if self.members is None:
             raise ValueError(
                 "These evaluations do not record their train call's members:"
                 " use the evaluations a train call returns."
             )
-        # Deferred: ajax.agents imports this module.
-        from ajax.agents.sweep import by_configuration
-
-        return by_configuration(
-            self.members, self.returns if values is None else values
-        )
+        return self.members
 
     @property
     def returns(self) -> Any:

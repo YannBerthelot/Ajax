@@ -119,9 +119,15 @@ class PPOWiring(
         "on_target": frozenset({"terminated", "truncated", "gae", "values"}),
         "critic_loss": frozenset({"critic_params", "critic_state"}),
         "actor_loss": frozenset(
-            {"actor_state", "observations", "raw_observations", "pi_mean"}
+            {"actor_state", "observations", "raw_observations", "pi_mean", "a_expert"}
         ),
     }
+    extension_context = frozenset({"env_args", "expert_policy"})
+    #: Collection stores the expert's action at each row, which the
+    #: ImitationLoss extension reads as a_expert: a stateful expert's
+    #: action depends on its memory along the trajectory, which the update
+    #: cannot rebuild from the observation.
+    stores_expert_actions = True
 
     # -- How the options reach the networks and optimisers -------------------
     # These methods read PPO's own fields (memory, unroll_length, ...).
@@ -254,10 +260,13 @@ def make_extensions_actor_loss(
     actor_params: FrozenDict,
     actor_state: LoadedTrainState,
     raw_observations: Optional[jax.Array] = None,
+    stores_expert_actions: bool = False,
+    a_expert: Optional[jax.Array] = None,
 ) -> Optional[Callable]:
     """compute_policy_loss's compute_extensions_loss: (observations,
     pi_mean) -> (term, metrics), the extensions' additive actor-loss term for
-    the actor at actor_params; None without extensions."""
+    the actor at actor_params; None without extensions. a_expert is the
+    expert's action stored at each row, None without an expert."""
     if not extensions:
         return None
     return partial(
@@ -269,6 +278,8 @@ def make_extensions_actor_loss(
         actor_state=actor_state,
         key=key,
         total_timesteps=total_timesteps,
+        stores_expert_actions=stores_expert_actions,
+        a_expert=a_expert,
     )
 
 

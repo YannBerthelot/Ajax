@@ -211,6 +211,8 @@ class PPO(PPOWiring):
             # The environment's own observations, which only an expert reads
             # (ImitationLoss, in actor_loss); jit drops them where none does.
             "raw_obs": rollout.raw_obs,
+            # None leaves the minibatches as they were without an expert.
+            "a_expert": rollout.a_expert if self.expert is not None else None,
         }
         # What GAE reads of each step beside its observation, on the rollout
         # or in each minibatch.
@@ -413,6 +415,9 @@ class PPO(PPOWiring):
                     # critic_params, so an extension's actor term trains it too.
                     use_critic_encoder(actor, critic_params),
                     minibatch["raw_obs"],
+                    self.stores_expert_actions,
+                    # A minibatch built without an expert may leave it out.
+                    minibatch.get("a_expert"),
                 ),
                 entropy_key=entropy_key,
             )

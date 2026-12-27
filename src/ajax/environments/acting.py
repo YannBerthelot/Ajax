@@ -33,7 +33,12 @@ from ajax.environments.utils import (
     flatten_action_column,
 )
 from ajax.networks.convolution import one_seed_at_a_time
-from ajax.networks.distributions import Squash, latent, sample_with_raw
+from ajax.networks.distributions import (
+    ILLEGAL_LOGIT,
+    Squash,
+    latent,
+    sample_with_raw,
+)
 from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import (
     BaseAgentState,
@@ -492,8 +497,8 @@ def explore_pipeline(
                     mix_key, minval=-1.0, maxval=1.0, shape=action.shape
                 )
             else:
-                uniform_action = jax.random.randint(
-                    mix_key, action.shape, minval=0, maxval=n_actions
+                uniform_action = uniform_actions(
+                    mix_key, action.shape, n_actions, legal_actions_of(pi)
                 ).astype(action.dtype)
             # Traced only with a warm-up chooser: a run without one is
             # unchanged.
@@ -545,15 +550,34 @@ def explore_pipeline(
     return pipeline
 
 
+def uniform_actions(
+    key: jax.Array, shape: tuple, n_actions: int, legal: Optional[jax.Array]
+) -> jax.Array:
+    """Actions of the given shape drawn uniformly over the legal ones
+    (legal: a mask of shape (*shape, n_actions)), or over every action when
+    legal is None: exploration's and the warm-up's random draws."""
+    if legal is None:
+        return jax.random.randint(key, shape, minval=0, maxval=n_actions)
+    logits = jnp.where(jnp.reshape(legal, (*shape, n_actions)), 0.0, ILLEGAL_LOGIT)
+    return jax.random.categorical(key, logits)
+
+
+def legal_actions_of(pi: Any) -> Optional[jax.Array]:
+    """The legal-action mask a greedy Q-network policy carries (ActionMask);
+    None for any other policy, or where every action is legal."""
+    return getattr(pi, "legal", None)
+
+
 def epsilon_greedy(epsilon: Schedule, n_actions: int) -> Explore:
     """DQN's behaviour policy: with probability epsilon (a schedule of
-    the timestep) a uniform action, else the greedy one."""
+    the timestep) a uniform action, over the legal ones under a mask
+    (ActionMask), else the greedy one."""
 
     def explore(pi: Any, key: jax.Array, step: jax.Array) -> jax.Array:
         greedy_action = pi.mode()  # argmax_a Q(s, a)
         explore_key, random_key = jax.random.split(key)
-        random_action = jax.random.randint(
-            random_key, shape=greedy_action.shape, minval=0, maxval=n_actions
+        random_action = uniform_actions(
+            random_key, greedy_action.shape, n_actions, legal_actions_of(pi)
         ).astype(jnp.int32)
         explore = jax.random.uniform(explore_key, shape=greedy_action.shape)
         return jnp.where(

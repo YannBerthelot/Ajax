@@ -238,7 +238,7 @@ given an `expert_policy`.
 
 | Extension | What it does | Phases | Works with |
 | --- | --- | --- | --- |
-| `ActionMask` | Gives the actions `legal_actions` marks illegal probability zero in a discrete policy, for sampling, the greedy action, log-probabilities and entropy ([details](#masking-illegal-actions)). | `observe` | discrete actions: PPO, APO, REINFORCE and UDRL |
+| `ActionMask` | Gives the actions `legal_actions` marks illegal probability zero in a discrete policy, for sampling, the greedy action, log-probabilities and entropy, and keeps a Q-network's greedy action, target and random draws on the legal actions ([details](#masking-illegal-actions)). | `observe` | discrete actions: PPO, APO, REINFORCE, UDRL, DQN and PQN |
 
 **Exploration** (`ajax.extensions.exploration`)
 
@@ -399,10 +399,13 @@ sees those columns as inputs. For a suite whose mask lives in its state,
 write it into the observation (pgx's `legal_action_mask`, Jumanji's
 `action_mask`) and read it back in `legal_actions`.
 
-`ActionMask` runs on agents with a stochastic discrete policy: PPO, APO,
-REINFORCE and UDRL. Continuous actions are refused. DQN and PQN are refused
-too: their epsilon-greedy and warm-up steps draw from every action, which
-the mask does not reach yet.
+`ActionMask` runs on agents with a stochastic discrete policy, PPO, APO,
+REINFORCE and UDRL, and on the Q-network agents, DQN and PQN. On DQN and PQN the
+Q-network gives each illegal action a value of -10⁸, so the greedy action is
+the best legal one, and the target's maximum over the next actions reads the
+legal ones alone, under the mask the next observation stores. The
+epsilon-greedy and warm-up steps draw uniformly over the legal actions.
+Continuous actions are refused.
 
 ## Measuring a replay agent's critic
 

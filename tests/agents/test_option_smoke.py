@@ -270,7 +270,7 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "ValueCentering": (centering.ValueCentering, "SAC TD3"),
     # Its rows read nothing of the episode a termination ended (check_stack).
     "ResetCost": (reset_cost.ResetCost, "DQN"),
-    "ActionMask": (lambda: masking.ActionMask(cartpole_legal_actions), "PPO"),
+    "ActionMask": (lambda: masking.ActionMask(cartpole_legal_actions), "PPO DQN PQN"),
     # Last too, as CloningPretrain refuses a pretraining before it.
     "RepresentationProbe": (
         lambda: representation.RepresentationProbe(tempfile.mkdtemp(), 16, n_states=8),

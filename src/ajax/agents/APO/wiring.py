@@ -49,7 +49,14 @@ class APOWiring(
     name = "APO"
     action_space = "any"
     capabilities = frozenset(
-        {"actor", "obs_networks", "policy_density", "v_critic", "reward_learning"}
+        {
+            "actor",
+            "legal_action_mask",
+            "obs_networks",
+            "policy_density",
+            "v_critic",
+            "reward_learning",
+        }
     )
     supported_extension_phases = LOOP_PHASES.union(
         POLICY_NOISE_PHASES,

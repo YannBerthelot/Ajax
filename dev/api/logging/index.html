@@ -3119,6 +3119,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.evaluate.EvaluationResult" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EvaluationResult
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.evaluate.ControlledEvaluationResult" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ControlledEvaluationResult
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.evaluate.evaluation_physics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4062,6 +4084,28 @@
     <span class="md-ellipsis">
       
         EpisodeRecord
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.evaluate.EvaluationResult" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EvaluationResult
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.evaluate.ControlledEvaluationResult" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ControlledEvaluationResult
       
     </span>
   </a>
@@ -5411,6 +5455,109 @@ count is unknown, not zero.</p>
 
 </div>
 
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.evaluate.EvaluationResult" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">EvaluationResult</span>
+
+
+<a href="#ajax.evaluate.EvaluationResult" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="typing.NamedTuple">NamedTuple</span></code></p>
+
+
+
+        <p>What evaluate measures, by name and in the order callers unpack it:
+the mean return, the policy's entropy, the average reward
+(avg_reward_mode), the value bias (value_estimate), the mean episode
+length and the expert's return, each NaN without what it needs.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.evaluate.ControlledEvaluationResult" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ControlledEvaluationResult</span>
+
+
+<a href="#ajax.evaluate.ControlledEvaluationResult" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="typing.NamedTuple">NamedTuple</span></code></p>
+
+
+
+        <p>EvaluationResult's six, then the share of the evaluated steps a
+controller's choosers handed the expert. A type of its own, not a
+seventh field on every result, since callers unpack an evaluation
+without choosers into six and read its last value as the expert's
+return.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
 
 <div class="doc doc-object doc-function">
 
@@ -5620,19 +5767,20 @@ each episode's first command, the actor reads command.actor_input(obs,
 c), and command.update(c, reward, done) follows each step, the
 reward in the agent's units, normalised as in training: the units of
 its targets.</p>
-<p>Returns the mean return, entropy, average reward (avg_reward_mode),
-value bias (value_estimate), episode length and expert's return,
-each NaN without what it needs. The average reward follows APO's
-reference (_reward_rate) and always uses 10 envs for 1,000 steps each,
-whatever num_episodes is. With num_episodes=10 it reuses the evaluated
-envs, and steps them on past the evaluation when their time limit is
-shorter than 1,000 steps; otherwise it starts 10 new envs. The value
+<p>Returns an EvaluationResult: the mean return, entropy, average reward
+(avg_reward_mode), value bias (value_estimate), episode length and
+expert's return, each NaN without what it needs. The average reward
+follows APO's reference (_reward_rate) and always uses 10 envs for 1,000
+steps each, whatever num_episodes is. With num_episodes=10 it reuses the
+evaluated envs, and steps them on past the evaluation when their time
+limit is shorter than 1,000 steps; otherwise it starts 10 new envs. The value
 bias is the mean over the evaluated steps of the critic's estimate
 (ValueEstimate) minus the discounted return realised from the
 step, in the critic's units: the rewards normalised as in training
 (normalised_reward) and scaled. A recurrent critic's memory is
 not run here: NaN then. A controller with choosers (step_environment)
-adds a seventh: the share of the evaluated steps they handed the expert.</p>
+returns a ControlledEvaluationResult instead, whose seventh value is the
+share of the evaluated steps they handed the expert.</p>
 
 
     </div>

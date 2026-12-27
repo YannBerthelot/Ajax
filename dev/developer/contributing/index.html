@@ -3394,19 +3394,20 @@ These are the pieces every agent shares:</p>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>├── agents/loop.py       TrainLoop, the shared loop (brax&#39;s forced resets included)
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>├── agents/update_steps.py  critic_step, actor_step, compute_gradients, gradient_step, apply_gradients_clipped_together, run_if, run_actor_if, the target update
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>├── agents/minibatch.py  the on-policy minibatch schemes, minibatches and epochs
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>├── agents/critics.py    the Q-critics&#39; regression (continuous and discrete actions)
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>├── agents/diagnostics.py  KL, explained variance, policy std
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>├── agents/recurrent.py  replay buffers and R2D2-style sequence replay for memory=, and PPO&#39;s networks with or without memory
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>├── agents/cloning.py    the behaviour-cloning loss and fit (CloningPretrain&#39;s)
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>├── agents/presets.py, sweep.py, devices.py   per-task presets; train(sweep=); train(devices=, runs_at_once=)
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>├── extensions/base.py   Extension, ExtensionStack, ExtensionContext, the phases
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>├── environments/interaction.py  collect_experience: act, step and store
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>├── environments/env_io.py, acting.py, expert_acting.py   env steps; the agent&#39;s and the expert&#39;s actions
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>├── perf_utils.py        build_resumable_train: initialise or resume, then one jitted scan;
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>│                        build_chunked_train: the same in chunks, evaluating between them
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>├── state.py             BaseAgentState, Transition, the configuration dataclasses
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>└── checkpoint.py        save_checkpoint, restore_into
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>├── agents/policy_gradient.py  what PPO, APO and REINFORCE share: logs, policy metrics, initial state, extensions&#39; loss terms, advantage normalisation
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>├── agents/critics.py    the Q-critics&#39; regression (continuous and discrete actions)
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>├── agents/diagnostics.py  KL, explained variance, policy std
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>├── agents/recurrent.py  replay buffers and R2D2-style sequence replay for memory=, and PPO&#39;s networks with or without memory
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>├── agents/cloning.py    the behaviour-cloning loss and fit (CloningPretrain&#39;s)
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>├── agents/presets.py, sweep.py, devices.py   per-task presets; train(sweep=); train(devices=, runs_at_once=)
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>├── extensions/base.py   Extension, ExtensionStack, ExtensionContext, the phases
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>├── environments/interaction.py  collect_experience: act, step and store
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>├── environments/env_io.py, acting.py, expert_acting.py   env steps; the agent&#39;s and the expert&#39;s actions
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>├── perf_utils.py        build_resumable_train: initialise or resume, then one jitted scan;
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>│                        build_chunked_train: the same in chunks, evaluating between them
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>├── state.py             BaseAgentState, Transition, the configuration dataclasses
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>└── checkpoint.py        save_checkpoint, restore_into
 </code></pre></div>
 <p><strong>Agent anatomy.</strong> Every agent but <code>TDMPC2MultiTask</code> is a <em>declared agent</em>:
 a folder <code>src/ajax/agents/&lt;AGENT&gt;/</code> whose main file, <code>&lt;AGENT&gt;.py</code>, reads as

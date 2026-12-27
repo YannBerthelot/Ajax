@@ -99,6 +99,16 @@ gymnasium-mjx = ["ajax-rl[playground]", "gymnasium-mjx[playground]>=0.3"]
 # which also brings pygame, with no wheels for Python 3.14. The headless
 # OpenCV is enough; 4.10.0.84 is its first build for NumPy 2.
 octax = ["octax>=0.1.1", "opencv-python-headless>=4.10.0.84", "pillow>=10.1"]
+# Craftax-Symbolic, Crafter's open world rebuilt in JAX ("craftax:Symbolic",
+# ..., see ajax.environments.craftax): `uv sync --extra craftax`, or depend on
+# `ajax-rl[craftax]`. 1.7.0 is the first to draw with pygame-ce, which has
+# wheels for every supported Python; before, pygame, which has none for 3.14.
+craftax = ["craftax>=1.7.0"]
+# Navix's MiniGrid tasks in JAX ("navix:Navix-Empty-5x5-v0", ..., see
+# ajax.environments.navix): `uv sync --extra navix`, or depend on
+# `ajax-rl[navix]`. 0.9.5 is the first that imports on Python 3.12 (0.7's
+# entities hold arrays as dataclass defaults, which 3.12 refuses).
+navix = ["navix>=0.9.5"]
 # agent.render's gymnax drawings (ajax.render): `uv sync --extra render`, or
 # depend on `ajax-rl[render]`. gymnax draws with matplotlib, and its classic
 # control tasks (CartPole, Pendulum, ...) through Gymnasium's drawings, which
@@ -117,11 +127,14 @@ Issues = "https://github.com/YannBerthelot/Ajax/issues"
 
 [dependency-groups]
 dev = [
-    # The tests build Brax, MuJoCo Playground, Gymnasium and octax environments.
+    # The tests build Brax, MuJoCo Playground, Gymnasium, octax, Craftax and Navix
+    # environments.
     "ajax-rl[playground]",
     "ajax-rl[gymnasium]",
     "ajax-rl[gymnasium-mjx]",
     "ajax-rl[octax]",
+    "ajax-rl[craftax]",
+    "ajax-rl[navix]",
     # The tests and the docs' examples draw episodes (agent.render).
     "ajax-rl[render]",
     # The tests export policies (ajax.export).

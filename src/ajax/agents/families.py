@@ -32,6 +32,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import inspect
+import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass
 from functools import partial, wraps
@@ -1211,6 +1212,64 @@ class DeclaredAgent(ActorCritic):
         render_episode(
             self.env_args, parts, jax.random.PRNGKey(seed), path, max_steps, draw
         )
+        return path
+
+    @named_arguments
+    @acts_with_its_own_state
+    def log_episode(
+        self,
+        agent_state: Any,
+        logging_config: Any,
+        step: int,
+        seed_index: int = 0,
+        seed: int = 0,
+        max_steps: Optional[int] = None,
+        draw: Optional[Callable[[Any], Any]] = None,
+    ) -> str:
+        """Saves one fresh episode of seed seed_index's trained policy, as
+        agent.render does, and logs it with its return at environment step
+        step to the run the last train call logged for that seed, through
+        each backend of logging_config with a log_episode method
+        (TensorBoardBackend, WandbBackend). Returns the file's path,
+        folder/videos/RUN_ID/step_STEP.gif (.html on Brax)::
+
+            logging = LoggingConfig(backends=(TensorBoardBackend("runs"),))
+            state, _ = agent.train(seed=0, n_timesteps=50_000, logging_config=logging)
+            agent.log_episode(state, logging, step=50_000)
+
+        The episode is the one agent.evaluate(state, episodes=1, seed=seed)
+        scores for that seed, and the logged return is its score; it is cut
+        short after max_steps steps, if given. The animation has a frame per
+        action: the state at the reset and after every step but the last,
+        whose state is already the next episode's (and after the last too,
+        when max_steps cuts the episode)."""
+        suffix = animation_suffix(self.env_args.env, draw)
+        # Set by train; an agent never trained has none.
+        run_ids = getattr(self, "run_ids", [])
+        if seed_index >= len(run_ids):
+            raise ValueError(
+                f"No logged run has seed index {seed_index}: log_episode logs to"
+                " the runs of the last train call given a logging_config, and"
+                f" that call logged {len(run_ids)}. Train with"
+                " logging_config=LoggingConfig(...) first."
+            )
+        run_id = run_ids[seed_index]
+        folder = os.path.join(logging_config.folder or ".", "videos", run_id)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"step_{step}{suffix}")
+        state = _train_state(agent_state)
+        members = int(jax.tree.leaves(state)[0].shape[0])
+        # evaluate's key for this member, so the episode is the one it scores.
+        key = split_by_index(jax.random.PRNGKey(seed), members)[seed_index]
+        policy = self.policy(state, seed_index)
+        parts = policy.build(policy.agent_state)
+        episode_return = render_episode(
+            self.env_args, parts, key, path, max_steps, draw
+        )
+        for backend in logging_config.run_backends:
+            log = getattr(backend, "log_episode", None)
+            if log is not None:
+                log(run_id, step, path, episode_return)
         return path
 
     def policy_parts(self) -> Callable[[Any], PolicyParts]:

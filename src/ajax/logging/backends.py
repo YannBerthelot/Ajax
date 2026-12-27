@@ -47,6 +47,11 @@ class LoggingBackend(Protocol):
     the run shows in the W&B UI at once). What a backend gathers in the
     worker stays there: to get it back, write it to a file.
 
+    A backend may also have log_episode(run_id, step, path, episode_return),
+    called in the caller's process by agent.log_episode, after training:
+    the animation of one episode saved at path (a .gif, or an .html page on
+    Brax) and its return, at environment step step.
+
     A backend of your own, here one printing each step:
 
         class PrintBackend:
@@ -130,6 +135,38 @@ class TensorBoardBackend:
         for writer in self._writers.values():
             writer.close()
 
+    def log_episode(
+        self, run_id: str, step: int, path: str, episode_return: float
+    ) -> None:
+        """The episode as an image under the tag episode (TensorBoard's
+        image page plays an animated GIF, as its videos are) and its return
+        as the scalar episode/return. A Brax page, which TensorBoard cannot
+        show, is logged as its path."""
+        from tensorboardX import SummaryWriter
+        from tensorboardX.proto.summary_pb2 import Summary
+
+        # Called after training, in the caller's process: the worker's
+        # writers are closed, so the run's folder gets a writer of its own.
+        writer = SummaryWriter(log_dir=os.path.join(self.folder, "tensorboard", run_id))
+        if path.endswith(".gif"):
+            from PIL import Image
+
+            with Image.open(path) as animation:
+                width, height = animation.size
+            with open(path, "rb") as handle:
+                image = Summary.Image(
+                    height=height,
+                    width=width,
+                    colorspace=3,
+                    encoded_image_string=handle.read(),
+                )
+            summary = Summary(value=[Summary.Value(tag="episode", image=image)])
+            writer.file_writer.add_summary(summary, step)
+        else:
+            writer.add_text("episode", path, step)
+        writer.add_scalar("episode/return", episode_return, step)
+        writer.close()
+
 
 @dataclasses.dataclass(frozen=True)
 class WandbBackend:
@@ -179,6 +216,21 @@ class WandbBackend:
     def close(self) -> None:
         for run_id in self._runs:
             self._send(run_id)
+
+    def log_episode(
+        self, run_id: str, step: int, path: str, episode_return: float
+    ) -> None:
+        """The episode as a W&B video (a GIF) or page (Brax's .html) under
+        the key episode, and its return as episode/return."""
+        wandb = _wandb()
+        if path.endswith(".gif"):
+            media = wandb.Video(path, format="gif")
+        else:
+            with open(path) as page:
+                media = wandb.Html(page.read())
+        run = wandb.init(project=self.project, id=run_id, resume="must")
+        run.log({"episode": media, "episode/return": episode_return}, step=step)
+        run.finish()
 
     def _send(self, run_id: str) -> None:
         name, pending = self._runs[run_id]

@@ -91,6 +91,7 @@ from ajax.logging.wandb_logging import (
 from ajax.networks.memory import MemoryConfig, parse_memory_config
 from ajax.networks.networks import CNNSpec
 from ajax.precision import resolve_precision
+from ajax.schedule import Schedule
 from ajax.state import (
     LOG_STD_BOUNDS,
     BaseAgentState,
@@ -669,8 +670,8 @@ class ActorCritic:
         self,
         env_id: str | EnvType,
         n_envs: int = 4,
-        actor_learning_rate: Union[float, Callable[[int], float]] = 3e-4,
-        critic_learning_rate: Union[float, Callable[[int], float]] = 3e-4,
+        actor_learning_rate: Schedule = 3e-4,
+        critic_learning_rate: Schedule = 3e-4,
         actor_architecture=("128", "tanh", "128", "tanh"),
         critic_architecture=("128", "tanh", "128", "tanh"),
         env_params: Optional[EnvParams] = None,
@@ -707,9 +708,9 @@ class ActorCritic:
         Initialize the agent.
 
         Args:
-            actor_learning_rate (float | Callable[[int], float]): Learning
+            actor_learning_rate (Schedule): Learning
                 rate for the actor's optimizer, or its schedule.
-            critic_learning_rate (float | Callable[[int], float]): Learning
+            critic_learning_rate (Schedule): Learning
                 rate for the critic's optimizer, or its schedule.
             weight_decay (float): decoupled weight decay of the actor's and
                 the critic's optimizers (OptimizerConfig.weight_decay):

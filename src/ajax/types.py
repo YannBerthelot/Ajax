@@ -6,6 +6,8 @@ from flax import struct
 from gymnax.environments.environment import Environment as GymnaxEnv
 from gymnax.environments.environment import EnvState as GymnaxEnvState
 
+from ajax.schedule import Schedule
+
 if TYPE_CHECKING:  # brax comes with the brax extra
     from brax.envs import Env as BraxEnv
     from brax.envs.base import State as BraxEnvState
@@ -22,7 +24,9 @@ BufferType: TypeAlias = Union[
 InitializationFunction: TypeAlias = Callable
 
 
-FloatOrCallable: TypeAlias = Union[float, Callable[[int], float]]
+# The old name of ajax.schedule.Schedule, kept until a later release removes
+# it (CLAUDE.md, refactoring rule 10: expand, then contract).
+FloatOrCallable: TypeAlias = Schedule
 #: A network as an agent takes it: its hidden layers and their activations
 #: (("256", "relu", "256", "relu")), or a module in its place (an actor's
 #: ajax.modules.pid_actor.PIDPolicy).

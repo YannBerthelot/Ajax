@@ -52,8 +52,9 @@ from ajax.logging.wandb_logging import (
     stop_async_logging,
     vmap_log,
 )
+from ajax.schedule import Schedule
 from ajax.state import EnvironmentConfig
-from ajax.types import EnvType, FloatOrCallable
+from ajax.types import EnvType
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +133,7 @@ class TDMPC2MultiTask:
         consistency_coef: float = TDMPC2.consistency_coef,
         reward_coef: float = TDMPC2.reward_coef,
         value_coef: float = TDMPC2.value_coef,
-        learning_rate: FloatOrCallable = TDMPC2.learning_rate,
+        learning_rate: Schedule = TDMPC2.learning_rate,
         enc_lr_scale: float = TDMPC2.enc_lr_scale,
         grad_clip_norm: float = TDMPC2.grad_clip_norm,
         pi_eps: float = TDMPC2.pi_eps,

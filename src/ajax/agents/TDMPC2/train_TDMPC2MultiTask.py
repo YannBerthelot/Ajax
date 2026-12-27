@@ -47,8 +47,8 @@ from ajax.agents.update_steps import apply_post_update
 from ajax.evaluate import evaluate_policy
 from ajax.extensions.base import Extension, ExtensionStack
 from ajax.perf_utils import build_resumable_train
+from ajax.schedule import Schedule
 from ajax.state import EnvironmentConfig
-from ajax.types import FloatOrCallable
 
 
 def init_TDMPC2MultiTask(
@@ -57,7 +57,7 @@ def init_TDMPC2MultiTask(
     tasks: TaskSet,
     *,
     task_dim: int,
-    learning_rate: FloatOrCallable,
+    learning_rate: Schedule,
     enc_lr_scale: float,
     pi_eps: float,
     weight_decay: float = 0.0,
@@ -130,7 +130,7 @@ def make_init(
     tasks: TaskSet,
     *,
     task_dim: int,
-    learning_rate: FloatOrCallable = 3e-4,
+    learning_rate: Schedule = 3e-4,
     enc_lr_scale: float = 0.3,
     pi_eps: float = 1e-5,
     weight_decay: float = 0.0,
@@ -173,7 +173,7 @@ def make_train(
     num_updates: int,
     *,
     task_dim: int,
-    learning_rate: FloatOrCallable = 3e-4,
+    learning_rate: Schedule = 3e-4,
     enc_lr_scale: float = 0.3,
     pi_eps: float = 1e-5,
     weight_decay: float = 0.0,

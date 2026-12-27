@@ -44,8 +44,9 @@ from ajax.agents.recurrent import q_values, sample_replay
 from ajax.environments.interaction import get_pi
 from ajax.extensions.base import merge_metrics
 from ajax.networks.networks import predict_value
+from ajax.schedule import Schedule
 from ajax.state import LoadedTrainState, Transition
-from ajax.types import Architecture, FloatOrCallable
+from ajax.types import Architecture
 
 #: Twin critics, whose losses are summed.
 NUM_CRITICS = 2
@@ -82,9 +83,9 @@ class IQL(IQLWiring):
             None. A schedule given as actor_learning_rate runs as given.
     """
 
-    actor_learning_rate: FloatOrCallable = 3e-4
-    critic_learning_rate: FloatOrCallable = 3e-4
-    value_learning_rate: FloatOrCallable = 3e-4
+    actor_learning_rate: Schedule = 3e-4
+    critic_learning_rate: Schedule = 3e-4
+    value_learning_rate: Schedule = 3e-4
     actor_architecture: Architecture = ("256", "relu", "256", "relu")
     critic_architecture: Architecture = ("256", "relu", "256", "relu")
     expectile: float = 0.7

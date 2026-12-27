@@ -18,6 +18,7 @@ from ajax.agents.APO.APO import APO
 from ajax.agents.ASAC.ASAC import ASAC
 from ajax.agents.AVG.AVG import AVG
 from ajax.agents.IQL.IQL import IQL
+from ajax.agents.PPO.PPO import PPO
 from ajax.agents.REDQ.REDQ import REDQ
 from ajax.agents.TD3.TD3 import TD3
 from ajax.buffers.utils import whole_rows
@@ -75,8 +76,10 @@ def rerun(
 #: The replay agents' updates from step 16, on batches of 8.
 REPLAY = {"learning_starts": 16, "batch_size": 8}
 #: Each agent storing its expert's actions, and its options for a short run
-#: (SAC: its actor steps from its first update. APO: two rollouts of two
-#: episodes per env, the last one kept).
+#: (SAC: its actor steps from its first update. APO and PPO: two rollouts
+#: of two episodes per env, the last one kept).
+ON_POLICY = {"n_steps": 16, "num_minibatches": 2, "n_epochs": 1}
+ON_POLICY.update({"expose_recent_rollout": True})
 AGENTS: dict[str, tuple[type, dict]] = {
     "SAC": (SAC, {**REPLAY, "policy_update_start": 8}),
     "TD3": (TD3, REPLAY),
@@ -84,15 +87,12 @@ AGENTS: dict[str, tuple[type, dict]] = {
     "ASAC": (ASAC, REPLAY),
     "IQL": (IQL, REPLAY),
     "AVG": (AVG, {"learning_starts": 16}),
-    "APO": (
-        APO,
-        {
-            "n_steps": 16,
-            "num_minibatches": 2,
-            "n_epochs": 1,
-            "expose_recent_rollout": True,
-        },
-    ),
+    "APO": (APO, ON_POLICY),
+    # Before PPO stored them, ImitationLoss called a stateful expert without
+    # its state, so PPO refused one; the cloning target is now the action
+    # the expert took at the row, from its memory there. The rerun reads
+    # next_obs as the expert's s', so PPO keeps it unnormalised, as APO does.
+    "PPO": (PPO, dict(ON_POLICY, normalize_observations=False)),
 }
 #: The agents keeping a trajectory to re-run: AVG keeps only the step it
 #: updates on.
@@ -123,9 +123,10 @@ def train(agent: str, expert: Any, extensions: tuple = ()) -> Any:
 
 def stored_rows(agent: str, state: Any) -> dict:
     """Each env's stored rows in time order, ``(n_envs, rows, ...)``, of the
-    only seed: the replay's 32 rows, or APO's last rollout of 16, which
-    starts an episode (the rerun starts from the initial state)."""
-    if agent == "APO":
+    only seed: the replay's 32 rows, or an on-policy agent's last rollout
+    of 16, which starts an episode (the rerun starts from the initial
+    state)."""
+    if agent in ("APO", "PPO"):
         rollout = state.last_rollout  # (seeds, T, n_envs, ...)
         rows = {
             k: np.swapaxes(np.asarray(getattr(rollout, k))[0], 0, 1) for k in FIELDS

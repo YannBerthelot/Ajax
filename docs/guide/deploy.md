@@ -70,6 +70,9 @@ animation = os.path.join(tempfile.mkdtemp(), "breakout.gif")
 breakout.render(breakout_state, animation, max_steps=50)
 ```
 
+To log the episode next to a run's evaluations, in TensorBoard or W&B, use
+`agent.log_episode` ([Logging](logging.md#watching-the-policy)).
+
 The policy acts as in `evaluate`. `seed_index` picks the seed whose policy
 plays, `seed` draws the episode's start, and `max_steps` cuts a long
 episode short. The file, and what drawing needs beyond Ajax, depend on the

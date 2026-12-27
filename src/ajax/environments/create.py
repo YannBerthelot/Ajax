@@ -846,18 +846,22 @@ def _build_craftax_or_navix(
     env_id: str, episode_length: Optional[int], action_repeat: int, episode_keys: bool
 ) -> tuple[EnvType, EnvParams]:
     """A "craftax:" or "navix:" id's task, its resets keyed by episode."""
-    if env_id.startswith(CRAFTAX_PREFIX):
-        from ajax.environments.craftax import CraftaxTask as Task
-    else:
-        from ajax.environments.navix import (
-            NavixTask as Task,  # type: ignore[assignment]
-        )
+    craftax = env_id.startswith(CRAFTAX_PREFIX)
     if action_repeat > 1:
         raise NotImplementedError(
             f"action_repeat={action_repeat} is not supported on"
-            f" {Task.__name__.removesuffix('Task')} tasks ({env_id!r})."
+            f" {'Craftax' if craftax else 'Navix'} tasks ({env_id!r})."
         )
-    task = Task(env_id.partition(":")[2], episode_length)
+    task_id = env_id.partition(":")[2]
+    task: gymnax.environments.environment.Environment
+    if craftax:
+        from ajax.environments.craftax import CraftaxTask
+
+        task = CraftaxTask(task_id, episode_length)
+    else:
+        from ajax.environments.navix import NavixTask
+
+        task = NavixTask(task_id, episode_length)
     return with_episode_keys(task, episode_keys), task.default_params
 
 

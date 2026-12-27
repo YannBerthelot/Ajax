@@ -18,32 +18,21 @@ from flax import struct
 
 from ajax.agents.families import (
     BELLMAN_CONTEXT,
-    EncoderSharing,
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
     RecurrentReplayAgent,
-    RewardNormalization,
 )
-from ajax.agents.recurrent import ni_initialisation
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
-from ajax.buffers.utils import BEHAVIOUR_FIELDS
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MeanPolicyAuxiliaries,
+    SoftActorCriticLogs,
+    SoftActorCriticWiring,
+    every_layer_from,
+)
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.networks.utils import TORCH_LINEAR
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class TQCWiring(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
+class TQCWiring(SoftActorCriticWiring):
     """TQC's base: the families it belongs to and its declarations."""
 
     # -- Declarations: what the framework and the extensions read ------------
@@ -54,23 +43,8 @@ class TQCWiring(
     )
     # No warmup: TQC acts with its policy from its first step, as its
     # authors' code does (DeclaredAgent.uniform_steps), so no warm-up chooser.
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "distributional_critic",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-        }
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
+        {"discounted", "distributional_critic", "replay", "target_critic"}
     )
     supported_extension_phases = (
         RecurrentReplayAgent.supported_extension_phases.difference(
@@ -78,27 +52,15 @@ class TQCWiring(
         )
     )
     extension_context = RecurrentReplayAgent.extension_context.union(BELLMAN_CONTEXT)
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs", "return_to_go"}
-    ).union(BEHAVIOUR_FIELDS)
+    supported_buffer_fields = SoftActorCriticWiring.supported_buffer_fields.union(
+        {"return_to_go"}
+    )
 
     # -- How the options reach the networks and optimisers -------------------
-    def actor_critic_args(self: Any) -> dict[str, Any]:
+    def reference_initialisation(self: Any) -> dict[str, Any]:
         """The authors' layers are torch's at its default initialisation,
-        biases included. Recurrent TQC (memory set) starts as Ni et al.'s
-        recurrent SAC, as the other recurrent off-policy agents do."""
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            args.update(ni_initialisation())
-            return args
-        init = ("encoder_kernel_init", "mean_kernel_init", "log_std_kernel_init")
-        args.update(dict.fromkeys((*init, "value_kernel_init"), TORCH_LINEAR))
-        args.update({"log_std_init": None})
-        return args
-
-    def optimizer_settings(self: Any) -> dict[str, Any]:
-        return {"eps": self.adam_eps}  # torch's Adam, as the authors'
+        biases included."""
+        return every_layer_from(TORCH_LINEAR, None)
 
     def network_settings(self: Any) -> dict[str, Any]:
         # The critics' quantile heads; the tanh log-det is exact, as the
@@ -127,11 +89,7 @@ class TQCState(SoftActorCriticState):
     """TQC's state: a soft actor-critic's, nothing more."""
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_mean: jax.Array
+PolicyAuxiliaries = MeanPolicyAuxiliaries
 
 
 @struct.dataclass
@@ -144,9 +102,4 @@ class ValueAuxiliaries:
     target_spread: jax.Array
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

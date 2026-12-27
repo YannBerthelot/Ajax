@@ -13,10 +13,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, ClassVar
 
-import jax
 from flax import struct
 
-from ajax.agents.critics import CoreCriticAux
 from ajax.agents.families import (
     KEPT_IN_OPTIMISERS,
     EntropyTemperature,
@@ -28,7 +26,13 @@ from ajax.agents.families import (
     RewardNormalization,
     refuse_counts_below,
 )
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MinimumPolicyAuxiliaries,
+    SoftActorCriticLogs,
+    every_layer_from,
+)
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.buffers.utils import BEHAVIOUR_FIELDS
 
 #: The authors' layers are flax's defaults: lecun-normal kernels, zero biases.
@@ -65,22 +69,8 @@ class CrossQWiring(
             "adam_beta_1": KEPT_IN_OPTIMISERS,
         }
     )
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "reward_learning",
-            "warmup",
-        }
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
+        {"discounted", "replay", "warmup"}
     )
     trains_batch_norm = True
     stores_expert_actions = True
@@ -97,18 +87,15 @@ class CrossQWiring(
 
     # -- How the options reach the networks and optimisers -------------------
     def actor_critic_args(self: Any) -> dict[str, Any]:
-        return {
+        args: dict[str, Any] = {
             "actor_learning_rate": self.learning_rate,
             "critic_learning_rate": self.learning_rate,
             "actor_architecture": make_batch_renorm_mlp(self.actor_width),
             "critic_architecture": make_batch_renorm_mlp(self.critic_width),
             "squash": True,
-            "encoder_kernel_init": LECUN,
-            "value_kernel_init": LECUN,
-            "mean_kernel_init": LECUN,
-            "log_std_kernel_init": LECUN,
-            "log_std_init": 0.0,
         }
+        args.update(every_layer_from(LECUN, 0.0))
+        return args
 
     def optimizer_settings(self: Any) -> dict[str, Any]:
         # The authors' optax.adam: its default eps, their beta1.
@@ -128,16 +115,7 @@ class CrossQState(SoftActorCriticState):
     """CrossQ's state: a soft actor-critic's, its critics without targets."""
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_min: jax.Array
+PolicyAuxiliaries = MinimumPolicyAuxiliaries
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: CoreCriticAux
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs

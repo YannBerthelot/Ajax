@@ -5,21 +5,23 @@ import inspect
 from pathlib import Path
 
 import ajax
-from ajax.agents import families
 from ajax.agents.base import ActorCritic
+
+agents_package = ActorCritic.__module__.rpartition(".")[0]
 
 
 def library_agents(cls: type = ActorCritic) -> set[type]:
     """The library's agent classes: ``ajax.`` subclasses of ``cls`` at any
     depth (test files subclass agents too), but the bases, which are no
-    agents: the families (ajax.agents.families) and an agent's own base in
-    its wiring module (PPO/wiring.py's PPOWiring)."""
+    agents: an agent's own base in its wiring module (PPO/wiring.py's
+    PPOWiring) and the bases outside any agent's folder (the families, the
+    soft actor-critics' shared wiring)."""
     found = set()
     for sub in cls.__subclasses__():
         found.update(library_agents(sub))
-        module = sub.__module__
-        is_base = module == families.__name__ or module.endswith(".wiring")
-        if module.startswith("ajax.") and not is_base:
+        package, _, module = sub.__module__.rpartition(".")
+        in_an_agent_folder = package.startswith(f"{agents_package}.")
+        if in_an_agent_folder and module != "wiring":
             found.add(sub)
     return found
 

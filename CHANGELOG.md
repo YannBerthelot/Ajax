@@ -10,6 +10,13 @@ PyPI as `ajax-rl`.
   and the API pages list train's documented parameters for every replay
   agent, instead of `*args, **kwargs`. The checks it ran after training move
   to a `check_result` hook on `ActorCritic`, with the same errors.
+- **One core for the soft actor-critics.** SAC, ASAC, AVG, CrossQ, REDQ,
+  RVI-SAC and TQC build their networks and temperature through
+  `ajax.agents.soft_actor_critic` and `create_temperature_state`; the five
+  replay agents share one wiring base, and the seven share their
+  capabilities and log types. Each agent keeps its own equations and key
+  scheme, and its old log names still import. Training is unchanged to the
+  bit.
 - **FB has a wiring module**, as the other agents do: its declarations,
   checks and metric classes are in `ajax/agents/FB/wiring.py`, and FB.py
   holds the algorithm. REDQ's ensemble divergence diagnostics move to its

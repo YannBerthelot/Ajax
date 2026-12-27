@@ -39,7 +39,6 @@ from typing import Any, Optional, Union
 import jax
 import jax.numpy as jnp
 from flax.core import FrozenDict
-from flax.serialization import to_state_dict
 
 from ajax.agents import update_steps
 from ajax.agents.centering import (
@@ -73,9 +72,10 @@ from ajax.agents.SAC.SAC import (
     compute_soft_policy_loss,
     sample_next_actions,
 )
+from ajax.agents.soft_actor_critic import make_soft_networks
 from ajax.agents.temperature import (
     apply_actor_step_when_due_then_update_temperature,
-    create_alpha_train_state,
+    create_temperature_state,
     get_alpha,
     update_soft_actor,
 )
@@ -130,13 +130,7 @@ class RVISAC(RVISACWiring):
         training_key, init_key = derive_key(key, "updates"), derive_key(key, "networks")
         collector_key = derive_key(key, "collection")
         evaluation_key = derive_key(key, "evaluation")
-        actor_state, critic_state = context.make_actor_critic(
-            init_key,
-            continuous=True,
-            action_value=True,
-            squash=True,
-            num_critics=NUM_CRITICS,
-        )
+        actor_state, critic_state = make_soft_networks(context, init_key, NUM_CRITICS)
         reset_state = None
         if self.reset_cost is not None:
             # A key derived by name: the other networks draw what they would
@@ -156,7 +150,7 @@ class RVISAC(RVISACWiring):
             eval_rng=evaluation_key,
             actor_state=actor_state,
             critic_state=critic_state,
-            alpha=create_alpha_train_state(**to_state_dict(self.alpha_args)),
+            alpha=create_temperature_state(self.alpha_args),
             collector_state=context.make_collector(collector_key),
             offset=jnp.zeros(()),
             reset_cost=reset_state,

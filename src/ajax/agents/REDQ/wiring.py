@@ -17,20 +17,18 @@ from flax import struct
 
 from ajax.agents.families import (
     BELLMAN_CONTEXT,
-    EncoderSharing,
-    EntropyTemperature,
-    ExpertGuided,
-    GradientClipping,
-    ObservationNormalization,
-    PolicyUpdateStart,
     RecurrentReplayAgent,
-    RewardNormalization,
     refuse_counts_below,
 )
-from ajax.agents.recurrent import ni_initialisation
 from ajax.agents.REDQ.presets import MBPO_TARGET_ENTROPY
-from ajax.agents.temperature import SoftActorCriticState, TemperatureAuxiliaries
-from ajax.buffers.utils import BEHAVIOUR_FIELDS
+from ajax.agents.soft_actor_critic import (
+    SOFT_ACTOR_CRITIC_CAPABILITIES,
+    MeanPolicyAuxiliaries,
+    SoftActorCriticLogs,
+    SoftActorCriticWiring,
+    every_layer_from,
+)
+from ajax.agents.temperature import SoftActorCriticState
 from ajax.controller import policy_action_dim
 from ajax.schedule import Schedule
 
@@ -39,74 +37,30 @@ GLOROT = "xavier_uniform"
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class REDQWiring(
-    EntropyTemperature,
-    PolicyUpdateStart,
-    GradientClipping,
-    ObservationNormalization,
-    RewardNormalization,
-    ExpertGuided,
-    EncoderSharing,
-    RecurrentReplayAgent,
-):
+class REDQWiring(SoftActorCriticWiring):
     """REDQ's base: the families it belongs to and its declarations."""
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "REDQ"
-    capabilities = frozenset(
-        {
-            "actor",
-            "critic_ensemble",
-            "discounted",
-            "entropy_temperature",
-            "next_action_target",
-            "obs_networks",
-            "off_policy",
-            "policy_density",
-            "one_step_target",
-            "q_critic",
-            "replay",
-            "target_critic",
-            "reward_learning",
-            "warmup",
-        }
+    capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
+        {"discounted", "replay", "target_critic", "warmup"}
     )
     # The size of the random subset of critics its target takes its minimum
     # over, which IBRL draws when it acts.
     extension_context = RecurrentReplayAgent.extension_context.union(
         BELLMAN_CONTEXT, {"subset_size"}
     )
-    stores_expert_actions = True
-    supported_buffer_fields = RecurrentReplayAgent.supported_buffer_fields.union(
-        {"raw_next_obs", "return_to_go"}
-    ).union(BEHAVIOUR_FIELDS)
+    supported_buffer_fields = SoftActorCriticWiring.supported_buffer_fields.union(
+        {"return_to_go"}
+    )
 
     # -- How the options reach the networks and optimisers -------------------
-    def actor_critic_args(self: Any) -> dict[str, Any]:
+    def reference_initialisation(self: Any) -> dict[str, Any]:
         """The reference's initialisation: Glorot-uniform kernels with gain
         1 and zero biases in every layer of the policy and the critics, the
         mean and log-std layers included, whatever the reference's comments
-        say. Recurrent REDQ (memory set) starts as Ni et al.'s recurrent
-        SAC."""
-        args: dict[str, Any] = {"squash": True}
-        if self.memory is not None:
-            args.update(ni_initialisation())
-            return args
-        args.update(
-            {
-                "encoder_kernel_init": GLOROT,
-                "value_kernel_init": GLOROT,
-                "mean_kernel_init": GLOROT,
-                "log_std_kernel_init": GLOROT,
-                "log_std_init": 0.0,
-            }
-        )
-        return args
-
-    def optimizer_settings(self: Any) -> dict[str, Any]:
-        # torch's Adam eps, which the reference keeps, as does recurrent
-        # SAC's reference.
-        return {"eps": self.adam_eps}
+        say."""
+        return every_layer_from(GLOROT, 0.0)
 
     def network_settings(self: Any) -> dict[str, Any]:
         # REDQ's log-probability subtracts log(1 - tanh^2 + 1e-6).
@@ -170,11 +124,7 @@ class REDQState(SoftActorCriticState):
     """REDQ's state: a soft actor-critic's, nothing more."""
 
 
-@struct.dataclass
-class PolicyAuxiliaries:
-    policy_loss: jax.Array
-    log_pi: jax.Array
-    q_mean: jax.Array
+PolicyAuxiliaries = MeanPolicyAuxiliaries
 
 
 @struct.dataclass
@@ -188,12 +138,7 @@ class ValueAuxiliaries:
     mean_pairwise_q_dist: jax.Array
 
 
-@struct.dataclass
-class AuxiliaryLogs:
-    temperature: TemperatureAuxiliaries
-    policy: PolicyAuxiliaries
-    value: ValueAuxiliaries
-    extensions: dict  # the extensions' training metrics
+AuxiliaryLogs = SoftActorCriticLogs
 
 
 def q_ensemble_divergence(q_preds: jax.Array) -> tuple[jax.Array, jax.Array]:

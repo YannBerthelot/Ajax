@@ -2,7 +2,7 @@
 Release workflow's installed-package gate: the core install, and each extra
 installed on its own.
 
-    python tests/release_smoke.py core|brax|playground|gymnasium|gymnasium-mjx|octax|compare|reproduction|manifolds|render|export|wandb|cuda
+    python tests/release_smoke.py core|brax|playground|gymnasium|gymnasium-mjx|octax|craftax|navix|compare|reproduction|manifolds|render|export|wandb|cuda
 
 Each check is the smallest real use, seconds long. It imports only the
 standard library and what the install it checks brings, not even pytest,
@@ -127,6 +127,24 @@ def octax_game() -> None:
     )
 
 
+def step_task(env_id: str) -> None:
+    """Builds a "craftax:" or "navix:" task, resets and steps two seeds of
+    it once from compiled code, and checks the observation is flat."""
+    import jax
+    import jax.numpy as jnp
+
+    from ajax.environments.create import build_env_from_id
+
+    env, params = build_env_from_id(env_id)
+    keys = jax.random.split(jax.random.PRNGKey(0), 2)
+    _, state = jax.jit(jax.vmap(env.reset, in_axes=(0, None)))(keys, params)
+    step = jax.vmap(env.step, in_axes=(0, 0, 0, None))
+    obs, _, reward, *_ = jax.jit(step)(keys, state, jnp.zeros(2, jnp.int32), params)
+    size = env.observation_space(params).shape
+    assert obs.shape == (2, *size) and len(size) == 1, (obs.shape, size)
+    assert reward.shape == (2,), reward.shape
+
+
 def compare() -> None:
     """estimate's confidence sequence (adastop) on made-up scores, all 0.5:
     an agent whose train returns them instead of training."""
@@ -234,6 +252,8 @@ CHECKS = {
     "gymnasium": gymnasium_env,
     "gymnasium-mjx": lambda: step_env("mujoco:Reacher-v5"),
     "octax": octax_game,
+    "craftax": lambda: step_task("craftax:Craftax-Classic-Symbolic-v1"),
+    "navix": lambda: step_task("navix:Navix-Empty-5x5-v0"),
     "compare": compare,
     "reproduction": reproduction,
     "manifolds": manifolds,

@@ -59,6 +59,7 @@ src/ajax/
 │   ├── expert_collection.py   rows an expert collects alone (cloning, prefill)
 │   ├── gymnasium.py     Gymnasium environments, stepped in Python
 │   ├── octax.py, dmc/   octax's arcade games; DeepMind Control tasks
+│   ├── craftax.py, navix.py   Craftax's symbolic tasks; Navix's MiniGrid tasks
 │   ├── differentiable.py  closed-loop rollouts you can backpropagate through (APG)
 │   └── model_reference.py, system_class.py, pid_terms.py   tracking tasks, parameter distributions, PID error terms
 ├── networks/            actor and critic networks (deterministic actors, Q-networks), memory blocks, Squash, convolutions that stay dense over seeds, the world models' layers

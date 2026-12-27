@@ -18,8 +18,8 @@ the CHANGELOG's "Clearer errors and checks"):
   - a budget below one rollout warns that no evaluation is recorded;
   - a Gymnasium environment whose package Ajax's extra does not hold is
     not answered with that extra, a ``mujoco:`` id without MuJoCo names
-    the playground extra, and an ``octax:`` id without octax the octax
-    extra;
+    the playground extra, and an ``octax:``, ``craftax:`` or ``navix:`` id
+    without its package the extra of that name;
   - (docs/guide/expert-guidance.md, "The expert", convention 3) an expert
     keeps its action's last axis: one that drops it is refused, naming the
     expert, where Ajax first calls it;
@@ -118,7 +118,9 @@ def test_an_unknown_environment_id_names_the_closest():
 
 
 def test_an_unknown_prefix_names_the_prefixes():
-    with pytest.raises(ValueError, match=r"'gymnasium:'.*'mujoco:'.*'octax:'"):
+    with pytest.raises(
+        ValueError, match=r"'gymnasium:'.*'mujoco:'.*'octax:'.*'craftax:'.*'navix:'"
+    ):
         PPO("gym:Zzz")
 
 
@@ -276,6 +278,25 @@ def test_an_octax_id_without_its_package_names_the_octax_extra(monkeypatch):
     monkeypatch.setitem(sys.modules, "octax.environments", None)
     with pytest.raises(ImportError, match=r"ajax-rl\[octax\]"):
         build_env_from_id("octax:brix")
+
+
+@pytest.mark.parametrize(
+    ("module", "env_id", "extra"),
+    [
+        ("craftax.craftax_env", "craftax:Craftax-Symbolic-v1", "craftax"),
+        ("navix", "navix:Navix-Empty-5x5-v0", "navix"),
+    ],
+)
+def test_a_craftax_or_navix_id_without_its_package_names_its_extra(
+    monkeypatch, module, env_id, extra
+):
+    """Catches a bare ModuleNotFoundError, which does not say which extra
+    holds the package."""
+    # None in sys.modules makes the import fail as a missing package does.
+    monkeypatch.setitem(sys.modules, module.partition(".")[0], None)
+    monkeypatch.setitem(sys.modules, module, None)
+    with pytest.raises(ImportError, match=rf"ajax-rl\[{extra}\]"):
+        build_env_from_id(env_id)
 
 
 def torque_of_one(obs):

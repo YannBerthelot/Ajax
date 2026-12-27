@@ -24,6 +24,7 @@ from ajax.agents.APG.APG import (
     make_policy_step,
     reset_optimizer,
 )
+from ajax.agents.base import TrainCall
 from ajax.checkpoint import load_checkpoint, save_checkpoint
 from ajax.environments.model_reference import (
     LinearReferenceModel,
@@ -333,12 +334,10 @@ def test_warmup_cosine_schedule_is_wired_and_validated(env_and_class):
     # train function is built, before anything is traced.
     short = make_agent(env, sc, lr_schedule="warmup_cosine", warmup_steps=50)
     short.get_make_train()(
-        env_args=short.env_args,
-        actor_optimizer_args=short.actor_optimizer_args,
-        critic_optimizer_args=short.critic_optimizer_args,
-        network_args=short.network_args,
-        total_timesteps=2 * N_ENVS * HORIZON,
-        num_episode_test=1,
+        TrainCall(
+            total_timesteps=2 * N_ENVS * HORIZON,
+            num_episode_test=1,
+        )
     )
 
 

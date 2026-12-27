@@ -3789,6 +3789,10 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>The replay agents' train shows its arguments.</strong> <code>help(SAC.train)</code>, IDEs
+  and the API pages list train's documented parameters for every replay
+  agent, instead of <code>*args, **kwargs</code>. The checks it ran after training move
+  to a <code>check_result</code> hook on <code>ActorCritic</code>, with the same errors.</li>
 <li><strong>FB has a wiring module</strong>, as the other agents do: its declarations,
   checks and metric classes are in <code>ajax/agents/FB/wiring.py</code>, and FB.py
   holds the algorithm. REDQ's ensemble divergence diagnostics move to its

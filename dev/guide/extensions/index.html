@@ -3848,9 +3848,9 @@ given an <code>expert_policy</code>.</p>
 <tbody>
 <tr>
 <td><code>ActionMask</code></td>
-<td>Gives the actions <code>legal_actions</code> marks illegal probability zero in a discrete policy, for sampling, the greedy action, log-probabilities and entropy (<a href="#masking-illegal-actions">details</a>).</td>
+<td>Gives the actions <code>legal_actions</code> marks illegal probability zero in a discrete policy, for sampling, the greedy action, log-probabilities and entropy, and keeps a Q-network's greedy action, target and random draws on the legal actions (<a href="#masking-illegal-actions">details</a>).</td>
 <td><code>observe</code></td>
-<td>discrete actions: PPO, APO, REINFORCE and UDRL</td>
+<td>discrete actions: PPO, APO, REINFORCE, UDRL, DQN and PQN</td>
 </tr>
 </tbody>
 </table>
@@ -4268,10 +4268,13 @@ taken with, never under one rebuilt later from another state. The policy also
 sees those columns as inputs. For a suite whose mask lives in its state,
 write it into the observation (pgx's <code>legal_action_mask</code>, Jumanji's
 <code>action_mask</code>) and read it back in <code>legal_actions</code>.</p>
-<p><code>ActionMask</code> runs on agents with a stochastic discrete policy: PPO, APO,
-REINFORCE and UDRL. Continuous actions are refused. DQN and PQN are refused
-too: their epsilon-greedy and warm-up steps draw from every action, which
-the mask does not reach yet.</p>
+<p><code>ActionMask</code> runs on agents with a stochastic discrete policy, PPO, APO,
+REINFORCE and UDRL, and on the Q-network agents, DQN and PQN. On DQN and PQN the
+Q-network gives each illegal action a value of -10⁸, so the greedy action is
+the best legal one, and the target's maximum over the next actions reads the
+legal ones alone, under the mask the next observation stores. The
+epsilon-greedy and warm-up steps draw uniformly over the legal actions.
+Continuous actions are refused.</p>
 <h2 id="measuring-a-replay-agents-critic">Measuring a replay agent's critic<a class="headerlink" href="#measuring-a-replay-agents-critic" title="Permanent link">&para;</a></h2>
 <p><code>CriticDiagnostics</code> and <code>BiasVoreDecomposition</code> need states the agent has
 visited. An on-policy or incremental agent keeps its latest rollout for them,

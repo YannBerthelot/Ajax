@@ -20876,9 +20876,12 @@ update reads each row's log-probabilities under the mask the row was
 collected with, never one rebuilt from another state. The policy also
 reads those columns as inputs.</p>
 <p>It runs on agents with a stochastic discrete policy over the
-observation (PPO, APO, REINFORCE, UDRL). A value-based agent (DQN, PQN)
-draws its epsilon and warm-up actions uniformly over every action, which
-the mask does not reach yet: refused, as continuous actions are.</p>
+observation (PPO, APO, REINFORCE, UDRL) and on the greedy Q-network
+agents (DQN, PQN), whose network gives each illegal action a value of
+ILLEGAL_LOGIT, so the greedy action and the bootstrap's max over the
+next actions (under the mask the next observation stores) skip it, and
+whose epsilon and warm-up draws are uniform over the legal actions
+(ajax.networks.q_networks.GreedyQPolicy). Continuous actions are refused.</p>
 
 
 

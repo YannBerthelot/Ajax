@@ -3819,6 +3819,20 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Craftax and Navix by id</strong>, each behind its own extra
+  (<code>ajax-rl[craftax]</code>, <code>ajax-rl[navix]</code>): <code>craftax:Craftax-Symbolic-v1</code>,
+  <code>craftax:Craftax-Classic-Symbolic-v1</code> and <code>navix:&lt;any Navix id&gt;</code>, with
+  flat observations and discrete actions. Craftax's time limit is a
+  truncation in Ajax, not a death. Pixel ids and <code>action_repeat</code> are
+  refused.</li>
+<li><strong>ActionMask on DQN and PQN.</strong> Masked Q-values give the greedy action,
+  evaluation and the bootstrap maximum over legal actions only, and epsilon
+  and warm-up draws are uniform over legal actions. ActionMask now requires
+  the <code>legal_action_mask</code> capability.</li>
+<li><strong>Settings that reach no training are declared inert</strong> (<code>inert</code> on the
+  agent class): <code>torch_linear_init</code> on TD3, TQC, DQN, ASAC and REINFORCE,
+  and DAgger's <code>bootstrap_truncations</code>. Sweeps refuse them with their
+  reason instead of grouping them.</li>
 <li><strong>Episodes in the logs.</strong> <code>agent.log_episode(state, logging_config,
   step, ...)</code> records one evaluation episode after a <code>train</code> call, the one
   <code>agent.evaluate</code> scores, and logs it with its return to the run's

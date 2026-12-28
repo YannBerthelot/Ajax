@@ -3212,8 +3212,8 @@
 <td>no</td>
 <td>no</td>
 <td>no</td>
-<td>no</td>
-<td>no</td>
+<td>yes</td>
+<td>yes</td>
 <td>no</td>
 </tr>
 <tr>
@@ -4832,12 +4832,11 @@
 </table>
 <h2 id="refused-what-the-algorithm-lacks">Refused: what the algorithm lacks<a class="headerlink" href="#refused-what-the-algorithm-lacks" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>ActionMask</code> needs discrete_actions: not on SAC, REDQ, ASAC, RVISAC, AVG, CrossQ, TQC, IQL, PPO, APO, REINFORCE, UDRL</li>
-<li><code>ActionMask</code> needs discrete_actions, obs_networks: not on TDMPC2, DreamerV3, TDMPC2MultiTask</li>
-<li><code>ActionMask</code> needs discrete_actions, obs_networks, policy_density: not on TDJEPA, FB</li>
-<li><code>ActionMask</code> needs discrete_actions, policy_density: not on TD3, APG, DAgger</li>
-<li><code>ActionMask</code> needs obs_networks: not on DreamerV3/discrete</li>
-<li><code>ActionMask</code> needs policy_density: not on DAgger/discrete, DQN, PQN</li>
+<li><code>ActionMask</code> needs discrete_actions: not on PPO, APO, REINFORCE, UDRL</li>
+<li><code>ActionMask</code> needs discrete_actions, legal_action_mask: not on SAC, TD3, REDQ, ASAC, RVISAC, AVG, CrossQ, TQC, IQL, APG, DAgger</li>
+<li><code>ActionMask</code> needs discrete_actions, legal_action_mask, obs_networks: not on TDMPC2, TDJEPA, FB, DreamerV3, TDMPC2MultiTask</li>
+<li><code>ActionMask</code> needs legal_action_mask: not on DAgger/discrete</li>
+<li><code>ActionMask</code> needs legal_action_mask, obs_networks: not on DreamerV3/discrete</li>
 <li><code>AdversarialReward</code> needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DAgger/discrete, DreamerV3/discrete, DQN, PQN</li>
 <li><code>BellmanPretrain</code> needs critic, off_policy, replay, target_critic: not on APG</li>
 <li><code>BellmanPretrain</code> needs critic, target_critic: not on FB, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>

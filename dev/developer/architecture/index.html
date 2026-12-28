@@ -3470,33 +3470,34 @@ follow <a href="../contributing/">Contributing</a> and
 <a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>│   ├── expert_collection.py   rows an expert collects alone (cloning, prefill)
 <a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│   ├── gymnasium.py     Gymnasium environments, stepped in Python
 <a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   ├── octax.py, dmc/   octax&#39;s arcade games; DeepMind Control tasks
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│   ├── differentiable.py  closed-loop rollouts you can backpropagate through (APG)
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   └── model_reference.py, system_class.py, pid_terms.py   tracking tasks, parameter distributions, PID error terms
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>├── networks/            actor and critic networks (deterministic actors, Q-networks), memory blocks, Squash, convolutions that stay dense over seeds, the world models&#39; layers
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>├── modules/             the PID actor and PID output head
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>├── buffers/             replay buffers (flashbax), rings sized to the run, each observation stored once (successors.py), rings in host memory (host.py), transition datasets
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>├── logging/             LoggingConfig; the W&amp;B and TensorBoard worker; the printed progress and Evaluations
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>├── async_evaluation.py  evaluation in a thread of its own, on a device of its own
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>├── controller.py        what a step acts on (ActingState) and how the agent acts beyond its actor (Controller)
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>├── policy.py            how a trained agent acts: agent.policy and the evaluation&#39;s action
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>├── perf_utils.py        build_resumable_train: init or resume, then one jitted scan;
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│                        build_chunked_train: the same in chunks, evaluating between them
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>├── state.py             BaseAgentState, CollectorState and the configuration dataclasses
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>├── checkpoint.py        save_checkpoint, restore_into
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>├── interrupt.py         TrainingInterrupted: save on SIGINT or SIGTERM (train(checkpoint_path=))
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>├── random_keys.py       random keys by name
-<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>├── precision.py         float32 or bfloat16 compute (train(precision=))
-<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>├── wrappers.py          env wrappers: normalisation, action clip, auto-reset, observation noise
-<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>├── schedule.py          schedules: a constant or a function of the timestep; warm-up and cosine
-<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>├── distributional.py, normalizers.py   symlog, two-hot and return scales (DreamerV3, TD-MPC2)
-<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>├── compare.py, stats.py, ledger.py, reproduction.py   AdaStop comparisons; the IQM and bootstrap intervals; one step budget per run; the reference comparisons&#39; data
-<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>├── hpo/                 experimental hyperparameter search (Hyperband over BOHB&#39;s candidates)
-<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>├── zero_shot/, latent/  task vectors and the task-conditioned actor (TD-JEPA, FB); latent encoders, predictors and losses
-<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>├── datasets/            published datasets as transition datasets (ExORL)
-<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>├── render.py            saving an episode as an animation (agent.render)
-<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>├── representation/      what RepresentationProbe&#39;s recordings need
-<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>└── _compile_cache.py    the persistent JAX compile cache
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│   ├── craftax.py, navix.py   Craftax&#39;s symbolic tasks; Navix&#39;s MiniGrid tasks
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   ├── differentiable.py  closed-loop rollouts you can backpropagate through (APG)
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│   └── model_reference.py, system_class.py, pid_terms.py   tracking tasks, parameter distributions, PID error terms
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>├── networks/            actor and critic networks (deterministic actors, Q-networks), memory blocks, Squash, convolutions that stay dense over seeds, the world models&#39; layers
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>├── modules/             the PID actor and PID output head
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>├── buffers/             replay buffers (flashbax), rings sized to the run, each observation stored once (successors.py), rings in host memory (host.py), transition datasets
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>├── logging/             LoggingConfig; the W&amp;B and TensorBoard worker; the printed progress and Evaluations
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>├── log.py, evaluate.py  when to evaluate and log; the evaluation episodes
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>├── async_evaluation.py  evaluation in a thread of its own, on a device of its own
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>├── controller.py        what a step acts on (ActingState) and how the agent acts beyond its actor (Controller)
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>├── policy.py            how a trained agent acts: agent.policy and the evaluation&#39;s action
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>├── perf_utils.py        build_resumable_train: init or resume, then one jitted scan;
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>│                        build_chunked_train: the same in chunks, evaluating between them
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>├── state.py             BaseAgentState, CollectorState and the configuration dataclasses
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>├── checkpoint.py        save_checkpoint, restore_into
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>├── interrupt.py         TrainingInterrupted: save on SIGINT or SIGTERM (train(checkpoint_path=))
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>├── random_keys.py       random keys by name
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>├── precision.py         float32 or bfloat16 compute (train(precision=))
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>├── wrappers.py          env wrappers: normalisation, action clip, auto-reset, observation noise
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>├── schedule.py          schedules: a constant or a function of the timestep; warm-up and cosine
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>├── distributional.py, normalizers.py   symlog, two-hot and return scales (DreamerV3, TD-MPC2)
+<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>├── compare.py, stats.py, ledger.py, reproduction.py   AdaStop comparisons; the IQM and bootstrap intervals; one step budget per run; the reference comparisons&#39; data
+<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>├── hpo/                 experimental hyperparameter search (Hyperband over BOHB&#39;s candidates)
+<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>├── zero_shot/, latent/  task vectors and the task-conditioned actor (TD-JEPA, FB); latent encoders, predictors and losses
+<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>├── datasets/            published datasets as transition datasets (ExORL)
+<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>├── render.py            saving an episode as an animation (agent.render)
+<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>├── representation/      what RepresentationProbe&#39;s recordings need
+<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>└── _compile_cache.py    the persistent JAX compile cache
 </code></pre></div>
 <p>A declared agent (every agent but the offline <code>TDMPC2MultiTask</code>) is a folder
 whose main file, <code>&lt;AGENT&gt;/&lt;AGENT&gt;.py</code>, reads as the algorithm: its

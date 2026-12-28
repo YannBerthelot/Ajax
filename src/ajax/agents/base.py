@@ -4,10 +4,21 @@ import difflib
 import inspect
 import os
 import time
+import weakref
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
 from types import MappingProxyType
-from typing import Any, Callable, ClassVar, Optional, Tuple, TypeVar, Union, cast
+from typing import (
+    Any,
+    Callable,
+    ClassVar,
+    NamedTuple,
+    Optional,
+    Tuple,
+    TypeVar,
+    Union,
+    cast,
+)
 
 import jax
 import jax.numpy as jnp
@@ -27,6 +38,7 @@ from ajax.agents.devices import (
     train_on_devices,
     usable_cores,
 )
+from ajax.agents.loop import CallHooks
 from ajax.agents.sweep import (
     Sweep,
     by_configuration,
@@ -90,6 +102,7 @@ from ajax.logging.wandb_logging import (
     LoggingConfig,
     init_logging,
     new_run_id,
+    start_async_logging,
     stop_async_logging,
 )
 from ajax.networks.memory import MemoryConfig, parse_memory_config
@@ -411,6 +424,22 @@ def one_member(state: Any, member: int) -> Any:
     return jax.tree.unflatten(structure, taken)
 
 
+def equal_to_the_first_member(leaf: jax.Array) -> jax.Array:
+    """Whether every member's row of leaf equals the first's, NaNs equal."""
+    if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
+        leaf = jax.random.key_data(leaf)
+    inexact = jnp.issubdtype(leaf.dtype, jnp.inexact)
+    nan = jnp.isnan(leaf) & jnp.isnan(leaf[:1]) if inexact else False
+    return jnp.all((leaf == leaf[:1]) | nan)
+
+
+#: One program for every resume of the same layout: a jit made in each call
+#: would trace and compile it again each call.
+equal_across_members = jax.jit(
+    lambda leaves: [equal_to_the_first_member(leaf) for leaf in leaves]
+)
+
+
 def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     """The leaves of a resumed state (leading seed axis) equal on every
     seed, by their index among its leaves, without the seed axis.
@@ -429,13 +458,6 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
     each seed's rows and stays where it is, uncompared; a leaf without a
     row per seed (member_batched) is shared already."""
 
-    def equal(leaf: jax.Array) -> jax.Array:
-        if jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
-            leaf = jax.random.key_data(leaf)
-        inexact = jnp.issubdtype(leaf.dtype, jnp.inexact)
-        nan = jnp.isnan(leaf) & jnp.isnan(leaf[:1]) if inexact else False
-        return jnp.all((leaf == leaf[:1]) | nan)
-
     leaves = jax.tree.leaves(state)
     rows = member_batched(state)
     batched = [i for i, row in enumerate(rows) if row]
@@ -443,7 +465,7 @@ def seed_shared_leaves(state: Any) -> dict[int, jax.Array]:
         return {}
     on_device = [i for i in batched if not is_on_host(leaves[i])]
     compared = [leaves[i] for i in on_device]
-    shared = jax.device_get(jax.jit(lambda xs: [equal(x) for x in xs])(compared))
+    shared = jax.device_get(equal_across_members(compared))
     return {i: leaves[i][0] for i, same in zip(on_device, shared, strict=False) if same}
 
 
@@ -517,6 +539,40 @@ def kept_unbatched(train: Callable, *batched: Any) -> Optional[list[bool]]:
     return [i not in batched_leaves for i in range(len(laid_out))]
 
 
+#: kept_unbatched's answers, per runner and layout of its inputs: the
+#: abstract trace it takes reads only the program and the inputs' shapes.
+_KEPT: "weakref.WeakKeyDictionary[Callable, dict[Any, Optional[list[bool]]]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def layout_of(tree: Any) -> Any:
+    """tree's structure and each leaf's shape and dtype, or the leaf itself
+    when it is not an array (a Python number the program reads)."""
+    leaves, structure = jax.tree.flatten(tree)
+    return structure, tuple(
+        (leaf.shape, str(leaf.dtype)) if hasattr(leaf, "shape") else leaf
+        for leaf in leaves
+    )
+
+
+def kept_unbatched_once(
+    runner: Callable, train: Callable, closed: tuple, batched: tuple
+) -> Optional[list[bool]]:
+    """kept_unbatched(train, *batched), answered once for each layout of
+    closed (what train closes over) and batched with runner, the program
+    train runs."""
+    key = (layout_of(closed), layout_of(batched))
+    try:
+        hash(key)
+    except TypeError:
+        return kept_unbatched(train, *batched)
+    answers = _KEPT.setdefault(runner, {})
+    if key not in answers:
+        answers[key] = kept_unbatched(train, *batched)
+    return answers[key]
+
+
 def with_shared_counters(state: Any, counters: dict[str, jax.Array]) -> Any:
     """state with the counters of shared_counters."""
     for name in ("n_logs", "n_updates"):
@@ -554,6 +610,83 @@ def release_replaced(given: Any, resumed: Any) -> None:
 REWARD_NORMALIZATION_GAMMA = 0.99
 
 
+#: The member runners train built for each agent (_member_runner), by
+#: what the program depends on beyond the agent's settings. A repeated call
+#: reuses its runner, and with it the jitted functions JAX has already
+#: traced, lowered and compiled: built again, a call traces, lowers and
+#: loads its program again, about 2.7 s of a 3.6 s repeated SAC call on an
+#: L40S. Keyed by the agent object, so a copy (copy.copy, a sweep's member)
+#: starts with none.
+_RUNNERS: "weakref.WeakKeyDictionary[Any, dict[Any, MemberProgram]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+class MemberProgram(NamedTuple):
+    """A kept program: run trains one member, members them all."""
+
+    run: Callable
+    members: Callable
+    hooks: CallHooks
+
+
+#: The sweeps each agent's _check_traced_members passed, by their
+#: configurations and _program_key: the check traces its members twice.
+_CHECKED: "weakref.WeakKeyDictionary[Any, set]" = weakref.WeakKeyDictionary()
+#: The runners an agent keeps, the latest used: a run trained in calls
+#: alternates between few programs (a fresh call, resumed calls), and each
+#: kept runner keeps its compiled programs alive.
+KEPT_RUNNERS = 4
+#: The attributes train sets for one call. Assigning them keeps the agent's
+#: runners (those that shape the program are in the key); assigning any
+#: other attribute a different value forgets them.
+CALL_ATTRIBUTES = frozenset(
+    {"run_ids", "members", "stops_on", "unrolls_ticks", "call_end_tick", "_predicting"}
+)
+
+
+def static_logging(logging_config: Any) -> Any:
+    """What of a call's logging_config shapes its program, hashable: its
+    fields, the callbacks only as present or not (CallHooks carries them).
+    A list where it cannot be cached: an evaluation device."""
+    if logging_config is None:
+        return None
+    if getattr(logging_config, "evaluation_device", None) is not None:
+        return []
+
+    def frozen(value: Any) -> Any:
+        if isinstance(value, Mapping):
+            return tuple(sorted((k, frozen(v)) for k, v in value.items()))
+        if isinstance(value, (list, tuple)):
+            return tuple(frozen(v) for v in value)
+        return value
+
+    present = ("on_evaluation", "on_progress")
+    return tuple(
+        (
+            field.name,
+            getattr(logging_config, field.name) is not None
+            if field.name in present
+            else frozen(getattr(logging_config, field.name)),
+        )
+        for field in dataclasses.fields(logging_config)
+    )
+
+
+_MISSING = object()
+
+
+def unchanged(old: Any, new: Any) -> bool:
+    """Whether new is old or equal to it; a comparison that fails (arrays)
+    counts as a change."""
+    if old is new:
+        return True
+    try:
+        return bool(old == new)
+    except Exception:
+        return False
+
+
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class TrainCall:
     """The options of one train call that every family's train function
@@ -578,6 +711,9 @@ class TrainCall:
     #: at, None for the horizon.
     start_timestep: int = 0
     end_timestep: Optional[int] = None
+    #: Where the program's callbacks report (ajax.agents.loop.CallHooks):
+    #: train sets them for each call. None: the call's own, as given here.
+    hooks: Any = None
 
 
 class ActorCritic:
@@ -1199,6 +1335,24 @@ class ActorCritic:
             arguments["extensions"] = extensions_with(extensions, values)
         return type(self)(**arguments)
 
+    def _check_sweep_once(
+        self,
+        configurations: Sequence[Mapping[str, float]],
+        call: TrainCall,
+        train_options: Mapping[str, Any],
+        dtype: str,
+    ) -> None:
+        """_check_traced_members, skipped for a sweep it passed already with
+        the same program (_CHECKED)."""
+        program = self._program_key(True, call, train_options, dtype, None)
+        sweep = (tuple(tuple(sorted(c.items())) for c in configurations), program)
+        passed = _CHECKED.setdefault(self, set())
+        if program is not None and sweep in passed:
+            return
+        self._check_traced_members(configurations, call, train_options, dtype)
+        if program is not None:
+            passed.add(sweep)
+
     def _check_traced_members(
         self,
         configurations: Sequence[Mapping[str, float]],
@@ -1543,7 +1697,7 @@ class ActorCritic:
         train_options.update(call_arguments)
         # Checked when the sweep started: a resumed one keeps its fields.
         if swept and given is None:
-            self._check_traced_members(
+            self._check_sweep_once(
                 [configuration for configuration, _ in pairs],
                 dataclasses.replace(call, run_ids=[]),
                 train_options,
@@ -1557,14 +1711,16 @@ class ActorCritic:
         call = dataclasses.replace(
             call, run_ids=self.run_ids, logging_config=logging_config
         )
-        run = self._make_member_runner(swept, call, train_options)
+        run, members, hooks = self._member_runner(
+            swept, call, train_options, dtype, devices
+        )
 
         values = member_values([configuration for configuration, _ in pairs])
         index = jnp.arange(len(pairs))
         member_seeds = jnp.array([s for _, s in pairs])
         keys = jax.vmap(jax.random.PRNGKey)(member_seeds)
         batched: tuple = (keys, index, values, member_seeds)
-        train_members: Callable = jax.vmap(run)
+        train_members: Callable = members
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
             initial_state = strongly_typed(initial_state)
@@ -1608,10 +1764,14 @@ class ActorCritic:
                 # hour). A sweep's members are built in the trace.
                 stop, self.stops_on = self.stops_on, None
                 try:
-                    traced = self._make_member_runner(swept, call, train_options)
-                    kept = kept_unbatched(
+                    traced = self._member_runner(
+                        swept, call, train_options, dtype, devices
+                    ).run
+                    kept = kept_unbatched_once(
+                        traced,
                         partial(resumed, traced, counters, offset_kwargs, shared),
-                        *batched,
+                        (counters, offset_kwargs, shared),
+                        batched,
                     )
                 finally:
                     self.stops_on = stop
@@ -1622,6 +1782,11 @@ class ActorCritic:
                 (counters, offset_kwargs, shared),
             )
 
+        # A kept program started the logging worker when it was built: each
+        # call starts it again, as the last call's end stopped it.
+        if isinstance(logging_config, LoggingConfig) and logging_config.backend:
+            start_async_logging()
+        hooks.busy = True
         try:
             if in_python and initial_state is not None:
                 result = _seed_by_seed(
@@ -1658,6 +1823,8 @@ class ActorCritic:
         except BaseException:
             stopped(printer)
             raise
+        finally:
+            hooks.busy = False
         stop_async_logging()
         state, out = self._labelled(finished(result, printer))
         self.check_result(state, out)
@@ -2047,6 +2214,83 @@ class ActorCritic:
         else:
             self.run_ids = []
         return logging_config, printer
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        # A setting assigned a new value can change the program: the runners
+        # built from the old one go (_RUNNERS).
+        if name not in CALL_ATTRIBUTES and not unchanged(
+            self.__dict__.get(name, _MISSING), value
+        ):
+            _RUNNERS.pop(self, None)
+            _CHECKED.pop(self, None)
+        object.__setattr__(self, name, value)
+
+    def _program_key(
+        self,
+        swept: bool,
+        call: TrainCall,
+        train_options: Mapping[str, Any],
+        dtype: str,
+        devices: Optional[Sequence[Any]],
+    ) -> Optional[tuple]:
+        """What of a call makes its program beyond the agent's settings: the
+        call (its callbacks only as present or not, its runs only as a
+        count), its options and what train set on the agent for it. None
+        for a call that cannot reuse one: a key that cannot be hashed (an
+        array among the options, an evaluation device, whose evaluator keeps
+        threads of its own), or an env stepped in Python (Gymnasium), whose
+        host copies keep their episodes between steps."""
+        key = (
+            swept,
+            dataclasses.replace(
+                call, run_ids=None, logging_config=static_logging(call.logging_config)
+            ),
+            len(call.run_ids or ()),
+            tuple(sorted(train_options.items())),
+            dtype,
+            None if devices is None else tuple(devices),
+            getattr(self, "unrolls_ticks", False),
+            getattr(self, "stops_on", None),
+            jax.config.jax_enable_x64,
+        )
+        try:
+            hash(key)
+        except TypeError:
+            return None
+        return None if steps_in_python(self.env_args.env) else key
+
+    def _member_runner(
+        self,
+        swept: bool,
+        call: TrainCall,
+        train_options: Mapping[str, Any],
+        dtype: str,
+        devices: Optional[Sequence[Any]],
+    ) -> MemberProgram:
+        """_make_member_runner's runner, the function training the members
+        and the hooks its callbacks report through, set for this call: the
+        ones an earlier call with the same key (_program_key) built when
+        there are. A sweep's members build their train function in the
+        vmap's trace, from their values: one jit of the vmap keeps that
+        trace."""
+        key = self._program_key(swept, call, train_options, dtype, devices)
+        runners = _RUNNERS.setdefault(self, {})
+        found = None if key is None else runners.pop(key, None)
+        if found is not None and found.hooks.busy:
+            runners[key], found, key = found, None, None
+        if found is None:
+            hooks = CallHooks()
+            run = self._make_member_runner(
+                swept, dataclasses.replace(call, hooks=hooks), train_options
+            )
+            members = jax.jit(jax.vmap(run)) if swept else jax.vmap(run)
+            found = MemberProgram(run, members, hooks)
+        if key is not None:
+            runners[key] = found
+            while len(runners) > KEPT_RUNNERS:
+                del runners[next(iter(runners))]
+        found.hooks.set_for(call.logging_config, call.run_ids)
+        return found
 
     def _make_member_runner(
         self,

@@ -393,6 +393,39 @@ def whole_call(
     return run_ticks
 
 
+class CallHooks:
+    """Where one train call's callbacks report: its progress, its printer
+    (on_evaluation) and its runs' identifiers, set for each call. A program
+    train keeps between calls (ActorCritic._member_runner) calls the hooks
+    it was built with: callbacks closing over a call's own objects would
+    report a later call to the first one's progress bar and runs."""
+
+    def __init__(self) -> None:
+        self.progress: Optional[Callable] = None
+        self.on_evaluation: Optional[Callable] = None
+        self.run_ids: Optional[Sequence[str]] = None
+        #: Whether a call is using them: a second call at the same time
+        #: builds a program of its own.
+        self.busy = False
+
+    def set_for(
+        self, logging_config: Optional[LoggingConfig], run_ids: Optional[Sequence[str]]
+    ) -> None:
+        self.progress = getattr(logging_config, "on_progress", None)
+        self.on_evaluation = getattr(logging_config, "on_evaluation", None)
+        self.run_ids = run_ids
+
+    def report_progress(self, done: float, index: Any) -> None:
+        if self.progress is not None:
+            self.progress(done, index)
+
+    def log(self, metrics: dict, index: Any) -> None:
+        # In the training process first, then to the backends' worker.
+        if self.on_evaluation is not None:
+            self.on_evaluation(metrics, index)
+        vmap_log(metrics, index, run_ids=self.run_ids or ())
+
+
 @dataclasses.dataclass(frozen=True, eq=False)
 class TrainLoop:
     """One call's environment, budget, extensions and logging (compared and
@@ -458,19 +491,16 @@ class TrainLoop:
         unroll_ticks: bool = False,
         stop: Optional[StopRequest] = None,
         plans_ticks: Optional[bool] = None,
+        hooks: Optional[CallHooks] = None,
     ) -> TrainLoop:
         """The loop of one make_train call; starts the logging worker
-        when logging_config names a backend."""
+        when logging_config names a backend. Its callbacks report through
+        hooks, set here for this call when none are given."""
         log_frequency, evaluator = None, None
-        to_backends = partial(vmap_log, run_ids=run_ids)
-        on_evaluation = getattr(logging_config, "on_evaluation", None)
-
-        def log_fn(metrics: dict, index: Any) -> None:
-            # In the training process first, then to the backends' worker.
-            if on_evaluation is not None:
-                on_evaluation(metrics, index)
-            to_backends(metrics, index)
-
+        if hooks is None:
+            hooks = CallHooks()
+            hooks.set_for(logging_config, run_ids)
+        log_fn = hooks.log
         if logging_config is not None:
             if logging_config.backend:
                 start_async_logging()
@@ -499,7 +529,11 @@ class TrainLoop:
                 logging_config is not None and logging_config.evaluate_last_fifth_only
             ),
             evaluator=evaluator,
-            progress=getattr(logging_config, "on_progress", None),
+            progress=(
+                None
+                if getattr(logging_config, "on_progress", None) is None
+                else hooks.report_progress
+            ),
             unroll_ticks=unroll_ticks,
             stop=stop,
             plans_ticks=plans_ticks,

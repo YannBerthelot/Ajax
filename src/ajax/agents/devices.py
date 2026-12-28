@@ -243,7 +243,21 @@ def member_batched(tree: Any) -> list[bool]:
     leaves every member shares, which vmap never batches: MuJoCo Warp's
     DataWarp keeps one contact buffer and its counters for all worlds
     (mujoco.mjx.warp.types.DATA_NON_VMAP)."""
-    leaves = jax.tree.leaves(tree)
+    leaves, structure = jax.tree.flatten(tree)
+    layout = (structure, tuple(np.shape(leaf) for leaf in leaves))
+    try:
+        known = _MEMBER_BATCHED.get(layout)
+    except TypeError:  # a node whose static data cannot be hashed
+        return _member_batched(tree, leaves)
+    if known is None:
+        known = _member_batched(tree, leaves)
+        if len(_MEMBER_BATCHED) >= KEPT_LAYOUTS:
+            _MEMBER_BATCHED.pop(next(iter(_MEMBER_BATCHED)))
+        _MEMBER_BATCHED[layout] = known
+    return list(known)
+
+
+def _member_batched(tree: Any, leaves: list) -> list[bool]:
     seen: list[tuple] = []
 
     def record(member: Any) -> int:
@@ -253,6 +267,12 @@ def member_batched(tree: Any) -> list[bool]:
     if leaves:
         jax.eval_shape(jax.vmap(record), tree)
     return [np.shape(leaf) != shape for leaf, shape in zip(leaves, seen, strict=True)]
+
+
+#: member_batched's answers by the tree's structure and shapes, which alone
+#: decide them: a resumed call asks it of its state every call.
+_MEMBER_BATCHED: dict[Any, list[bool]] = {}
+KEPT_LAYOUTS = 64
 
 
 def member_parts(

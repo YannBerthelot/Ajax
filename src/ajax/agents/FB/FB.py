@@ -36,7 +36,17 @@ target network's measure, and forward_prior_scale adds a fixed random prior
 to each member (Osband, Aslanides and Cassirer, NeurIPS 2018). A fourth,
 actor_members, leaves the last members out of the policy's objective, so
 that they value actions chosen on the others' errors only (the double
-estimator, van Hasselt, NeurIPS 2010). B stays one,
+estimator, van Hasselt, NeurIPS 2010). A fifth, conservative_budget,
+adds VC-FB's penalty (Jeen, Bewley and Cullen, NeurIPS 2024) to the
+measure loss, its weight alpha a Lagrange multiplier that holds the penalty
+near the budget::
+
+    P = sum_k mean_i [ logsumexp_j F_k(s_i, a_j, z_i)^T z_i - F_k(s_i, a_i, z_i)^T z_i ]
+    F, B <- argmin L_FB + alpha P                       compute_conservative_penalty
+    alpha <- Adam step on -alpha (P - budget) / 2       step_conservative_alpha
+
+with a_j 6 uniform actions, 2 of the policy at s and 2 at s', and 2 copies
+of the data's a_i, as the authors' code draws them. B stays one,
 shared: FB is identified up to a rotation of its task vectors, so only
 members read against one B disagree in a common basis, as in Armengol Urpí,
 Vlastelica, Martius and Coros's ensemble of F for exploration (RLJ, RLC
@@ -51,7 +61,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from typing import Any, Optional, cast
 
 import jax
 import jax.numpy as jnp
@@ -64,18 +74,20 @@ from ajax.agents.families import TrainContext
 from ajax.agents.FB.networks import ForwardBackward, task_policy
 from ajax.agents.FB.wiring import (
     AuxiliaryLogs,
+    FBState,
     FBWiring,
     MeasureAuxiliaries,
     PolicyAuxiliaries,
 )
 from ajax.agents.recurrent import sample_replay
+from ajax.agents.temperature import create_alpha_train_state
 from ajax.environments.utils import get_state_action_shapes
 from ajax.latent import orthonormality_loss
 from ajax.networks.distributions import clipped_noise_action
 from ajax.networks.ensembles import bootstrap_value
 from ajax.networks.utils import TORCH_LAYER_NORM, get_adam_tx, output_width
 from ajax.networks.values import add_prior
-from ajax.random_keys import derive_key
+from ajax.random_keys import derive_key, fold_index
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.zero_shot import (
     infer_task_from_measure,
@@ -128,6 +140,13 @@ class FB(FBWiring):
             maximises (their minimum or mean, as ensemble_target says); the
             others train as before but never enter the policy's loss. 0:
             every member. Ajax's option.
+        conservative_budget: VC-FB's budget tau (Jeen, Bewley and Cullen,
+            NeurIPS 2024; 50 on ExORL, their Table 4): F and B also
+            minimise alpha times the penalty, which pushes F's values
+            down at actions off the data and up at the data's, and alpha,
+            from 1, rises while the penalty exceeds the budget and falls
+            below it (Adam at forward_learning_rate, the authors' rate).
+            None: no penalty (FB's).
         forward_learning_rate: Adam step size of F.
         backward_learning_rate: Adam step size of B.
         actor_learning_rate: Adam step size of the policy.
@@ -161,6 +180,7 @@ class FB(FBWiring):
     ensemble_target: str = "min"
     forward_prior_scale: float = 0.0
     actor_members: int = 0
+    conservative_budget: Optional[float] = None
     forward_learning_rate: float = 1e-4
     backward_learning_rate: float = 1e-4
     actor_learning_rate: float = 1e-4
@@ -253,12 +273,20 @@ class FB(FBWiring):
             apply_fn=actor.apply,
             target_params=actor_params,
         )
-        return BaseAgentState(
-            rng=derive_key(key, "updates"),
-            eval_rng=derive_key(key, "evaluation"),
-            actor_state=actor_state,
-            critic_state=critic_state,
-            collector_state=context.make_collector(derive_key(key, "collection")),
+        base = {
+            "rng": derive_key(key, "updates"),
+            "eval_rng": derive_key(key, "evaluation"),
+            "actor_state": actor_state,
+            "critic_state": critic_state,
+            "collector_state": context.make_collector(derive_key(key, "collection")),
+        }
+        if self.conservative_budget is None:
+            return BaseAgentState(**base)
+        return FBState(
+            **base,
+            conservative_alpha=create_alpha_train_state(
+                self.forward_learning_rate, alpha_init=1.0
+            ),
         )
 
     def update(
@@ -288,6 +316,19 @@ class FB(FBWiring):
         target = compute_target_measure(
             fb_state, batch, tasks, next_actions, self.ensemble_target
         )
+        conservative = None
+        if self.conservative_budget is not None:
+            conservative = (
+                conservative_actions(
+                    agent_state,
+                    batch,
+                    tasks,
+                    derive_key(step_key, "conservative_actions"),
+                    self.action_noise,
+                    self.action_noise_clip,
+                ),
+                conservative_alpha(cast(FBState, agent_state).conservative_alpha),
+            )
         fb_state, measure = update_steps.gradient_step(
             fb_state,
             partial(
@@ -298,9 +339,18 @@ class FB(FBWiring):
                 target,
                 self.gamma * (1.0 - batch.terminated),
                 self.orthonormality,
+                conservative=conservative,
             ),
         )[:2]
         agent_state = agent_state.replace(critic_state=fb_state)
+        if self.conservative_budget is not None:
+            agent_state = agent_state.replace(
+                conservative_alpha=step_conservative_alpha(
+                    cast(FBState, agent_state).conservative_alpha,
+                    measure.conservative_penalty,
+                    self.conservative_budget,
+                )
+            )
         agent_state, policy, _, metrics = update_steps.policy_step(
             agent_state,
             partial(
@@ -464,11 +514,14 @@ def compute_measure_loss(
     discount: jax.Array,
     orthonormality_weight: float,
     params: FrozenDict,
+    *,
+    conservative: Optional[tuple[jax.Array, jax.Array]] = None,
 ) -> tuple[jax.Array, MeasureAuxiliaries]:
     """The measure loss of every member of F against target ([B, B], or one
     per member, [n_forward, B, B]; row i's discount, discount [B, 1], zero
-    at a termination) and B's orthonormality term, weighted; returns the
-    loss and its metrics.
+    at a termination) and B's orthonormality term, weighted, plus alpha
+    times VC-FB's penalty when conservative gives the sampled actions and
+    alpha; returns the loss and its metrics.
 
     Over the batch's next states, M_k = F_k B^T [B, B] counts row i's
     visits to row j's state: its diagonal, the state row i reached, is the
@@ -486,6 +539,14 @@ def compute_measure_loss(
     diagonal = -jnp.sum(jnp.mean(jnp.diagonal(measure, axis1=-2, axis2=-1), axis=-1))
     orthonormality = 2.0 * orthonormality_loss(backward)[0]
     loss = off_diagonal + diagonal + orthonormality_weight * orthonormality
+    penalty = alpha = jnp.zeros(())
+    if conservative is not None:
+        sampled, alpha = conservative
+        data_values = jnp.sum(forward * tasks, axis=-1)
+        penalty = compute_conservative_penalty(
+            state, params, batch, tasks, sampled, data_values
+        )
+        loss = loss + alpha * penalty
     return loss, MeasureAuxiliaries(
         fb_loss=off_diagonal + diagonal,
         fb_diagonal=diagonal,
@@ -493,7 +554,96 @@ def compute_measure_loss(
         orthonormality=orthonormality,
         backward_norm=jnp.mean(jnp.linalg.norm(backward, axis=-1)),
         task_norm=jnp.mean(jnp.linalg.norm(tasks, axis=-1)),
+        conservative_penalty=penalty,
+        conservative_alpha=alpha,
     )
+
+
+#: VC-FB's actions per state, as the authors' code draws them
+#: (enjeeneer/zero-shot-rl, agents/cfb: total_action_samples 12,
+#: ood_action_weight 0.5): uniform ones, the policy's at s and at s', and
+#: copies of the data's action. The paper's Eq. 16-17 draws 3 of each of the
+#: first three kinds, weighted by their densities; the code has no weights.
+CONSERVATIVE_DRAWS = {"uniform": 6, "policy": 2, "next_policy": 2, "data": 2}
+#: The cap on the multiplier, the authors' clamp.
+MAX_CONSERVATIVE_ALPHA = 1e6
+
+
+def conservative_actions(
+    agent_state: BaseAgentState,
+    batch: Transition,
+    tasks: jax.Array,
+    key: jax.Array,
+    noise: float,
+    noise_clip: float,
+) -> jax.Array:
+    """VC-FB's actions off the data, [10, B, A], held constant: 6 uniform
+    in [-1, 1], then 2 of the policy at s and 2 at s', each with the
+    policy's training noise, all at the row's task vector."""
+    actor = agent_state.actor_state
+    rows, width = batch.action.shape
+    shapes = {kind: (n, rows, width) for kind, n in CONSERVATIVE_DRAWS.items()}
+    keys = {kind: fold_index(key, index) for index, kind in enumerate(shapes)}
+
+    def noisy(obs: jax.Array, kind: str) -> jax.Array:
+        mean = actor.apply(actor.params, obs, tasks, method="from_latent").mean()
+        standard = jax.random.normal(keys[kind], shapes[kind])
+        return clipped_noise_action(mean, standard, noise, noise_clip)
+
+    uniform = jax.random.uniform(
+        keys["uniform"], shapes["uniform"], minval=-1.0, maxval=1.0
+    )
+    drawn = [uniform, noisy(batch.obs, "policy"), noisy(batch.next_obs, "next_policy")]
+    return jax.lax.stop_gradient(jnp.concatenate(drawn, axis=0))
+
+
+def compute_conservative_penalty(
+    state: LoadedTrainState,
+    params: Any,
+    batch: Transition,
+    tasks: jax.Array,
+    sampled: jax.Array,
+    data_values: jax.Array,
+) -> jax.Array:
+    """VC-FB's penalty (Jeen, Bewley and Cullen, NeurIPS 2024, Eq. 11, in
+    the authors' code's form): sum_k mean_i [logsumexp_j F_k(s_i, a_j,
+    z_i)^T z_i - F_k(s_i, a_i, z_i)^T z_i], the a_j the sampled actions [n,
+    B, A] and copies of the data's a_i, whose values data_values [n_forward,
+    B] gives; each member's penalty, summed, not the members' minimum."""
+    n, rows, width = sampled.shape
+
+    def tiled(x: jax.Array) -> jax.Array:
+        return jnp.broadcast_to(x, (n, *x.shape)).reshape(n * rows, -1)
+
+    forward = forward_measure(
+        state, params, tiled(batch.obs), sampled.reshape(n * rows, width), tiled(tasks)
+    )
+    values = jnp.sum(forward * tiled(tasks), axis=-1).reshape(-1, n, rows)
+    copies = jnp.broadcast_to(
+        data_values[:, None], (values.shape[0], CONSERVATIVE_DRAWS["data"], rows)
+    )
+    scored = jnp.concatenate([values, copies], axis=1)
+    peaks = jax.scipy.special.logsumexp(scored, axis=1)
+    return jnp.sum(jnp.mean(peaks, axis=-1) - jnp.mean(data_values, axis=-1))
+
+
+def conservative_alpha(alpha_state: Any) -> jax.Array:
+    """VC-FB's multiplier, exp(log_alpha) capped at MAX_CONSERVATIVE_ALPHA."""
+    return jnp.minimum(jnp.exp(alpha_state.params["log_alpha"]), MAX_CONSERVATIVE_ALPHA)
+
+
+def step_conservative_alpha(alpha_state: Any, penalty: jax.Array, budget: float) -> Any:
+    """One Adam step of log_alpha on -alpha (penalty - budget) / 2, the
+    authors' code's loss: alpha rises while the penalty exceeds the budget
+    and falls below it. The authors step alpha before F, on the same
+    penalty; here F's step reads alpha from before this step, one update
+    behind, a change of about the dual rate (1e-4) in log_alpha."""
+
+    def loss(params: Any) -> jax.Array:
+        alpha = jnp.minimum(jnp.exp(params["log_alpha"]), MAX_CONSERVATIVE_ALPHA)
+        return -0.5 * alpha * (jax.lax.stop_gradient(penalty) - budget)
+
+    return alpha_state.apply_gradients(grads=jax.grad(loss)(alpha_state.params))
 
 
 def compute_actor_loss(

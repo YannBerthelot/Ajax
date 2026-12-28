@@ -156,6 +156,9 @@ NAMES: tuple[str, ...] = (
     # critics' (ajax.agents.SAC.wiring.with_critic_prior), FB's forward
     # members' (ajax.agents.FB.FB.init).
     "critic_prior",
+    # VC-FB's actions off the data, off FB's update key, beside next_actions
+    # (ajax.agents.FB.FB.conservative_actions).
+    "conservative_actions",
     # The order of MC pretraining's regression rows, shuffled on each pass,
     # off the key its expert rollout draws on
     # (ajax.extensions.pretrain.pretrain_critic_mc).

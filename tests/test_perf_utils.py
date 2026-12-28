@@ -21,7 +21,9 @@ from ajax.perf_utils import (
     build_resumable_train,
     callback_per_member,
     final_aux_scan,
+    plan_counts,
     plan_ticks,
+    run_counted,
     run_planned,
 )
 
@@ -832,6 +834,69 @@ def test_run_planned_runs_its_layout_s_ticks_in_order(
     np.testing.assert_array_equal(state["kinds"], kinds)
     np.testing.assert_array_equal(state["order"], np.arange(first, first + n))
     assert (int(aux["tick"]), int(aux["kind"])) == (first + n - 1, kinds[-1])
+
+
+# Contract (plan_counts, run_counted): a run of ticks, given each tick's
+# update count, run tick by tick in order, each tick making its own count
+# of updates with no count read on the device; None past
+# MOST_TICK_SEGMENTS segments.
+
+
+@pytest.mark.parametrize("unroll", [False, True])
+@pytest.mark.parametrize(
+    "counts",
+    [
+        # DreamerV3's train ratio at an update every 4 ticks, from tick 5.
+        [0] * 5 + [1, 0, 0, 0] * 3 + [1, 0],
+        # Its first updating tick's share of the ratio, then 8 a tick.
+        [0] * 3 + [1] + [8] * 5,
+        # A call inside the warm-up.
+        [0] * 6,
+    ],
+    ids=["groups", "two-counts", "warm-up"],
+)
+def test_counted_ticks_make_each_tick_s_updates_in_order(
+    counts: list[int], unroll: bool
+) -> None:
+    """The bugs: an update a tick early or late, a stretch of ticks making
+    another stretch's count, a tick run twice or skipped between
+    stretches."""
+    first, n = 7, len(counts)
+    state = {
+        "made": jnp.full(n, -1, jnp.int32),
+        "order": jnp.full(n, -1, jnp.int32),
+        "count": jnp.zeros((), jnp.int32),
+    }
+
+    def tick_with(count: int):
+        def tick(state: dict, index: None, at: jax.Array) -> tuple[dict, None]:
+            del index
+            made = jax.lax.fori_loop(0, count, lambda _, k: k + 1, jnp.int32(0))
+            return {
+                "made": state["made"].at[at - first].set(made),
+                "order": state["order"].at[state["count"]].set(at),
+                "count": state["count"] + 1,
+            }, None
+
+        return tick
+
+    layout = plan_counts(np.asarray(counts))
+    assert layout is not None
+    start = jnp.asarray(first, jnp.int32)
+    state, _ = jax.jit(
+        lambda s: run_counted(tick_with, s, None, start, layout, unroll)
+    )(state)
+    np.testing.assert_array_equal(state["made"], counts)
+    np.testing.assert_array_equal(state["order"], np.arange(first, first + n))
+
+
+def test_plan_counts_leaves_uneven_counts_to_the_ticks() -> None:
+    """TD-MPC2's fixed-length schedule: a burst of 6, then 2 updates a tick
+    and none on each episode's held tick. Each stretch between held ticks
+    is a segment of its own, more than the plan takes: past the cap the
+    ticks count their updates on the device, as before."""
+    counts = np.asarray([0] * 4 + [6] + ([2] * 4 + [0]) * 3)
+    assert plan_counts(counts) is None
 
 
 def planned_toy_tick(updates: bool):

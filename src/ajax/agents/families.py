@@ -41,6 +41,7 @@ from typing import Any, ClassVar, Literal, Optional, Self, TypeVar, Union, cast
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 from flax.errors import ScopeParamShapeError
 from gymnax import EnvParams
 
@@ -2425,6 +2426,13 @@ class OwnReplayAgent(DeclaredAgent):
         """The updates run after the tick's rows (an int32 count)."""
         raise NotImplementedError
 
+    def planned_updates(self, ticks: np.ndarray) -> Optional[np.ndarray]:
+        """count_updates of the absolute ticks, where it reads the tick
+        alone, for the host to plan (TrainLoop.planned_counts); None: it
+        reads the state, and each tick counts its updates as it runs."""
+        del ticks
+        return None
+
     def update(
         self, agent_state: Any, experience: Any, context: TrainContext
     ) -> tuple[Any, Any]:
@@ -2593,6 +2601,7 @@ class OwnReplayAgent(DeclaredAgent):
             partial(self.update, context=context),
             collect=partial(self.collect, context=context),
             n_updates=count_updates,
+            planned_updates=lambda ticks: self.planned_updates(start_tick + ticks),
             evaluation=evaluation,
             num_ticks=self.count_ticks(loop.budget, start_tick),
         )

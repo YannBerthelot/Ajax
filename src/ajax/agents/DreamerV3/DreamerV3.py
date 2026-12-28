@@ -36,6 +36,7 @@ from typing import Callable, Optional
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 from ajax.agents.DreamerV3.learner import (
     LearnerState,
@@ -231,6 +232,9 @@ class DreamerV3(DreamerV3Wiring):
         # The train ratio reads the absolute tick alone.
         del agent_state, context
         return self.schedule.updates_in_tick(tick)
+
+    def planned_updates(self, ticks: np.ndarray) -> np.ndarray:
+        return np.asarray(self.schedule.updates_in_tick(jnp.asarray(ticks)))
 
     def update(
         self, agent_state: DreamerV3State, tick: jax.Array, context: TrainContext

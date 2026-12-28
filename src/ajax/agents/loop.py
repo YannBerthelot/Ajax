@@ -27,6 +27,9 @@ runs them in the same order (TrainLoop.off_policy)::
                     apply the extensions' post_update
                 evaluate and log every evaluation.every ticks
 
+A count that reads the tick alone (a train ratio) is planned on the host
+instead (TrainLoop.planned_counts), where plans_ticks says.
+
 A replay agent given a dataset trains offline instead
 (TrainLoop.offline)::
 
@@ -101,7 +104,9 @@ from ajax.perf_utils import (
     PlannedTicks,
     build_chunked_train,
     build_resumable_train,
+    plan_counts,
     plan_ticks,
+    run_counted,
     run_planned,
 )
 from ajax.state import EnvironmentConfig
@@ -775,6 +780,37 @@ class TrainLoop:
         )
         return PlannedTicks(layout, run)
 
+    def planned_counts(
+        self,
+        iteration: Callable[..., tuple[Any, Any]],
+        counts: Optional[Callable[[np.ndarray], Optional[np.ndarray]]],
+    ) -> Optional[PlannedTicks]:
+        """off_policy's ticks with their update counts planned before the
+        run: counts, on the host, of the call's ticks numbered from its
+        first (None: the count reads the state, and the ticks count their
+        updates as they run). Each tick then repeats its update a number of
+        times known to XLA: on a GPU a loop of traced length reads its
+        condition back to the host once an update and once a tick, which
+        held the host from launching ahead of the GPU (DreamerV3 at one
+        update a tick: 19% of a call's time at 1 seed, 12% at 16;
+        PERFORMANCE_REPORT.md, "Update counts planned on the host").
+        iteration(agent_state, index, tick, count=count) is a tick and
+        its count. None without counts."""
+        if counts is None:
+            return None
+
+        def layout(begin: int, length: int) -> Optional[tuple]:
+            # Concrete even inside a trace: the counts may be jnp arithmetic.
+            with jax.ensure_compile_time_eval():
+                planned = counts(np.arange(begin, begin + length))
+            return None if planned is None else plan_counts(np.asarray(planned))
+
+        def tick_with(count: int) -> Callable[..., tuple[Any, Any]]:
+            return partial(iteration, count=count)
+
+        run = partial(run_counted, tick_with, unroll=self.unroll_ticks)
+        return PlannedTicks(layout, run)
+
     def used_plan(self, planned: Optional[PlannedTicks]) -> Optional[PlannedTicks]:
         """planned where plans_ticks runs it (None: on accelerators), else
         None: the ticks gate their updates."""
@@ -790,7 +826,8 @@ class TrainLoop:
         they log on the state. An n derived from unbatched values (the
         tick, static hyperparameters) keeps the loop a single while loop
         under the seed vmap; one read from the per-seed state runs it to the
-        largest count, each seed's state frozen after its own."""
+        largest count, each seed's state frozen after its own. A Python int
+        (planned_counts) makes a loop of known length."""
         return jax.lax.fori_loop(
             0,
             n,
@@ -1056,6 +1093,7 @@ class TrainLoop:
         eval_kwargs: Optional[dict] = None,
         collect: Optional[Collect] = None,
         n_updates: Optional[Callable[[Any, Any], Any]] = None,
+        planned_updates: Optional[Callable[[np.ndarray], Optional[np.ndarray]]] = None,
         evaluation: Optional[Evaluation] = None,
         num_ticks: Optional[int] = None,
         keeps_actor_metrics: bool = False,
@@ -1081,7 +1119,9 @@ class TrainLoop:
         updates (of the absolute, unbatched tick: a train ratio, a burst;
         or of the collected state: the env steps the tick took) replace the
         learning_starts and update_every gate (repeat_update);
-        evaluation replaces the actor's evaluation
+        planned_updates, the same counts on the host of the call's ticks
+        numbered from its first (None: the count reads the state), plans
+        them (planned_counts); evaluation replaces the actor's evaluation
         (evaluate_every); num_ticks the budget.
 
         keeps_actor_metrics: the update keeps its actor's last metrics on
@@ -1129,7 +1169,11 @@ class TrainLoop:
         learns_from_its_step = collect_args.get("buffer") is None
 
         def iteration(
-            agent_state: Any, index: Any, tick: Any, planned: Optional[bool] = None
+            agent_state: Any,
+            index: Any,
+            tick: Any,
+            planned: Optional[bool] = None,
+            count: Optional[int] = None,
         ) -> tuple[Any, Any]:
             del index
             collected_at = agent_state.collector_state.timestep
@@ -1153,9 +1197,9 @@ class TrainLoop:
                     planned,
                 )
             else:
-                agent_state = self.repeat_update(
-                    agent_state, n_updates(tick, agent_state), step
-                )
+                # count: planned on the host (planned_counts), else read here.
+                count = n_updates(tick, agent_state) if count is None else count
+                agent_state = self.repeat_update(agent_state, count, step)
             return agent_state, aux
 
         def log(
@@ -1202,6 +1246,8 @@ class TrainLoop:
             planned = self.planned_ticks(
                 iteration, learning_starts, update_every, learns_from_its_step
             )
+        else:
+            planned = self.planned_counts(iteration, planned_updates)
         return self.train(
             init,
             iteration,

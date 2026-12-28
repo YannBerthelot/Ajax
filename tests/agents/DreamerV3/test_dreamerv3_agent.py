@@ -423,6 +423,64 @@ def test_resume_continues_the_schedule_and_matches_an_uninterrupted_run(
     assert resolve(resumer, 0) == (100, None)
 
 
+@pytest.mark.parametrize(
+    "train_ratio",
+    # An update every 4 ticks from tick 8; one on tick 8, then 2 a tick.
+    [2, 16],
+    ids=["groups", "two-counts"],
+)
+def test_planned_counts_update_after_the_ticks_the_device_counts_do(
+    train_ratio: float, monkeypatch
+):
+    """The counts planned on the host (plans_ticks=True, the default on
+    accelerators) against those read on the device (CPU's default): the same
+    updates after the same ticks, for a fresh call, then a call resumed at
+    tick 22 (inside a group), in chunks between evaluations. The
+    bugs: a resumed call planning its ticks from tick 0, a chunk planning
+    its own from its call's first tick, a stretch making another's count."""
+    held: list = []
+    sample = StreamReplay.sample
+
+    def sample_spy(self, state, rows, key):
+        jax.debug.callback(_recorder(held), rows)
+        return sample(self, state, rows, key)
+
+    def agent(plans: bool) -> DreamerV3:
+        built = DreamerV3(
+            "CartPole-v1",
+            n_envs=N_ENVS,
+            train_ratio=train_ratio,
+            replay_capacity=CAPACITY,
+            **TINY,
+        )
+        built.plans_ticks = plans
+        return built
+
+    def rows_held() -> list[int]:
+        jax.effects_barrier()
+        rows = [int(np.asarray(r[0]).reshape(-1)[0]) for r in held]
+        held.clear()
+        return rows
+
+    monkeypatch.setattr(StreamReplay, "sample", sample_spy)
+    monkeypatch.setattr(loop, "vmap_log", lambda *_, **__: None)
+    # 48 ticks: at most 79 updates, inside the fast tier's 128.
+    n_rows, first = N_ENVS * 48, N_ENVS * 22
+    counted, _ = agent(False).train(seed=0, n_timesteps=n_rows, logging_config=None)
+    on_device = rows_held()
+    planner = agent(True)
+    half, _ = planner.train(seed=0, n_timesteps=first, logging_config=None)
+    planned, _ = planner.train(
+        seed=0,
+        n_timesteps=n_rows - first,
+        initial_state=half,
+        num_episode_test=1,
+        logging_config=LoggingConfig(log_frequency=LOG_EVERY, backends=()),
+    )
+    assert rows_held() == on_device
+    np.testing.assert_array_equal(planned.n_updates, counted.n_updates)
+
+
 @struct.dataclass
 class _Resumable:
     """The fields of a state that the ring resolution reads."""

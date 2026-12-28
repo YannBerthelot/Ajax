@@ -169,6 +169,66 @@ def run_planned(
     return agent_state, aux
 
 
+def ticks_in(layout: TickLayout) -> int:
+    """The ticks of a plan_ticks layout."""
+    return sum(s[1] * s[2] if s[0] == "groups" else s[1] for s in layout)
+
+
+def plan_counts(counts: np.ndarray) -> Optional[tuple]:
+    """The layout of a run of ticks making counts[i] updates on tick i:
+    stretches of ticks whose updating ticks make one count, each a pair
+    (count, plan_ticks' layout of where it updates, with size the spacing
+    of its updates where that is even). A stretch ends before the first
+    updating tick of another count. None where that takes more than
+    MOST_TICK_SEGMENTS segments in all."""
+    updating = np.flatnonzero(counts)
+    changes = updating[1:][counts[updating[1:]] != counts[updating[:-1]]]
+    stretches, segments, begin = [], 0, 0
+    for end in [*changes.tolist(), len(counts)]:
+        part = counts[begin:end]
+        at = np.flatnonzero(part)
+        spacing = np.diff(at)
+        even = len(spacing) > 0 and bool((spacing == spacing[0]).all())
+        layout = plan_ticks(part > 0, int(spacing[0]) if even else 1)
+        if layout is None or segments + len(layout) > MOST_TICK_SEGMENTS:
+            return None
+        segments += len(layout)
+        stretches.append((int(part[at[0]]) if len(at) else 0, layout))
+        begin = end
+    return tuple(stretches)
+
+
+def run_counted(
+    tick_with: Callable[[int], Callable[[Any, Any, Any], Tuple[Any, Any]]],
+    agent_state: Any,
+    index: Any,
+    first_tick: Any,
+    layout: tuple,
+    unroll: bool = False,
+    after: Optional[Callable[[Any], None]] = None,
+    keep_aux: bool = True,
+) -> Tuple[Any, Any]:
+    """The ticks of plan_counts' layout from first_tick on, each stretch as
+    run_planned runs it: tick_with(0) its ticks that collect only,
+    tick_with(count) those that update, each (agent_state, index, tick)
+    -> (agent_state, aux). Returns the state and the last tick's aux."""
+    aux = None
+    for position, (count, ticks) in enumerate(layout):
+        agent_state, aux = run_planned(
+            tick_with(0),
+            tick_with(count),
+            agent_state,
+            index,
+            first_tick,
+            ticks,
+            unroll=unroll,
+            after=after,
+            keep_aux=keep_aux and position == len(layout) - 1,
+        )
+        first_tick = first_tick + ticks_in(ticks)
+    return agent_state, aux
+
+
 class PlannedTicks(NamedTuple):
     """Ticks whose updates are known before the run (TrainLoop.off_policy):
     layout(begin, length), on the host, the layout of the call's ticks

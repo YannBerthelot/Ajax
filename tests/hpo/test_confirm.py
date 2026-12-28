@@ -12,12 +12,22 @@ rule):
   could have detected as the bound;
 - a pilot reports, per rung of the most aggressive bracket, a rank
   correlation with its interval, and the first rung whose interval clears
-  the threshold as the shortest first rung (the full budget if none does).
+  the threshold as the shortest first rung (the full budget if none does);
+- with out_dir, a confirmation stopped and called again trains none of its
+  written interims again and ends as the uninterrupted one would; another
+  confirmation in the same folder is refused;
+- labd's progress file holds the confirmation's share: it only rises and
+  ends at 1.
 """
 
 from __future__ import annotations
 
+import json
+import os
+from typing import Any
+
 import numpy as np
+import pytest
 
 from ajax import hpo
 from ajax.compare import last_third
@@ -72,6 +82,86 @@ def test_a_packed_arm_trains_as_its_run_alone():
         atol=LOGGED_ROUNDING,
     )
     assert found["same"].difference == (0.0, (0.0, 0.0))
+
+
+def stopped_at_interim(stop: int, trained: list):
+    """tiny_ppo whose train records its seeds and, at its call number stop
+    (from 0), raises as a stopped job would."""
+
+    def make(**fields: Any):
+        agent = tiny_ppo(**fields)
+        train = agent.train
+
+        def recorded(**options):
+            # A call with checkpoint_path trains through train again, without
+            # it: count each confirmation's call once.
+            if "checkpoint_path" in options:
+                if len(trained) == stop:
+                    raise KeyboardInterrupt
+                trained.append(list(options["seed"]))
+            return train(**options)
+
+        object.__setattr__(agent, "train", recorded)
+        return agent
+
+    return make
+
+
+def test_a_restarted_confirmation_trains_no_written_interim_again(tmp_path):
+    """Catches a restart that retrains the interims it wrote (hours each on
+    MuJoCo), or that replays them into the test in the wrong order."""
+    pick = {"actor_learning_rate": 3e-3}
+    options = {"n_timesteps": 32, "eval_every": EVERY, "n": 2, "K": 2}
+    whole = hpo.confirm(tiny_ppo, pick, **options)["default"]
+    out = str(tmp_path)
+    with pytest.raises(KeyboardInterrupt):
+        hpo.confirm(stopped_at_interim(1, []), pick, out_dir=out, **options)
+    trained: list = []
+    again = hpo.confirm(stopped_at_interim(-1, trained), pick, out_dir=out, **options)
+    # Interim 0 is seeds 10000-10001, interim 1 is 10002-10003.
+    assert trained == [[10_002, 10_003]]
+    assert again["default"].decision == whole.decision
+    assert again["default"].seeds == whole.seeds
+    for arm in ("pick", "default"):
+        np.testing.assert_allclose(
+            again["default"].scores[arm], whole.scores[arm], atol=LOGGED_ROUNDING
+        )
+
+
+def test_another_confirmation_in_the_same_folder_is_refused(tmp_path):
+    """Catches a folder's interims read as another pick's."""
+    out = str(tmp_path)
+    hpo.confirm(tiny_ppo, {}, n_timesteps=32, eval_every=EVERY, n=2, K=1, out_dir=out)
+    with pytest.raises(ValueError, match="another confirmation"):
+        hpo.confirm(
+            tiny_ppo,
+            {"actor_learning_rate": 3e-3},
+            n_timesteps=32,
+            eval_every=EVERY,
+            n=2,
+            K=1,
+            out_dir=out,
+        )
+
+
+def test_the_progress_file_holds_the_confirmations_share(tmp_path, monkeypatch):
+    """Catches each interim's train call writing its own run's share, which
+    labd showed at 1 for hours while the confirmation went on."""
+    progress = tmp_path / "progress.json"
+    monkeypatch.setenv("LAB_PROGRESS", str(progress))
+    written, replace = [], os.replace
+
+    def recording(source, destination):
+        if str(destination) == str(progress):
+            with open(source) as file:
+                written.append(json.load(file)["done"])
+        replace(source, destination)
+
+    monkeypatch.setattr(os, "replace", recording)
+    hpo.confirm(tiny_ppo, {}, n_timesteps=32, eval_every=EVERY, n=2, K=2)
+    assert written == sorted(written)
+    assert written[-1] == 1.0
+    assert written[0] < 1.0
 
 
 def test_a_pilot_reports_each_early_rung_against_the_end():

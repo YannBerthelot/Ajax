@@ -130,25 +130,28 @@ def test_the_losses_keep_their_value_at_alpha_one_half() -> None:
 #: Adam moves a parameter by up to its learning rate a step whatever its
 #: gradient's size, so where a gradient is near zero, rounding (bias^2 +
 #: variance against the mean of squares) can move it by a step or two the
-#: other way: CrossQ's learning rate, 1e-3, is the largest of the four. Over
+#: other way: CrossQ's learning rate, 1e-3, is the largest of the five. Over
 #: many updates such a difference changes an action, and the runs part, so
 #: the equality is checked after the first update alone.
 ADAM_STEPS = 2e-3
 #: The env steps that end on the first update (the critic's Adam counts one
 #: step there): the off-policy agents update once learning_starts' 8 steps
 #: are in, PPO once a rollout of 2 envs x 8 steps is in.
-FIRST_UPDATE = {"SAC": 8, "TD3": 8, "CrossQ": 8, "PPO": 16}
+FIRST_UPDATE = {"SAC": 8, "TD3": 8, "CrossQ": 8, "REDQ": 8, "PPO": 16}
 
 OFF_POLICY: dict[str, Any] = {"n_envs": 2, "buffer_size": 64, "batch_size": 8}
 OFF_POLICY.update({"learning_starts": 8})
 ON_POLICY: dict[str, Any] = {"n_envs": 2, "n_steps": 8, "batch_size": 8}
 ON_POLICY.update({"n_epochs": 1})
 ON_POLICY.update({"clip_value_loss": False})
-AGENTS = ["SAC", "TD3", "CrossQ", "PPO"]
+#: REDQ at one critic step per update, so that its critics' Adam counts one
+#: step on the first update, as the other agents' do (ADAM_STEPS).
+REDQ_SETTINGS = {**OFF_POLICY, "num_critic_updates": 1}
+AGENTS = ["SAC", "TD3", "CrossQ", "REDQ", "PPO"]
 
 
 def _trained(name: str, extensions: tuple, n_timesteps: int) -> list[jax.Array]:
-    settings = ON_POLICY if name == "PPO" else OFF_POLICY
+    settings = {"PPO": ON_POLICY, "REDQ": REDQ_SETTINGS}.get(name, OFF_POLICY)
     agent = getattr(ajax, name)("Pendulum-v1", **settings, extensions=extensions)
     state, _ = agent.train(seed=0, n_timesteps=n_timesteps, logging_config=None)
     return [
@@ -172,11 +175,12 @@ def test_an_agent_at_alpha_one_half_trains_as_with_its_own_loss(name: str) -> No
 
 @pytest.mark.parametrize("name", AGENTS)
 def test_an_agent_at_alpha_zero_trains_otherwise(name: str) -> None:
-    """Catches an agent declaring critic_objective without folding it."""
+    """Catches an agent declaring critic_objective without folding it. The
+    returns logged before any episode ends are NaN in both runs, and equal."""
     own = _trained(name, (), 32)
     evarest = _trained(name, (EVarEst(alpha=0.0),), 32)
     assert any(
-        not np.allclose(a, b, atol=5 * ADAM_STEPS)
+        not np.allclose(a, b, atol=5 * ADAM_STEPS, equal_nan=True)
         for a, b in zip(own, evarest, strict=False)
     )
 

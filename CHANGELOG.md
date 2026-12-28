@@ -6,6 +6,15 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **HL-Gauss critics on SAC, TD3 and REDQ** (Farebrother et al., ICML
+  2024): `extensions=(HLGaussCritic(v_min, v_max, num_bins=101,
+  sigma_ratio=0.75),)` from `ajax.extensions.classification`. Each critic
+  outputs logits over the bins of `[v_min, v_max]`, every reader of Q reads
+  the expected bin centre, and the critics train on the cross-entropy
+  against a Gaussian histogram of each TD target. The transform is
+  `ajax.distributional.HLGauss`; the extension fills a new phase,
+  `critic_head`, which a stack holds at most once and never beside a
+  `critic_objective`. Without the extension nothing changes.
 - **`hpo.confirm` resumes and reports its progress.** With `out_dir`, each
   interim's scores are written as it ends and each train call checkpoints
   itself, so a stopped confirmation resumes where it stopped; a folder

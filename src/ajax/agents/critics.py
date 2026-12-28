@@ -51,19 +51,49 @@ def compute_mean_critic_loss(
     objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]] = None,
 ) -> Tuple[jax.Array, CoreCriticAux]:
     """MSE critic loss against a pre-computed target, or objective's
-    (compute_q_regression_loss).
+    (compute_q_regression_loss), or the critics' output head's
+    (regression_predictions).
 
     The target_q is computed by compute_td_target + optional modifiers,
     and must already be stop_gradient'd.
     """
-    q_preds = q_values(
+    q_preds, objective = regression_predictions(
         critic_state,
         critic_params,
         observations,
         jax.lax.stop_gradient(actions),
         carries,
+        objective,
     )
     return compute_q_regression_loss(q_preds, target_q, objective)
+
+
+def regression_predictions(
+    critic_state: LoadedTrainState,
+    critic_params: FrozenDict,
+    observations: jax.Array,
+    actions: jax.Array,
+    carries: Optional[RecurrentCarries],
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]],
+) -> Tuple[jax.Array, Optional[Callable[[jax.Array, jax.Array], jax.Array]]]:
+    """Every critic's Q at the rows (ensemble axis first) and the loss that
+    regresses them: objective, or, for critics with an output head
+    (LoadedTrainState.critic_head), the mean of the head's loss on the
+    logits of the same pass, whose decoded values are the Q returned (the
+    stack refuses an objective with a head)."""
+    head = critic_state.critic_head
+    if head is None:
+        q_preds = q_values(critic_state, critic_params, observations, actions, carries)
+        return q_preds, objective
+    # The head's outputs, read as TQC reads its quantiles: the logits.
+    logits = q_values(
+        critic_state, critic_params, observations, actions, carries, quantiles=True
+    )
+
+    def head_loss(_: jax.Array, targets: jax.Array) -> jax.Array:
+        return jnp.mean(head.loss(logits, targets[..., 0]))
+
+    return head.decode(logits)[..., None], head_loss
 
 
 def compute_summed_critic_loss(

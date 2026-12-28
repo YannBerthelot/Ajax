@@ -113,6 +113,7 @@ PHASES: tuple[str, ...] = (
     "on_target",
     "critic_loss",
     "critic_objective",
+    "critic_head",
     "actor_loss",
     "action",
     "eval_action",
@@ -458,6 +459,14 @@ class Extension:
         del ext_state, context
         return jnp.mean((predictions - targets) ** 2)
 
+    def critic_head(self) -> Any:
+        """The Q-critics' output head in place of one value (HLGauss): its
+        num_bins logits, which every reader of Q sees through its decode,
+        and its loss(logits, targets), which replaces the critics' mean
+        squared error. None by default; one extension of a stack at most
+        sets one, and none of its others then sets a critic_objective."""
+        return None
+
     def actor_loss(
         self, agent_state: Any, ext_state: Any, batch: Any, context: ExtensionContext
     ) -> Any:
@@ -730,10 +739,12 @@ class ExtensionStack:
             for e in self.extensions
             if "critic_objective" in e.implemented_phases()
         ]
-        if len(objectives) > 1:
+        heads = [e.name for e in self.extensions if e.critic_head() is not None]
+        if len(objectives) + len(heads) > 1:
             raise ValueError(
-                f"The extensions {objectives} each replace the critics' loss"
-                " (critic_objective); a stack holds one of them at most."
+                f"The extensions {objectives + heads} each replace the critics'"
+                " loss (critic_objective, critic_head); a stack holds one of"
+                " them at most."
             )
 
     def __len__(self) -> int:
@@ -1021,9 +1032,13 @@ class ExtensionStack:
         return total, metrics
 
     def network_settings(self) -> dict[str, Any]:
-        """The NetworkConfig fields its extensions set, in stack order; two
+        """The NetworkConfig fields its extensions set, in stack order, and
+        the critics' output head (critic_head) its extension sets; two
         setting one field differently raise."""
-        settings: dict[str, Any] = {}
+        # At most one head (__init__).
+        heads = [e.critic_head() for e in self.extensions]
+        heads = [head for head in heads if head is not None]
+        settings: dict[str, Any] = {"critic_head": heads[0]} if heads else {}
         for ext in self.extensions:
             for name, value in ext.network_settings().items():
                 if name in settings and settings[name] != value:

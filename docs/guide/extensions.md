@@ -77,18 +77,19 @@ all but the world models `optimizer_settings`, which sets a network's
 optimiser (a critic-only Adam `eps`). PPO, APO and REINFORCE run `GSDE`'s
 `network_settings` and `action_noise_key`. The table gives the others:
 `reward`, `observe`, `on_target`, `critic_loss`, `critic_objective`,
-`actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`,
+`critic_head`, `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`,
 `choose_warmup_action`, `choose_replay_action` and `track_memory`.
 
 | Agent | Other phases it runs |
 | --- | --- |
-| SAC, TD3, CrossQ, RVISAC | all but `reward` |
-| REDQ, ASAC, IQL | all but `reward` and `critic_objective` |
-| TQC | all but `reward`, `critic_objective` and `choose_warmup_action` |
-| AVG | all but `reward`, `critic_objective` and `choose_replay_action` |
-| PPO | all but `choose_warmup_action` and `choose_replay_action` |
-| APO | all but `reward`, `critic_objective`, `choose_warmup_action` and `choose_replay_action` |
-| DQN | all but `reward`, `critic_objective`, `actor_loss`, `transform_action` and `actuate` |
+| SAC, TD3, REDQ | all but `reward` |
+| CrossQ, RVISAC | all but `reward` and `critic_head` |
+| ASAC, IQL | all but `reward`, `critic_objective` and `critic_head` |
+| TQC | all but `reward`, `critic_objective`, `critic_head` and `choose_warmup_action` |
+| AVG | all but `reward`, `critic_objective`, `critic_head` and `choose_replay_action` |
+| PPO | all but `critic_head`, `choose_warmup_action` and `choose_replay_action` |
+| APO | all but `reward`, `critic_objective`, `critic_head`, `choose_warmup_action` and `choose_replay_action` |
+| DQN | all but `reward`, `critic_head`, `actor_loss`, `transform_action` and `actuate` |
 | PQN | `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `track_memory` |
 | DAgger | `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` |
 | TD-JEPA | `observe`, `on_target` and `critic_objective` (at its predictors, [Extension phases](../developer/extension-phases.md#td-jepas-predictors)), `actor_loss`, `action`, `eval_action`, `track_memory` |
@@ -338,6 +339,7 @@ expert needs its memory in `features` (`ExpertStateInput`, or
 | `BiasVoreDecomposition` | Splits the critic's squared one-step error into squared bias and variance ([details](#measuring-a-replay-agents-critic)). | `eval_metrics` | as `CriticDiagnostics` |
 | `BiasVorePenalty` | Adds a penalty on the variance of the critic's residual, set by `alpha` (0.5 adds nothing) ([details](../api/extensions.md#ajax.extensions.instrumentation.BiasVorePenalty)). | `critic_loss` | PPO, APO, DQN, PQN and the off-policy actor-critics but TQC |
 | `EVarEst` | The critics regress by EVarEst's loss in place of their mean squared error: `alpha` weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), `scaling` sets `2 L(alpha)`, the authors' code, or `L(alpha) / alpha`, the paper's eq. 6 ([details](../api/extensions.md#ajax.extensions.evarest.EVarEst)). | `critic_objective` | SAC, TD3, REDQ, RVI-SAC, CrossQ, DQN (in place of its TD loss) and PPO (with `clip_value_loss=False`) |
+| `HLGaussCritic` | The critics classify their values (HL-Gauss, Farebrother et al., ICML 2024): each outputs logits over `num_bins` bins of `[v_min, v_max]` (101 by default), its Q is the expected bin centre, which every reader of Q reads, and it trains on the cross-entropy against a Gaussian histogram of each TD target, of standard deviation `sigma_ratio` (0.75) bin widths, in place of its mean squared error. Targets off the support are clipped to its edges ([details](../api/extensions.md#ajax.extensions.classification.HLGaussCritic)). | `critic_head` | SAC, TD3 and REDQ |
 
 **Recording representations** (`ajax.extensions.representation`)
 

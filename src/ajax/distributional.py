@@ -1,4 +1,5 @@
-"""Symlog transforms and two-hot discrete regression (DreamerV3, TD-MPC2).
+"""Symlog transforms, two-hot discrete regression (DreamerV3, TD-MPC2) and
+HL-Gauss's Gaussian histograms (HLGauss, a Q-critic's output head).
 
 Both world-model agents predict rewards and values as a categorical
 distribution over fixed bins and train it with a cross-entropy against a
@@ -259,6 +260,91 @@ class TwoHot:
         reduction over the batch; callers apply each paper's own weighting
         and averaging.
         """
+        weights = jax.lax.stop_gradient(self.encode(y))
+        logits = jnp.asarray(logits, jnp.float32)
+        log_probs = logits - jax.scipy.special.logsumexp(logits, -1, keepdims=True)
+        return -jnp.sum(weights * log_probs, -1)
+
+
+@dataclass(frozen=True)
+class HLGauss:
+    """Classification of values with Gaussian histogram targets (HL-Gauss;
+    Farebrother et al., "Stop Regressing: Training Value Functions via
+    Classification for Scalable Deep RL", ICML 2024, Sec. 3.1 and the
+    transform's listing).
+
+    The support [v_min, v_max] is cut into num_bins bins of width
+    w = (v_max - v_min) / num_bins, their edges at linspace(v_min, v_max,
+    num_bins + 1) as in the paper's listing; a value is the expectation of
+    the bins' centres under softmax(logits) (decode). A scalar target y
+    becomes the mass of N(y, sigma^2), sigma = sigma_ratio * w, in each bin,
+    renormalised over the support (encode): the paper's differences of erf at
+    the edges divided by their span. The target is first clipped to the
+    support, so one off it takes the edge's histogram instead of dividing by
+    a vanishing mass. The paper's sigma_ratio 0.75 spreads a target over
+    about six bins.
+
+    Frozen and hashable, a static field of a network config; an output head
+    of Q-critics (Extension.critic_head). Computes in float32.
+    """
+
+    v_min: float
+    v_max: float
+    num_bins: int = 101
+    sigma_ratio: float = 0.75
+
+    def __post_init__(self) -> None:
+        if self.num_bins < 2:
+            raise ValueError(f"HLGauss needs num_bins >= 2, got {self.num_bins}.")
+        if not self.v_max > self.v_min:
+            raise ValueError(
+                f"HLGauss needs v_max > v_min, got [{self.v_min}, {self.v_max}]."
+            )
+        if not self.sigma_ratio > 0:
+            raise ValueError(
+                f"HLGauss's sigma_ratio must be positive, got {self.sigma_ratio}."
+            )
+
+    @property
+    def bin_width(self) -> float:
+        return (self.v_max - self.v_min) / self.num_bins
+
+    def edges(self) -> jax.Array:
+        """The [num_bins + 1] bin edges, float32 roundings of float64 values
+        (trace-time constants, as TwoHot.bins)."""
+        edges = np.linspace(self.v_min, self.v_max, self.num_bins + 1)
+        return jnp.asarray(edges.astype(np.float32))
+
+    def centres(self) -> jax.Array:
+        """The [num_bins] bin centres, midway between their edges."""
+        edges = np.linspace(self.v_min, self.v_max, self.num_bins + 1)
+        return jnp.asarray(((edges[:-1] + edges[1:]) / 2).astype(np.float32))
+
+    def encode(self, y: jax.Array) -> jax.Array:
+        """The target histogram [..., num_bins] of scalar targets y [...].
+
+        Each bin's erf(b) - erf(a) is computed as erfc(a) - erfc(b) on the
+        side of y the bin lies on (mirrored below it: erf is odd), where
+        erfc keeps its relative precision: float32 erf rounds near 1 in steps
+        of 6e-8, and the listing's differences then leave tail bins with
+        negative mass. The sum of the bins is the listing's span."""
+        y = jnp.clip(jnp.asarray(y, jnp.float32), self.v_min, self.v_max)
+        scale = np.float32(np.sqrt(2.0) * self.sigma_ratio * self.bin_width)
+        z = (self.edges() - y[..., None]) / scale
+        lower, upper = z[..., :-1], z[..., 1:]
+        side = jnp.where(lower + upper > 0, 1.0, -1.0)
+        erfc = jax.scipy.special.erfc
+        mass = side * (erfc(side * lower) - erfc(side * upper))
+        return mass / jnp.sum(mass, -1, keepdims=True)
+
+    def decode(self, logits: jax.Array) -> jax.Array:
+        """Values [...] from logits [..., num_bins]: E_softmax(logits)[centres]."""
+        probs = jax.nn.softmax(jnp.asarray(logits, jnp.float32), -1)
+        return jnp.sum(probs * self.centres(), -1)
+
+    def loss(self, logits: jax.Array, y: jax.Array) -> jax.Array:
+        """Cross-entropy [...] of softmax(logits) against encode(y), which no
+        gradient flows back through (TwoHot.loss's form)."""
         weights = jax.lax.stop_gradient(self.encode(y))
         logits = jnp.asarray(logits, jnp.float32)
         log_probs = logits - jax.scipy.special.logsumexp(logits, -1, keepdims=True)

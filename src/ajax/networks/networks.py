@@ -841,6 +841,10 @@ class Critic(Trunk):
     # The head's outputs: one value, or a distributional critic's quantiles
     # of the return (TQC's), whose mean __call__ returns.
     n_quantiles: int = 1
+    # An output head in place of those (NetworkConfig.critic_head):
+    # critic_head.num_bins logits, which __call__ reads as a value by
+    # critic_head.decode and quantiles returns as they are.
+    critic_head: Optional[Any] = None
     # A member of a MultiCritic sharing its encoder (share_encoder): it reads
     # the encoder's features and is its value layer alone, or, for a
     # Q-critic (query_dim), the features with the action through a head of
@@ -861,7 +865,7 @@ class Critic(Trunk):
                     layer_norm=self.encoder_layer_norm,
                 )
             self.model = dense(
-                self.n_quantiles,
+                self.outputs,
                 self.value_kernel_init,
                 self.bias_init,
                 orthogonal(1.0),
@@ -878,18 +882,31 @@ class Critic(Trunk):
             self.shortcut = shortcut_layer(self)
         self.encoder = observation_encoder(self)
         self.model = dense(
-            self.n_quantiles, self.value_kernel_init, self.bias_init, orthogonal(1.0)
+            self.outputs, self.value_kernel_init, self.bias_init, orthogonal(1.0)
         )
 
+    @property
+    def outputs(self) -> int:
+        """The head's width: its quantiles, or critic_head's bins."""
+        if self.critic_head is None:
+            return self.n_quantiles
+        return self.critic_head.num_bins
+
     def __call__(self, x: jax.Array, hidden_state=None, done=None):
-        """The value: the head's output, or the mean of its quantiles."""
+        """The value: the head's output, the mean of its quantiles, or
+        critic_head's reading of its logits."""
         out = self.quantiles(x, hidden_state, done)
-        if self.n_quantiles == 1:
+        if self.outputs == 1:
             return out
         if self.memory is None:
-            return out.mean(-1, keepdims=True)
+            return self.value_of(out)
         values, hidden_state = out
-        return values.mean(-1, keepdims=True), hidden_state
+        return self.value_of(values), hidden_state
+
+    def value_of(self, outputs: jax.Array) -> jax.Array:
+        if self.critic_head is None:
+            return outputs.mean(-1, keepdims=True)
+        return self.critic_head.decode(outputs)[..., None]
 
     def quantiles(self, x: jax.Array, hidden_state=None, done=None):
         """The head's n_quantiles outputs (and the carry, with memory)."""
@@ -923,6 +940,7 @@ class MultiCritic(Trunk):
     query_dim: int = 0  # see Critic.query_dim
     value_kernel_init: Optional[Union[str, InitializationFunction]] = None
     n_quantiles: int = 1  # see Critic.n_quantiles
+    critic_head: Optional[Any] = None  # see Critic.critic_head
     # One encoder and memory block for every member, outside the ensemble
     # (NetworkConfig.share_encoder), its parameters under "encoder" and
     # "memory_cell" as the actor's would be; the members are value layers
@@ -970,6 +988,7 @@ class MultiCritic(Trunk):
             query_dim=self.query_dim,
             value_kernel_init=self.value_kernel_init,
             n_quantiles=self.n_quantiles,
+            critic_head=self.critic_head,
             reads_features=self.share_encoder,
             **trunk_options(
                 self,
@@ -1388,6 +1407,7 @@ def get_initialized_actor_critic(
         ),
         value_kernel_init=network_config.value_kernel_init,
         n_quantiles=network_config.critic_quantiles,
+        critic_head=network_config.critic_head,
         share_encoder=members_share,
         encoder_architecture=shared_architecture,
         **trunk,
@@ -1440,6 +1460,7 @@ def get_initialized_actor_critic(
         n_envs=env_config.n_envs,
     )
     critic_state = critic_state.replace(
+        critic_head=network_config.critic_head,
         previous_action_in_observation=in_observation,
         previous_step_columns=(
             previous_step_columns(env_config) if memory is not None else ()

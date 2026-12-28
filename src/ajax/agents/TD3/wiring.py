@@ -47,9 +47,9 @@ class TD3Wiring(
     exposes at their usual defaults, and its declarations."""
 
     #: The replay family's phases, and its critics' loss in place of their
-    #: mean squared error (critic_objective).
+    #: mean squared error (critic_objective, critic_head).
     supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
-        {"critic_objective"}
+        {"critic_objective", "critic_head"}
     )
 
     #: Collection's action selection, in place of TD3's Gaussian exploration

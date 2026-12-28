@@ -36,6 +36,8 @@ it uses. The [user guide](../guide/extensions.md) shows how to use them and
 
 ::: ajax.extensions.evarest
 
+::: ajax.extensions.classification
+
 ::: ajax.extensions.instrumentation
 
 ::: ajax.extensions.observe

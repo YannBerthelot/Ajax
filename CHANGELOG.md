@@ -14,7 +14,8 @@ PyPI as `ajax-rl`.
   against a Gaussian histogram of each TD target. The transform is
   `ajax.distributional.HLGauss`; the extension fills a new phase,
   `critic_head`, which a stack holds at most once and never beside a
-  `critic_objective`. Without the extension nothing changes.
+  `critic_objective`; CHEQ takes it with `mask_rate=1.0` only, as with
+  EVarEst. Without the extension nothing changes.
 - **`hpo.confirm` resumes and reports its progress.** With `out_dir`, each
   interim's scores are written as it ends and each train call checkpoints
   itself, so a stopped confirmation resumes where it stopped; a folder

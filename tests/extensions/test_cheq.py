@@ -28,6 +28,7 @@ from ajax.extensions.cheq import (
     relative_uncertainty,
     row_masks,
 )
+from ajax.extensions.classification import HLGaussCritic
 from ajax.extensions.evarest import EVarEst
 from ajax.extensions.expert import JSRLCurriculum
 from ajax.extensions.exploration import EDGEExploration
@@ -464,11 +465,14 @@ def test_redq_runs_the_papers_ensemble() -> None:
     assert rows["obs"].shape == (24, 3)
 
 
-def test_masking_rows_out_of_another_critic_objective_is_refused() -> None:
+@pytest.mark.parametrize(
+    "loss", [EVarEst, lambda: HLGaussCritic(v_min=-10.0, v_max=10.0)]
+)
+def test_masking_rows_out_of_another_critic_loss_is_refused(loss: Any) -> None:
     """Bug caught: CHEQ masks rows by subtracting their squared errors from
-    the critics' loss, so under EVarEst's objective it subtracted MSE terms
-    from another loss. With mask_rate=1 nothing is subtracted, so the pair
-    trains."""
+    the critics' loss, so under EVarEst's objective or HL-Gauss's
+    cross-entropy it subtracted MSE terms from another loss. With mask_rate=1
+    nothing is subtracted, so the pair trains."""
     with pytest.raises(ValueError, match="mask_rate"):
-        train(build((CHEQ(), EVarEst())), n_timesteps=0)
-    train(build((CHEQ(mask_rate=1.0), EVarEst())), n_timesteps=0)
+        train(build((CHEQ(), loss())), n_timesteps=0)
+    train(build((CHEQ(mask_rate=1.0), loss())), n_timesteps=0)

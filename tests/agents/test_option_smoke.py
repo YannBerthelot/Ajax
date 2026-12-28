@@ -36,6 +36,7 @@ from ajax.extensions import (
     annealing,
     centering,
     cheq,
+    classification,
     ensemble,
     evarest,
     expert,
@@ -247,6 +248,10 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "KernelRepulsion": (ensemble.KernelRepulsion, "REDQ"),
     "BiasVorePenalty": (instrumentation.BiasVorePenalty, "AVG"),
     "EVarEst": (evarest.EVarEst, "SAC"),
+    "HLGaussCritic": (
+        lambda: classification.HLGaussCritic(v_min=-100.0, v_max=100.0, num_bins=21),
+        "SAC TD3 REDQ",
+    ),
     "CriticDiagnostics": (instrumentation.CriticDiagnostics, "PQN"),
     "BiasVoreDecomposition": (instrumentation.BiasVoreDecomposition, "PPO"),
     "ConservativeQ": (lambda: offline.ConservativeQ(n_actions=2), "SAC"),
@@ -366,6 +371,8 @@ EXCLUSIVE = [
     # CHEQ's masks subtract rows from the critics' mean squared error, which
     # EVarEst replaces (check_stack).
     ({"CHEQ"}, {"EVarEst"}),
+    # The stack holds one loss of the critics (ExtensionStack).
+    ({"HLGaussCritic"}, {"EVarEst", "CHEQ"}),
     # The actor's mean is not what a residual executes (check_stack).
     ({"EpsilonGreedyPresample"}, {"ResidualPolicy"}),
     # SUNRISE executes the policy's own samples, the only chooser of its

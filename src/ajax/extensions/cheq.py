@@ -154,7 +154,8 @@ class CHEQ(Extension):
     (row_masks), not a stored mask: the row written over the slot once the
     replay wraps takes them. Each critic's loss keeps the batch's size as its
     divisor. The masks subtract rows' squared errors from that loss, so with
-    another critic objective in the stack (EVarEst) CHEQ needs mask_rate=1.
+    another critic loss in the stack (EVarEst, HLGaussCritic) CHEQ needs
+    mask_rate=1.
     The warm-up's band is walked per episode, not per step. Inherited from the
     shared backbone, and gone on REDQ: SAC's actor loss reads the critics'
     minimum (theirs, the mean), its target every critic (theirs, a random
@@ -240,10 +241,9 @@ class CHEQ(Extension):
 
     def check_stack(self, stack: Sequence[Extension]) -> None:
         """CHEQ's masks subtract rows from the critics' mean squared error,
-        so they cannot mask another extension's critic objective."""
-        objectives = [
-            e.name for e in stack if "critic_objective" in e.implemented_phases()
-        ]
+        so they cannot mask another extension's critic objective or head."""
+        losses = {"critic_objective", "critic_head"}
+        objectives = [e.name for e in stack if losses & e.implemented_phases()]
         if objectives and self.mask_rate < 1.0:
             raise ValueError(
                 "CHEQ masks rows out of the critics' mean squared error, and"

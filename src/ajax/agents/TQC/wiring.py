@@ -41,6 +41,7 @@ class TQCWiring(SoftActorCriticWiring):
     unsweepable: ClassVar[Mapping[str, str]] = MappingProxyType(
         {"torch_linear_init": "its layers start as torch's nn.Linear already."}
     )
+    inert: ClassVar[frozenset[str]] = frozenset({"torch_linear_init"})
     # No warmup: TQC acts with its policy from its first step, as its
     # authors' code does (DeclaredAgent.uniform_steps), so no warm-up chooser.
     capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(

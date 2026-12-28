@@ -18,9 +18,11 @@ uses the first match:
 2. MuJoCo Playground: `"CheetahRun"`, `"CartpoleBalance"`, ...
 3. Brax: `"ant"`, `"halfcheetah"`, ...
 
-Three prefixes choose a source outright: `"mujoco:<id>"` for
+Five prefixes choose a source outright: `"mujoco:<id>"` for
 [Gymnasium's MuJoCo tasks in JAX](#gymnasiums-mujoco-tasks-in-jax),
-`"octax:<game>"` for [octax's arcade games](#octaxs-arcade-games), and
+`"octax:<game>"` for [octax's arcade games](#octaxs-arcade-games),
+`"craftax:<id>"` and `"navix:<id>"` for
+[Craftax's and Navix's tasks](#craftax-and-navix), and
 `"gymnasium:<id>"` for [Gymnasium environments](#gymnasium-environments).
 The agent builds `n_envs` copies, which step in parallel.
 
@@ -31,11 +33,14 @@ The agent builds `n_envs` copies, which step in parallel.
 | Brax | the modules of [`brax.envs`](https://github.com/google/brax/tree/main/brax/envs) | the `brax` or `playground` extra |
 | `mujoco:` | `gymnasium_mjx.TASKS`, [listed below](#gymnasiums-mujoco-tasks-in-jax) | the `gymnasium-mjx` extra |
 | `octax:` | octax's games, [listed below](#octaxs-arcade-games) | the `octax` extra |
+| `craftax:` | `Craftax-Symbolic-v1`, `Craftax-Classic-Symbolic-v1` ([below](#craftax-and-navix)) | the `craftax` extra |
+| `navix:` | `navix.registry()`, such as `Navix-DoorKey-8x8-v0` ([below](#craftax-and-navix)) | the `navix` extra |
 | `gymnasium:` | any id `gymnasium.make` takes | nothing more; the `gymnasium` extra for MuJoCo's tasks |
 
 [Installation](../getting-started/installation.md#extras) lists the extras.
 An unknown id raises `ValueError`, naming the closest ids and the extras
-that are not installed; a `"mujoco:"` or `"octax:"` id without its package
+that are not installed; a `"mujoco:"`, `"octax:"`, `"craftax:"` or
+`"navix:"` id without its package
 raises `ImportError`, naming the extra.
 
 ```python
@@ -84,7 +89,7 @@ agent = SAC(env, n_envs=4)
 | `build_env_from_id` argument | Default | What it does |
 | --- | --- | --- |
 | `n_envs` | `1` | the copies to build |
-| `episode_length`, `action_repeat` | `None`, `1` | as the agent's arguments; `None` is 1,000 steps, a `mujoco:` task's own time limit, or octax's 4,500 for an `octax:` game |
+| `episode_length`, `action_repeat` | `None`, `1` | as the agent's arguments; `None` is 1,000 steps, a `mujoco:` task's own time limit, octax's 4,500 for an `octax:` game, or the task's own for a `craftax:` or `navix:` task |
 | `fresh_reset` | `True` | Playground: a new initial state for every episode, as dm_control draws; `False` restarts each copy's episodes from one cached state |
 | `physics` | `"auto"` | Playground and `mujoco:`: MuJoCo Warp on an NVIDIA GPU where it can run, else MJX's pure-JAX physics; `"jax"` or `"warp"` to choose ([below](#mujoco-warp-on-a-gpu)) |
 | `episode_keys` | `True` | key each copy's resets by episode ([below](#episode-keys)) |
@@ -268,6 +273,41 @@ from ajax.networks.networks import MINATAR_CNN
 
 agent = PQN("octax:brix", cnn_image_shape=(32, 64, 4), cnn_spec=MINATAR_CNN)
 ```
+
+### Craftax and Navix
+
+`"craftax:<id>"` builds one of [Craftax](https://github.com/MichaelTMatthews/Craftax)'s
+symbolic tasks, Crafter's open world rebuilt in JAX, which the `craftax`
+extra installs; `"navix:<id>"` builds one of
+[Navix](https://github.com/epignatelli/navix)'s tasks, MiniGrid's grid
+worlds in JAX, which the `navix` extra installs. Both run in the compiled
+program with the agent, and both observe through a flat vector, so every
+agent that takes vector observations trains on them, PPO, PQN and DQN
+among those with discrete actions.
+
+```python
+from ajax import PPO
+
+# Craftax: 8,268 floats in [0, 1] (the map around the player, then the
+# inventory and the player's state); 43 actions.
+agent = PPO("craftax:Craftax-Symbolic-v1")
+# Navix: MiniGrid's whole grid as (object, colour, state) numbers, 8 x 8 x 3
+# flattened into 192; MiniGrid's 7 actions.
+agent = PPO("navix:Navix-DoorKey-8x8-v0")
+```
+
+| Id | Observation | Actions | Time limit |
+| --- | --- | --- | --- |
+| `craftax:Craftax-Symbolic-v1` | 8,268 floats | 43 | 100,000 steps |
+| `craftax:Craftax-Classic-Symbolic-v1` | 1,345 floats (Crafter's rules) | 17 | 10,000 steps |
+| `navix:<id>` | height x width x 3 numbers | 7 | the task's own, 4 x height x width for most |
+
+An episode terminates when the task ends (the player dies, the goal is
+reached) and is truncated at the time limit unless you pass
+`episode_length`. Craftax counts its time limit as a death; Ajax truncates
+there instead, so the value of the last state is bootstrapped. The pixel
+tasks of Craftax and Navix's image observations are not built by id, and
+`action_repeat` is refused.
 
 ### Diverging simulators
 

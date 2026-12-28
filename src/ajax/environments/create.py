@@ -48,6 +48,10 @@ GYMNASIUM_PREFIX = "gymnasium:"
 MUJOCO_PREFIX = "mujoco:"
 #: octax's arcade games, CHIP-8 programs emulated in JAX (the octax package).
 OCTAX_PREFIX = "octax:"
+#: Craftax's symbolic tasks, Crafter's open world in JAX (the craftax package).
+CRAFTAX_PREFIX = "craftax:"
+#: Navix's MiniGrid tasks in JAX (the navix package).
+NAVIX_PREFIX = "navix:"
 
 
 class MinAtarGame(BinaryObservations):
@@ -171,7 +175,10 @@ def _unknown_env(env_id: str) -> ValueError:
         f"\nThe prefixes are {GYMNASIUM_PREFIX!r} for a Gymnasium environment,"
         f" stepped in Python ({GYMNASIUM_PREFIX + example!r}),"
         f" {MUJOCO_PREFIX!r} for Gymnasium's MuJoCo tasks in JAX, and"
-        f" {OCTAX_PREFIX!r} for octax's arcade games ({OCTAX_PREFIX + 'brix'!r})."
+        f" {OCTAX_PREFIX!r} for octax's arcade games ({OCTAX_PREFIX + 'brix'!r}),"
+        f" {CRAFTAX_PREFIX!r} for Craftax's symbolic tasks"
+        f" ({CRAFTAX_PREFIX + 'Craftax-Symbolic-v1'!r}) and {NAVIX_PREFIX!r} for"
+        f" Navix's MiniGrid tasks ({NAVIX_PREFIX + 'Navix-Empty-5x5-v0'!r})."
     )
     missing = [
         f"{name} (ajax-rl[{extra}])"
@@ -656,7 +663,7 @@ def build_env_from_id(
     physics: str = "auto",
 ) -> tuple[EnvType, Optional[EnvParams]]:
     """Build a wrapped env from its id (gymnax, Brax, MuJoCo Playground,
-    mujoco:, octax: or gymnasium:).
+    mujoco:, octax:, craftax:, navix: or gymnasium:).
 
     The id "mujoco:" followed by ID builds Gymnasium's MuJoCo task ID (such as
     "mujoco:Reacher-v5") on MJX, from the gymnasium-mjx package (the
@@ -674,6 +681,14 @@ def build_env_from_id(
     (the octax extra); episode_length defaults to octax's 4,500
     steps, and action_repeat is refused, octax's own frame skip being
     one already.
+
+    The ids "craftax:" followed by TASK and "navix:" followed by TASK build
+    Craftax's symbolic task TASK (such as "craftax:Craftax-Symbolic-v1",
+    ajax.environments.craftax.CraftaxTask) and Navix's task TASK (such as
+    "navix:Navix-Empty-5x5-v0", ajax.environments.navix.NavixTask), each
+    from its package (the craftax and navix extras), with a flat
+    observation; episode_length defaults to the task's own time limit, and
+    action_repeat is refused.
 
     fresh_reset only concerns mujoco_playground envs (see
     the playground builder); gymnax and Ajax's brax stack already draw a
@@ -760,6 +775,10 @@ def build_env_from_id(
         return with_episode_keys(
             FlattenObservationWrapper(game), episode_keys
         ), game.default_params
+    if env_id.startswith((CRAFTAX_PREFIX, NAVIX_PREFIX)):
+        return _build_craftax_or_navix(
+            env_id, episode_length, action_repeat, episode_keys
+        )
     episode_length = episode_length or 1000
     if env_id.startswith(GYMNASIUM_PREFIX):
         # Opt-in only: an id without the prefix never falls back to Gymnasium.
@@ -821,6 +840,29 @@ def build_env_from_id(
         differentiable_reset=differentiable_reset,
         episode_keys=episode_keys,
     ), None
+
+
+def _build_craftax_or_navix(
+    env_id: str, episode_length: Optional[int], action_repeat: int, episode_keys: bool
+) -> tuple[EnvType, EnvParams]:
+    """A "craftax:" or "navix:" id's task, its resets keyed by episode."""
+    craftax = env_id.startswith(CRAFTAX_PREFIX)
+    if action_repeat > 1:
+        raise NotImplementedError(
+            f"action_repeat={action_repeat} is not supported on"
+            f" {'Craftax' if craftax else 'Navix'} tasks ({env_id!r})."
+        )
+    task_id = env_id.partition(":")[2]
+    task: gymnax.environments.environment.Environment
+    if craftax:
+        from ajax.environments.craftax import CraftaxTask
+
+        task = CraftaxTask(task_id, episode_length)
+    else:
+        from ajax.environments.navix import NavixTask
+
+        task = NavixTask(task_id, episode_length)
+    return with_episode_keys(task, episode_keys), task.default_params
 
 
 def with_episode_keys(env: EnvType, on: bool = True) -> EnvType:

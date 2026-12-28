@@ -70,7 +70,7 @@ The refusals a newcomer meets most often:
 
 | What happened | The message starts with | What to do |
 | --- | --- | --- |
-| An environment id with a typo | `Environment CartPol-v1 not found in gymnax, brax or MuJoCo Playground. Did you mean 'CartPole-v1', 'Acrobot-v1'?` | Use one of the ids it names, or a prefix it lists: `gymnasium:` for a Gymnasium environment, `mujoco:` for Gymnasium's MuJoCo tasks in JAX, `octax:` for octax's games. |
+| An environment id with a typo | `Environment CartPol-v1 not found in gymnax, brax or MuJoCo Playground. Did you mean 'CartPole-v1', 'Acrobot-v1'?` | Use one of the ids it names, or a prefix it lists: `gymnasium:` for a Gymnasium environment, `mujoco:` for Gymnasium's MuJoCo tasks in JAX, `octax:` for octax's games, `craftax:` and `navix:` for Craftax's and Navix's tasks. |
 | An argument from another library | `PPO has no argument 'learning_rate'. Did you mean actor_learning_rate, critic_learning_rate?` | Use the name it suggests; `help(PPO)` lists every argument. |
 | An agent for the other kind of actions | `SAC only supports continuous action spaces. This environment's actions are discrete; the agents acting in them: ...` | Pick an agent from the list the message gives. |
 

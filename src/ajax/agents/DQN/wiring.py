@@ -65,10 +65,12 @@ class DQNWiring(
             "epsilon_decay_frac": SCHEDULE_LENGTH,
         }
     )
+    inert: ClassVar[frozenset[str]] = frozenset({"torch_linear_init"})
     capabilities = frozenset(
         {
             "discounted",
             "next_action_target",
+            "legal_action_mask",
             "obs_networks",
             "off_policy",
             "one_step_target",

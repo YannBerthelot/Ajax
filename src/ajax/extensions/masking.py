@@ -37,9 +37,12 @@ class ActionMask(Extension):
     reads those columns as inputs.
 
     It runs on agents with a stochastic discrete policy over the
-    observation (PPO, APO, REINFORCE, UDRL). A value-based agent (DQN, PQN)
-    draws its epsilon and warm-up actions uniformly over every action, which
-    the mask does not reach yet: refused, as continuous actions are.
+    observation (PPO, APO, REINFORCE, UDRL) and on the greedy Q-network
+    agents (DQN, PQN), whose network gives each illegal action a value of
+    ILLEGAL_LOGIT, so the greedy action and the bootstrap's max over the
+    next actions (under the mask the next observation stores) skip it, and
+    whose epsilon and warm-up draws are uniform over the legal actions
+    (ajax.networks.q_networks.GreedyQPolicy). Continuous actions are refused.
     """
 
     legal_actions: Callable[[jax.Array], jax.Array]
@@ -47,7 +50,7 @@ class ActionMask(Extension):
     observes_normalised: ClassVar[bool] = False
     masks_actions: ClassVar[bool] = True
     requires: ClassVar[frozenset[str]] = frozenset(
-        {"discrete_actions", "policy_density", "obs_networks"}
+        {"discrete_actions", "legal_action_mask", "obs_networks"}
     )
 
     def observation_width(self, env_args: Any) -> int:

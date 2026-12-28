@@ -3351,6 +3351,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ajax.networks.sharing.borrow_encoder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        borrow_encoder
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6041,6 +6052,17 @@
     <span class="md-ellipsis">
       
         take_actor_encoder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.networks.sharing.borrow_encoder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        borrow_encoder
       
     </span>
   </a>
@@ -9409,6 +9431,28 @@ and evaluating read the current encoder. Unchanged without one.</p>
 actor's copy, after something trained the encoder through the actor
 alone (cloning pretraining); the target critic's too, which starts as
 the critic. Unchanged without a shared encoder.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.sharing.borrow_encoder" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">borrow_encoder</span>
+
+
+<a href="#ajax.networks.sharing.borrow_encoder" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">borrow_encoder</span><span class="p">(</span><span class="n">actor_state</span><span class="p">,</span> <span class="n">encoder</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>actor_state without its own encoder, reading encoder instead:
+its parameters, and its optimiser's state, rebuilt on what it still
+owns (its heads).</p>
 
 
     </div>

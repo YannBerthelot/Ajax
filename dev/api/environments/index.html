@@ -2838,6 +2838,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.environments.create.EnvBuild" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EnvBuild
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.environments.create.declared_networks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2864,6 +2875,17 @@
     <span class="md-ellipsis">
       
         register_playground_builder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.build_record_of" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build_record_of
       
     </span>
   </a>
@@ -2952,6 +2974,17 @@
     <span class="md-ellipsis">
       
         strip_ajax_wrappers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.rebuild_for_evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rebuild_for_evaluation
       
     </span>
   </a>
@@ -3661,6 +3694,17 @@
     <span class="md-ellipsis">
       
         episode_draws_key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.wrappers.call_if_any" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call_if_any
       
     </span>
   </a>
@@ -4571,6 +4615,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.environments.create.EnvBuild" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EnvBuild
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.environments.create.declared_networks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4597,6 +4652,17 @@
     <span class="md-ellipsis">
       
         register_playground_builder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.build_record_of" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build_record_of
       
     </span>
   </a>
@@ -4685,6 +4751,17 @@
     <span class="md-ellipsis">
       
         strip_ajax_wrappers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.environments.create.rebuild_for_evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rebuild_for_evaluation
       
     </span>
   </a>
@@ -5394,6 +5471,17 @@
     <span class="md-ellipsis">
       
         episode_draws_key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.wrappers.call_if_any" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call_if_any
       
     </span>
   </a>
@@ -6165,6 +6253,68 @@ Freeway.</p>
 
 </div>
 
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.environments.create.EnvBuild" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">EnvBuild</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#ajax.environments.create.EnvBuild" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">EnvBuild</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">env_id</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">physics</span><span class="o">=</span><span class="s2">&quot;jax&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">fresh_reset</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">episode_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">prebuilt</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>How Ajax built an env's stack, which rebuild_for_evaluation repeats: its
+id, the MuJoCo physics, the auto-reset (fresh_reset, episode_keys), a
+bare env object given in place of an id and the seed its task env was
+given (with_seed). The builders record it on the stack's outermost
+layer; the defaults describe an env none built.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
 
 <div class="doc doc-object doc-function">
 
@@ -6248,6 +6398,28 @@ is above 1.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.environments.create.build_record_of" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">build_record_of</span>
+
+
+<a href="#ajax.environments.create.build_record_of" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">build_record_of</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>How env's stack was built (EnvBuild), read through the wrappers over
+it. A registered builder's stack names its id in an _ajax_env_id
+attribute of its own (register_brax_builder), which comes first.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.environments.create.wrap_playground_env" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">wrap_playground_env</span>
 
@@ -6292,7 +6464,7 @@ mujoco_playground env object.</p>
         <p>A bare mujoco_playground env object, such as gymnasium-mjx's
 PlaygroundTask, wrapped as one built from an id. It has no id to be
 rebuilt from, so the stack keeps the object, and evaluation wraps it
-again (_rebuild_for_evaluation). The episode length defaults to the
+again (rebuild_for_evaluation). The episode length defaults to the
 env's own (_native_episode_length).</p>
 
 
@@ -6526,6 +6698,34 @@ and an evaluation reports the true reward.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.environments.create.rebuild_for_evaluation" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">rebuild_for_evaluation</span>
+
+
+<a href="#ajax.environments.create.rebuild_for_evaluation" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">rebuild_for_evaluation</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">env</span><span class="p">,</span> <span class="n">n_envs</span><span class="p">,</span> <span class="n">episode_length</span><span class="p">,</span> <span class="n">action_repeat</span><span class="p">,</span> <span class="n">physics</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>A brax or playground task env (Ajax's own layers off) built again
+with n_envs envs, as its build record says (build_record_of): from its id, a
+playground task on physics, or a bare env object wrapped again, with
+training's auto-reset; the wrappers over the stack its builder returned
+go back over it. episode_length counts simulator steps; None is the
+task's own (_native_episode_length), not 1000, which would run past a
+shorter time limit (150 on Playground's manipulation tasks).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.environments.create.takes_seed" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">takes_seed</span>
 
@@ -6572,7 +6772,7 @@ index: the index depends on how the members are packed (the seeds of a
 call, a sweep's configurations), while seed 3 is seed 3 alone or with
 others, and two configurations of a sweep on one seed share its tasks.</p>
 <p>A brax or playground stack's build record keeps the seed, so the
-evaluation's rebuild (_rebuild_for_evaluation) seeds the env it builds;
+evaluation's rebuild (rebuild_for_evaluation) seeds the env it builds;
 a gymnax evaluation keeps the training env's task.</p>
 
 
@@ -9068,6 +9268,43 @@ step t draws on fold_index(fold_index(root, index), t).</p>
         <p>The key a wrapper's own draws at an episode's start derive from: the
 episode's start key where the state's env keys its resets by episode,
 so they too are the same whatever came before; else the call's key.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.wrappers.call_if_any" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">call_if_any</span>
+
+
+<a href="#ajax.wrappers.call_if_any" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">call_if_any</span><span class="p">(</span><span class="n">pred</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">advance</span><span class="o">=</span><span class="n">_split_each</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return fn(subkeys) if any element of pred is set, else zeros of
+the same structure -- evaluating fn at most once, and not at all when
+no element is set, including under jax.vmap.</p>
+<p>advance(keys) returns (next_keys, subkeys). By default keys is
+an (n, 2) batch of PRNG keys and advance splits each of them.</p>
+<p>Why a while_loop and not a lax.cond: Ajax always vmaps training
+over seeds, so a predicate computed from the env state is batched, and a
+cond with a batched predicate lowers to select, which evaluates
+the branch on every call. A batched while_loop instead keeps
+iterating while <em>any</em> element's predicate holds, so here it runs its
+body once when some element needs it and skips it otherwise; elements
+whose own predicate is false keep the zeros.</p>
+<p>The keys travel in the loop carry and the body advances them. This is
+load-bearing: were fn to close over constant keys, its whole
+computation would be loop-invariant and XLA's while-loop invariant code
+motion would hoist it out of the loop, evaluating it unconditionally
+again (measured on CheetahRun: the same cost as resetting every step).
+So next_keys must differ from keys, as any split's output does.</p>
 
 
     </div>

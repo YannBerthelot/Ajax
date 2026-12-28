@@ -2960,6 +2960,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ajax.hpo.search.progress_kept_from_train" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        progress_kept_from_train
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.hpo.search.read_record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.hpo.search.write_record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        write_record
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3584,6 +3617,39 @@
     <span class="md-ellipsis">
       
         programs_of
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.hpo.search.progress_kept_from_train" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        progress_kept_from_train
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.hpo.search.read_record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.hpo.search.write_record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        write_record
       
     </span>
   </a>
@@ -4301,6 +4367,70 @@ its per-program choices): each is compiled at every rung.</p>
 
         <p>The space's settings one program sweeps and those that need a program
 per value (:func:<code>ajax.hpo.space.split</code>), refused past <code>max_programs</code>.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.hpo.search.progress_kept_from_train" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">progress_kept_from_train</span>
+
+
+<a href="#ajax.hpo.search.progress_kept_from_train" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">progress_kept_from_train</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The scheduler's progress file (progress_file_path), taken from the
+environment while the search runs: each train call would write its own
+run's share there; the search writes the search's instead (each call's
+on_progress spans its share of the search's steps). A deliberate
+workaround: train reads the variables itself and takes no file of ours.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.hpo.search.read_record" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">read_record</span>
+
+
+<a href="#ajax.hpo.search.read_record" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">read_record</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The JSON record saved at path, or None while no file is there.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.hpo.search.write_record" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">write_record</span>
+
+
+<a href="#ajax.hpo.search.write_record" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">write_record</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The record, replaced whole: a restart never reads half of one.</p>
 
 
     </div>

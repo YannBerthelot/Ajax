@@ -5207,6 +5207,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.controller.observe_inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        observe_inputs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.controller.reads_agent_expert" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8212,6 +8223,17 @@
     <span class="md-ellipsis">
       
         previous_reward_input
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.controller.observe_inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        observe_inputs
       
     </span>
   </a>
@@ -16694,6 +16716,38 @@ for the action executed before the observation, as one column, raw as
 the environment pays it. Zeros where no action was executed yet
 (reward None: a reset). None, and nothing computed, unless a feature
 among observers reads it.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.controller.observe_inputs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">observe_inputs</span>
+
+
+<a href="#ajax.controller.observe_inputs" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">observe_inputs</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">observers</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">raw_obs</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">env</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">env_params</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">action</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">reward</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="o">**</span><span class="n">fields</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The ObserveInputs of raw_obs, the env's own observations (one row
+per env) after the envs executed action, in agent units, and were paid
+reward (both None at a reset): their columns where a feature among
+observers reads them (previous_action_input, previous_reward_input),
+and fields, the inputs' others (expert, expert_state, timestep, ...).</p>
 
 
     </div>

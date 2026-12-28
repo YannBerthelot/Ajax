@@ -84,3 +84,37 @@ def test_the_critic_loss_sums_each_critics_mean_squared_error(
     assert q.shape == (10, 16, 1)
     want = sum(np.mean((q[i] - np.asarray(target)) ** 2) for i in range(10))
     np.testing.assert_allclose(loss, want, rtol=1e-6)
+
+
+def test_an_objective_replaces_each_critics_error_inside_the_sum(
+    gymnax_env_config, REDQ_state
+):
+    """Extension.critic_objective replaces the critics' mean squared error
+    and the agent keeps its own factors around it: REDQ's sum over its ten
+    critics makes the loss ten times the objective. Catches the objective
+    ignored (the loss stays the squared error's), its factor of ten lost
+    (Adam hides a constant factor, so only the loss's value shows it), or
+    other predictions than the ten critics' (an ensemble axis dropped)."""
+    obs_shape, action_shape = get_state_action_shapes(gymnax_env_config.env)
+    obs_key, action_key = jax.random.split(jax.random.PRNGKey(0))
+    obs = jax.random.normal(obs_key, (16, *obs_shape))
+    actions = jax.random.uniform(action_key, (16, *action_shape), minval=-1)
+    target = jnp.linspace(-1.0, 1.0, 16)[:, None]
+    critic = REDQ_state.critic_state
+
+    def mean_absolute_error(predictions, targets):
+        assert predictions.shape == (10, 16, 1)
+        return jnp.mean(jnp.abs(predictions - targets))
+
+    loss, _ = compute_critic_loss(
+        critic.params,
+        critic,
+        obs,
+        actions,
+        target,
+        jnp.zeros((16, 1)),
+        objective=mean_absolute_error,
+    )
+    q = np.asarray(q_values(critic, critic.params, obs, actions, None))
+    want = 10 * np.mean(np.abs(q - np.asarray(target)))
+    np.testing.assert_allclose(loss, want, rtol=1e-6)

@@ -102,14 +102,17 @@ OFF_POLICY: dict[str, Any] = {"n_envs": 2, "buffer_size": 64, "batch_size": 8}
 OFF_POLICY.update({"learning_starts": 8})
 ON_POLICY: dict[str, Any] = {"n_envs": 2, "n_steps": 8, "batch_size": 8}
 ON_POLICY.update({"n_epochs": 1, "clip_value_loss": False})
+#: REDQ at one critic step per update, so that an update holds one critic
+#: step and one on_target, as the other agents' do.
+REDQ_SETTINGS = {**OFF_POLICY, "num_critic_updates": 1}
 #: The env steps ending on the first update: learning_starts' 8, or PPO's
 #: rollout of 2 envs x 8 steps; twice as many hold a second update.
-FIRST_UPDATE = {"SAC": 8, "TD3": 8, "CrossQ": 8, "PPO": 16}
+FIRST_UPDATE = {"SAC": 8, "TD3": 8, "CrossQ": 8, "REDQ": 8, "PPO": 16}
 
 
 @functools.lru_cache(maxsize=None)
 def _critic_params(name: str, extension: Extension, n_timesteps: int) -> list:
-    settings = ON_POLICY if name == "PPO" else OFF_POLICY
+    settings = {"PPO": ON_POLICY, "REDQ": REDQ_SETTINGS}.get(name, OFF_POLICY)
     agent = getattr(ajax, name)("Pendulum-v1", **settings, extensions=(extension,))
     state, _ = agent.train(seed=0, n_timesteps=n_timesteps, logging_config=None)
     return jax.tree_util.tree_leaves(state.critic_state.params)

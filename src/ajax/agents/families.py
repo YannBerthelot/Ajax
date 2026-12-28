@@ -983,7 +983,7 @@ class DeclaredAgent(ActorCritic):
                 f" config logs it): build another, dataclasses.replace(agent,"
                 f" {name}=...)."
             )
-        object.__setattr__(self, name, value)
+        super().__setattr__(name, value)
 
     @classmethod
     def field_names(cls) -> frozenset[str]:

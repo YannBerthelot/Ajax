@@ -78,22 +78,22 @@ def regression_predictions(
 ) -> Tuple[jax.Array, Optional[Callable[[jax.Array, jax.Array], jax.Array]]]:
     """Every critic's Q at the rows (ensemble axis first) and the loss that
     regresses them: objective, or, for critics with an output head
-    (LoadedTrainState.critic_head), the mean of the head's loss on the
-    logits of the same pass, whose decoded values are the Q returned (the
+    (LoadedTrainState.critic_head), the mean of the head's loss on the raw
+    outputs of the same pass, whose decoded values are the Q returned (the
     stack refuses an objective with a head)."""
     head = critic_state.critic_head
     if head is None:
         q_preds = q_values(critic_state, critic_params, observations, actions, carries)
         return q_preds, objective
-    # The head's outputs, read as TQC reads its quantiles: the logits.
-    logits = q_values(
+    # The head's raw outputs, read as TQC reads its quantiles.
+    raw = q_values(
         critic_state, critic_params, observations, actions, carries, quantiles=True
     )
 
     def head_loss(_: jax.Array, targets: jax.Array) -> jax.Array:
-        return jnp.mean(head.loss(logits, targets[..., 0]))
+        return jnp.mean(head.loss(raw, targets[..., 0]))
 
-    return head.decode(logits)[..., None], head_loss
+    return head.decode(raw)[..., None], head_loss
 
 
 def compute_summed_critic_loss(

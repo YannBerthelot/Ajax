@@ -68,6 +68,7 @@ from typing import Literal
 import jax
 import jax.numpy as jnp
 import numpy as np
+from flax import struct
 
 
 def symlog(x: jax.Array) -> jax.Array:
@@ -266,7 +267,7 @@ class TwoHot:
         return -jnp.sum(weights * log_probs, -1)
 
 
-@dataclass(frozen=True)
+@struct.dataclass
 class HLGauss:
     """Classification of values with Gaussian histogram targets (HL-Gauss;
     Farebrother et al., "Stop Regressing: Training Value Functions via
@@ -284,14 +285,15 @@ class HLGauss:
     a vanishing mass. The paper's sigma_ratio 0.75 spreads a target over
     about six bins.
 
-    Frozen and hashable, a static field of a network config; an output head
-    of Q-critics (Extension.critic_head). Computes in float32.
+    An output head of Q-critics (Extension.critic_head) of num_bins outputs:
+    a pytree whose fields are all static, so it has no leaves. Computes in
+    float32.
     """
 
-    v_min: float
-    v_max: float
-    num_bins: int = 101
-    sigma_ratio: float = 0.75
+    v_min: float = struct.field(pytree_node=False)
+    v_max: float = struct.field(pytree_node=False)
+    num_bins: int = struct.field(pytree_node=False, default=101)
+    sigma_ratio: float = struct.field(pytree_node=False, default=0.75)
 
     def __post_init__(self) -> None:
         if self.num_bins < 2:
@@ -304,6 +306,10 @@ class HLGauss:
             raise ValueError(
                 f"HLGauss's sigma_ratio must be positive, got {self.sigma_ratio}."
             )
+
+    @property
+    def outputs(self) -> int:
+        return self.num_bins
 
     @property
     def bin_width(self) -> float:

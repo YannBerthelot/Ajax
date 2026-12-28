@@ -460,10 +460,14 @@ class Extension:
         return jnp.mean((predictions - targets) ** 2)
 
     def critic_head(self) -> Any:
-        """The Q-critics' output head in place of one value (HLGauss): its
-        num_bins logits, which every reader of Q sees through its decode,
-        and its loss(logits, targets), which replaces the critics' mean
-        squared error. None by default; one extension of a stack at most
+        """The Q-critics' output head in place of one value (HLGauss): a
+        pytree with a static outputs, the critics' width; decode(raw), the Q
+        that every reader sees (networks.values.decode_head); and
+        loss(raw, targets) per row, which replaces the critics' mean squared
+        error. Its leaves, if any, are state that the head's methods read and
+        that post_update may replace on the critic's train state
+        (critic_state.replace(critic_head=...)), with the critics' params,
+        as PopArt would. None by default; one extension of a stack at most
         sets one, and none of its others then sets a critic_objective."""
         return None
 

@@ -137,6 +137,7 @@ its code's on DeepMind Control (`controllable_agent@5a9950b`,
 | `ensemble_target` | `"min"` | what each member regresses on: the target members' minimum, their mean (`"mean"`), or its own target network's measure (`"own"`); the policy maximises the mean unless `"min"` | Ajax's option |
 | `forward_prior_scale` | `0.0` | scale of each member's fixed random prior network; 0 is none | Ajax's option |
 | `actor_members` | `0` | how many members, the first ones, the policy maximises; 0 is every member | Ajax's option |
+| `conservative_budget` | `None` | VC-FB's budget `τ` for its penalty on values off the data ([conservative FB](#conservative-fb)); `None` is no penalty | Jeen, Bewley and Cullen, NeurIPS 2024 |
 | `forward_learning_rate`, `backward_learning_rate`, `actor_learning_rate` | `1e-4` | Adam step sizes (epsilon `1e-8`, torch's) | Table 1; `fb_ddpg.py:47, 146-151` |
 | `orthonormality` | `1.0` | weight of B's orthonormality term | Table 1; `fb_ddpg.py:69` |
 | `gamma` | `0.98` | discount | Table 1 |
@@ -217,9 +218,8 @@ rotation of its task vectors, so members read against backward maps of
 their own would disagree in different bases. An ensemble of forward maps
 with one backward map is also the design of Armengol Urpí, Vlastelica,
 Martius and Coros (RLJ, RLC 2025), who use the members' disagreement to
-explore. Conservative FB (Jeen, Bewley and Cullen, *Zero-Shot Reinforcement
-Learning from Low Quality Data*, NeurIPS 2024) makes the values pessimistic
-with a penalty instead; it is not here.
+explore. Conservative FB makes the values pessimistic with a penalty
+instead ([conservative FB](#conservative-fb)).
 
 ```python
 from ajax import FB
@@ -231,6 +231,40 @@ agent = FB(
     ensemble_target="own",
     forward_prior_scale=1.0,
 )
+```
+
+## Conservative FB
+
+`conservative_budget=τ` adds VC-FB's penalty (Jeen, Bewley and Cullen,
+*Zero-Shot Reinforcement Learning from Low Quality Data*, NeurIPS 2024,
+Eq. 11) to the measure loss, as the authors' code computes it
+(`enjeeneer/zero-shot-rl`, `agents/cfb/agent.py`):
+
+    P = Σ_k mean_i [ logsumexp_j F_k(s_i, a_j, z_i)ᵀ z_i − F_k(s_i, a_i, z_i)ᵀ z_i ]
+
+over each row's own task vector, with the `a_j` 6 uniform actions in
+`[−1, 1]`, 2 of the policy at `s` and 2 at `s'` with its training noise,
+and 2 copies of the data's `a_i`. F and B minimise `L_FB + α P`: the values
+go down at actions away from the data and up at the data's, for every task
+vector. `α`, from 1, is a Lagrange multiplier: Adam at
+`forward_learning_rate` steps `log α` on `−α (P − τ) / 2`, so `α` rises
+while the penalty exceeds the budget and falls below it, capped at 10⁶.
+The paper's budget on ExORL is 50 (its Table 4). The logs read
+`measure/conservative_penalty` and `measure/conservative_alpha`.
+
+Two differences from the authors' code. Their `α` steps before F's step, on
+the same penalty; here F's step reads `α` from before the step, one update
+behind, a change of about `10⁻⁴` in `log α`. And the authors' code trains
+with batch 512, an actor rate of `3·10⁻⁵` and gradients clamped to
+`[−1, 1]`; this option changes the penalty only, so set those apart if
+wanted. The paper's Eq. 16-17 weighs 3 draws of each kind by their
+densities; the code, followed here, has no weights. MC-FB, the paper's
+measure form, is not here.
+
+```python
+from ajax import FB
+
+agent = FB("Pendulum-v1", conservative_budget=50.0)
 ```
 
 ## Differences from the reference
@@ -248,7 +282,8 @@ Where the paper and its code differ:
   (`fb_ddpg.py:55`).
 
 Ajax's own options, off by default, train F's members apart ([ensemble
-options](#ensemble-options)).
+options](#ensemble-options)); `conservative_budget`, off by default, adds
+VC-FB's penalty ([conservative FB](#conservative-fb)).
 
 Not here: learning from pixels, goal spaces, the variants of the paper's
 ablations (the auxiliary F loss of Eq. 42, random goal mixtures, a

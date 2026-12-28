@@ -89,7 +89,7 @@ CALLS: dict[str, tuple[Callable[[], Any], dict[str, Any]]] = {
 
 #: Not reused yet: a sweep builds each member's train function inside the
 #: vmap's trace.
-NOT_YET = {"SAC swept"}
+NOT_YET: set[str] = set()
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,17 @@ import weakref
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial, wraps
 from types import MappingProxyType
-from typing import Any, Callable, ClassVar, Optional, Tuple, TypeVar, Union, cast
+from typing import (
+    Any,
+    Callable,
+    ClassVar,
+    NamedTuple,
+    Optional,
+    Tuple,
+    TypeVar,
+    Union,
+    cast,
+)
 
 import jax
 import jax.numpy as jnp
@@ -607,9 +617,22 @@ REWARD_NORMALIZATION_GAMMA = 0.99
 #: loads its program again, about 2.7 s of a 3.6 s repeated SAC call on an
 #: L40S. Keyed by the agent object, so a copy (copy.copy, a sweep's member)
 #: starts with none.
-_RUNNERS: "weakref.WeakKeyDictionary[Any, dict[Any, tuple[Callable, CallHooks]]]" = (
+_RUNNERS: "weakref.WeakKeyDictionary[Any, dict[Any, MemberProgram]]" = (
     weakref.WeakKeyDictionary()
 )
+
+
+class MemberProgram(NamedTuple):
+    """A kept program: run trains one member, members them all."""
+
+    run: Callable
+    members: Callable
+    hooks: CallHooks
+
+
+#: The sweeps each agent's _check_traced_members passed, by their
+#: configurations and _program_key: the check traces its members twice.
+_CHECKED: "weakref.WeakKeyDictionary[Any, set]" = weakref.WeakKeyDictionary()
 #: The runners an agent keeps, the latest used: a run trained in calls
 #: alternates between few programs (a fresh call, resumed calls), and each
 #: kept runner keeps its compiled programs alive.
@@ -1312,6 +1335,24 @@ class ActorCritic:
             arguments["extensions"] = extensions_with(extensions, values)
         return type(self)(**arguments)
 
+    def _check_sweep_once(
+        self,
+        configurations: Sequence[Mapping[str, float]],
+        call: TrainCall,
+        train_options: Mapping[str, Any],
+        dtype: str,
+    ) -> None:
+        """_check_traced_members, skipped for a sweep it passed already with
+        the same program (_CHECKED)."""
+        program = self._program_key(True, call, train_options, dtype, None)
+        sweep = (tuple(tuple(sorted(c.items())) for c in configurations), program)
+        passed = _CHECKED.setdefault(self, set())
+        if program is not None and sweep in passed:
+            return
+        self._check_traced_members(configurations, call, train_options, dtype)
+        if program is not None:
+            passed.add(sweep)
+
     def _check_traced_members(
         self,
         configurations: Sequence[Mapping[str, float]],
@@ -1656,7 +1697,7 @@ class ActorCritic:
         train_options.update(call_arguments)
         # Checked when the sweep started: a resumed one keeps its fields.
         if swept and given is None:
-            self._check_traced_members(
+            self._check_sweep_once(
                 [configuration for configuration, _ in pairs],
                 dataclasses.replace(call, run_ids=[]),
                 train_options,
@@ -1670,14 +1711,16 @@ class ActorCritic:
         call = dataclasses.replace(
             call, run_ids=self.run_ids, logging_config=logging_config
         )
-        run, hooks = self._member_runner(swept, call, train_options, dtype, devices)
+        run, members, hooks = self._member_runner(
+            swept, call, train_options, dtype, devices
+        )
 
         values = member_values([configuration for configuration, _ in pairs])
         index = jnp.arange(len(pairs))
         member_seeds = jnp.array([s for _, s in pairs])
         keys = jax.vmap(jax.random.PRNGKey)(member_seeds)
         batched: tuple = (keys, index, values, member_seeds)
-        train_members: Callable = jax.vmap(run)
+        train_members: Callable = members
         if initial_state is not None:
             offset_kwargs = self.resume_offset_kwargs(initial_state)
             initial_state = strongly_typed(initial_state)
@@ -1721,9 +1764,9 @@ class ActorCritic:
                 # hour). A sweep's members are built in the trace.
                 stop, self.stops_on = self.stops_on, None
                 try:
-                    traced, _ = self._member_runner(
+                    traced = self._member_runner(
                         swept, call, train_options, dtype, devices
-                    )
+                    ).run
                     kept = kept_unbatched_once(
                         traced,
                         partial(resumed, traced, counters, offset_kwargs, shared),
@@ -2179,26 +2222,24 @@ class ActorCritic:
             self.__dict__.get(name, _MISSING), value
         ):
             _RUNNERS.pop(self, None)
+            _CHECKED.pop(self, None)
         object.__setattr__(self, name, value)
 
-    def _member_runner(
+    def _program_key(
         self,
         swept: bool,
         call: TrainCall,
         train_options: Mapping[str, Any],
         dtype: str,
         devices: Optional[Sequence[Any]],
-    ) -> tuple[Callable, CallHooks]:
-        """_make_member_runner's runner and the hooks its callbacks report
-        through, set for this call: the ones an earlier call with the same
-        key built when there are. The key is the call (its callbacks only
-        as present or not, its runs only as a count), its options and what
-        train set on the agent for it, which with the agent's settings make
-        the program. A key that cannot be hashed (an array among the
-        options, an evaluation device, whose evaluator keeps threads of its
-        own) builds a runner of its own, as before, and so does an env
-        stepped in Python (Gymnasium): its host copies keep their episodes
-        between steps, and each call starts them again."""
+    ) -> Optional[tuple]:
+        """What of a call makes its program beyond the agent's settings: the
+        call (its callbacks only as present or not, its runs only as a
+        count), its options and what train set on the agent for it. None
+        for a call that cannot reuse one: a key that cannot be hashed (an
+        array among the options, an evaluation device, whose evaluator keeps
+        threads of its own), or an env stepped in Python (Gymnasium), whose
+        host copies keep their episodes between steps."""
         key = (
             swept,
             dataclasses.replace(
@@ -2214,25 +2255,41 @@ class ActorCritic:
         )
         try:
             hash(key)
-            cached = not steps_in_python(self.env_args.env)
         except TypeError:
-            cached = False
+            return None
+        return None if steps_in_python(self.env_args.env) else key
+
+    def _member_runner(
+        self,
+        swept: bool,
+        call: TrainCall,
+        train_options: Mapping[str, Any],
+        dtype: str,
+        devices: Optional[Sequence[Any]],
+    ) -> MemberProgram:
+        """_make_member_runner's runner, the function training the members
+        and the hooks its callbacks report through, set for this call: the
+        ones an earlier call with the same key (_program_key) built when
+        there are. A sweep's members build their train function in the
+        vmap's trace, from their values: one jit of the vmap keeps that
+        trace."""
+        key = self._program_key(swept, call, train_options, dtype, devices)
         runners = _RUNNERS.setdefault(self, {})
-        found = runners.pop(key, None) if cached else None
-        if found is not None and found[1].busy:
-            runners[key], found = found, None
-            cached = False
+        found = None if key is None else runners.pop(key, None)
+        if found is not None and found.hooks.busy:
+            runners[key], found, key = found, None, None
         if found is None:
             hooks = CallHooks()
             run = self._make_member_runner(
                 swept, dataclasses.replace(call, hooks=hooks), train_options
             )
-            found = (run, hooks)
-        if cached:
+            members = jax.jit(jax.vmap(run)) if swept else jax.vmap(run)
+            found = MemberProgram(run, members, hooks)
+        if key is not None:
             runners[key] = found
             while len(runners) > KEPT_RUNNERS:
                 del runners[next(iter(runners))]
-        found[1].set_for(call.logging_config, call.run_ids)
+        found.hooks.set_for(call.logging_config, call.run_ids)
         return found
 
     def _make_member_runner(

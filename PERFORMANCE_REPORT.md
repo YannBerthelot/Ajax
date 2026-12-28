@@ -1839,6 +1839,40 @@ its dynamic-slice fusion nothing. Leaving octax's third layer grouped
 made PPO 8% slower at 50 seeds. Valuing PPO's observations and next
 observations in one critic call per piece changed nothing measurable.
 
+## The critic ensemble's first layer (2026-12-28)
+
+A feedforward `MultiCritic` gave every member the same input, unbatched
+over the ensemble (`in_axes=None`). Batched over the members' kernels,
+JAX's rule for that first matmul puts the ensemble axis among its output
+columns, so XLA moved it back to the front for the next layer with a
+transpose: of the activations going forward, of their gradient coming
+back, and of the first layer's kernel gradient. Each member now reads its
+own copy of the input on the ensemble axis (`in_axes=0`), so the first
+layer is a batched matmul like the layers after it. Values and gradients
+are unchanged up to float rounding (4e-7 on CPU for SAC's critic at 16
+seeds). Recurrent, shared-encoder and image critics keep the broadcast
+input: their first layers are not plain dense layers, and they were not
+measured.
+
+**Timings.** SAC as `agent_bench.py` builds it, 8,000 steps, bob's GPU 2
+(L40S) alone, nsys with `--cuda-graph-trace=node`. GPU kernel time per
+training tick, main then this change, each the mean of two reports run
+main, change, change, main on seeds 100 onwards:
+
+| SAC | 1 seed | 16 seeds | 128 seeds |
+| --- | ---: | ---: | ---: |
+| main (a043e225), µs | 156.6 | 334.0 | 5,388 |
+| this change, µs | 152.9 | 322.2 | 5,236 |
+| change | -2.4% | -3.6% | -2.8% |
+| kernels a tick | 101 to 97 | 98 to 94 | 101 to 96 |
+
+The same comparison on seeds 0 onwards gave -2.4%, -3.1% and -2.9%.
+
+**Guardrail.** The CPU agent bench (`agent_bench.py --compare`, the twelve
+agents with a critic ensemble) moved no agent by more than 10%: REDQ
+-2.7% in all three trials (its ten members' input copies cost a little on
+a CPU), PPO -6.3% with trials overlapping main's, the rest within 2%.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

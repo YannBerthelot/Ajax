@@ -947,6 +947,15 @@ class MultiCritic(Trunk):
         # CriticDiagnostics, which therefore needs a feedforward critic.
         member_memory = None if self.share_encoder else self.memory
         in_axes = (None, 0, None) if member_memory is not None else None
+        if self._input_per_member:
+            # Each member reads its own copy of x on the ensemble axis, so its
+            # first Dense layer is a batched matmul like the layers after
+            # it. A broadcast x leaves the ensemble axis among layer 0's output
+            # columns, and moving it to the front costs XLA a transpose of
+            # the activations, their gradient and the kernel gradient each
+            # step: about 3% of SAC's GPU kernel time at 1 to 128 seeds
+            # (PERFORMANCE_REPORT.md, 2026-12-28).
+            in_axes = 0
         # A capture reads each member's own activations (stacked keeps the
         # intermediates per member).
         Vmapped = stacked(
@@ -978,7 +987,7 @@ class MultiCritic(Trunk):
             # Returns (values, new_hidden_state): values (num, T, B, 1),
             # hidden leaves (num, B, hidden).
             return self.ensemble(x, hidden_state, done)
-        return self.ensemble(x)
+        return self.ensemble(self._per_member(x))
 
     def quantiles(self, x: jax.Array, hidden_state=None, done=None):
         """Every member's quantiles, the ensemble axis first."""
@@ -988,7 +997,26 @@ class MultiCritic(Trunk):
             return quantiles if self.memory is None else (quantiles, hidden_state)
         if self.memory is not None:
             return self.ensemble.quantiles(x, hidden_state, done)
-        return self.ensemble.quantiles(x)
+        return self.ensemble.quantiles(self._per_member(x))
+
+    @property
+    def _input_per_member(self) -> bool:
+        """Whether the members read x on the ensemble axis: a feedforward
+        critic with its own dense encoder per member. A CNN's convolution
+        batches differently and is left as it was (not measured)."""
+        return (
+            not self.share_encoder
+            and self.memory is None
+            and self.cnn_image_shape is None
+            and not getattr(self, "input_embedding", ())
+        )
+
+    def _per_member(self, x: jax.Array) -> jax.Array:
+        """x, one copy per member on a leading axis when the members read
+        it there (_input_per_member)."""
+        if not self._input_per_member:
+            return x
+        return jnp.broadcast_to(x, (self.num, *x.shape))
 
     def _shared_features(self, x: jax.Array, hidden_state, done) -> tuple:
         """The shared encoder's features at x, through the memory block if
@@ -1029,7 +1057,7 @@ class MultiCritic(Trunk):
             if self.query_dim:
                 x = x[..., : -self.query_dim]
             return self.encoder(x)[None]
-        return self.ensemble.apply_encoder(x)
+        return self.ensemble.apply_encoder(self._per_member(x))
 
 
 def check_context_layer(

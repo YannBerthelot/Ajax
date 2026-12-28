@@ -33,7 +33,12 @@ from ajax.environments.utils import (
     flatten_action_column,
 )
 from ajax.networks.convolution import one_seed_at_a_time
-from ajax.networks.distributions import Squash, latent, sample_with_raw
+from ajax.networks.distributions import (
+    ILLEGAL_LOGIT,
+    Squash,
+    latent,
+    sample_with_raw,
+)
 from ajax.schedule import Schedule, schedule_value_at
 from ajax.state import (
     BaseAgentState,
@@ -492,9 +497,16 @@ def explore_pipeline(
                     mix_key, minval=-1.0, maxval=1.0, shape=action.shape
                 )
             else:
-                uniform_action = jax.random.randint(
-                    mix_key, action.shape, minval=0, maxval=n_actions
-                ).astype(action.dtype)
+                legal = legal_actions_of(pi)
+                if legal is None:
+                    uniform_action = jax.random.randint(
+                        mix_key, action.shape, minval=0, maxval=n_actions
+                    )
+                else:
+                    uniform_action = legal_uniform_actions(
+                        mix_key, action.shape, n_actions, legal
+                    )
+                uniform_action = uniform_action.astype(action.dtype)
             # Traced only with a warm-up chooser: a run without one is
             # unchanged.
             if warmups:
@@ -545,16 +557,43 @@ def explore_pipeline(
     return pipeline
 
 
+def legal_uniform_actions(
+    key: jax.Array, shape: tuple, n_actions: int, legal: jax.Array
+) -> jax.Array:
+    """Actions of the given shape drawn uniformly over the legal ones (legal:
+    a mask of shape (*shape, n_actions)): exploration's and the warm-up's
+    random draws under ActionMask. Without a mask the callers draw with
+    jax.random.randint where they stand, so an unmasked run's draws and
+    their recorded call sites stay what they were (the conformance tests
+    find each draw by the function that makes it)."""
+    logits = jnp.where(jnp.reshape(legal, (*shape, n_actions)), 0.0, ILLEGAL_LOGIT)
+    return jax.random.categorical(key, logits)
+
+
+def legal_actions_of(pi: Any) -> Optional[jax.Array]:
+    """The legal-action mask a greedy Q-network policy carries (ActionMask);
+    None for any other policy, or where every action is legal."""
+    return getattr(pi, "legal", None)
+
+
 def epsilon_greedy(epsilon: Schedule, n_actions: int) -> Explore:
     """DQN's behaviour policy: with probability epsilon (a schedule of
-    the timestep) a uniform action, else the greedy one."""
+    the timestep) a uniform action, over the legal ones under a mask
+    (ActionMask), else the greedy one."""
 
     def explore(pi: Any, key: jax.Array, step: jax.Array) -> jax.Array:
         greedy_action = pi.mode()  # argmax_a Q(s, a)
         explore_key, random_key = jax.random.split(key)
-        random_action = jax.random.randint(
-            random_key, shape=greedy_action.shape, minval=0, maxval=n_actions
-        ).astype(jnp.int32)
+        legal = legal_actions_of(pi)
+        if legal is None:
+            random_action = jax.random.randint(
+                random_key, shape=greedy_action.shape, minval=0, maxval=n_actions
+            )
+        else:
+            random_action = legal_uniform_actions(
+                random_key, greedy_action.shape, n_actions, legal
+            )
+        random_action = random_action.astype(jnp.int32)
         explore = jax.random.uniform(explore_key, shape=greedy_action.shape)
         return jnp.where(
             explore < schedule_value_at(epsilon, step), random_action, greedy_action

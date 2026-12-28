@@ -55,6 +55,10 @@ ALGORITHM_CAPABILITIES: Mapping[str, str] = {
         " target values per row"
     ),
     "policy_density": "a stochastic policy, with a density over its actions",
+    "legal_action_mask": (
+        "its discrete action choice reads a legal-action mask: a stochastic"
+        " policy's logits, or a greedy Q-network's values and random draws"
+    ),
     "obs_networks": (
         "its policy and value networks read the observation, not a world"
         " model's latent state"

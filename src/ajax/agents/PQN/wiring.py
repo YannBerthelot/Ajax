@@ -68,6 +68,7 @@ class PQNWiring(
         {
             "discounted",
             "next_action_target",
+            "legal_action_mask",
             "obs_networks",
             "off_policy",
             "q_critic",

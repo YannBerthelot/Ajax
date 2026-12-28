@@ -57,6 +57,7 @@ class DAggerWiring(
             "bootstrap_truncations": "DAgger fits the expert's actions: it never bootstraps."
         }
     )
+    inert: ClassVar[frozenset[str]] = frozenset({"bootstrap_truncations"})
     capabilities = frozenset({"actor", "obs_networks", "off_policy", "replay"})
     supported_extension_phases = LOOP_PHASES.union({"actor_loss"})
     # Unannotated, as the whole contract, so the dataclass makes it no field.

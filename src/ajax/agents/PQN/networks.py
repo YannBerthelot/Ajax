@@ -17,7 +17,7 @@ import jax.numpy as jnp
 from flax.linen.initializers import lecun_normal
 
 from ajax.networks.networks import CNNEncoder, CNNSpec, head_layers
-from ajax.networks.q_networks import GreedyQPolicy
+from ajax.networks.q_networks import GreedyQPolicy, masked_q_policy
 from ajax.networks.utils import dense, parse_activation
 from ajax.types import ActivationFunction, InitializationFunction
 
@@ -60,6 +60,8 @@ class PQNNetwork(nn.Module):
     # The MLP stack's compute dtype (NetworkConfig.compute_dtype); its
     # features return in float32. The CNN front-end stays float32.
     compute_dtype: Optional[str] = None
+    # The input's legal-action mask columns (ActionMask), as QNetwork's.
+    action_mask_columns: Optional[Tuple[int, int]] = None
 
     @nn.compact
     def __call__(self, obs: jax.Array) -> GreedyQPolicy:
@@ -103,4 +105,4 @@ class PQNNetwork(nn.Module):
         q_values = dense(self.n_actions, self.output_kernel_init, None, lecun_normal())(
             features
         )
-        return GreedyQPolicy(q_values)
+        return masked_q_policy(q_values, obs, self.action_mask_columns)

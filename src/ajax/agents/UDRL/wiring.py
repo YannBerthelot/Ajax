@@ -99,6 +99,7 @@ class UDRLWiring(
     capabilities = frozenset(
         {
             "actor",
+            "legal_action_mask",
             "obs_networks",
             "off_policy",
             "policy_density",

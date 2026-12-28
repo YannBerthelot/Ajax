@@ -6,6 +6,20 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Craftax and Navix by id**, each behind its own extra
+  (`ajax-rl[craftax]`, `ajax-rl[navix]`): `craftax:Craftax-Symbolic-v1`,
+  `craftax:Craftax-Classic-Symbolic-v1` and `navix:<any Navix id>`, with
+  flat observations and discrete actions. Craftax's time limit is a
+  truncation in Ajax, not a death. Pixel ids and `action_repeat` are
+  refused.
+- **ActionMask on DQN and PQN.** Masked Q-values give the greedy action,
+  evaluation and the bootstrap maximum over legal actions only, and epsilon
+  and warm-up draws are uniform over legal actions. ActionMask now requires
+  the `legal_action_mask` capability.
+- **Settings that reach no training are declared inert** (`inert` on the
+  agent class): `torch_linear_init` on TD3, TQC, DQN, ASAC and REINFORCE,
+  and DAgger's `bootstrap_truncations`. Sweeps refuse them with their
+  reason instead of grouping them.
 - **Episodes in the logs.** `agent.log_episode(state, logging_config,
   step, ...)` records one evaluation episode after a `train` call, the one
   `agent.evaluate` scores, and logs it with its return to the run's

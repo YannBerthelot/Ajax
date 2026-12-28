@@ -43,6 +43,7 @@
  "APO": {
   "capabilities": [
    "actor",
+   "legal_action_mask",
    "obs_networks",
    "policy_density",
    "reward_learning",
@@ -477,6 +478,7 @@
  "DQN": {
   "capabilities": [
    "discounted",
+   "legal_action_mask",
    "next_action_target",
    "obs_networks",
    "off_policy",
@@ -744,6 +746,7 @@
   "capabilities": [
    "actor",
    "discounted",
+   "legal_action_mask",
    "obs_networks",
    "policy_density",
    "reward_learning",
@@ -813,6 +816,7 @@
  "PQN": {
   "capabilities": [
    "discounted",
+   "legal_action_mask",
    "next_action_target",
    "obs_networks",
    "off_policy",
@@ -982,6 +986,7 @@
   "capabilities": [
    "actor",
    "discounted",
+   "legal_action_mask",
    "obs_networks",
    "policy_density",
    "reward_learning",
@@ -1611,6 +1616,7 @@
  "UDRL": {
   "capabilities": [
    "actor",
+   "legal_action_mask",
    "obs_networks",
    "off_policy",
    "policy_density",

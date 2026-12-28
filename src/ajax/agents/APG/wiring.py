@@ -41,7 +41,7 @@ from ajax.controller import (
     reads_previous_reward,
     restart_observers,
 )
-from ajax.environments.create import _build_of
+from ajax.environments.create import build_record_of
 from ajax.environments.differentiable import (
     closed_loop_rollout,
     with_transition_gradients,
@@ -205,7 +205,7 @@ class APGWiring(GradientClipping, ExpertGuided, OwnIterationAgent):
             raise ValueError("lr_schedule='warmup_cosine' needs a float learning_rate")
 
     def setup(self: Any) -> None:
-        if _build_of(self.env_args.env).physics == "warp":
+        if build_record_of(self.env_args.env).physics == "warp":
             raise ValueError(
                 "APG back-propagates the return through the simulator, and"
                 " MuJoCo Warp physics cannot be differentiated through. APG"

@@ -206,8 +206,7 @@ GAPS: dict[str, dict[str, str]] = {
         ),
     },
     OWN_CRITIC_LOSS: {
-        "EVarEst": "REDQ TQC ASAC AVG IQL APO APO/discrete REINFORCE"
-        " REINFORCE/discrete PQN"
+        "EVarEst": "TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN"
     },
     ROLLOUT_REWARD: {"PreviousReward": "APG"},
     ZERO_SHOT_EXPERT: dict.fromkeys(

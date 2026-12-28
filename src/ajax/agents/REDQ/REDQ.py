@@ -38,7 +38,7 @@ import jax.numpy as jnp
 from flax.core import FrozenDict
 
 from ajax.agents import update_steps
-from ajax.agents.critics import ensemble_members
+from ajax.agents.critics import compute_q_regression_loss, ensemble_members
 from ajax.agents.families import TrainContext
 from ajax.agents.recurrent import RecurrentCarries, q_values, sample_replay
 from ajax.agents.REDQ.presets import MBPO_TARGET_ENTROPY as MBPO_TARGET_ENTROPY
@@ -260,6 +260,10 @@ class REDQ(REDQWiring):
             carries,
             context.executed_action_maps(batch).at_next_obs,
         )
+        # Bound before critic_step's on_target moves the extensions' states.
+        objective = update_steps.bind_critic_objective(
+            context.extensions, agent_state, critic_key, context.total_timesteps
+        )
 
         def critic_loss(
             params: FrozenDict, target_q: jax.Array
@@ -272,6 +276,7 @@ class REDQ(REDQWiring):
                 target_q,
                 next_log_probs,
                 carries,
+                objective,
             )
 
         agent_state, aux, _, metrics = update_steps.critic_step(
@@ -397,16 +402,18 @@ def compute_critic_loss(
     target_q: jax.Array,
     next_log_probs: jax.Array,
     carries: Optional[RecurrentCarries] = None,
+    objective: Optional[Callable[[jax.Array, jax.Array], jax.Array]] = None,
 ) -> tuple[jax.Array, ValueAuxiliaries]:
     """Every critic regresses on the one target: the sum over the critics
     of each one's mean squared error, as REDQ's official
     mse_criterion(q_prediction_cat, y_q) * self.num_Q, whose per-critic
     Adam optimizers each see their critic's own error. A recurrent critic's
-    error is its mean over time and batch."""
+    error is its mean over time and batch. objective, an extension's
+    (update_steps.bind_critic_objective), replaces the critics' mean
+    squared error inside that sum: num_critics times objective."""
     q_preds = q_values(critic_states, critic_params, observations, actions, carries)
-    loss = jnp.sum(
-        jnp.mean((q_preds - target_q) ** 2, axis=tuple(range(1, q_preds.ndim)))
-    )
+    mean_loss, _ = compute_q_regression_loss(q_preds, target_q, objective)
+    loss = q_preds.shape[0] * mean_loss
     q_std, mean_pairwise_q_dist = q_ensemble_divergence(q_preds)
     return loss, ValueAuxiliaries(
         critic_loss=loss,

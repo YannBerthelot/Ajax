@@ -26,7 +26,7 @@ from ajax.agents.returns import compute_gae
 from ajax.environments.differentiable import with_transition_gradients
 from ajax.environments.interaction import reward_statistics
 from ajax.environments.obs_norm import apply_obs_norm
-from ajax.environments.utils import _action_bounds
+from ajax.environments.utils import action_centre_and_half_range
 from ajax.networks.distributions import Squash
 from ajax.networks.networks import predict_value
 
@@ -979,7 +979,7 @@ def _q6_agent(agent: str, bandit: str, c: float, lr: float, **kw: Any) -> Any:
 def _executed(p: Any, env_args: Any) -> tuple[jax.Array, jax.Array]:
     """The Gaussian ``p`` (agent units) as the env executes it, mean and std:
     agent_action_to_env's centre + half-range x a, its clip unbound."""
-    bounds = _action_bounds(env_args.env, env_args.env_params)
+    bounds = action_centre_and_half_range(env_args.env, env_args.env_params)
     assert bounds is not None
     centre, half = bounds
     return centre + half * p.mean().reshape(-1), half * p.stddev().reshape(-1)

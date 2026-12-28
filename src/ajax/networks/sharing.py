@@ -68,7 +68,7 @@ def take_actor_encoder(agent_state: Any) -> Any:
     return agent_state.replace(critic_state=critic_state)
 
 
-def _borrow_encoder(
+def borrow_encoder(
     actor_state: LoadedTrainState, encoder: FrozenDict
 ) -> LoadedTrainState:
     """actor_state without its own encoder, reading encoder instead:
@@ -95,3 +95,8 @@ __getattr__ = renamed_names(
     __name__,
     {"with_critic_encoder": use_critic_encoder},
 )
+
+
+# The old private name, for downstream projects that import it;
+# to be removed in a later release.
+_borrow_encoder = borrow_encoder

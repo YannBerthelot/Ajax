@@ -31,10 +31,10 @@ from ajax.compare import last_third
 from ajax.hpo.funnel import Block, Funnel, configurations, next_block, ranking, scores
 from ajax.hpo.search import (
     Result,
-    _progress_kept_from_train,
-    _read,
-    _write,
     programs_of,
+    progress_kept_from_train,
+    read_record,
+    write_record,
 )
 from ajax.hpo.space import Space
 from ajax.interrupt import SAVE_SECONDS
@@ -84,7 +84,7 @@ def search_funnel(
         "eval_every": eval_every,
         "seed": seed,
     }
-    with _worker(out_dir) as name, _progress_kept_from_train() as progress:
+    with _worker(out_dir) as name, progress_kept_from_train() as progress:
         while True:
             with _lock(os.path.join(out_dir, "lock")):
                 _check_plan(out_dir, plan)
@@ -134,7 +134,7 @@ def search_funnel(
                 for n, curves in zip(names, rows, strict=True):
                     block["curves"][n] = curves.tolist()
                     block["scores"][n] = np.asarray(score(curves), float).tolist()
-            _write(_path(out_dir, block["id"]), block)
+            write_record(_path(out_dir, block["id"]), block)
 
 
 def _path(out_dir: str, block: int, suffix: str = ".json") -> str:
@@ -144,7 +144,7 @@ def _path(out_dir: str, block: int, suffix: str = ".json") -> str:
 def _blocks(out_dir: str) -> list[Block]:
     """Every block claimed so far, in the order of their claims."""
     paths = sorted(glob.glob(os.path.join(out_dir, "blocks", "*.json")))
-    return [block for path in paths if (block := _read(path)) is not None]
+    return [block for path in paths if (block := read_record(path)) is not None]
 
 
 def _claim(
@@ -159,7 +159,7 @@ def _claim(
         return None
     block.setdefault("known", [b["id"] for b in blocks if "scores" in b])
     block["worker"] = name
-    _write(_path(out_dir, block["id"]), block)
+    write_record(_path(out_dir, block["id"]), block)
     return block
 
 
@@ -199,9 +199,9 @@ def _check_plan(out_dir: str, plan: dict) -> None:
     be decided by two plans."""
     path = os.path.join(out_dir, "plan.json")
     plan = json.loads(json.dumps(plan))
-    held = _read(path)
+    held = read_record(path)
     if held is None:
-        _write(path, plan)
+        write_record(path, plan)
     elif held != plan:
         raise ValueError(
             f"{out_dir} holds another search: {held}, not {plan}. Give a new"

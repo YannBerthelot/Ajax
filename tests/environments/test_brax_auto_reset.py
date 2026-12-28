@@ -3,7 +3,7 @@
 ``AutoResetWrapper`` (the auto-reset of Ajax's brax stack, built by
 ``_build_brax_env``) used to evaluate a full batched reset on every step and
 discard it unless some env was done. It now gates the reset with
-``_call_if_any``. These tests pin down that the gating changes the cost and
+``call_if_any``. These tests pin down that the gating changes the cost and
 nothing else: the seed stream, the reset states and every transition match
 the ungated implementation, kept verbatim below as the reference (bit for
 bit on a toy env whose arithmetic is elementwise, up to float rounding on
@@ -282,7 +282,7 @@ def test_build_env_from_id_passes_differentiable_reset(episode_keys, auto_reset)
 def test_reset_is_skipped_on_steps_where_no_env_is_done():
     """The point of the gate is cost: with no env done the reset must not
     run. This catches the regressions measured while designing
-    ``_call_if_any`` (a ``lax.cond``, lowered to ``select`` under the seed
+    ``call_if_any`` (a ``lax.cond``, lowered to ``select`` under the seed
     vmap; a reset hoisted out of the loop by XLA). The real gap is orders of
     magnitude; the bound leaves a wide margin."""
     n_envs, n_steps = 4, 50

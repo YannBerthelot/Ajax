@@ -42,6 +42,11 @@ class REDQWiring(SoftActorCriticWiring):
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "REDQ"
+    #: The replay family's phases, and its critics' loss in place of their
+    #: mean squared error (critic_objective).
+    supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
+        {"critic_objective"}
+    )
     capabilities = SOFT_ACTOR_CRITIC_CAPABILITIES.union(
         {"discounted", "replay", "target_critic", "warmup"}
     )

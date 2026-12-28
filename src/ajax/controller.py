@@ -425,7 +425,7 @@ def previous_reward_input(
     return reward.reshape(n_envs, 1).astype(jnp.float32)
 
 
-def _observe_inputs(
+def observe_inputs(
     observers: Any,
     raw_obs: jax.Array,
     env: Any,
@@ -607,3 +607,8 @@ __getattr__ = renamed_names(
         "make_scored_actions": executed_action_maps,
     },
 )
+
+
+# The old private name, for downstream projects that import it;
+# to be removed in a later release.
+_observe_inputs = observe_inputs

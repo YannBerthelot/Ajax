@@ -33,7 +33,7 @@ import numpy as np
 from ajax import stats
 from ajax.compare import AdaStop, last_third, resolution
 from ajax.hpo.schedule import Hyperband
-from ajax.hpo.search import _progress_kept_from_train, _read, _write
+from ajax.hpo.search import progress_kept_from_train, read_record, write_record
 from ajax.hpo.space import Space, draw, split
 from ajax.interrupt import SAVE_SECONDS
 from ajax.logging.progress import ProgressFile
@@ -121,10 +121,10 @@ def confirm(
     }
     plan = json.loads(json.dumps(plan, default=str))
     path = os.path.join(out_dir, "interims.json") if out_dir else None
-    record = (_read(path) if path else None) or {"plan": plan, "interims": []}
+    record = (read_record(path) if path else None) or {"plan": plan, "interims": []}
     if record["plan"] != plan:
         raise ValueError(f"{out_dir} holds another confirmation: {record['plan']}")
-    with _progress_kept_from_train() as progress:
+    with progress_kept_from_train() as progress:
         while not test.finished:
             block = [first_seed + test.k * n + r for r in range(n)]
             written = record["interims"][test.k : test.k + 1]
@@ -168,7 +168,7 @@ def confirm(
             if not written:
                 record["interims"].append({k: v.tolist() for k, v in new.items()})
                 if path:
-                    _write(path, record)
+                    write_record(path, record)
             for name, values in new.items():
                 scores[name] += values.tolist()
             seeds += block

@@ -3819,6 +3819,12 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong><code>hpo.confirm</code> resumes and reports its progress.</strong> With <code>out_dir</code>, each
+  interim's scores are written as it ends and each train call checkpoints
+  itself, so a stopped confirmation resumes where it stopped; a folder
+  holding another confirmation is refused. labd's progress file now holds
+  the share of the <code>K</code> interims done; before, each interim's train call
+  wrote its own share, so the file read 1 for hours.</li>
 <li><strong>Helpers other modules use have public names</strong>:
   <code>controller.observe_inputs</code>, <code>create.EnvBuild</code>, <code>create.build_record_of</code>,
   <code>create.rebuild_for_evaluation</code>, <code>utils.action_centre_and_half_range</code>,

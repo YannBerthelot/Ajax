@@ -5061,7 +5061,9 @@ or a preset) on fresh seeds, the same seeds for both, in AdaStop's interims
 95% bootstrap interval, their paired difference, and, when nothing is
 detected, the smallest gap the test could have detected
 (:func:<code>ajax.compare.resolution</code>): "no difference detected", with a bound,
-never "equal".</p>
+never "equal". With <code>out_dir</code>, each interim's scores are written as it
+ends and each train call saves itself there, so a stopped confirmation
+called again goes on where it stopped.</p>
 <p>Successive halving cuts reliably only when a run's rank early on foretells
 its rank at the end, which no published study shows for RL in general.
 :func:<code>pilot</code> measures it on a task: candidates trained to the full budget,
@@ -5227,7 +5229,9 @@ full budget, and its 95% bootstrap interval over candidates.
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">alpha</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">num_episode_test</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">first_seed</span><span class="o">=</span><span class="n">FRESH_SEEDS</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">out_dir</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">checkpoint_every</span><span class="o">=</span><span class="n">SAVE_SECONDS</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5242,6 +5246,10 @@ keywords, the others are swept. The arms that share a program (the same
 keywords) train each interim's seeds in one call of <code>n_timesteps</code>, a
 sweep of their configurations, an arm's unset fields at the agent's
 defaults; <code>score</code> maps the returns to one score per seed.</p>
+<p><code>out_dir</code>: a folder where each interim's scores are written as it
+ends (<code>interims.json</code>) and each train call saves itself every
+<code>checkpoint_every</code> seconds; the same call made again trains only what
+is left. labd's progress file holds the share of the <code>K</code> interims done.</p>
 
 
     </div>

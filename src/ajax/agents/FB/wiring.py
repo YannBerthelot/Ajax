@@ -7,16 +7,19 @@ gives each default's source.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
 import jax
 from flax import struct
+from flax.training.train_state import TrainState
 
 from ajax.agents.families import GradientClipping, ReplayAgent
 from ajax.agents.loop import LOOP_PHASES
 from ajax.agents.update_steps import REPLAY_ACTOR_KEYS
 from ajax.networks.ensembles import ENSEMBLE_TARGETS
+from ajax.state import BaseAgentState
 from ajax.zero_shot import ReplayRewardTask, infer_task_from_measure
 
 
@@ -65,6 +68,11 @@ class FBWiring(GradientClipping, ReplayAgent):
                 "FB's forward_prior_scale is at least 0, got"
                 f" {self.forward_prior_scale}."
             )
+        budget = self.conservative_budget
+        if budget is not None and not math.isfinite(budget):
+            raise ValueError(
+                f"FB's conservative_budget is None or a finite number, got {budget}."
+            )
         if not 0 <= self.actor_members <= self.n_forward:
             raise ValueError(
                 "FB's actor_members is between 0 (every member) and n_forward"
@@ -85,6 +93,14 @@ class FBWiring(GradientClipping, ReplayAgent):
 
 
 # -- Logged metrics -----------------------------------------------------------
+@struct.dataclass(kw_only=True)
+class FBState(BaseAgentState):
+    """FB's state under VC-FB's penalty (conservative_budget): the base one
+    plus the penalty's Lagrange multiplier, params["log_alpha"]."""
+
+    conservative_alpha: TrainState
+
+
 @struct.dataclass
 class MeasureAuxiliaries:
     fb_loss: jax.Array
@@ -93,6 +109,9 @@ class MeasureAuxiliaries:
     orthonormality: jax.Array
     backward_norm: jax.Array
     task_norm: jax.Array
+    # VC-FB's penalty and its multiplier (conservative_budget); 0 without.
+    conservative_penalty: jax.Array
+    conservative_alpha: jax.Array
 
 
 @struct.dataclass

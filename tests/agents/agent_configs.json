@@ -489,6 +489,7 @@
    "batch_size": 1024,
    "bootstrap_truncations": true,
    "buffer_size": 5000000,
+   "conservative_budget": null,
    "embedding_architecture": [
     "1024",
     "layernorm(1e-5, two_pass=True)",

@@ -21,6 +21,7 @@ import jax.numpy as jnp
 import pytest
 
 from ajax import PPO, SAC
+from ajax.agents import loop as loop_module
 from ajax.logging.wandb_logging import LoggingConfig
 
 #: Every program JAX traces, lowers or compiles reports one of these
@@ -86,10 +87,9 @@ CALLS: dict[str, tuple[Callable[[], Any], dict[str, Any]]] = {
 }
 
 
-#: Not reused yet: a logged call's callbacks close over that call's own
-#: progress, printer and run ids, and a sweep builds each member's train
-#: function inside the vmap's trace.
-NOT_YET = {"SAC logged", "SAC swept"}
+#: Not reused yet: a sweep builds each member's train function inside the
+#: vmap's trace.
+NOT_YET = {"SAC swept"}
 
 
 @pytest.mark.parametrize(
@@ -134,3 +134,63 @@ def test_a_repeated_resumed_call_builds_no_program() -> None:
 
     builds_of(resume)
     assert builds_of(resume) == []
+
+
+def test_a_reused_logged_program_reports_to_its_own_call(monkeypatch) -> None:
+    """The bug: a kept program whose callbacks closed over the first call's
+    progress, printer and run ids would report the second call to them.
+    on_progress reaches 1.0 for each member at a call's end, on_evaluation
+    gets each member's evaluations (LoggingConfig), and the backends get
+    them under the call's run ids (agent.run_ids)."""
+    sent: list[str] = []
+    monkeypatch.setattr(
+        loop_module,
+        "vmap_log",
+        lambda metrics, index, run_ids: sent.append(run_ids[index]),
+    )
+    agent = tiny_sac()
+
+    def call() -> tuple[list, list, list[str]]:
+        progress: list = []
+        evaluated: list = []
+        config = LoggingConfig(
+            log_frequency=16,
+            backends=(),
+            on_progress=lambda done, index: progress.append((float(done), int(index))),
+            on_evaluation=lambda metrics, index: evaluated.append(int(index)),
+        )
+        jax.block_until_ready(
+            agent.train(
+                seed=[0, 1], n_timesteps=32, num_episode_test=1, logging_config=config
+            )
+        )
+        return progress, evaluated, list(agent.run_ids)
+
+    first_progress, first_evaluated, first_ids = call()
+    reported = (len(first_progress), len(first_evaluated), len(sent))
+    before = len(builds)
+    progress, evaluated, run_ids = call()
+
+    assert builds[before:] == []
+    assert (len(first_progress), len(first_evaluated)) == reported[:2]
+    assert {(1.0, 0), (1.0, 1)} <= set(progress)
+    assert set(evaluated) == {0, 1}
+    assert set(sent[reported[2] :]) == set(run_ids)
+    assert not set(run_ids) & set(first_ids)
+
+
+def test_a_setting_changed_between_calls_trains_the_new_one() -> None:
+    """The bug: a program kept after a setting changed would train the old
+    one. A different actor learning rate, same seed, steps the actor to
+    other parameters."""
+    agent = tiny_sac()
+
+    def actor_params() -> Any:
+        state, _ = agent.train(seed=[0], n_timesteps=32, logging_config=None)
+        return jax.tree.leaves(state.actor_state.params)
+
+    before = actor_params()
+    agent.actor_optimizer_args = agent.actor_optimizer_args.replace(learning_rate=0.1)
+    after = actor_params()
+
+    assert any(not jnp.array_equal(a, b) for a, b in zip(before, after, strict=True))

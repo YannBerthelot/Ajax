@@ -28,6 +28,7 @@ from ajax.agents.devices import (
     train_on_devices,
     usable_cores,
 )
+from ajax.agents.loop import CallHooks
 from ajax.agents.sweep import (
     Sweep,
     by_configuration,
@@ -91,6 +92,7 @@ from ajax.logging.wandb_logging import (
     LoggingConfig,
     init_logging,
     new_run_id,
+    start_async_logging,
     stop_async_logging,
 )
 from ajax.networks.memory import MemoryConfig, parse_memory_config
@@ -605,7 +607,7 @@ REWARD_NORMALIZATION_GAMMA = 0.99
 #: loads its program again, about 2.7 s of a 3.6 s repeated SAC call on an
 #: L40S. Keyed by the agent object, so a copy (copy.copy, a sweep's member)
 #: starts with none.
-_RUNNERS: "weakref.WeakKeyDictionary[Any, dict[Any, Callable]]" = (
+_RUNNERS: "weakref.WeakKeyDictionary[Any, dict[Any, tuple[Callable, CallHooks]]]" = (
     weakref.WeakKeyDictionary()
 )
 #: The runners an agent keeps, the latest used: a run trained in calls
@@ -618,6 +620,34 @@ KEPT_RUNNERS = 4
 CALL_ATTRIBUTES = frozenset(
     {"run_ids", "members", "stops_on", "unrolls_ticks", "call_end_tick", "_predicting"}
 )
+
+
+def static_logging(logging_config: Any) -> Any:
+    """What of a call's logging_config shapes its program, hashable: its
+    fields, the callbacks only as present or not (CallHooks carries them).
+    A list where it cannot be cached: an evaluation device."""
+    if logging_config is None:
+        return None
+    if getattr(logging_config, "evaluation_device", None) is not None:
+        return []
+
+    def frozen(value: Any) -> Any:
+        if isinstance(value, Mapping):
+            return tuple(sorted((k, frozen(v)) for k, v in value.items()))
+        if isinstance(value, (list, tuple)):
+            return tuple(frozen(v) for v in value)
+        return value
+
+    present = ("on_evaluation", "on_progress")
+    return tuple(
+        (
+            field.name,
+            getattr(logging_config, field.name) is not None
+            if field.name in present
+            else frozen(getattr(logging_config, field.name)),
+        )
+        for field in dataclasses.fields(logging_config)
+    )
 
 
 _MISSING = object()
@@ -658,6 +688,9 @@ class TrainCall:
     #: at, None for the horizon.
     start_timestep: int = 0
     end_timestep: Optional[int] = None
+    #: Where the program's callbacks report (ajax.agents.loop.CallHooks):
+    #: train sets them for each call. None: the call's own, as given here.
+    hooks: Any = None
 
 
 class ActorCritic:
@@ -1637,7 +1670,7 @@ class ActorCritic:
         call = dataclasses.replace(
             call, run_ids=self.run_ids, logging_config=logging_config
         )
-        run = self._member_runner(swept, call, train_options, dtype, devices)
+        run, hooks = self._member_runner(swept, call, train_options, dtype, devices)
 
         values = member_values([configuration for configuration, _ in pairs])
         index = jnp.arange(len(pairs))
@@ -1688,7 +1721,7 @@ class ActorCritic:
                 # hour). A sweep's members are built in the trace.
                 stop, self.stops_on = self.stops_on, None
                 try:
-                    traced = self._member_runner(
+                    traced, _ = self._member_runner(
                         swept, call, train_options, dtype, devices
                     )
                     kept = kept_unbatched_once(
@@ -1706,6 +1739,11 @@ class ActorCritic:
                 (counters, offset_kwargs, shared),
             )
 
+        # A kept program started the logging worker when it was built: each
+        # call starts it again, as the last call's end stopped it.
+        if isinstance(logging_config, LoggingConfig) and logging_config.backend:
+            start_async_logging()
+        hooks.busy = True
         try:
             if in_python and initial_state is not None:
                 result = _seed_by_seed(
@@ -1742,6 +1780,8 @@ class ActorCritic:
         except BaseException:
             stopped(printer)
             raise
+        finally:
+            hooks.busy = False
         stop_async_logging()
         state, out = self._labelled(finished(result, printer))
         self.check_result(state, out)
@@ -2148,19 +2188,23 @@ class ActorCritic:
         train_options: Mapping[str, Any],
         dtype: str,
         devices: Optional[Sequence[Any]],
-    ) -> Callable:
-        """_make_member_runner's runner, the one an earlier call with the
-        same key built when there is one: the call, its options and what
+    ) -> tuple[Callable, CallHooks]:
+        """_make_member_runner's runner and the hooks its callbacks report
+        through, set for this call: the ones an earlier call with the same
+        key built when there are. The key is the call (its callbacks only
+        as present or not, its runs only as a count), its options and what
         train set on the agent for it, which with the agent's settings make
         the program. A key that cannot be hashed (an array among the
-        options) builds a runner of its own, as before, and so does an env
+        options, an evaluation device, whose evaluator keeps threads of its
+        own) builds a runner of its own, as before, and so does an env
         stepped in Python (Gymnasium): its host copies keep their episodes
         between steps, and each call starts them again."""
-        if steps_in_python(self.env_args.env):
-            return self._make_member_runner(swept, call, train_options)
         key = (
             swept,
-            dataclasses.replace(call, run_ids=tuple(call.run_ids or ())),
+            dataclasses.replace(
+                call, run_ids=None, logging_config=static_logging(call.logging_config)
+            ),
+            len(call.run_ids or ()),
             tuple(sorted(train_options.items())),
             dtype,
             None if devices is None else tuple(devices),
@@ -2170,16 +2214,26 @@ class ActorCritic:
         )
         try:
             hash(key)
+            cached = not steps_in_python(self.env_args.env)
         except TypeError:
-            return self._make_member_runner(swept, call, train_options)
+            cached = False
         runners = _RUNNERS.setdefault(self, {})
-        run = runners.pop(key, None)
-        if run is None:
-            run = self._make_member_runner(swept, call, train_options)
-        runners[key] = run
-        while len(runners) > KEPT_RUNNERS:
-            del runners[next(iter(runners))]
-        return run
+        found = runners.pop(key, None) if cached else None
+        if found is not None and found[1].busy:
+            runners[key], found = found, None
+            cached = False
+        if found is None:
+            hooks = CallHooks()
+            run = self._make_member_runner(
+                swept, dataclasses.replace(call, hooks=hooks), train_options
+            )
+            found = (run, hooks)
+        if cached:
+            runners[key] = found
+            while len(runners) > KEPT_RUNNERS:
+                del runners[next(iter(runners))]
+        found[1].set_for(call.logging_config, call.run_ids)
+        return found
 
     def _make_member_runner(
         self,

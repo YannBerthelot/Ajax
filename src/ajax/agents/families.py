@@ -1434,6 +1434,7 @@ class DeclaredAgent(ActorCritic):
             unroll_ticks=getattr(self, "unrolls_ticks", False),
             stop=getattr(self, "stops_on", None),
             plans_ticks=getattr(self, "plans_ticks", None),
+            hooks=call.hooks,
         )
         context = TrainContext(
             **configs,

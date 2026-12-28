@@ -828,6 +828,10 @@ class TrainLoop:
         under the seed vmap; one read from the per-seed state runs it to the
         largest count, each seed's state frozen after its own. A Python int
         (planned_counts) makes a loop of known length."""
+        if isinstance(n, int) and n == 0:
+            # A planned tick that only collects: a loop of no updates would
+            # still trace the update (about 2 s for DreamerV3's, every call).
+            return agent_state
         return jax.lax.fori_loop(
             0,
             n,

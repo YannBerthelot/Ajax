@@ -881,6 +881,21 @@ def test_repeat_update_folds_post_update_after_each_update() -> None:
     assert float(same.value) == 1.0 and int(same.ext_state[0]) == 0
 
 
+def test_a_planned_count_of_zero_traces_no_update() -> None:
+    """A Python 0, a planned tick that only collects (planned_counts),
+    returns the state without tracing the update: a loop of no updates
+    traced DreamerV3's once more per such segment, about 2 s each call."""
+    traced = []
+
+    def update(state: State) -> tuple[State, Metrics]:
+        traced.append(state)
+        return _update(state)
+
+    state = _state(5)
+    out = _loop().repeat_update(state, 0, update)
+    assert traced == [] and float(out.value) == float(state.value)
+
+
 def test_a_per_seed_count_runs_each_seed_its_own_updates() -> None:
     """A count read from the per-seed state (batched under the seed ``vmap``)
     runs each seed exactly its own number of updates and ``post_update``s."""

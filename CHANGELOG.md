@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **`hpo.confirm` resumes and reports its progress.** With `out_dir`, each
+  interim's scores are written as it ends and each train call checkpoints
+  itself, so a stopped confirmation resumes where it stopped; a folder
+  holding another confirmation is refused. labd's progress file now holds
+  the share of the `K` interims done; before, each interim's train call
+  wrote its own share, so the file read 1 for hours.
 - **Helpers other modules use have public names**:
   `controller.observe_inputs`, `create.EnvBuild`, `create.build_record_of`,
   `create.rebuild_for_evaluation`, `utils.action_centre_and_half_range`,

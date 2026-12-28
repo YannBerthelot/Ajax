@@ -9,7 +9,9 @@ or a preset) on fresh seeds, the same seeds for both, in AdaStop's interims
 95% bootstrap interval, their paired difference, and, when nothing is
 detected, the smallest gap the test could have detected
 (:func:`ajax.compare.resolution`): "no difference detected", with a bound,
-never "equal".
+never "equal". With ``out_dir``, each interim's scores are written as it
+ends and each train call saves itself there, so a stopped confirmation
+called again goes on where it stopped.
 
 Successive halving cuts reliably only when a run's rank early on foretells
 its rank at the end, which no published study shows for RL in general.
@@ -22,6 +24,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import numbers
+import os
 from collections.abc import Callable, Mapping
 from typing import Any, Optional
 
@@ -30,7 +33,10 @@ import numpy as np
 from ajax import stats
 from ajax.compare import AdaStop, last_third, resolution
 from ajax.hpo.schedule import Hyperband
+from ajax.hpo.search import progress_kept_from_train, read_record, write_record
 from ajax.hpo.space import Space, draw, split
+from ajax.interrupt import SAVE_SECONDS
+from ajax.logging.progress import ProgressFile
 from ajax.logging.wandb_logging import LoggingConfig
 
 #: The first confirmation seed: far from any search's tuning seeds.
@@ -68,6 +74,8 @@ def confirm(
     alpha: float = 0.05,
     num_episode_test: int = 10,
     first_seed: int = FRESH_SEEDS,
+    out_dir: Optional[str] = None,
+    checkpoint_every: float = SAVE_SECONDS,
 ) -> dict[str, Confirmation]:
     """Test ``pick`` against each of ``baselines``, by name (``None``: the
     agent's defaults; by default ``{"default": None}``), on fresh seeds,
@@ -80,6 +88,11 @@ def confirm(
     keywords) train each interim's seeds in one call of ``n_timesteps``, a
     sweep of their configurations, an arm's unset fields at the agent's
     defaults; ``score`` maps the returns to one score per seed.
+
+    ``out_dir``: a folder where each interim's scores are written as it
+    ends (``interims.json``) and each train call saves itself every
+    ``checkpoint_every`` seconds; the same call made again trains only what
+    is left. labd's progress file holds the share of the ``K`` interims done.
     """
     arms = {"pick": dict(pick)}
     for name, configuration in (baselines or {"default": None}).items():
@@ -96,31 +109,72 @@ def confirm(
     )
     seeds: list = []
     scores: dict = {name: [] for name in arms}
-    logging = LoggingConfig(log_frequency=eval_every, backends=())
-    while not test.finished:
-        block = [first_seed + test.k * n + r for r in range(n)]
-        new = {}
-        for built, members in groups:
-            names = [name for name, _ in members if name in test.active]
-            if not names:
-                continue
-            swept = [values for name, values in members if name in names]
-            _, evaluations = make_agent(**built).train(
-                seed=block,
-                n_timesteps=n_timesteps,
-                sweep=swept if swept[0] else None,
-                logging_config=logging,
-                num_episode_test=num_episode_test,
-            )
-            per_seed = score(np.asarray(evaluations.returns, dtype=float))
-            for j, name in enumerate(names):
-                # Configuration-major rows; without a sweep, every arm of
-                # the program is the same run.
-                new[name] = per_seed[j * n : (j + 1) * n] if swept[0] else per_seed
-        for name, values in new.items():
-            scores[name] += values.tolist()
-        seeds += block
-        test.update(new)
+    plan = {
+        "arms": arms,
+        "n_timesteps": n_timesteps,
+        "eval_every": eval_every,
+        "n": n,
+        "K": K,
+        "alpha": alpha,
+        "num_episode_test": num_episode_test,
+        "first_seed": first_seed,
+    }
+    plan = json.loads(json.dumps(plan, default=str))
+    path = os.path.join(out_dir, "interims.json") if out_dir else None
+    record = (read_record(path) if path else None) or {"plan": plan, "interims": []}
+    if record["plan"] != plan:
+        raise ValueError(f"{out_dir} holds another confirmation: {record['plan']}")
+    with progress_kept_from_train() as progress:
+        while not test.finished:
+            block = [first_seed + test.k * n + r for r in range(n)]
+            written = record["interims"][test.k : test.k + 1]
+            new = {name: np.asarray(v) for name, v in (written or [{}])[0].items()}
+            for i, (built, members) in enumerate(groups if not written else []):
+                names = [name for name, _ in members if name in test.active]
+                if not names:
+                    continue
+                swept = [values for name, values in members if name in names]
+                # This call's share of the K interims, for labd's progress file.
+                first = (test.k + i / len(groups)) / K
+                span = (first, first + 1 / (len(groups) * K))
+                report = (
+                    ProgressFile(progress, len(names) * n, span=span)
+                    if progress
+                    else None
+                )
+                saves = {}
+                if out_dir:
+                    saves = {
+                        "checkpoint_path": os.path.join(
+                            out_dir, f"interim-{test.k}-{i}.ckpt"
+                        ),
+                        "checkpoint_every": checkpoint_every,
+                    }
+                _, evaluations = make_agent(**built).train(
+                    seed=block,
+                    n_timesteps=n_timesteps,
+                    sweep=swept if swept[0] else None,
+                    logging_config=LoggingConfig(
+                        log_frequency=eval_every, backends=(), on_progress=report
+                    ),
+                    num_episode_test=num_episode_test,
+                    **saves,
+                )
+                per_seed = score(np.asarray(evaluations.returns, dtype=float))
+                for j, name in enumerate(names):
+                    # Configuration-major rows; without a sweep, every arm of
+                    # the program is the same run.
+                    new[name] = per_seed[j * n : (j + 1) * n] if swept[0] else per_seed
+            if not written:
+                record["interims"].append({k: v.tolist() for k, v in new.items()})
+                if path:
+                    write_record(path, record)
+            for name, values in new.items():
+                scores[name] += values.tolist()
+            seeds += block
+            test.update(new)
+        if progress:
+            ProgressFile(progress, 1).write(1.0)
     return {
         name: _confirmation(
             test.decisions[("pick", name)], scores, name, seeds, n, K, alpha

@@ -147,7 +147,11 @@ a claim, or not:
 - the result carries each arm's IQM with a 95% bootstrap interval, and their
   paired difference;
 - "equal" means none detected. It comes with the smallest gap the test
-  could have detected; it never means the two are the same.
+  could have detected; it never means the two are the same;
+- with `out_dir`, each interim's scores are written as it ends and each
+  train call saves itself there (every `checkpoint_every` seconds), so a
+  stopped job resumes where it stopped when run again. Under labd, the
+  progress file holds the share of the `K` interims done.
 
 ## Is cutting early safe on this task?
 

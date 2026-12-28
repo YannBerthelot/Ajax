@@ -87,7 +87,7 @@ from ajax.networks.distributions import clipped_noise_action
 from ajax.networks.ensembles import bootstrap_value
 from ajax.networks.utils import TORCH_LAYER_NORM, get_adam_tx, output_width
 from ajax.networks.values import add_prior
-from ajax.random_keys import derive_key
+from ajax.random_keys import derive_key, fold_index
 from ajax.state import BaseAgentState, LoadedTrainState, Transition
 from ajax.zero_shot import (
     infer_task_from_measure,
@@ -583,7 +583,7 @@ def conservative_actions(
     actor = agent_state.actor_state
     rows, width = batch.action.shape
     shapes = {kind: (n, rows, width) for kind, n in CONSERVATIVE_DRAWS.items()}
-    keys = dict(zip(shapes, jax.random.split(key, len(shapes)), strict=True))
+    keys = {kind: fold_index(key, index) for index, kind in enumerate(shapes)}
 
     def noisy(obs: jax.Array, kind: str) -> jax.Array:
         mean = actor.apply(actor.params, obs, tasks, method="from_latent").mean()

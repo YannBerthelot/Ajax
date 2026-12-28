@@ -18,8 +18,8 @@ import numpy as np
 import pytest
 from flax import struct
 
-from ajax.environments.create import _build_of, build_env_from_id
-from ajax.wrappers import FreshAutoResetWrapper, _call_if_any
+from ajax.environments.create import build_env_from_id, build_record_of
+from ajax.wrappers import FreshAutoResetWrapper, call_if_any
 
 N_ENVS, EPISODE_LENGTH, N_STEPS, N_SEEDS = 2, 3, 9, 2  # 4 episode starts each
 
@@ -153,7 +153,7 @@ def test_eval_rebuild_keeps_the_reset_semantics():
     for fresh_reset in (False, True):
         env, _ = build_env_from_id("CartpoleBalance", n_envs=1, fresh_reset=fresh_reset)
         eval_env, _, _ = setup_environment(env, None, num_episodes=2, norm_info=None)
-        assert _build_of(eval_env).fresh_reset is fresh_reset
+        assert build_record_of(eval_env).fresh_reset is fresh_reset
 
 
 @struct.dataclass
@@ -266,7 +266,7 @@ def test_call_if_any_returns_fn_or_zeros_per_vmapped_element():
     keys = jax.random.split(jax.random.PRNGKey(0), 3)
     batched_keys = jnp.stack([keys, keys])
     pred = jnp.array([[False, True, False], [False, False, False]])
-    out = jax.jit(jax.vmap(lambda p, k: _call_if_any(p, _fn, k)))(pred, batched_keys)
+    out = jax.jit(jax.vmap(lambda p, k: call_if_any(p, _fn, k)))(pred, batched_keys)
     expected = _fn(jax.vmap(jax.random.split)(keys)[:, 1])
     for name in ("a", "b"):
         np.testing.assert_array_equal(out[name][0], expected[name])
@@ -285,7 +285,7 @@ def test_call_if_any_passes_fn_the_keys_advance_returns():
     key = jax.random.PRNGKey(0)
     pred = jnp.array([[False, True], [False, False]])
     out = jax.jit(
-        jax.vmap(lambda p, k: _call_if_any(p, lambda s: s, k, advance=advance))
+        jax.vmap(lambda p, k: call_if_any(p, lambda s: s, k, advance=advance))
     )(pred, jnp.stack([key, key]))
     np.testing.assert_array_equal(out[0], jax.random.split(key)[0])
     np.testing.assert_array_equal(out[1], 0)
@@ -309,7 +309,7 @@ def test_call_if_any_does_not_evaluate_fn_when_nothing_is_set():
 
     keys = jnp.stack([jax.random.split(jax.random.PRNGKey(s), 64) for s in (0, 1)])
     nothing_set = jnp.zeros((2, 64), dtype=bool)
-    gated = jax.jit(jax.vmap(lambda p, k: _call_if_any(p, expensive, k)))
+    gated = jax.jit(jax.vmap(lambda p, k: call_if_any(p, expensive, k)))
     always = jax.jit(jax.vmap(expensive))
 
     def best_time(f, *args):

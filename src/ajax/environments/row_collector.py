@@ -85,11 +85,11 @@ import numpy as np
 from flax import struct
 
 from ajax.controller import (
-    _observe_inputs,
     observe_features,
+    observe_inputs,
     restart_observers,
 )
-from ajax.environments.create import _build_of
+from ajax.environments.create import build_record_of
 from ajax.environments.interaction import (
     get_final_obs,
     init_rolling_mean,
@@ -352,7 +352,7 @@ def collect_row(
             mode,
         )
     else:
-        if check_env_is_playground(env) and not _build_of(env).fresh_reset:
+        if check_env_is_playground(env) and not build_record_of(env).fresh_reset:
             warn_user(
                 "Dynamic reset mode on a mujoco_playground env built with"
                 " fresh_reset=False: its auto-reset returns a cached first"
@@ -371,7 +371,7 @@ def collect_row(
         observer_states, _ = restart_observers(
             nxt.is_first, env_args.observers, observer_states, None, None, n_envs
         )
-        inputs = _observe_inputs(
+        inputs = observe_inputs(
             env_args.observers,
             nxt.obs.astype(jnp.float32),
             env,

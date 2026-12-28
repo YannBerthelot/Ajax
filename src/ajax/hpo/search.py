@@ -96,14 +96,18 @@ def search(
     in_program, per_program = programs_of(make_agent, space, max_programs)
     seeds = list(range(seed, seed + plan.seeds))
     path = os.path.join(out_dir, "search.json")
-    record = _read(path) or {"tuning_seeds": seeds, "brackets": {}, "observations": []}
+    record = read_record(path) or {
+        "tuning_seeds": seeds,
+        "brackets": {},
+        "observations": [],
+    }
     model = BOHB(space, seed=seed)
     for budget, configuration, value in record["observations"]:
         model.observe(budget, configuration, value)
     brackets = plan.in_order()
     total = sum(plan.timesteps(s, eval_every) for _, s in brackets)
     run = _Run(make_agent, plan, out_dir, eval_every, score, num_episode_test)
-    with _progress_kept_from_train() as progress_path:
+    with progress_kept_from_train() as progress_path:
         run.progress = (progress_path, total)
         for iteration, s in brackets:
             run.bracket(
@@ -199,9 +203,9 @@ class _Run:
             if i + 1 < len(rungs):
                 states = self._cut(states, set(kept), len(seeds), name)
             live, done = kept, rung.timesteps
-            _write(path, record)
+            write_record(path, record)
         own["done"] = True
-        _write(path, record)
+        write_record(path, record)
 
     def _train(self, candidates, members, state, seeds, n_timesteps):
         first = candidates[members[0]]
@@ -316,7 +320,7 @@ def _result(
 
 
 @contextlib.contextmanager
-def _progress_kept_from_train() -> Iterator[Optional[str]]:
+def progress_kept_from_train() -> Iterator[Optional[str]]:
     """The scheduler's progress file (progress_file_path), taken from the
     environment while the search runs: each train call would write its own
     run's share there; the search writes the search's instead (each call's
@@ -334,17 +338,25 @@ def _progress_kept_from_train() -> Iterator[Optional[str]]:
         os.environ.update(taken)
 
 
-def _read(path: str) -> Optional[dict]:
+def read_record(path: str) -> Optional[dict]:
+    """The JSON record saved at path, or None while no file is there."""
     if not os.path.isfile(path):
         return None
     with open(path) as file:
         return json.load(file)
 
 
-def _write(path: str, record: Mapping) -> None:
+def write_record(path: str, record: Mapping) -> None:
     """The record, replaced whole: a restart never reads half of one."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
     with os.fdopen(handle, "w") as file:
         json.dump(record, file)
     os.replace(temporary, path)
+
+
+# The old private names, for downstream projects that import them;
+# to be removed in a later release.
+_progress_kept_from_train = progress_kept_from_train
+_read = read_record
+_write = write_record

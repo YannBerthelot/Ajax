@@ -98,7 +98,7 @@ class BraxWrapper:
 # observation of a transition. Ajax's brax/playground stack writes
 # final_obs (see FinalObsWrapper); gymnax >= 1.0 writes
 # final_observation.
-_FINAL_OBS_KEYS = ("final_obs", "final_observation")
+FINAL_OBS_KEYS = ("final_obs", "final_observation")
 # Where an observation normaliser keeps the pre-reset observation in the
 # env's own units once it has normalised the final-observation keys.
 RAW_FINAL_OBS_KEY = "raw_final_obs"
@@ -144,7 +144,7 @@ class ObservationWrapper(GymnaxWrapper):
             key, state, action, params
         )
         info = {
-            name: self.observation(value) if name in _FINAL_OBS_KEYS else value
+            name: self.observation(value) if name in FINAL_OBS_KEYS else value
             for name, value in info.items()
         }
         return self.observation(obs), state, reward, terminated, truncated, info
@@ -192,7 +192,7 @@ class FlattenObservationWrapper(GymnaxWrapper):
         # truncation value-bootstrap, where an unflattened array would clash
         # with the flat last_obs carried through the rollout scan.
         info = {
-            k: (jnp.reshape(v, (-1,)) if k in _FINAL_OBS_KEYS else v)
+            k: (jnp.reshape(v, (-1,)) if k in FINAL_OBS_KEYS else v)
             for k, v in info.items()
         }
         return obs, state, reward, terminated, truncated, info
@@ -405,7 +405,7 @@ class _OnlineNormalization:
         transition's next observation), and the raw one under
         RAW_FINAL_OBS_KEY for readers of the env's own units (a
         stateful expert)."""
-        keys = [k for k in _FINAL_OBS_KEYS if k in info]
+        keys = [k for k in FINAL_OBS_KEYS if k in info]
         out = {
             k: online_normalize(
                 info[k],
@@ -788,8 +788,8 @@ class AutoResetWrapper(BraxWrapper):
             first_pipeline_state, first_obs = self._initial_state(new_rng)
         else:
             # The same reset, keyed by new_rng too: the loop advances rng to
-            # it (see _advance and _call_if_any on why the loop must).
-            first_pipeline_state, first_obs = _call_if_any(
+            # it (see _advance and call_if_any on why the loop must).
+            first_pipeline_state, first_obs = call_if_any(
                 state.done, self._initial_state, rng, advance=self._advance
             )
         # The seed is tiled to the batch size so that info entries keep a
@@ -877,7 +877,7 @@ def _check_warp_capacity(data: Any) -> None:
 
     # A host callback on every step cost SAC 38% of its speed and PPO 63%.
     # Its while_loop runs it only on a step that overflowed: batched, a
-    # while_loop iterates while any element's predicate holds (_call_if_any).
+    # while_loop iterates while any element's predicate holds (call_if_any).
     jax.lax.while_loop(lambda pending: pending, report, over)
 
 
@@ -975,7 +975,7 @@ def _split_each(keys: jax.Array) -> Tuple[jax.Array, jax.Array]:
     return pairs[:, 0], pairs[:, 1]
 
 
-def _call_if_any(
+def call_if_any(
     pred: jax.Array,
     fn: Callable[[jax.Array], Any],
     keys: jax.Array,
@@ -1122,14 +1122,14 @@ class FreshAutoResetWrapper(BraxWrapper):
             if self.differentiable_reset:
                 fresh = self.env.reset(next_starts(index)[1])
             else:
-                fresh = _call_if_any(done, self.env.reset, index, next_starts)
+                fresh = call_if_any(done, self.env.reset, index, next_starts)
         else:
             rng, key = _split_each(info[self._RNG_KEY])
             info[self._RNG_KEY] = rng
             if self.differentiable_reset:
                 fresh = self.env.reset(_split_each(key)[1])
             else:
-                fresh = _call_if_any(done, self.env.reset, key)
+                fresh = call_if_any(done, self.env.reset, key)
 
         def where_done(new, old):
             return jnp.where(per_env(done, old), new, old)
@@ -1273,7 +1273,7 @@ class ObservationNoiseWrapper(GymnaxWrapper):
             key, state, action, params
         )
         noise = self._noise(key, obs)
-        info = {k: v + noise if k in _FINAL_OBS_KEYS else v for k, v in info.items()}
+        info = {k: v + noise if k in FINAL_OBS_KEYS else v for k, v in info.items()}
         return obs + noise, state, reward, terminated, truncated, info
 
 
@@ -1295,7 +1295,7 @@ class ObservationNoiseWrapperBrax(BraxWrapper):
         noise = jax.random.normal(draw, state.obs.shape)
         noise = self.sigma * jnp.asarray(self.scale) * noise
         info = {
-            k: v + noise if k in _FINAL_OBS_KEYS else v for k, v in state.info.items()
+            k: v + noise if k in FINAL_OBS_KEYS else v for k, v in state.info.items()
         }
         info[self._RNG_KEY] = jnp.tile(key, (state.obs.shape[0], 1))
         return state.replace(obs=state.obs + noise, info=info)
@@ -1306,3 +1306,9 @@ class ObservationNoiseWrapperBrax(BraxWrapper):
     def step(self, state: "State", action: jax.Array) -> "State":
         key = state.info[self._RNG_KEY][0]
         return self._noisy(self.env.step(state, action), key)
+
+
+# The old private names, for downstream projects that import them;
+# to be removed in a later release.
+_FINAL_OBS_KEYS = FINAL_OBS_KEYS
+_call_if_any = call_if_any

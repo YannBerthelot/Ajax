@@ -8,16 +8,16 @@ from jax.tree_util import Partial as partial
 
 from ajax.controller import (
     Controller,
-    _observe_inputs,
     call_expert,
     init_observers,
     observe_features,
+    observe_inputs,
 )
 from ajax.environments.create import (
-    _build_of,
-    _rebuild_for_evaluation,
     add_ajax_wrappers,
+    build_record_of,
     prepare_env,
+    rebuild_for_evaluation,
     strip_ajax_wrappers,
 )
 from ajax.environments.interaction import (
@@ -118,7 +118,7 @@ def evaluation_physics(env: Any) -> str:
     that is not a GPU (an asynchronous evaluator on the CPU,
     LoggingConfig.evaluation_device), where Warp cannot run. Both step
     the same model; tasks with contacts drift apart over an episode."""
-    physics = _build_of(env).physics
+    physics = build_record_of(env).physics
     device = jax.config.jax_default_device  # set by the evaluator's thread
     platform = getattr(device, "platform", device)
     if physics == "warp" and platform not in (None, "gpu", "cuda"):
@@ -148,7 +148,7 @@ def setup_environment(
 
     brax / playground tasks are rebuilt from their id with num_episodes
     parallel envs, and the wrappers over the stack the builder returned go
-    back over the rebuilt one (_rebuild_for_evaluation, on the physics of
+    back over the rebuilt one (rebuild_for_evaluation, on the physics of
     evaluation_physics). episode_length (simulator steps) and
     action_repeat are the training env's; the defaults are None ->
     the env's native episode length, falling back to 1000, and repeat 1.
@@ -159,7 +159,7 @@ def setup_environment(
     continuous = check_if_environment_has_continuous_actions(env, env_params)
 
     if mode == "brax":
-        env = _rebuild_for_evaluation(
+        env = rebuild_for_evaluation(
             env, num_episodes, episode_length, action_repeat, evaluation_physics(env)
         )
     elif action_repeat > 1:
@@ -473,7 +473,7 @@ def step_environment(
         if controller.observers:
             fresh = init_observers(controller.observers, obs.shape[0])
             observer_states = tree_where_reset(new_done, fresh, observer_states)
-            inputs = _observe_inputs(
+            inputs = observe_inputs(
                 controller.observers,
                 _expert_obs(new_state, env, mode, env_params),
                 env,
@@ -683,7 +683,7 @@ def _start_rollout(
     observer_states = None
     if controller.observers:
         stateful = expert_policy is not None and hasattr(expert_policy, "init_state")
-        inputs = _observe_inputs(
+        inputs = observe_inputs(
             controller.observers,
             _expert_obs(state, env, mode, env_params),
             env,
@@ -1050,7 +1050,7 @@ def evaluate_policy(
     ) -> tuple[jax.Array, Any]:
         """obs with the features, after action and the reward it earned
         (None: a reset)."""
-        inputs = _observe_inputs(
+        inputs = observe_inputs(
             observers,
             obs.astype(jnp.float32),
             env,

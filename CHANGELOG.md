@@ -6,6 +6,12 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **Helpers other modules use have public names**:
+  `controller.observe_inputs`, `create.EnvBuild`, `create.build_record_of`,
+  `create.rebuild_for_evaluation`, `utils.action_centre_and_half_range`,
+  `hpo.search.progress_kept_from_train`, `read_record`, `write_record`,
+  `sharing.borrow_encoder`, `wrappers.FINAL_OBS_KEYS` and
+  `wrappers.call_if_any`. The underscore names stay as aliases until 0.11.
 - **Craftax and Navix by id**, each behind its own extra
   (`ajax-rl[craftax]`, `ajax-rl[navix]`): `craftax:Craftax-Symbolic-v1`,
   `craftax:Craftax-Classic-Symbolic-v1` and `navix:<any Navix id>`, with

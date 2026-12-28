@@ -28,7 +28,7 @@ from ajax.state import (
 )
 from ajax.types import NormalizationInfo, SweptNormalization
 from ajax.wrappers import (
-    _FINAL_OBS_KEYS,
+    FINAL_OBS_KEYS,
     NON_FINITE_STEPS_KEY,
     RAW_FINAL_OBS_KEY,
     RAW_OBS_KEY,
@@ -58,7 +58,7 @@ def get_final_obs(info: Any, fallback: jax.Array) -> jax.Array:
     V(s_reset). Falls back to fallback (the post-step observation) for
     environments that expose neither key.
     """
-    for key in _FINAL_OBS_KEYS:
+    for key in FINAL_OBS_KEYS:
         if key in info:
             return info[key]
     return fallback

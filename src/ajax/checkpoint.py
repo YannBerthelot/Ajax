@@ -272,6 +272,7 @@ def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False)
     state_dict = _with_replay_next_obs(skeleton, state_dict)
     state_dict = _with_replay_rounding(skeleton, state_dict, replay_rounding_change)
     state_dict = _with_obs_once_replay(skeleton, state_dict)
+    state_dict = _with_packed_replay_rows(skeleton, state_dict)
     state_dict = _with_new_empty_fields(skeleton_dict, state_dict)
     if _took_a_joint_clip(skeleton):
         state_dict = _without_own_gradient_clip(skeleton_dict, state_dict)
@@ -570,6 +571,40 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
     )
     experience[FINAL_SLOT] = final_slot
     return _with_replay_layout(buffer, state_dict, saved, experience, finals, rounded)
+
+
+def _with_packed_replay_rows(skeleton: Any, state_dict: Any) -> Any:
+    """state_dict, its replay's rows laid out as the skeleton keeps them: in
+    one ring of words where it keeps them in host memory
+    (ajax.buffers.packed), a ring per field otherwise, the bits unchanged.
+    The shims before it read and write a ring per field, a ring of words
+    reading as one.
+
+    Deliberate expand-then-contract shim (CLAUDE.md, refactoring rule 10):
+    a checkpoint from before the ring of words keeps a ring per field, and
+    a resume may change replay_on_host; delete the per-field case once no
+    checkpoint from before it remains.
+    """
+    from ajax.buffers.packed import PackedRows, host_fields, layout_of, pack
+
+    collector = getattr(skeleton, "collector_state", None)
+    buffer: Any = getattr(collector, "buffer_state", None)
+    if not hasattr(buffer, "experience"):
+        return state_dict
+    saved = state_dict["collector_state"]["buffer_state"]
+    want = isinstance(buffer.experience, PackedRows)
+    have = isinstance(saved.experience, PackedRows)
+    if want == have:
+        return state_dict
+    fields = host_fields(saved.experience)
+    if want:  # the rows' axes: the seeds', the envs' and the slots'
+        layout = layout_of(fields, np.ndim(saved.current_index) + 2)
+        experience: Any = PackedRows(pack(fields, layout), layout)
+    else:
+        experience = fields
+    saved = saved.replace(experience=experience)
+    saved_collector = {**state_dict["collector_state"], "buffer_state": saved}
+    return {**state_dict, "collector_state": saved_collector}
 
 
 def _with_replay_rounding(skeleton: Any, state_dict: Any, change: bool) -> Any:

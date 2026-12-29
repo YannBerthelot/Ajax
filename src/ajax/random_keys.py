@@ -163,6 +163,9 @@ NAMES: tuple[str, ...] = (
     # off the key its expert rollout draws on
     # (ajax.extensions.pretrain.pretrain_critic_mc).
     "mc_batch_order",
+    # The extensions' after_collect key, off the collection's stream, which
+    # it does not advance (ajax.agents.loop.TrainLoop.off_policy).
+    "after_collect",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

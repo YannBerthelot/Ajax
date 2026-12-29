@@ -1601,7 +1601,8 @@ class ReplayAgent(
     supported_buffer_fields = frozenset({"next_action"})
     # The default pipelines run the warm-up's chooser (choose_warmup_action);
     # an agent replacing them passes it on (choose_behaviour). The shared
-    # collector writes the replay (choose_replay_action).
+    # collector writes the replay (choose_replay_action), and the loop hands
+    # each step to the extensions reading it (after_collect).
     supported_extension_phases = LOOP_PHASES.union(
         {
             "on_target",
@@ -1611,6 +1612,7 @@ class ReplayAgent(
             "actuate",
             "choose_warmup_action",
             "choose_replay_action",
+            "after_collect",
         }
     )
     phase_batch_keys = REPLAY_BATCH_KEYS

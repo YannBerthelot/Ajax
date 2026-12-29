@@ -80,6 +80,7 @@ Each evaluation records:
 | --- | --- |
 | `timestep` | environment steps so far |
 | `Eval/episodic mean reward` | mean return of the `num_episode_test` test episodes, with the deterministic policy |
+| `Eval/episode returns` | each test episode's return, `(num_episode_test,)` per evaluation, whose mean is the line above |
 | `Eval/mean episodic length` | mean length of those episodes |
 | `Eval/episodic entropy` | the policy's mean entropy along them |
 | `Eval/mean bias` | the critic's error on those episodes ([below](#the-value-bias)) |

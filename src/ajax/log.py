@@ -451,11 +451,12 @@ def aux_metrics(aux: Any) -> Dict[str, Any]:
     return metrics
 
 
-def _make_no_op(extra_eval_metrics=None, choosers=False):
+def _make_no_op(num_episode_test, extra_eval_metrics=None, choosers=False):
     def no_op(agent_state, aux, *_args):
         fake_metrics_to_log = {
             "timestep": -1,  # must be int
             "Eval/episodic mean reward": jnp.nan,
+            "Eval/episode returns": jnp.full((num_episode_test,), jnp.nan),
             "Eval/episodic mean expert reward": jnp.nan,
             "Eval/expert bias": jnp.nan,
             "Eval/episodic entropy": jnp.nan,
@@ -569,7 +570,7 @@ def evaluate_and_log(
         eval_key: jax.Array,
         value_estimate: Optional[ValueEstimate],
     ) -> dict:
-        outputs = evaluate(
+        outputs, returns = evaluate(
             env_args.env,
             actor_state=agent_state.actor_state,
             num_episodes=num_episode_test,
@@ -584,9 +585,12 @@ def evaluate_and_log(
             controller=controller,
             value_estimate=value_estimate,
             command=command,
+            episode_returns=True,
         )
         scored = {
             "Eval/episodic mean reward": outputs.mean_return.mean(),
+            # Each episode's, (num_episode_test,).
+            "Eval/episode returns": returns,
             "Eval/episodic mean expert reward": outputs.expert_return.mean(),
             "Eval/expert bias": (
                 outputs.mean_return.mean() - outputs.expert_return.mean()
@@ -633,7 +637,7 @@ def evaluate_and_log(
 
         return metrics_to_log
 
-    no_op_branch = _make_no_op(extra_eval_metrics, choosers)
+    no_op_branch = _make_no_op(num_episode_test, extra_eval_metrics, choosers)
     metrics_to_log = jax.lax.cond(
         flag, run_and_log, no_op_branch, agent_state, aux, index
     )

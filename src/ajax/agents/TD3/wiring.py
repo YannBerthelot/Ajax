@@ -29,6 +29,7 @@ from ajax.agents.families import (
     refuse_counts_below,
 )
 from ajax.agents.recurrent import ni_initialisation
+from ajax.agents.update_steps import PRIORITY_BATCH_KEYS
 from ajax.networks.utils import TORCH_LINEAR
 from ajax.state import BaseAgentState
 
@@ -46,11 +47,16 @@ class TD3Wiring(
     """TD3's base: the families it belongs to, the generic options it
     exposes at their usual defaults, and its declarations."""
 
-    #: The replay family's phases, and its critics' loss in place of their
-    #: mean squared error (critic_objective, critic_head).
+    #: The replay family's phases, its critics' loss in place of their mean
+    #: squared error (critic_objective, critic_head), and a prioritised
+    #: replay's.
     supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
-        {"critic_objective", "critic_head"}
+        {"critic_objective", "critic_head"}, PRIORITY_BATCH_KEYS
     )
+    phase_batch_keys = {  # noqa: RUF012
+        **RecurrentReplayAgent.phase_batch_keys,
+        **PRIORITY_BATCH_KEYS,
+    }
 
     #: Collection's action selection, in place of TD3's Gaussian exploration
     #: (AjaxExperiments' TD3 variants).

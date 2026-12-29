@@ -149,6 +149,7 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
@@ -256,6 +257,7 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
@@ -359,6 +361,7 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
@@ -682,6 +685,7 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
@@ -920,6 +924,7 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
@@ -1074,6 +1079,7 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
@@ -1197,11 +1203,16 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
     "return_to_go",
     "targets"
+   ],
+   "importance_weights": [
+    "replay_probabilities",
+    "replay_slots"
    ],
    "on_target": [
     "actions",
@@ -1223,6 +1234,22 @@
     "rewards",
     "target_value_at",
     "terminated"
+   ],
+   "replay_priority": [
+    "actions",
+    "actor_state",
+    "behaviour_loc",
+    "behaviour_log_prob",
+    "behaviour_log_scale",
+    "critic_params",
+    "critic_state",
+    "importance_weights",
+    "next_observations",
+    "observations",
+    "replay_slots",
+    "return_to_go",
+    "targets",
+    "td_errors"
    ]
   },
   "pretrain_context": [
@@ -1253,11 +1280,13 @@
    "critic_objective",
    "eval_action",
    "eval_metrics",
+   "importance_weights",
    "observe",
    "on_target",
    "optimizer_settings",
    "post_update",
    "pretrain",
+   "replay_priority",
    "track_memory",
    "transform_action"
   ],
@@ -1314,11 +1343,16 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",
     "return_to_go",
     "targets"
+   ],
+   "importance_weights": [
+    "replay_probabilities",
+    "replay_slots"
    ],
    "on_target": [
     "actions",
@@ -1340,6 +1374,22 @@
     "rewards",
     "target_value_at",
     "terminated"
+   ],
+   "replay_priority": [
+    "actions",
+    "actor_state",
+    "behaviour_loc",
+    "behaviour_log_prob",
+    "behaviour_log_scale",
+    "critic_params",
+    "critic_state",
+    "importance_weights",
+    "next_observations",
+    "observations",
+    "replay_slots",
+    "return_to_go",
+    "targets",
+    "td_errors"
    ]
   },
   "pretrain_context": [
@@ -1367,11 +1417,13 @@
    "critic_objective",
    "eval_action",
    "eval_metrics",
+   "importance_weights",
    "observe",
    "on_target",
    "optimizer_settings",
    "post_update",
    "pretrain",
+   "replay_priority",
    "track_memory",
    "transform_action"
   ],
@@ -1562,6 +1614,7 @@
     "behaviour_log_scale",
     "critic_params",
     "critic_state",
+    "importance_weights",
     "next_observations",
     "observations",
     "replay_slots",

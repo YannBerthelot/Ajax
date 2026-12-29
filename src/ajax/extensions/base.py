@@ -91,7 +91,10 @@ class ExtensionContext:
     experience) -> (agent_state, aux) and replay buffer, so an
     extension can run the agent's own update; each is None where the run
     has none. seed_index (traced) is the seed's place among those trained
-    together, for what names a file per seed.
+    together, for what names a file per seed. A critic_objective's context
+    holds the batch's importance_weights (Extension.importance_weights),
+    [batch, 1], where an extension of the stack weighs the rows; None
+    otherwise.
     """
 
     step: jax.Array  # current global timestep (traced)
@@ -101,6 +104,7 @@ class ExtensionContext:
     update: Optional[Callable] = struct.field(pytree_node=False, default=None)
     buffer: Any = struct.field(pytree_node=False, default=None)
     seed_index: Any = None
+    importance_weights: Any = None
 
 
 # Phase methods an Extension may override. Used for the construction-time
@@ -128,6 +132,8 @@ PHASES: tuple[str, ...] = (
     "after_collect",
     "post_update",
     "eval_metrics",
+    "importance_weights",
+    "replay_priority",
 )
 
 #: The phases the controller alone runs, in collection and evaluation: an
@@ -344,6 +350,15 @@ class Extension:
     #: then differs from the next row's, so the replay keeps next_obs whole
     #: (ReplayAgent.replay_final_share).
     rewrites_last_observation: ClassVar[bool] = False
+    #: Whether the extension has the replay draw its rows by priority
+    #: (ajax.extensions.prioritised.PrioritisedReplay): the agent's replay
+    #: then keeps a priority per row (ajax.buffers.priorities), and its
+    #: critic steps set the rows' they sample (update_steps.reprioritise).
+    prioritises_replay: ClassVar[bool] = False
+    #: Whether its critic_objective applies the batch's importance weights,
+    #: which its context then holds (ExtensionContext.importance_weights): a
+    #: stack weighing the rows refuses an objective that would drop them.
+    applies_importance_weights: ClassVar[bool] = False
     #: Whether the extension writes a dataset's rows to the agent's replay
     #: (PriorData), whose episodes may end anywhere: no time limit bounds the
     #: final observations they need (ReplayAgent.replay_final_share's "auto").
@@ -479,6 +494,33 @@ class Extension:
         (term, metrics)."""
         del agent_state, ext_state, batch, context
         return 0.0
+
+    def importance_weights(
+        self, agent_state: Any, ext_state: Any, batch: Any, context: ExtensionContext
+    ) -> jax.Array:
+        """The weight of each row of a replay batch in the critics' loss,
+        [batch, 1], which corrects for the rows' draw (PrioritisedReplay's);
+        batch holds the probability each row was drawn with,
+        replay_probabilities, and its replay_slots. The agent's own loss
+        weighs each row's squared error by it, and an extension's
+        critic_objective gets it in its context. One extension of a stack at
+        most implements it."""
+        del agent_state, ext_state, context
+        return jnp.ones_like(batch["replay_probabilities"])
+
+    def replay_priority(
+        self, agent_state: Any, ext_state: Any, batch: Any, context: ExtensionContext
+    ) -> jax.Array:
+        """Each sampled row's error after a critic step, [batch], from which
+        a prioritised replay sets its priority, in place of the critics'
+        largest absolute TD error (update_steps.reprioritise): an extension
+        whose critic predicts otherwise (a separate level head) gives its own
+        here. batch is the critic_loss phase's, at the critics' parameters
+        before the step, with their TD errors, td_errors, prediction minus
+        target, [members, batch, 1]. One extension of a stack at most
+        implements it, and only beside one prioritising the replay."""
+        del agent_state, ext_state, context
+        return largest_td_error(batch["td_errors"])
 
     # -- action overrides (across a stack, the last non-None wins) -------
     def action(
@@ -703,6 +745,21 @@ def phase_output(out: Any) -> tuple[Any, dict]:
     return out, {}
 
 
+def largest_td_error(td_errors: jax.Array) -> jax.Array:
+    """Each row's largest absolute TD error over the critics, [batch], from
+    their errors [members, batch, 1]: Fujimoto, Meger and Precup's priority
+    for twin critics (NeurIPS 2020; sfujim/LAP-PAL, continuous/PER_TD3.py)."""
+    return jnp.max(jnp.abs(td_errors), axis=0)[..., 0]
+
+
+def weighted_squared_error(
+    predictions: jax.Array, targets: jax.Array, weights: jax.Array
+) -> jax.Array:
+    """The mean over the critics and rows of each row's squared error times
+    its weight, [batch, 1] (an importance-sampled mean squared error)."""
+    return jnp.mean(weights * (predictions - targets) ** 2)
+
+
 def merge_metrics(*metrics: dict, kind: str = "training") -> dict:
     """The extensions' metrics of one kind (training or evaluation) in one
     dict; a name two of them log raises (two extensions of one class report
@@ -767,6 +824,16 @@ class ExtensionStack:
                 " loss (critic_objective, critic_head); a stack holds one of"
                 " them at most."
             )
+        for phase, does in (
+            ("importance_weights", "weigh the replay's rows"),
+            ("replay_priority", "set the replay's priorities"),
+        ):
+            names = [e.name for e in self.extensions if phase in e.implemented_phases()]
+            if len(names) > 1:
+                raise ValueError(
+                    f"The extensions {names} each {does} ({phase}); a stack"
+                    " holds one of them at most."
+                )
 
     def __len__(self) -> int:
         return len(self.extensions)
@@ -796,23 +863,81 @@ class ExtensionStack:
         return frozenset().union(*(e.buffer_fields for e in self.extensions))
 
     def bind_critic_objective(
-        self, agent_state: Any, step: Any, rng: jax.Array, total_steps: int
+        self,
+        agent_state: Any,
+        step: Any,
+        rng: jax.Array,
+        total_steps: int,
+        weights: Optional[jax.Array] = None,
     ) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
         """The critics' regression loss an extension of the stack puts in
         place of the agent's mean squared error (Extension.critic_objective),
         a function of the predictions and targets alone: bound to that
         extension's own state in agent_state and to a context at step, on its
-        key off rng. None, the agent's own, when none does."""
+        key off rng, holding the batch's importance weights. None, the
+        agent's own, when none does; with weights, the mean squared error
+        of each row weighted by its own (Schaul et al. 2016, Algorithm 1,
+        line 13)."""
         for i, extension in enumerate(self.extensions):
             if "critic_objective" in extension.implemented_phases():
                 context = ExtensionContext(
-                    step=step, rng=self._keys(rng)[i], total_steps=total_steps
+                    step=step,
+                    rng=self._keys(rng)[i],
+                    total_steps=total_steps,
+                    importance_weights=weights,
                 )
                 return functools.partial(
                     extension.critic_objective,
                     ext_state=agent_state.ext_state[i],
                     context=context,
                 )
+        if weights is None:
+            return None
+        return functools.partial(weighted_squared_error, weights=weights)
+
+    @property
+    def prioritised_replay(self) -> Any:
+        """The extension of the stack prioritising the replay
+        (Extension.prioritises_replay); None without one."""
+        found = [e for e in self.extensions if e.prioritises_replay]
+        return found[0] if found else None
+
+    def apply_importance_weights(
+        self, agent_state: Any, batch: Any, step: Any, rng: jax.Array, total_steps: int
+    ) -> Optional[jax.Array]:
+        """The batch's importance weights of the extension implementing
+        Extension.importance_weights; None without one."""
+        return self._apply_one(
+            "importance_weights", agent_state, batch, step, rng, total_steps
+        )
+
+    def apply_replay_priority(
+        self, agent_state: Any, batch: Any, step: Any, rng: jax.Array, total_steps: int
+    ) -> Optional[jax.Array]:
+        """The rows' errors of the extension implementing
+        Extension.replay_priority; None without one."""
+        return self._apply_one(
+            "replay_priority", agent_state, batch, step, rng, total_steps
+        )
+
+    def _apply_one(
+        self,
+        phase: str,
+        agent_state: Any,
+        batch: Any,
+        step: Any,
+        rng: jax.Array,
+        total_steps: int,
+    ) -> Optional[jax.Array]:
+        """phase's value of the one extension implementing it, at its state
+        in agent_state, on its key off rng; None without one."""
+        for i, extension in enumerate(self.extensions):
+            if phase in extension.implemented_phases():
+                context = ExtensionContext(
+                    step=step, rng=self._keys(rng)[i], total_steps=total_steps
+                )
+                method = getattr(extension, phase)
+                return method(agent_state, agent_state.ext_state[i], batch, context)
         return None
 
     @property
@@ -1154,6 +1279,14 @@ class ExtensionStack:
         """
         if not self.extensions:
             return self
+        if self.prioritised_replay is None and any(
+            "replay_priority" in e.implemented_phases() for e in self.extensions
+        ):
+            raise ValueError(
+                "An extension of the stack sets the replay's priorities"
+                " (replay_priority), and none prioritises the replay: add"
+                " PrioritisedReplay(...) to the extensions."
+            )
         for ext in self.extensions:
             ext.check_stack(self.extensions)
         return ExtensionStack(

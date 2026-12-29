@@ -48,6 +48,7 @@ from ajax.extensions import (
     observe,
     offline,
     porl,
+    prioritised,
     representation,
     reset_cost,
     retained,
@@ -244,6 +245,7 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "BellmanPretrain": (lambda: pre.BellmanPretrain(n_steps=4), "SAC"),
     "PriorData": (prior_data, "SAC TD3 REDQ ASAC"),
     "RetainedDemonstrations": (lambda: retained.RetainedDemonstrations(8), "SAC TD3"),
+    "PrioritisedReplay": (prioritised.PrioritisedReplay, "SAC TD3"),
     # Critics without LayerNorm: the rows' options leave the architecture.
     "RLPD": (lambda: retained.RLPD(8, critic_layer_norm=False), "SAC REDQ"),
     "CHEQ": (lambda: cheq.CHEQ(adaptation_start=0), "SAC"),
@@ -380,6 +382,9 @@ EXCLUSIVE = [
     ),
     # A replay keeps one ring of retained rows.
     ({"RLPD"}, {"RetainedDemonstrations"}),
+    # The retained ring holds no priorities, and EVarEst's objective applies
+    # no importance weights (check_stack).
+    ({"PrioritisedReplay"}, {"RLPD", "RetainedDemonstrations", "EVarEst"}),
     # CHEQ's masks subtract rows from the critics' mean squared error, which
     # EVarEst replaces (check_stack).
     ({"CHEQ"}, {"EVarEst"}),
@@ -387,6 +392,8 @@ EXCLUSIVE = [
     # members' critics regress by the mean squared error (check_stack), and
     # MCPretrain's phi* is a plain critic read through the online network's.
     ({"HLGaussCritic"}, {"EVarEst", "CHEQ", "HeldMembers", "MCPretrain"}),
+    # It applies no importance weights (PrioritisedReplay.check_stack).
+    ({"HLGaussCritic"}, {"PrioritisedReplay"}),
     # The actor's mean is not what a residual executes (check_stack).
     ({"EpsilonGreedyPresample"}, {"ResidualPolicy"}),
     # SUNRISE, pink noise and the held members execute the policy's own

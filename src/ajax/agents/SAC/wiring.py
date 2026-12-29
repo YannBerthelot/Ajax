@@ -30,6 +30,7 @@ from ajax.agents.soft_actor_critic import (
     make_soft_networks,
 )
 from ajax.agents.temperature import SoftActorCriticState
+from ajax.agents.update_steps import PRIORITY_BATCH_KEYS
 from ajax.buffers.utils import get_buffer
 from ajax.networks.ensembles import ENSEMBLE_TARGETS
 from ajax.random_keys import derive_key
@@ -44,11 +45,16 @@ GLOROT = "xavier_uniform"
 class SACWiring(SoftActorCriticWiring):
     """SAC's base: the families it belongs to and its declarations."""
 
-    #: The replay family's phases, and its critics' loss in place of their
-    #: mean squared error (critic_objective, critic_head).
+    #: The replay family's phases, its critics' loss in place of their mean
+    #: squared error (critic_objective, critic_head), and a prioritised
+    #: replay's.
     supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
-        {"critic_objective", "critic_head"}
+        {"critic_objective", "critic_head"}, PRIORITY_BATCH_KEYS
     )
+    phase_batch_keys = {  # noqa: RUF012
+        **RecurrentReplayAgent.phase_batch_keys,
+        **PRIORITY_BATCH_KEYS,
+    }
 
     # -- Declarations: what the framework and the extensions read ------------
     name = "SAC"

@@ -18,6 +18,8 @@ def on_target(self, agent_state, ext_state, batch, target, context): ...
 def critic_loss(self, agent_state, ext_state, batch, context): ...
 def critic_objective(self, predictions, targets, ext_state, context): ...
 def critic_head(self): ...
+def importance_weights(self, agent_state, ext_state, batch, context): ...
+def replay_priority(self, agent_state, ext_state, batch, context): ...
 def actor_loss(self, agent_state, ext_state, batch, context): ...
 def action(self, agent_state, ext_state, obs, rng, context): ...
 def eval_action(self, agent_state, ext_state, obs, rng, context): ...
@@ -44,6 +46,8 @@ def optimizer_settings(self): ...
 | `critic_loss` | at each critic update; the agents of `on_target` but TD-JEPA | a term added to the critic loss, or `(term, metrics)` | summed |
 | `critic_objective` | once per update, before the critic's step; SAC, TD3, CrossQ, RVISAC, DQN, PPO and TD-JEPA (both predictors) | the critics' regression loss in place of their mean squared error (`EVarEst`): `predictions` with the ensemble axis first (one member for a single critic), `targets` broadcast against one member's, no gradient through them. `ext_state` is as the previous update left it (this update's `on_target` comes after), `context.step` the collector's. The agent keeps its own factors around it. PPO takes one only with `clip_value_loss=False` | one per stack |
 | `critic_head` | when the agent is built and when a train call binds its stack; SAC, TD3 and REDQ | the Q-critics' output head (`HLGaussCritic`'s `ajax.distributional.HLGauss`), a pytree held on the critic's train state: the critics emit its `outputs` raw values (HL-Gauss's `num_bins` logits), every reader of Q (the actor's loss, the target, the evaluation, the extensions) reads their `decode`, and the critics train on its `loss(raw, targets)` in place of their mean squared error, the agent keeping its own factors around it. A head's leaves are state its methods read, which `post_update` may replace with `critic_state.replace(critic_head=...)`, as PopArt's statistics would be. Refused beside a `critic_objective`, and on SAC beside `critic_prior_scale` | one per stack, counted with `critic_objective` |
+| `importance_weights` | once per update, after the replay's draw; SAC and TD3 | each drawn row's weight in the critics' loss, `[batch, 1]`, from `batch["replay_probabilities"]`, the probability each row was drawn with, and `batch["replay_slots"]`. The agent's mean squared error weighs each row's squared error by it, a `critic_objective` gets it as `context.importance_weights`, and the `critic_loss` batch carries it as `importance_weights` (`PrioritisedReplay`'s weights, `(N P(i))^-beta` over the batch's largest) | one per stack |
+| `replay_priority` | after each critic step, with a prioritised replay; SAC and TD3 | each drawn row's error, `[batch]`, from which the replay sets the row's priority, in place of the critics' largest absolute TD error: a critic predicting otherwise (a separate level head) gives its own. `batch` is the `critic_loss` phase's at the critics' parameters before the step, with `td_errors`, prediction minus target, `[members, batch, 1]` | one per stack, beside `PrioritisedReplay` only |
 | `actor_loss` | at each actor update; SAC, TD3, TQC, REDQ, ASAC, RVISAC, CrossQ, IQL, AVG, PPO, APO, APG, UDRL, DAgger, TD-JEPA, FB | a term added to the actor loss, or `(term, metrics)` | summed |
 | `action` | at each collection step, in the action stage (`action_slot`, below), with an `expert_policy`; every agent but APG and the world models. An extension acting here needs an off-policy update, which PPO, APO and REINFORCE lack | an action, or `None` to defer. After the warm-up's choice it may also write `replay_action`, the action the replay stores (`CHEQ`'s RL action) | the last non-`None` wins |
 | `eval_action` | at each evaluation step; the agents on the shared evaluation (all but APG, UDRL, DreamerV3, TD-MPC2) | an action, or `None`. `obs` is the evaluation's dict (`executed_action`, `expert_action`, `observations`, `raw_obs`); `expert_mask` written into it counts towards `Eval/expert share` | the last non-`None` wins |
@@ -66,7 +70,9 @@ makes one call per phase: `apply_init` (every initial state, then every
 `compute_extensions_critic_loss`, `compute_extensions_actor_loss`,
 `apply_post_update`, `apply_after_collect`, `apply_eval_metrics` and
 `apply_action_noise_key`, and
-`bind_critic_objective` once per update, before the critic's step. Each call
+`bind_critic_objective` once per update, before the critic's step, and on
+SAC and TD3 `apply_importance_weights` once per update and
+`apply_replay_priority` after each critic step. Each call
 gets a random key of its own, on which the agent draws nothing else
 (`init_state` and `eval_metrics` split it, one sub-key per extension). On an
 empty stack a call returns its input untouched and draws nothing. The
@@ -185,6 +191,13 @@ lists them. `buffer_fields` names replay fields beyond the agent's own:
 `raw_next_obs` (the environment's own next observation; SAC, TD3, REDQ,
 CrossQ, TQC, ASAC, RVISAC, AVG and IQL store it), `next_action`,
 `return_to_go` and the `behaviour_*` fields (below).
+
+`prioritises_replay` says the agent's replay draws its rows by priority
+(`PrioritisedReplay`): the replay keeps a sum tree beside its rows
+(`ajax.buffers.priorities`), and each sample carries `replay_probability`
+and `replay_slot`. An extension replacing the critics' loss
+(`critic_objective`) beside it sets `applies_importance_weights` and weighs
+each row by `context.importance_weights`; one that does not is refused.
 
 ### The behaviour distribution of a row
 

@@ -79,6 +79,11 @@ class Transition(Replaceable):
     bootstrap_discount: Optional[jnp.ndarray] = None
     # A replayed row's place in the replay (ajax.buffers.utils.REPLAY_SLOT).
     replay_slot: Optional[jnp.ndarray] = None
+    # The probability a prioritised replay drew the row with
+    # (ajax.buffers.utils.REPLAY_PROBABILITY), and the weight of the row in
+    # the critics' loss that corrects for it (Extension.importance_weights).
+    replay_probability: Optional[jnp.ndarray] = None
+    importance_weight: Optional[jnp.ndarray] = None
     # The distribution a replayed row's action was drawn from
     # (ajax.buffers.utils.BEHAVIOUR_FIELDS).
     behaviour_loc: Optional[jnp.ndarray] = None

@@ -18,6 +18,8 @@ it uses. The [user guide](../guide/extensions.md) shows how to use them and
 
 ::: ajax.extensions.retained
 
+::: ajax.extensions.prioritised
+
 ::: ajax.extensions.cheq
 
 ::: ajax.extensions.porl

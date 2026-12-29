@@ -17,8 +17,22 @@ PyPI as `ajax-rl`.
   `critic_objective`. The head is a pytree on the critic's train state, so a
   later head may hold state (PopArt's statistics) that `post_update`
   updates and every reader of Q then sees. CHEQ takes a head with
-  `mask_rate=1.0` only, as it takes EVarEst, and HeldMembers with
-  `member_critics=False` only. Without the extension nothing changes.
+  `mask_rate=1.0` only, as it takes EVarEst, HeldMembers with
+  `member_critics=False` only, and PrioritisedReplay not yet, as it
+  refuses an objective that would drop its importance weights. Without the
+  extension nothing changes.
+- **Prioritised experience replay on SAC and TD3.**
+  `PrioritisedReplay(alpha=0.6, beta0=0.4, eps=1e-6)`
+  (`ajax.extensions.prioritised`) draws each replay row with probability
+  proportional to `(|delta| + eps)^alpha` (Schaul et al., 2016), from a sum
+  tree kept beside the rows (`ajax.buffers.priorities`). Each row's squared
+  error is weighed by its importance weight, with `beta` annealed to 1. New
+  rows take the largest priority so far, and twin critics give a row their
+  larger `|delta|`. Two new phases: `importance_weights`, and
+  `replay_priority`, which lets an extension give its own error in place of
+  `|delta|`. An extension replacing the critics' loss declares
+  `applies_importance_weights`. The feature works with host replays, sweeps
+  and checkpoints. Without the extension, training is unchanged.
 - **Exploration options for SAC's ensembles.** `HeldMembers` trains
   `num_members` member actors beside SAC, each with its own temperature and,
   by default, a critic with a fixed random prior (`critic_prior_scale`,

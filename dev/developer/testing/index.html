@@ -4055,8 +4055,8 @@ reached a study before a test:</p>
 <td>the one-program check refused every field (#633)</td>
 </tr>
 <tr>
-<td>a resumed train call repeated</td>
-<td>xfail on Warp: its custom calls take a new <code>call_id</code> at each trace, so each call compiles anew; Pendulum checks the count itself</td>
+<td>a resumed train call repeated, on Pendulum and on Warp</td>
+<td>each resumed call compiled its programs anew (on Warp, about 45 s a call)</td>
 </tr>
 </tbody>
 </table>

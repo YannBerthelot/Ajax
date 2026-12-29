@@ -40,6 +40,7 @@ from ajax.agents.devices import (
     usable_cores,
 )
 from ajax.agents.loop import CallHooks
+from ajax.agents.structure import same_structure
 from ajax.agents.sweep import (
     Sweep,
     by_configuration,
@@ -621,6 +622,36 @@ REWARD_NORMALIZATION_GAMMA = 0.99
 _RUNNERS: "weakref.WeakKeyDictionary[Any, dict[Any, MemberProgram]]" = (
     weakref.WeakKeyDictionary()
 )
+
+
+#: The structures (treedefs) of the states each agent's train calls returned,
+#: the latest used last (kept_structure).
+_STRUCTURES: "weakref.WeakKeyDictionary[Any, list]" = weakref.WeakKeyDictionary()
+#: The structures an agent keeps: few, as its runners (KEPT_RUNNERS).
+KEPT_STRUCTURES = 4
+
+
+def kept_structure(agent: Any, state: Any) -> Any:
+    """state, with the structure of a state agent's train returned before
+    when the two are the same structure (ajax.agents.structure): its
+    static fields, the optimisers' update rules and the networks'
+    functions, are then the very objects of that earlier state, so that a
+    jit taking either finds the other's compiled program. A fresh call and
+    load_checkpoint's 0-step train each build their own, and a resumed call
+    keeps the ones it is given: without this, the first load of a run in a
+    process traced the next train call's program again and compiled every
+    jitted evaluation of the state again."""
+    structure = jax.tree.structure(state)
+    kept = _STRUCTURES.setdefault(agent, [])
+    for i, known in enumerate(kept):
+        if same_structure(known, structure):
+            kept.append(kept.pop(i))
+            if known == structure:
+                return state
+            return known.unflatten(jax.tree.leaves(state))
+    kept.append(structure)
+    del kept[:-KEPT_STRUCTURES]
+    return state
 
 
 class MemberProgram(NamedTuple):
@@ -1834,6 +1865,9 @@ class ActorCritic:
             hooks.busy = False
         stop_async_logging()
         state, out = self._labelled(finished(result, printer))
+        # Strong: a fresh run returns a few counters weakly typed, a resumed
+        # one strong, and a jit of the state compiles a program for each.
+        state = kept_structure(self, strongly_typed(state))
         self.check_result(state, out)
         return state, out
 

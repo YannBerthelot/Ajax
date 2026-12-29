@@ -272,6 +272,7 @@ def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False)
     state_dict = _with_replay_next_obs(skeleton, state_dict)
     state_dict = _with_replay_rounding(skeleton, state_dict, replay_rounding_change)
     state_dict = _with_obs_once_replay(skeleton, state_dict)
+    state_dict = _with_replay_priorities(skeleton, state_dict)
     state_dict = _with_new_empty_fields(skeleton_dict, state_dict)
     if _took_a_joint_clip(skeleton):
         state_dict = _without_own_gradient_clip(skeleton_dict, state_dict)
@@ -659,6 +660,7 @@ def _with_replay_layout(
         "finals": finals,
         "pixels": getattr(buffer, "pixels", None),
         "rounded": rounded,
+        "priorities": getattr(saved, "priorities", None),
     }
     if hasattr(saved, "retained"):  # a TwoBufferState: its kept ring as saved
         fields.update(retained=saved.retained, share=saved.share)
@@ -667,6 +669,41 @@ def _with_replay_layout(
     restored = type(buffer)(**fields)
     collector = {**state_dict["collector_state"], "buffer_state": restored}
     return {**state_dict, "collector_state": collector}
+
+
+def _with_replay_priorities(skeleton: Any, state_dict: Any) -> Any:
+    """state_dict, its replay prioritised where the skeleton's is
+    (PrioritisedReplay): a replay saved without priorities gets every row it
+    holds at priority 1, the priority a new row starts from
+    (ajax.buffers.priorities), and one saved with them restores into an
+    agent drawing uniformly without them."""
+    from ajax.buffers.priorities import tree_of_leaves
+    from ajax.buffers.successors import ReplayState
+    from ajax.buffers.utils import prioritises
+
+    buffer = getattr(getattr(skeleton, "collector_state", None), "buffer_state", None)
+    collector: dict = {}
+    if isinstance(state_dict, dict):
+        collector = state_dict.get("collector_state") or {}
+    saved = collector.get("buffer_state")
+    if buffer is None or saved is None or prioritises(buffer) == prioritises(saved):
+        return state_dict
+    if not prioritises(buffer):
+        restored = saved.replace(priorities=None)
+    else:
+        index, full = np.asarray(saved.current_index), np.asarray(saved.is_full)
+        n_envs, held = np.shape(jax.tree.leaves(saved.experience)[0])[index.ndim :][:2]
+        written = full[..., None] | (np.arange(held) < index[..., None])
+        leaves = np.repeat(written, n_envs, axis=-1).astype(np.float32)
+        tree = tree_of_leaves(jnp.asarray(leaves), jnp.ones(index.shape, jnp.float32))
+        if not isinstance(saved, ReplayState):  # flashbax's own: rows only
+            saved = ReplayState(
+                experience=saved.experience,
+                current_index=saved.current_index,
+                is_full=saved.is_full,
+            )
+        restored = saved.replace(priorities=tree)
+    return {**state_dict, "collector_state": {**collector, "buffer_state": restored}}
 
 
 def _saved_obs_normalised(saved_agent: dict) -> bool:

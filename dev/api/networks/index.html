@@ -3839,6 +3839,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.utils.moments_by_size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        moments_by_size
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.utils.tx_from_config" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6546,6 +6557,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.networks.utils.moments_by_size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        moments_by_size
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.networks.utils.tx_from_config" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9199,7 +9221,8 @@ own; the layers' parameters keep their shapes and paths.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">num_critics</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">extra_obs_dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">actor</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">members</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -10771,7 +10794,8 @@ is scaled as before, its state unchanged.</p>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">optimizer</span><span class="o">=</span><span class="s2">&quot;adam&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">vector_learning_rate</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">rate_scales</span><span class="o">=</span><span class="p">(),</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">members</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -10867,11 +10891,62 @@ parameters at those paths (scale_by_path).</p>
                   <code>()</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>members</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The members (seeds times sweep configurations) the
+program trains at once, on one device; with per_member and two
+or more, an ensemble's large arrays keep their own moments
+(moments_by_size).</p>
+              </div>
+            </td>
+            <td>
+                  <code>1</code>
+            </td>
+          </tr>
       </tbody>
     </table>
         <p>The state holds each of the rule's moments as one vector over every
-parameter (optax.flatten); a checkpoint saved with a moment per
-array restores into it (ajax.checkpoint.restore_into).</p>
+parameter (optax.flatten), but for moments_by_size's arrays; a
+checkpoint saved in another of these layouts restores into it
+(ajax.checkpoint.restore_into).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.networks.utils.moments_by_size" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">moments_by_size</span>
+
+
+<a href="#ajax.networks.utils.moments_by_size" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">moments_by_size</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">members</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>rule on an ensemble's parameters raveled into one vector
+(optax.flatten), but for each member array (its leading axis the
+ensemble's, of two or more) whose elements times members reach
+OWN_MOMENTS_FROM: rule on that array alone. Without such an array, the
+one vector's state; with only such arrays, rule's own.</p>
+<p>On a GPU the one vector costs a concatenate whose output the update
+reads again; an array alone is stepped in place. With one member, or a
+member axis of size one, XLA lays the weight gradients out transposed and
+an array alone costs copies instead (L40S, 2026-12-28: per-array moments
++18% to +60% slower at one member; the rule, measured on five ensembles
+it was not found on, -7.2% median from two members, worst +4.0%;
+ajax-scratch 2026-12-28-pallas-profile, test T10).</p>
 
 
     </div>
@@ -10966,8 +11041,10 @@ as params: a per-unit change, such as resetting a recycled neuron's
 moments, then needs no knowledge of how the state lays them out.</p>
 <p>get_adam_tx holds each moment as one vector over every parameter, in
 the order optax.flatten ravels them (jax's leaf order, each array in C
-order); another optimiser may hold a tree shaped as params. Both are
-found. The state and params are one seed's (vmap over several).</p>
+order), or in moments_by_size's two groups (one vector over some
+arrays, the others alone); another optimiser may hold a tree shaped as
+params. All are found. The state and params are one seed's (vmap over
+several).</p>
 
 
     </div>

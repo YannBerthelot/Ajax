@@ -4395,6 +4395,37 @@
 <td>not yet</td>
 </tr>
 <tr>
+<td><code>PrioritisedReplay</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+</tr>
+<tr>
 <td><code>RLPD</code></td>
 <td>yes</td>
 <td>yes</td>
@@ -5115,6 +5146,11 @@
 <li><code>PinkNoise</code> needs policy_density: not on TD3, TDJEPA, FB, DAgger</li>
 <li><code>PriorData</code> needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete</li>
 <li><code>PriorData</code> needs replay: not on AVG, PQN</li>
+<li><code>PrioritisedReplay</code> needs off_policy, replay: not on PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete</li>
+<li><code>PrioritisedReplay</code> needs off_policy, replay, scalar_target, value_critic: not on APG</li>
+<li><code>PrioritisedReplay</code> needs replay: not on AVG, PQN</li>
+<li><code>PrioritisedReplay</code> needs scalar_target: not on TQC</li>
+<li><code>PrioritisedReplay</code> needs scalar_target, value_critic: not on TDJEPA, FB, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>RLPD</code> needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete</li>
 <li><code>RLPD</code> needs replay: not on AVG, PQN</li>
 <li><code>RepresentationProbe</code> needs obs_networks: not on TDMPC2, TDJEPA, FB, DreamerV3, DreamerV3/discrete, TDMPC2MultiTask</li>
@@ -5202,6 +5238,7 @@
 <li>REINFORCE takes no expert and folds no loss phase for extensions yet: <code>BiasVorePenalty</code> on REINFORCE REINFORCE/discrete; <code>BumplessTracking</code> on REINFORCE REINFORCE/discrete; <code>CloningPretrain</code> on REINFORCE REINFORCE/discrete; <code>ExpertActionInput</code> on REINFORCE REINFORCE/discrete; <code>ExpertStateInput</code> on REINFORCE REINFORCE/discrete; <code>ImitationLoss</code> on REINFORCE REINFORCE/discrete; <code>ExpertGains</code> on REINFORCE; <code>OuterLoopReference</code> on REINFORCE; <code>ResidualPolicy</code> on REINFORCE</li>
 <li>critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: <code>EVarEst</code> on TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN</li>
 <li>APG's closed-loop rollout passes the features no reward yet: <code>PreviousReward</code> on APG</li>
+<li>a prioritised replay's weights and priorities fold into SAC's and TD3's critic steps (update_steps.weigh_rows, reprioritise); this agent's critic step is its own, or its replay holds sequences: <code>PrioritisedReplay</code> on REDQ ASAC RVISAC CrossQ IQL DQN TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask</li>
 <li>the zero-shot agents (TD-JEPA, FB) take no expert_policy yet: <code>EDGEExploration</code> on TDJEPA FB; <code>ExpertPrefill</code> on TDJEPA FB; <code>ExpertStateInput</code> on TDJEPA FB; <code>JSRLCurriculum</code> on TDJEPA FB; <code>RLPD</code> on TDJEPA FB; <code>RetainedDemonstrations</code> on TDJEPA FB</li>
 <li>only the replay agents' off-policy loop folds after_collect, handing each extension the step's transition; this agent's collector does not yet: <code>TrainingEpisodes</code> on AVG APG TDMPC2 TDJEPA FB PPO APO REINFORCE UDRL DAgger DreamerV3 TDMPC2MultiTask; <code>PinkNoise</code> on AVG TDMPC2 UDRL DreamerV3 TDMPC2MultiTask</li>
 <li>gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: <code>GSDE</code> on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask</li>

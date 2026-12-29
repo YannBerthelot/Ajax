@@ -3819,6 +3819,18 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Prioritised experience replay on SAC and TD3.</strong>
+  <code>PrioritisedReplay(alpha=0.6, beta0=0.4, eps=1e-6)</code>
+  (<code>ajax.extensions.prioritised</code>) draws each replay row with probability
+  proportional to <code>(|delta| + eps)^alpha</code> (Schaul et al., 2016), from a sum
+  tree kept beside the rows (<code>ajax.buffers.priorities</code>). Each row's squared
+  error is weighed by its importance weight, with <code>beta</code> annealed to 1. New
+  rows take the largest priority so far, and twin critics give a row their
+  larger <code>|delta|</code>. Two new phases: <code>importance_weights</code>, and
+  <code>replay_priority</code>, which lets an extension give its own error in place of
+  <code>|delta|</code>. An extension replacing the critics' loss declares
+  <code>applies_importance_weights</code>. The feature works with host replays, sweeps
+  and checkpoints. Without the extension, training is unchanged.</li>
 <li><strong>Exploration options for SAC's ensembles.</strong> <code>HeldMembers</code> trains
   <code>num_members</code> member actors beside SAC, each with its own temperature and,
   by default, a critic with a fixed random prior (<code>critic_prior_scale</code>,

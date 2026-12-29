@@ -3366,10 +3366,43 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.critic_loss_batch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_loss_batch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.update_steps.bind_critic_objective" class="md-nav__link">
     <span class="md-ellipsis">
       
         bind_critic_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.weigh_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        weigh_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.reprioritise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        reprioritise
       
     </span>
   </a>
@@ -4780,10 +4813,43 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.critic_loss_batch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_loss_batch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.agents.update_steps.bind_critic_objective" class="md-nav__link">
     <span class="md-ellipsis">
       
         bind_critic_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.weigh_rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        weigh_rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ajax.agents.update_steps.reprioritise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        reprioritise
       
     </span>
   </a>
@@ -6971,14 +7037,39 @@ key, the step's.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="ajax.agents.update_steps.critic_loss_batch" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">critic_loss_batch</span>
+
+
+<a href="#ajax.agents.update_steps.critic_loss_batch" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">critic_loss_batch</span><span class="p">(</span><span class="n">agent_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">target_q</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The critic_loss phase's batch (CRITIC_LOSS_KEYS) of batch, a
+Transition, at the critic's params against target_q.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="ajax.agents.update_steps.bind_critic_objective" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">bind_critic_objective</span>
 
 
 <a href="#ajax.agents.update_steps.bind_critic_objective" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">bind_critic_objective</span><span class="p">(</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">extensions</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">total_timesteps</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">extensions</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">agent_state</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">key</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">total_timesteps</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6986,7 +7077,67 @@ key, the step's.</p>
         <p>The critics' regression loss an extension puts in place of the
 agent's (ExtensionStack.bind_critic_objective), bound before the update
 on key, so to the extension's state as the previous update left it, at
-the collector's step; None without one.</p>
+the collector's step, with the batch's importance weights, weights
+(weigh_rows); None without one, or without weights the agent's mean
+squared error, which they weigh.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.update_steps.weigh_rows" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">weigh_rows</span>
+
+
+<a href="#ajax.agents.update_steps.weigh_rows" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">weigh_rows</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">extensions</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">total_timesteps</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>batch, a replay's Transition, with each row's importance weight
+(Extension.importance_weights) at the collector's step, on a key
+derived from key, the update's; batch itself where no extension weighs
+the rows.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="ajax.agents.update_steps.reprioritise" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">reprioritise</span>
+
+
+<a href="#ajax.agents.update_steps.reprioritise" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">reprioritise</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">extensions</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">agent_state</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">stepped</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">batch</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">target_q</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">key</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">total_timesteps</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>stepped, its replay's rows of batch given the priorities of their
+errors at agent_state's critics, before the step (Schaul et al. 2016,
+Algorithm 1, line 12): their largest absolute TD error
+(largest_td_error), or an extension's (Extension.replay_priority), on
+a key derived from key, the step's. stepped itself where the replay
+draws its rows uniformly.</p>
 
 
     </div>
@@ -7049,9 +7200,11 @@ used), then steps the critic down value_loss(params, target_q) -&gt;
 predictions and target_value_at, are the Q critics' at the batch's rows
 (critic_value_readers) unless target_args holds the agent's. The phases
 draw on keys derived from key, the step's, on which the agent may draw
-too. Returns agent_state with the stepped critic and the extensions'
-states as on_target left them, aux, the gradients' norm (gradient_step)
-and the two phases' metrics.</p>
+too. A prioritised replay's rows of batch then take their new
+priorities (reprioritise). Returns agent_state with the stepped critic,
+the extensions' states as on_target left them and the replay's
+priorities, aux, the gradients' norm (gradient_step) and the two phases'
+metrics.</p>
 
 
     </div>

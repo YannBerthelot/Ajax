@@ -1019,6 +1019,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#prioritised-replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prioritised replay
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#masking-illegal-actions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3244,6 +3255,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#prioritised-replay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prioritised replay
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#masking-illegal-actions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3327,7 +3349,7 @@
 <p>An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships fifty-two of them,
+or measurements logged at each evaluation. Ajax ships fifty-three of them,
 listed in the <a href="#catalogue">catalogue</a>. This page shows how to pass them, which
 agent takes which, and what each one does.</p>
 <h2 id="using-extensions">Using extensions<a class="headerlink" href="#using-extensions" title="Permanent link">&para;</a></h2>
@@ -3395,7 +3417,9 @@ optimiser (a critic-only Adam <code>eps</code>). PPO, APO and REINFORCE run <cod
 <code>reward</code>, <code>observe</code>, <code>on_target</code>, <code>critic_loss</code>, <code>critic_objective</code>,
 <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>transform_action</code>, <code>actuate</code>,
 <code>choose_warmup_action</code>, <code>choose_replay_action</code>, <code>track_memory</code> and
-<code>after_collect</code>.</p>
+<code>after_collect</code>. SAC and TD3 also run <code>importance_weights</code> and
+<code>replay_priority</code>, a prioritised replay's (<code>PrioritisedReplay</code>), which the
+table leaves out.</p>
 <table>
 <thead>
 <tr>
@@ -4010,6 +4034,25 @@ given an <code>expert_policy</code>.</p>
 </tr>
 </tbody>
 </table>
+<p><strong>Prioritised replay</strong> (<code>ajax.extensions.prioritised</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Extension</th>
+<th>What it does</th>
+<th>Phases</th>
+<th>Works with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PrioritisedReplay</code></td>
+<td>Draws each replay row with probability <code>p^alpha / sum p^alpha</code>, <code>p</code> the row's last absolute TD error plus <code>eps</code> (new rows at the largest priority so far), and weighs each row's squared error by its importance weight, <code>beta</code> annealed from <code>beta0</code> to 1 (<a href="#prioritised-replay">details</a>).</td>
+<td><code>importance_weights</code></td>
+<td>SAC and TD3; rows alone (no <code>memory</code>, <code>n_step=1</code>), in device or host memory</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Fine-tuning a clone</strong> (<code>ajax.extensions.porl</code>)</p>
 <p><code>porl(cloning, presample_steps, epsilon, features)</code> returns the agent's
 keyword arguments for PORL (Xiao et al., 2025): clone the expert, train only
@@ -4274,8 +4317,92 @@ residual RL is Johannink et al., 2019; JSRL is Uchendu et al., 2023; the
 kernel's bandwidth follows the median heuristic of SVGD (Liu and Wang, 2016);
 effective rank is Kumar et al., 2021, and dormant units Sokar et al., 2023;
 IBRL is Hu et al., <em>Imitation Bootstrapped Reinforcement Learning</em>, 2023;
-invalid-action masking is Huang and Ontañón, FLAIRS 2022 (all cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
+invalid-action masking is Huang and Ontañón, FLAIRS 2022; prioritised replay is
+Schaul, Quan, Antonoglou and Silver, ICLR 2016 (all cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
 gates were developed with Ajax and have no external reference.</p>
+<h2 id="prioritised-replay">Prioritised replay<a class="headerlink" href="#prioritised-replay" title="Permanent link">&para;</a></h2>
+<p><code>PrioritisedReplay</code> is proportional prioritised experience replay (Schaul,
+Quan, Antonoglou and Silver, ICLR 2016) on SAC and TD3:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.prioritised</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrioritisedReplay</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span><span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">PrioritisedReplay</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">beta0</span><span class="o">=</span><span class="mf">0.4</span><span class="p">),))</span>
+</code></pre></div>
+<ul>
+<li>Row <code>i</code> is drawn with probability <code>P(i) = p_i^alpha / sum_k p_k^alpha</code>,
+  with <code>p_i = |delta_i| + eps</code>, from a sum tree kept beside the replay's
+  rows (<code>ajax.buffers.priorities</code>). A new row takes the largest priority so
+  far. After each critic step, the rows the step drew take the priority of
+  their TD error, measured at the critics before the step. With twin or
+  ensemble critics, the error is the largest absolute one, as in Fujimoto,
+  Meger and Precup's PER for TD3 (NeurIPS 2020).</li>
+<li>Each row's squared error is weighed by <code>w_i = (N P(i))^-beta / max_j w_j</code>,
+  the maximum over the batch, and <code>beta</code> grows linearly from <code>beta0</code> to 1
+  over the run. With <code>alpha=0</code> the draws are uniform and every weight is 1.</li>
+<li><code>alpha</code>, <code>beta0</code> and <code>eps</code> can be swept
+  (<code>sweep={"PrioritisedReplay.alpha": [0.4, 0.6]}</code>). Each seed and sweep
+  member keeps its own priorities, in device or host memory
+  (<code>replay_on_host</code>), and a checkpoint saves them. A uniform run's checkpoint
+  resumes with <code>PrioritisedReplay</code>, every row it wrote at priority 1.</li>
+<li>For other extensions: the <code>critic_loss</code> batch carries <code>importance_weights</code>.
+  An extension replacing the critics' loss (<code>critic_objective</code>) declares
+  <code>applies_importance_weights</code> and weighs each row by
+  <code>context.importance_weights</code>; any other is refused. An extension
+  implementing <code>replay_priority</code> gives each drawn row its error in place of
+  the TD error, for instance a critic with a separate level head
+  (<a href="../../developer/extension-phases/#the-phases">Extension phases</a>).</li>
+<li>Not supported yet: windows of rows (<code>memory</code>, <code>n_step &gt; 1</code>), the replays
+  with a second ring (<code>RLPD</code>, <code>RetainedDemonstrations</code>), and agents other
+  than SAC and TD3.</li>
+</ul>
+<p>The tree has 8 children per node. The table gives the time to draw 256 rows
+and update their priorities, best of five runs of 100 steps. The CPU column
+was measured on four cores of an Intel Xeon E5-2687W v4, the GPU column on a
+GTX 1080 Ti:</p>
+<table>
+<thead>
+<tr>
+<th>Rows</th>
+<th>8 children, CPU</th>
+<th>32 children, CPU</th>
+<th>flashbax's binary tree, CPU</th>
+<th>8 children, GPU</th>
+<th>32 children, GPU</th>
+<th>flashbax's binary tree, GPU</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10,000</td>
+<td>173 µs</td>
+<td>204 µs</td>
+<td>103 µs</td>
+<td>110 µs</td>
+<td>103 µs</td>
+<td>445 µs</td>
+</tr>
+<tr>
+<td>100,000</td>
+<td>144 µs</td>
+<td>323 µs</td>
+<td>495 µs</td>
+<td>140 µs</td>
+<td>127 µs</td>
+<td>509 µs</td>
+</tr>
+<tr>
+<td>1,000,000</td>
+<td>203 µs</td>
+<td>298 µs</td>
+<td>1,667 µs</td>
+<td>144 µs</td>
+<td>126 µs</td>
+<td>580 µs</td>
+</tr>
+</tbody>
+</table>
+<p>A cumulative sum over the rows, in place of a tree, took 3,682 µs on the CPU
+and 437 µs on the GPU at a million rows.</p>
 <h2 id="masking-illegal-actions">Masking illegal actions<a class="headerlink" href="#masking-illegal-actions" title="Permanent link">&para;</a></h2>
 <p>In board games and scheduling tasks the legal actions change at every step:
 a stone cannot go on an occupied point, a job cannot start before its
@@ -4291,19 +4418,19 @@ log-probabilities all read that one masked policy.</p>
 them, to a boolean mask with one column per action, true where the action is
 legal. Here, on CartPole, pushing left is made illegal while the cart is left
 of the centre:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.masking</span><span class="w"> </span><span class="kn">import</span> <span class="n">ActionMask</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">legal_actions</span><span class="p">(</span><span class="n">obs</span><span class="p">):</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">left_allowed</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="mf">0.0</span>  <span class="c1"># the cart&#39;s position</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">left_allowed</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">left_allowed</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">ActionMask</span><span class="p">(</span><span class="n">legal_actions</span><span class="p">),))</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_048</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">PPO</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.masking</span><span class="w"> </span><span class="kn">import</span> <span class="n">ActionMask</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">legal_actions</span><span class="p">(</span><span class="n">obs</span><span class="p">):</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">left_allowed</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="mf">0.0</span>  <span class="c1"># the cart&#39;s position</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">left_allowed</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">left_allowed</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">PPO</span><span class="p">(</span><span class="s2">&quot;CartPole-v1&quot;</span><span class="p">,</span> <span class="n">n_envs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">ActionMask</span><span class="p">(</span><span class="n">legal_actions</span><span class="p">),))</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_048</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <p>The mask is read from the observation, not from the environment's internal
 state, because the observation is what each collected step stores. The mask
@@ -4325,18 +4452,18 @@ Continuous actions are refused.</p>
 visited. An on-policy or incremental agent keeps its latest rollout for them,
 as in the example at the top of this page; a replay agent's measurements
 sample its replay:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.instrumentation</span><span class="w"> </span><span class="kn">import</span> <span class="n">BiasVoreDecomposition</span><span class="p">,</span> <span class="n">CriticDiagnostics</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoggingConfig</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">CriticDiagnostics</span><span class="p">(),</span> <span class="n">BiasVoreDecomposition</span><span class="p">()),</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">logging</span> <span class="o">=</span> <span class="n">LoggingConfig</span><span class="p">(</span><span class="n">log_frequency</span><span class="o">=</span><span class="mi">1_000</span><span class="p">,</span> <span class="n">backends</span><span class="o">=</span><span class="p">())</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_000</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="n">logging</span><span class="p">)</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;Cond/critic_dormant_frac&quot;</span><span class="p">],</span> <span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;EVarEst/bias_sq&quot;</span><span class="p">])</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax</span><span class="w"> </span><span class="kn">import</span> <span class="n">SAC</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.extensions.instrumentation</span><span class="w"> </span><span class="kn">import</span> <span class="n">BiasVoreDecomposition</span><span class="p">,</span> <span class="n">CriticDiagnostics</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ajax.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoggingConfig</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">SAC</span><span class="p">(</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="s2">&quot;Pendulum-v1&quot;</span><span class="p">,</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">learning_starts</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">extensions</span><span class="o">=</span><span class="p">(</span><span class="n">CriticDiagnostics</span><span class="p">(),</span> <span class="n">BiasVoreDecomposition</span><span class="p">()),</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="p">)</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">logging</span> <span class="o">=</span> <span class="n">LoggingConfig</span><span class="p">(</span><span class="n">log_frequency</span><span class="o">=</span><span class="mi">1_000</span><span class="p">,</span> <span class="n">backends</span><span class="o">=</span><span class="p">())</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="n">state</span><span class="p">,</span> <span class="n">evaluations</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_timesteps</span><span class="o">=</span><span class="mi">2_000</span><span class="p">,</span> <span class="n">logging_config</span><span class="o">=</span><span class="n">logging</span><span class="p">)</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;Cond/critic_dormant_frac&quot;</span><span class="p">],</span> <span class="n">evaluations</span><span class="p">[</span><span class="s2">&quot;EVarEst/bias_sq&quot;</span><span class="p">])</span>
 </code></pre></div>
 <p>When the batch they need is not available yet (an evaluation before the
 first rollout, say), these extensions log nothing rather than wrong numbers.</p>

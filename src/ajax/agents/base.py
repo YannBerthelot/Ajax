@@ -1865,7 +1865,9 @@ class ActorCritic:
             hooks.busy = False
         stop_async_logging()
         state, out = self._labelled(finished(result, printer))
-        state = kept_structure(self, state)
+        # Strong: a fresh run returns a few counters weakly typed, a resumed
+        # one strong, and a jit of the state compiles a program for each.
+        state = kept_structure(self, strongly_typed(state))
         self.check_result(state, out)
         return state, out
 

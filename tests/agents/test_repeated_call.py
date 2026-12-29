@@ -197,14 +197,6 @@ def test_a_setting_changed_between_calls_trains_the_new_one() -> None:
     assert any(not jnp.array_equal(a, b) for a, b in zip(before, after, strict=True))
 
 
-def resumed_state(agent: SAC, options: dict[str, Any]) -> Any:
-    """The state of a resumed call, as a run trained in calls saves: strong,
-    where a fresh call returns some counters weakly typed."""
-    fresh, _ = agent.train(seed=[0, 1], n_timesteps=16, **options)
-    state, _ = agent.train(seed=[0, 1], n_timesteps=16, initial_state=fresh, **options)
-    return state
-
-
 def first_action(agent: SAC) -> Callable[[Any], Any]:
     """A jitted function of the agent's state, as an evaluation is: seed 0's
     action at a zero observation."""
@@ -229,7 +221,7 @@ def test_a_call_resumed_from_a_loaded_checkpoint_builds_no_program(
     (ajax.agents.structure)."""
     agent = tiny_sac(replay_on_host=True)
     options: dict[str, Any] = {"total_timesteps": 64, "logging_config": None}
-    state = resumed_state(agent, options)
+    state, _ = agent.train(seed=[0, 1], n_timesteps=16, **options)
     path = str(tmp_path / "run.pkl")
     save_checkpoint(state, path)
 
@@ -256,7 +248,7 @@ def test_a_jitted_function_of_the_state_compiles_once_across_a_load(
     per-seed evaluations of an adroithand-mjx chunk took about 30 s."""
     agent = tiny_sac()
     options: dict[str, Any] = {"total_timesteps": 64, "logging_config": None}
-    state = resumed_state(agent, options)
+    state, _ = agent.train(seed=[0, 1], n_timesteps=16, **options)
     path = str(tmp_path / "run.pkl")
     save_checkpoint(state, path)
     act = first_action(agent)
@@ -264,3 +256,23 @@ def test_a_jitted_function_of_the_state_compiles_once_across_a_load(
     loaded = load_checkpoint(agent, path, total_timesteps=64)
 
     assert builds_of(lambda: act(loaded)) == []
+
+
+def test_a_jitted_function_of_the_state_compiles_once_across_a_resume() -> None:
+    """The state of a fresh call and of the call resuming it take the same
+    jitted program. The bug: a fresh call returned its counters (the
+    networks' steps, the timestep) weakly typed, a resumed call strong, so
+    a jitted evaluation compiled again after the first resume."""
+    agent = tiny_sac()
+    options: dict[str, Any] = {"total_timesteps": 64, "logging_config": None}
+    state, _ = agent.train(seed=[0, 1], n_timesteps=16, **options)
+    act = first_action(agent)
+    builds_of(lambda: act(state))
+    resumed, _ = agent.train(
+        seed=[0, 1],
+        n_timesteps=16,
+        initial_state=jax.tree.map(jnp.copy, state),
+        **options,
+    )
+
+    assert builds_of(lambda: act(resumed)) == []

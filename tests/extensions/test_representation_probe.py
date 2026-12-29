@@ -26,6 +26,7 @@ from ajax import PPO, SAC
 from ajax.agents.DreamerV3.DreamerV3 import DreamerV3
 from ajax.environments.obs_norm import apply_obs_norm, normalized_obs
 from ajax.extensions.capabilities import MissingCapability, NotWired
+from ajax.extensions.classification import HLGaussCritic
 from ajax.extensions.observe import ExpertActionInput
 from ajax.extensions.representation import RepresentationProbe
 from ajax.logging.wandb_logging import LoggingConfig
@@ -289,6 +290,22 @@ def test_a_normalising_agents_probe_reads_what_its_networks_read(tmp_path, cls, 
     np.testing.assert_allclose(last["values"], expected, atol=1e-4)
     first_layer = rectified_layers(last, "actor", np.asarray(actor_input))[0]
     np.testing.assert_allclose(last[f"layers/{ACTOR}1"], first_layer, atol=1e-4)
+
+
+def test_beside_a_critic_head_the_probe_saves_its_values(tmp_path):
+    """Catches the probe saving a critic head's raw outputs as values (HL-Gauss's
+    logits, one column a bin): the saved values are predict_value's, which
+    reads the head's outputs as Q."""
+    head = HLGaussCritic(v_min=-20.0, v_max=20.0, num_bins=11)
+    agent = SAC(ENV, extensions=(probe(tmp_path), head), **OFF_POLICY)
+
+    state, _ = agent.train(seed=[0], n_timesteps=64, logging_config=None)
+
+    critic, states = seed_of(state).critic_state, probe_set(tmp_path)
+    actions = jnp.asarray(states.actions)
+    x = action_value_input(jnp.asarray(states.observations), actions)
+    expected = predict_value(critic, critic.params, x).mean(0).squeeze(-1)
+    np.testing.assert_allclose(probes_of(tmp_path)[-1]["values"], expected, atol=1e-4)
 
 
 def test_a_resumed_run_goes_on_from_its_last_probe(tmp_path):

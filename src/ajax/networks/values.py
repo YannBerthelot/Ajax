@@ -189,7 +189,10 @@ def predict_value_updating_batch_statistics(
     normalisation's running statistics after this pass
     (LoadedTrainState.apply_train); see get_policy_updating_batch_statistics
     for what training mode changes."""
-    return critic_state.apply_train(critic_params, critic_input(critic_state, x))
+    outputs, batch_stats = critic_state.apply_train(
+        critic_params, critic_input(critic_state, x)
+    )
+    return decode_head(critic_state, outputs, raw=False), batch_stats
 
 
 def state_value(agent_state: Any, obs: jax.Array, action: jax.Array) -> jax.Array:

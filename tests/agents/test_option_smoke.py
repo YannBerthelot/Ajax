@@ -384,8 +384,9 @@ EXCLUSIVE = [
     # EVarEst replaces (check_stack).
     ({"CHEQ"}, {"EVarEst"}),
     # The stack holds one loss of the critics (ExtensionStack); the held
-    # members' critics regress by the mean squared error (check_stack).
-    ({"HLGaussCritic"}, {"EVarEst", "CHEQ", "HeldMembers"}),
+    # members' critics regress by the mean squared error (check_stack), and
+    # MCPretrain's phi* is a plain critic read through the online network's.
+    ({"HLGaussCritic"}, {"EVarEst", "CHEQ", "HeldMembers", "MCPretrain"}),
     # The actor's mean is not what a residual executes (check_stack).
     ({"EpsilonGreedyPresample"}, {"ResidualPolicy"}),
     # SUNRISE, pink noise and the held members execute the policy's own

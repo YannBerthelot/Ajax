@@ -33,7 +33,7 @@ from ajax.extensions.instrumentation import (
 from ajax.log import gated_log_callback, unevaluated
 from ajax.networks.networks import action_value_input
 from ajax.networks.utils import Activation
-from ajax.networks.values import critic_input
+from ajax.networks.values import critic_input, decode_head
 from ajax.representation.metrics import (
     dead_unit_fraction,
     effective_rank,
@@ -219,7 +219,9 @@ class RepresentationProbe(Extension):
             output, critic_layers = read_activations(critic, critic_input(critic, x))
             layers.update({f"critic/{k}": v for k, v in critic_layers.items()})
             parameters["critic"] = critic.params
-            values = output.mean(axis=0).squeeze(-1)
+            # A critic head's raw outputs are not values: read them as Q.
+            values = decode_head(critic, output, raw=False)
+            values = values.mean(axis=0).squeeze(-1)
         kept = {
             name: activations
             for name, activations in layers.items()

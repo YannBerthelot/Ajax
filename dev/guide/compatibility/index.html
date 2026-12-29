@@ -3868,6 +3868,37 @@
 <td>not yet</td>
 </tr>
 <tr>
+<td><code>HeldMembers</code></td>
+<td>yes</td>
+<td>no</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
 <td><code>IBRL</code></td>
 <td>yes</td>
 <td>yes</td>
@@ -4238,6 +4269,37 @@
 <td>not yet</td>
 <td>no</td>
 <td>no</td>
+</tr>
+<tr>
+<td><code>PinkNoise</code></td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
 </tr>
 <tr>
 <td><code>PreviousAction</code></td>
@@ -4612,6 +4674,37 @@
 <td>not yet</td>
 </tr>
 <tr>
+<td><code>TrainingEpisodes</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+</tr>
+<tr>
 <td><code>TrainingProgressInput</code></td>
 <td>yes</td>
 <td>yes</td>
@@ -4927,6 +5020,21 @@
 <li><code>GSDE</code> needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DreamerV3/discrete</li>
 <li><code>GSDE</code> needs continuous_actions, policy_density: not on DAgger/discrete</li>
 <li><code>GSDE</code> needs policy_density: not on TD3, APG, TDJEPA, FB, DAgger</li>
+<li><code>HeldMembers</code> needs actor, continuous_actions, critic_ensemble, entropy_temperature, policy_density: not on DQN</li>
+<li><code>HeldMembers</code> needs actor, continuous_actions, critic_ensemble, entropy_temperature, policy_density, replay: not on PQN</li>
+<li><code>HeldMembers</code> needs continuous_actions, critic, critic_ensemble, entropy_temperature, policy_density, q_critic: not on DAgger/discrete</li>
+<li><code>HeldMembers</code> needs continuous_actions, critic, critic_ensemble, entropy_temperature, q_critic: not on UDRL/discrete</li>
+<li><code>HeldMembers</code> needs continuous_actions, critic_ensemble, entropy_temperature, off_policy, q_critic, replay: not on PPO/discrete, APO/discrete, REINFORCE/discrete</li>
+<li><code>HeldMembers</code> needs continuous_actions, critic_ensemble, entropy_temperature, q_critic: not on DreamerV3/discrete</li>
+<li><code>HeldMembers</code> needs critic, critic_ensemble, entropy_temperature, off_policy, policy_density, q_critic, replay: not on APG</li>
+<li><code>HeldMembers</code> needs critic, critic_ensemble, entropy_temperature, policy_density, q_critic: not on FB, DAgger</li>
+<li><code>HeldMembers</code> needs critic, critic_ensemble, entropy_temperature, q_critic: not on UDRL</li>
+<li><code>HeldMembers</code> needs critic_ensemble, entropy_temperature, off_policy, q_critic, replay: not on PPO, APO, REINFORCE</li>
+<li><code>HeldMembers</code> needs critic_ensemble, entropy_temperature, policy_density, q_critic: not on TDJEPA</li>
+<li><code>HeldMembers</code> needs critic_ensemble, entropy_temperature, q_critic: not on DreamerV3</li>
+<li><code>HeldMembers</code> needs critic_ensemble, replay: not on AVG</li>
+<li><code>HeldMembers</code> needs entropy_temperature: not on IQL, TDMPC2, TDMPC2MultiTask</li>
+<li><code>HeldMembers</code> needs entropy_temperature, policy_density: not on TD3</li>
 <li><code>IBRL</code> needs actor: not on DQN</li>
 <li><code>IBRL</code> needs actor, target_critic: not on PQN</li>
 <li><code>IBRL</code> needs critic, discounted, off_policy, q_critic, target_critic: not on APG</li>
@@ -4998,6 +5106,13 @@
 <li><code>PhiRefresh</code> needs one_step_target, q_critic, value_critic: not on TDJEPA, FB</li>
 <li><code>PhiRefresh</code> needs one_step_target, replay: not on PQN</li>
 <li><code>PhiRefresh</code> needs replay: not on AVG</li>
+<li><code>PinkNoise</code> needs actor, continuous_actions, policy_density: not on DQN, PQN</li>
+<li><code>PinkNoise</code> needs continuous_actions: not on UDRL/discrete, DreamerV3/discrete</li>
+<li><code>PinkNoise</code> needs continuous_actions, off_policy: not on PPO/discrete, APO/discrete, REINFORCE/discrete</li>
+<li><code>PinkNoise</code> needs continuous_actions, policy_density: not on DAgger/discrete</li>
+<li><code>PinkNoise</code> needs off_policy: not on PPO, APO, REINFORCE</li>
+<li><code>PinkNoise</code> needs off_policy, policy_density: not on APG</li>
+<li><code>PinkNoise</code> needs policy_density: not on TD3, TDJEPA, FB, DAgger</li>
 <li><code>PriorData</code> needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete</li>
 <li><code>PriorData</code> needs replay: not on AVG, PQN</li>
 <li><code>RLPD</code> needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete</li>
@@ -5056,6 +5171,7 @@
 <li><code>TargetBC</code> needs next_action_target, q_critic: not on TDJEPA, DreamerV3</li>
 <li><code>TargetBC</code> needs next_action_target, q_critic, replay: not on PPO, REINFORCE</li>
 <li><code>TargetBC</code> needs replay: not on AVG</li>
+<li><code>TrainingEpisodes</code> needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DAgger/discrete, DreamerV3/discrete, DQN, PQN</li>
 <li><code>ValueBox</code> needs discounted: not on ASAC, RVISAC</li>
 <li><code>ValueBox</code> needs discounted, off_policy, q_critic: not on APO, APO/discrete</li>
 <li><code>ValueBox</code> needs discounted, off_policy, q_critic, value_critic: not on APG</li>
@@ -5073,7 +5189,7 @@
 <h2 id="not-yet-wired">Not yet wired<a class="headerlink" href="#not-yet-wired" title="Permanent link">&para;</a></h2>
 <ul>
 <li>MCPretrain binds only on SAC: <code>CriticBlend</code> on TD3 REDQ CrossQ AVG DQN PQN IQL; <code>MCPretrain</code> on TD3 REDQ TQC CrossQ AVG PPO PPO/discrete DQN PQN IQL REINFORCE REINFORCE/discrete; <code>MCVarianceCorrection</code> on TD3 REDQ CrossQ IQL; <code>OnlineBC</code> on TD3 REDQ TQC CrossQ AVG IQL; <code>PhiRefresh</code> on TD3 REDQ TQC CrossQ DQN IQL; <code>ValueBox</code> on TD3 REDQ TQC CrossQ AVG DQN PQN IQL</li>
-<li>the agent binds no context for it yet: <code>BellmanPretrain</code> on ASAC RVISAC DQN IQL; <code>CloningPretrain</code> on APG PPO UDRL; <code>RepresentationProbe</code> on APG UDRL UDRL/discrete</li>
+<li>the agent binds no context for it yet: <code>BellmanPretrain</code> on ASAC RVISAC DQN IQL; <code>HeldMembers</code> on REDQ TQC CrossQ ASAC RVISAC; <code>CloningPretrain</code> on APG PPO UDRL; <code>RepresentationProbe</code> on APG UDRL UDRL/discrete</li>
 <li>its collector steps the env itself, with no track_memory phase yet: <code>BumplessTracking</code> on APG UDRL UDRL/discrete</li>
 <li>no form for this agent yet (cross-entropy for discrete actors; a policy's encoder): <code>CloningPretrain</code> on PPO/discrete APO/discrete UDRL/discrete DAgger/discrete DreamerV3/discrete; <code>ImitationLoss</code> on PPO/discrete APO/discrete UDRL/discrete DAgger/discrete DreamerV3/discrete; <code>CriticDiagnostics</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDJEPA FB</li>
 <li>world models fold no loss phase for extensions and build their own encoders: <code>CriticBlend</code> on TDMPC2 TDMPC2MultiTask; <code>IBRL</code> on TDMPC2 TDMPC2MultiTask; <code>KernelRepulsion</code> on TDMPC2 TDMPC2MultiTask; <code>LCBGatedBootstrap</code> on TDMPC2 TDMPC2MultiTask; <code>MCVarianceCorrection</code> on TDMPC2 TDMPC2MultiTask; <code>OnlineBC</code> on TDMPC2 TDMPC2MultiTask; <code>ValueBox</code> on TDMPC2 TDMPC2MultiTask; <code>ExpertValueMetrics</code> on TDMPC2 TDMPC2MultiTask; <code>ImitationLoss(q_filter=True)</code> on TDMPC2 TDMPC2MultiTask; <code>ImitationLoss(target='replay', alpha=2.5)</code> on TDMPC2 TDMPC2MultiTask; <code>ConservativeQ</code> on TDMPC2 TDMPC2MultiTask; <code>CalQL</code> on TDMPC2 TDMPC2MultiTask; <code>TargetBC</code> on TDMPC2 TDMPC2MultiTask; <code>TD3BC</code> on TDMPC2 TDMPC2MultiTask; <code>JSRLCurriculum</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>MCPretrain</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>BiasVorePenalty</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>EVarEst</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>cnn</code> on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>EDGEExploration</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>EpsilonGreedyPresample</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>SUNRISEExploration</code> on TDMPC2 TDMPC2MultiTask; <code>BellmanPretrain</code> on TDMPC2 TDMPC2MultiTask; <code>CloningPretrain</code> on TDMPC2 DreamerV3 TDMPC2MultiTask; <code>ImitationLoss</code> on TDMPC2 DreamerV3 TDMPC2MultiTask</li>
@@ -5087,6 +5203,7 @@
 <li>critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: <code>EVarEst</code> on TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN</li>
 <li>APG's closed-loop rollout passes the features no reward yet: <code>PreviousReward</code> on APG</li>
 <li>the zero-shot agents (TD-JEPA, FB) take no expert_policy yet: <code>EDGEExploration</code> on TDJEPA FB; <code>ExpertPrefill</code> on TDJEPA FB; <code>ExpertStateInput</code> on TDJEPA FB; <code>JSRLCurriculum</code> on TDJEPA FB; <code>RLPD</code> on TDJEPA FB; <code>RetainedDemonstrations</code> on TDJEPA FB</li>
+<li>only the replay agents' off-policy loop folds after_collect, handing each extension the step's transition; this agent's collector does not yet: <code>TrainingEpisodes</code> on AVG APG TDMPC2 TDJEPA FB PPO APO REINFORCE UDRL DAgger DreamerV3 TDMPC2MultiTask; <code>PinkNoise</code> on AVG TDMPC2 UDRL DreamerV3 TDMPC2MultiTask</li>
 <li>gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: <code>GSDE</code> on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask</li>
 <li>only PPO folds the reward phase (GAIL's AdversarialReward): <code>AdversarialReward</code> on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask TDJEPA FB</li>
 <li>the agent's own collector does not run choose_replay_action yet: <code>StorePolicyAction</code> on DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask</li>

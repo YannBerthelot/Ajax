@@ -3259,12 +3259,13 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">choose_warmup_action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">uniform_actions</span><span class="p">,</span> <span class="n">inputs</span><span class="p">):</span> <span class="o">...</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="k">def</span><span class="w"> </span><span class="nf">choose_replay_action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">executed_actions</span><span class="p">,</span> <span class="n">policy_actions</span><span class="p">):</span> <span class="o">...</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="k">def</span><span class="w"> </span><span class="nf">track_memory</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expert</span><span class="p">,</span> <span class="n">memory</span><span class="p">,</span> <span class="n">obs</span><span class="p">,</span> <span class="n">command</span><span class="p">,</span> <span class="n">applied</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">post_update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">eval_metrics</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="k">def</span><span class="w"> </span><span class="nf">observe</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inputs</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">network_settings</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="k">def</span><span class="w"> </span><span class="nf">action_noise_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="k">def</span><span class="w"> </span><span class="nf">optimizer_settings</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">after_collect</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">transition</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">post_update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="k">def</span><span class="w"> </span><span class="nf">eval_metrics</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_state</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">observe</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inputs</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="k">def</span><span class="w"> </span><span class="nf">network_settings</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="k">def</span><span class="w"> </span><span class="nf">action_noise_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ext_state</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="k">def</span><span class="w"> </span><span class="nf">optimizer_settings</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <table>
 <thead>
@@ -3361,6 +3362,12 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 <td>the first one's</td>
 </tr>
 <tr>
+<td><code>after_collect</code></td>
+<td>after each collection step, before the step's updates; SAC, TD3, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL</td>
+<td>the extension's new state, from the step's <code>transition</code> (its <code>executed_action</code>, <code>terminated</code> and <code>truncated</code>, each <code>(n_envs, ...)</code>) and the agent's state after the step (<code>collector_state.episodic_return_state.last_return</code>: the return of an episode the step ended); <code>context.step</code> is the collector's timestep</td>
+<td>in list order</td>
+</tr>
+<tr>
 <td><code>post_update</code></td>
 <td>after each update; on a replay agent, after each iteration's last (<code>gradient_steps</code>); every agent</td>
 <td><code>(agent_state, ext_state)</code>: schedules, refreshes</td>
@@ -3402,7 +3409,8 @@ where it may act. Every other phase keeps a default that changes nothing.</p>
 makes one call per phase: <code>apply_init</code> (every initial state, then every
 <code>pretrain</code>), <code>apply_reward</code>, <code>adjust_value_targets</code>,
 <code>compute_extensions_critic_loss</code>, <code>compute_extensions_actor_loss</code>,
-<code>apply_post_update</code>, <code>apply_eval_metrics</code> and <code>apply_action_noise_key</code>, and
+<code>apply_post_update</code>, <code>apply_after_collect</code>, <code>apply_eval_metrics</code> and
+<code>apply_action_noise_key</code>, and
 <code>bind_critic_objective</code> once per update, before the critic's step. Each call
 gets a random key of its own, on which the agent draws nothing else
 (<code>init_state</code> and <code>eval_metrics</code> split it, one sub-key per extension). On an

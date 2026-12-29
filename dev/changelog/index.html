@@ -3819,6 +3819,17 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Exploration options for SAC's ensembles.</strong> <code>HeldMembers</code> trains
+  <code>num_members</code> member actors beside SAC, each with its own temperature and,
+  by default, a critic with a fixed random prior (<code>critic_prior_scale</code>,
+  sweepable); each training episode runs SAC's actor with probability
+  <code>scored_share</code>, else one member, for the whole episode. <code>PinkNoise</code>
+  replaces SAC's white action noise with colored noise (Eberhard et al.,
+  2023), one sequence per env and episode. <code>TrainingEpisodes</code> logs each
+  finished training episode's return, length and action autocorrelations.
+  The new <code>after_collect</code> phase hands extensions each collection step on the
+  replay agents, and <code>LoggingConfig(episode_returns=True)</code> logs each
+  evaluation episode's return (<code>Eval/episode returns</code>).</li>
 <li><strong><code>hpo.confirm</code> resumes and reports its progress.</strong> With <code>out_dir</code>, each
   interim's scores are written as it ends and each train call checkpoints
   itself, so a stopped confirmation resumes where it stopped; a folder

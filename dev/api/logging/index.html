@@ -5178,6 +5178,11 @@ evaluate_last_fifth_only: evaluate only in the last fifth of training,
     use_wandb, the W&amp;B run gets no steps (WandbBackend(steps=False)).
 sweep: deprecated, the earlier name of evaluate_last_fifth_only (not
     train's sweep, which trains several configurations in one program).
+episode_returns: each evaluation also logs every test episode's
+    return, Eval/episode returns, (num_episode_test,), so train's
+    evaluations hold it as (members, evaluations, num_episode_test);
+    every other evaluation metric is one number. On the agents
+    evaluating through the shared loop (ajax.agents.loop).
 evaluation_device: a JAX device, such as jax.devices("cpu")[0] or a
     second GPU, to evaluate on in a thread while training goes on
     (ajax.async_evaluation); None: training waits for each evaluation.
@@ -5918,7 +5923,8 @@ env.step calls (the length itself when the repeat is 1).</p>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">eval_expert_policy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">value_estimate</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">command</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">episode_returns</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5948,7 +5954,8 @@ step, in the critic's units: the rewards normalised as in training
 (normalised_reward) and scaled. A recurrent critic's memory is
 not run here: NaN then. A controller with choosers (step_environment)
 returns a ControlledEvaluationResult instead, whose seventh value is the
-share of the evaluated steps they handed the expert.</p>
+share of the evaluated steps they handed the expert. With episode_returns
+it returns (result, returns), returns each episode's, (num_episodes,).</p>
 
 
     </div>

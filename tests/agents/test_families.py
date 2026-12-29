@@ -673,3 +673,33 @@ def test_each_is_a_literal_dataclass_whose_contract_is_no_field(cls: type) -> No
     assert decorator(cls) == want
     names = {f.name for f in dataclasses.fields(cls)}
     assert not names.intersection({*CONTRACT, "make_train"})
+
+
+def test_a_critic_ensembles_optimiser_is_laid_out_for_the_members_one_program_trains():
+    """Two seeds trained together hold the critics' large hidden kernel
+    (2 x 256 x 256 per seed, times two members, reaches 2^18) in moments of
+    its own (networks.utils.moments_by_size); the same seeds one at a time
+    (runs_at_once=1), and the actor, one network, keep one vector. Catches the
+    members never reaching the critics' optimiser (no speed-up), or a call's
+    total taken for a program's (one-member programs measured slower)."""
+    from ajax.agents.SAC.SAC import SAC
+
+    wide = ("256", "relu", "256", "relu")
+    agent = SAC(
+        env_id="Pendulum-v1",
+        n_envs=1,
+        actor_architecture=wide,
+        critic_architecture=wide,
+    )
+
+    def shapes(train_state):
+        return {np.shape(leaf) for leaf in jax.tree.leaves(train_state.opt_state)}
+
+    together = agent.train(seed=[0, 1], n_timesteps=0, logging_config=None)[0]
+    apart = agent.train(
+        seed=[0, 1], n_timesteps=0, logging_config=None, runs_at_once=1
+    )[0]
+    kernel = (2, 2, 256, 256)  # seeds, critics, inputs, outputs
+    assert kernel in shapes(together.critic_state)
+    assert kernel not in shapes(apart.critic_state)
+    assert (2, 256, 256) not in shapes(together.actor_state)

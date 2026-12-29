@@ -16,6 +16,10 @@ confidence bound over the critic ensemble: SUNRISEExploration executes the
 best of a few candidate actions by the members' mean plus a multiple of
 their spread. SUNRISE's weighted Bellman backup is not part of it.
 
+PinkNoise (Eberhard, Hollenstein, Pinneri and Martius, ICLR 2023) replaces
+the white noise of a Gaussian policy's training actions by pink
+noise, one sequence per env and episode, so that an action persists.
+
 The action stage (ajax.environments.action_stage) hands the gate the
 step's quantities (post_warmup_action, expert_action, observations, ...)
 as a dict through the obs argument, as the batch dict of the on_target and
@@ -31,14 +35,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any, ClassVar, Optional, Tuple
 
+import distrax
 import jax
 import jax.numpy as jnp
 from flax import struct
 
 from ajax.agents.recurrent import actor_dist, q_values
+from ajax.environments.utils import get_state_action_shapes
 from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
+from ajax.extensions.episodes import episode_ends
+from ajax.networks.distributions import Squash, latent
 from ajax.networks.networks import phi_star_critic_state, predict_value
-from ajax.random_keys import split_by_index
+from ajax.random_keys import derive_key, split_by_index
 from ajax.schedule import progress
 
 
@@ -513,6 +521,24 @@ class EDGEExploration(Extension):
         return metrics
 
 
+def refuse_other_choosers(extension: Any, stack: Any, label: str) -> None:
+    """Refuse, beside extension, what changes the action between the policy
+    and the env (a residual policy, gain mode), which the actions it
+    executes would skip, and another chooser in its slot, which one of the
+    two would silently override."""
+    for other in stack:
+        if other is extension:
+            continue
+        phases = other.implemented_phases()
+        if phases.intersection({"transform_action", "actuate"}) or (
+            "action" in phases and other.action_slot == extension.action_slot
+        ):
+            raise ValueError(
+                f"{label} executes the policy's samples, and cannot run beside"
+                f" {other.name}."
+            )
+
+
 def upper_confidence_choice(
     candidates: jax.Array, values: jax.Array, ucb_lambda: Any
 ) -> jax.Array:
@@ -563,21 +589,7 @@ class SUNRISEExploration(Extension):
             )
 
     def check_stack(self, stack: Any) -> None:
-        """Refuse what changes the action between the policy and the env (a
-        residual policy, gain mode), which the scored candidates would
-        skip, and another chooser in its slot, which one of the two would
-        silently override."""
-        for other in stack:
-            if other is self:
-                continue
-            phases = other.implemented_phases()
-            if phases.intersection({"transform_action", "actuate"}) or (
-                "action" in phases and other.action_slot == self.action_slot
-            ):
-                raise ValueError(
-                    f"SUNRISEExploration executes the policy's samples, and"
-                    f" cannot run beside {other.name}."
-                )
+        refuse_other_choosers(self, stack, "SUNRISEExploration")
 
     def action(
         self,
@@ -607,6 +619,134 @@ class SUNRISEExploration(Extension):
             )
         )(candidates)
         return upper_confidence_choice(candidates, values, self.ucb_lambda)
+
+
+def colored_noise(key: jax.Array, exponent: Any, length: int, dims: int) -> jax.Array:
+    """dims sequences of length steps, (length, dims), of Gaussian noise of
+    unit variance whose power falls as 1 / f^exponent with the frequency f
+    (0: white, 1: pink), drawn as Timmer and Koenig (1995) do, in
+    colorednoise's powerlaw_psd_gaussian with its lowest frequency 1 /
+    length, which Eberhard et al.'s pink package passes."""
+    frequencies = jnp.fft.rfftfreq(length)
+    frequencies = frequencies.at[0].set(1.0 / length)
+    scale = frequencies ** (-exponent / 2.0)
+    # The theoretical standard deviation, which the sequences are divided by.
+    weights = scale[1:].at[-1].multiply((1 + length % 2) / 2.0)
+    sigma = 2.0 * jnp.sqrt(jnp.sum(weights**2)) / length
+    shape = (dims, frequencies.shape[0])
+    real = jax.random.normal(derive_key(key, "noise_real_part"), shape) * scale
+    imaginary = jax.random.normal(derive_key(key, "noise_imaginary_part"), shape)
+    imaginary = imaginary * scale
+    # The constant term, and for an even length the last, are real.
+    if length % 2 == 0:
+        imaginary = imaginary.at[:, -1].set(0.0)
+        real = real.at[:, -1].multiply(jnp.sqrt(2.0))
+    imaginary = imaginary.at[:, 0].set(0.0)
+    real = real.at[:, 0].multiply(jnp.sqrt(2.0))
+    sequences = jnp.fft.irfft(real + 1j * imaginary, n=length, axis=-1) / sigma
+    return sequences.T
+
+
+@struct.dataclass
+class PinkNoiseState:
+    """Each env's noise sequence, (n_envs, horizon, action_dim), and the
+    steps of it its episode has taken."""
+
+    noise: jax.Array
+    step: jax.Array
+
+
+@dataclass(frozen=True)
+class PinkNoise(Extension):
+    """Pink action noise (Eberhard, Hollenstein, Pinneri and Martius, ICLR
+    2023): after the warm-up, a training action is mu + sigma epsilon_t,
+    the policy's Gaussian at the observation, squashed by tanh where the
+    policy squashes it (SAC's), its epsilon_t the next step of a colored-noise sequence (colored_noise) in
+    place of fresh white noise, as the paper's ColoredNoiseDist samples
+    SAC's actions. Each env draws a sequence at each episode's start, and a
+    new one when an episode outlasts it; the warm-up's steps advance it.
+    Evaluation keeps the policy's mean action, and the replay stores the
+    executed one.
+
+    Args:
+        exponent: The noise's spectral exponent: 1 pink, 0 white, 2 red
+            (Brownian).
+        horizon: The steps of a sequence, the paper's episode length.
+    """
+
+    exponent: float = 1.0
+    horizon: int = 1000
+    name: str = "pink_noise"
+    env_args: Any = None
+    requires: ClassVar[frozenset[str]] = frozenset(
+        {"actor", "policy_density", "continuous_actions"}
+    )
+    context: ClassVar[frozenset[str]] = frozenset({"env_args"})
+    action_slot: ClassVar[str] = "pre_warmup"
+
+    def check_stack(self, stack: Any) -> None:
+        refuse_other_choosers(self, stack, "PinkNoise")
+
+    def bind_to_agent(self, **agent_context: Any) -> "PinkNoise":
+        """Copy the agent's env_args: one sequence per env and action."""
+        env_args = agent_context.get("env_args")
+        if self.env_args is not None or env_args is None:
+            return self
+        return replace(self, env_args=env_args)
+
+    def fresh_noise(self, key: jax.Array) -> jax.Array:
+        """A sequence per env, (n_envs, horizon, action_dim), on key."""
+        if self.env_args is None:
+            raise ValueError("PinkNoise acts once bound to its agent (bind_to_agent).")
+        _, (dims,) = get_state_action_shapes(self.env_args.env)
+        keys = split_by_index(key, self.env_args.n_envs)
+        return jax.vmap(lambda k: colored_noise(k, self.exponent, self.horizon, dims))(
+            keys
+        )
+
+    def init_state(self, agent_state: Any, rng: jax.Array) -> PinkNoiseState:
+        del agent_state
+        noise = self.fresh_noise(rng)
+        return PinkNoiseState(noise, jnp.zeros(noise.shape[:1], jnp.int32))
+
+    def action(
+        self,
+        agent_state: Any,
+        ext_state: PinkNoiseState,
+        obs: Any,
+        rng: jax.Array,
+        context: ExtensionContext,
+    ) -> jax.Array:
+        """mu + sigma epsilon, squashed by tanh where the policy squashes its
+        Gaussian (SAC's; IQL's is not), epsilon each env's step of its
+        sequence."""
+        del rng, context
+        actor_state = agent_state.actor_state
+        policy = actor_dist(actor_state, actor_state.params, obs["observations"])
+        gaussian = latent(policy)
+        if not isinstance(gaussian, distrax.Normal):
+            raise ValueError("PinkNoise drives a Gaussian policy, squashed or not.")
+        envs = jnp.arange(ext_state.step.shape[0])
+        epsilon = ext_state.noise[envs, ext_state.step]
+        noisy = gaussian.mean() + gaussian.stddev() * epsilon
+        return policy.bijector.forward(noisy) if isinstance(policy, Squash) else noisy
+
+    def after_collect(
+        self,
+        agent_state: Any,
+        ext_state: PinkNoiseState,
+        transition: Any,
+        context: ExtensionContext,
+    ) -> PinkNoiseState:
+        """One step further in each sequence, a fresh one where an episode
+        ended or its sequence ran out."""
+        del agent_state
+        step = ext_state.step + 1
+        renewed = episode_ends(transition) | (step >= self.horizon)
+        noise = jnp.where(
+            renewed[:, None, None], self.fresh_noise(context.rng), ext_state.noise
+        )
+        return PinkNoiseState(noise, jnp.where(renewed, 0, step))
 
 
 @struct.dataclass
@@ -683,6 +823,9 @@ __all__ = [
     "GSDE",
     "EDGEExploration",
     "GSDEState",
+    "PinkNoise",
+    "PinkNoiseState",
     "SUNRISEExploration",
+    "colored_noise",
     "upper_confidence_choice",
 ]

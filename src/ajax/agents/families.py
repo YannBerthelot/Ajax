@@ -214,6 +214,8 @@ class TrainContext:
     #: (actions, a_expert) -> actions the critics score under a residual
     #: policy (controller.executed_fn); None otherwise.
     executed: Optional[Callable] = None
+    #: The members one program trains at once (TrainCall.members_at_once).
+    members_at_once: int = 1
     #: A train_offline run: every tick updates once and counts one timestep.
     offline: bool = False
     #: The agent's torch_linear_init (TorchLinearInit): a separate run's
@@ -245,7 +247,8 @@ class TrainContext:
     ) -> tuple[Any, Any]:
         """build's actor and critic train states on this run's configs
         (another critic optimiser's with critic_optimizer_args), initialised
-        as torch_linear_init says (initialise)."""
+        as torch_linear_init says (initialise), the critic's optimiser laid
+        out for the members trained at once."""
         critic_args = critic_optimizer_args or self.critic_optimizer_args
         return self.initialise(
             lambda network_args: build(
@@ -254,6 +257,7 @@ class TrainContext:
                 self.actor_optimizer_args,
                 critic_args,
                 network_args,
+                members=self.members_at_once,
                 **options,
             )
         )
@@ -1448,6 +1452,7 @@ class DeclaredAgent(ActorCritic):
             executed=executed_fn(env_args),
             offline=offline_data is not None,
             torch_linear_init=getattr(self, "torch_linear_init", False),
+            members_at_once=call.members_at_once,
         )
         return loop, context
 
@@ -1601,7 +1606,8 @@ class ReplayAgent(
     supported_buffer_fields = frozenset({"next_action"})
     # The default pipelines run the warm-up's chooser (choose_warmup_action);
     # an agent replacing them passes it on (choose_behaviour). The shared
-    # collector writes the replay (choose_replay_action).
+    # collector writes the replay (choose_replay_action), and the loop hands
+    # each step to the extensions reading it (after_collect).
     supported_extension_phases = LOOP_PHASES.union(
         {
             "on_target",
@@ -1611,6 +1617,7 @@ class ReplayAgent(
             "actuate",
             "choose_warmup_action",
             "choose_replay_action",
+            "after_collect",
         }
     )
     phase_batch_keys = REPLAY_BATCH_KEYS

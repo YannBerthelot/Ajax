@@ -104,6 +104,7 @@ from ajax.perf_utils import (
     plan_ticks,
     run_planned,
 )
+from ajax.random_keys import derive_key
 from ajax.state import EnvironmentConfig
 from ajax.types import NormalizationInfo
 from ajax.user_warnings import warn_user
@@ -455,6 +456,8 @@ class TrainLoop:
     #: Evaluate only in the last fifth of training
     #: (LoggingConfig.evaluate_last_fifth_only).
     evaluate_last_fifth_only: bool = False
+    #: Log each test episode's return (LoggingConfig.episode_returns).
+    episode_returns: bool = False
     #: Scores the evaluations on a device of its own while training goes on
     #: (LoggingConfig.evaluation_device); None: each evaluation runs between
     #: chunks of training.
@@ -528,6 +531,7 @@ class TrainLoop:
             evaluate_last_fifth_only=(
                 logging_config is not None and logging_config.evaluate_last_fifth_only
             ),
+            episode_returns=getattr(logging_config, "episode_returns", False),
             evaluator=evaluator,
             progress=(
                 None
@@ -661,6 +665,10 @@ class TrainLoop:
         with an expert of their own (IBRL)."""
         common = {"recurrent": recurrent, "mode": self.mode, "env_args": self.env_args}
         args = dict(common)
+        # An extension reading each step (after_collect) reads the action each
+        # env executed, which the transition then keeps.
+        if "after_collect" in self.extensions.implemented_phases():
+            args["store_executed_action"] = True
         args.update(kwargs)
         n_envs = self.env_args.n_envs
         # The policy samples its noise with the extensions' key (GSDE's),
@@ -699,6 +707,18 @@ class TrainLoop:
         )
         args.update(expert)
         return args
+
+    def after_collect(self, agent_state: Any, transition: Any) -> Any:
+        """apply_after_collect on the step's transition, on a key derived
+        from the collection's, which it leaves as it is."""
+        if "after_collect" not in self.extensions.implemented_phases():
+            return agent_state
+        return self.extensions.apply_after_collect(
+            agent_state,
+            transition,
+            derive_key(agent_state.collector_state.rng, "after_collect"),
+            self.total_timesteps,
+        )
 
     def post_update(self, agent_state: Any) -> Any:
         """apply_post_update at the collector's timestep, then the
@@ -855,6 +875,8 @@ class TrainLoop:
             kwargs.update({"controller": controller})
         if self.evaluate_last_fifth_only:
             kwargs.setdefault("last_fifth_only", True)
+        if self.episode_returns:
+            kwargs.setdefault("episode_returns", True)
         return evaluate_and_log(
             agent_state,
             aux,
@@ -1153,6 +1175,7 @@ class TrainLoop:
             if expose_rollout:
                 rollout = jax.tree.map(lambda x: x[None], transition)
                 agent_state = agent_state.replace(last_rollout=rollout)
+            agent_state = self.after_collect(agent_state, transition)
             if after_collect is not None:
                 agent_state = after_collect(agent_state, transition)
             return agent_state, transition

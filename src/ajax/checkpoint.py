@@ -819,15 +819,19 @@ def _children(node: Any) -> Iterator[tuple[str, Any]]:
 
 
 def _with_flat_moments(skeleton: Any, saved: Any) -> Any:
-    """Give an optimiser state saved with one moment array per parameter
-    array the layout of get_adam_tx's, whose rule runs on the parameters
-    raveled into one vector (optax.flatten): each moment's arrays, behind
-    any leading seed axes, raveled and joined in the parameters' order.
-    They are read as flax reads a state: by the parameters' keys, any other
-    ignored, a missing one refused; an empty entry is a parameter another
-    transformation steps (an optax.multi_transform group).
+    """Give an optimiser state saved in one of get_adam_tx's layouts the
+    skeleton's: one moment array per parameter array; its rule on the
+    parameters raveled into one vector (optax.flatten), each moment's
+    arrays, behind any leading seed axes, raveled and joined in the
+    parameters' order; or moments_by_size's two groups, that vector over
+    some arrays and the others alone. They are read as flax reads a state:
+    by the parameters' keys, any other ignored, a missing one refused; an
+    empty entry is a parameter another transformation steps (an
+    optax.multi_transform group).
 
-    Expand-then-contract shim (CLAUDE.md, refactoring rule 10).
+    Expand-then-contract shim (CLAUDE.md, refactoring rule 10), and the
+    conversion between moments_by_size's layouts, which change with the
+    members a program trains at once.
     """
     if not isinstance(skeleton, dict) or not isinstance(saved, dict):
         return saved
@@ -836,9 +840,130 @@ def _with_flat_moments(skeleton: Any, saved: Any) -> Any:
         if key not in out:
             continue
         if key == "opt_state" and "params" in skeleton:
-            out[key] = _joined_moments(value, out[key], skeleton["params"])
+            out[key] = _moments_like(value, out[key], skeleton["params"])
         else:
             out[key] = _with_flat_moments(value, out[key])
+    return out
+
+
+def _grouped(node: Any) -> bool:
+    """Whether node is moments_by_size's two groups' state."""
+    groups = node.get("inner_states") if isinstance(node, dict) else None
+    return isinstance(groups, dict) and groups.keys() == {"joined", "per_array"}
+
+
+def _moments_like(skeleton: Any, saved: Any, params: Any) -> Any:
+    """saved with its moments laid out as skeleton lays them
+    (_with_flat_moments)."""
+    if _grouped(saved) and not _same_keys(skeleton, saved):
+        saved = _ungrouped(saved, params)
+    if _grouped(skeleton) and not _grouped(saved):
+        return _grouped_like(skeleton, saved, params)
+    if isinstance(skeleton, dict) and isinstance(saved, dict):
+        return {
+            key: _moments_like(skeleton[key], value, params)
+            if key in skeleton
+            else value
+            for key, value in saved.items()
+        }
+    if (
+        isinstance(skeleton, dict)
+        and np.ndim(saved) >= 1
+        and _same_keys(params, skeleton)
+    ):
+        return _per_array(saved, params)
+    if isinstance(skeleton, dict) or not isinstance(saved, dict):
+        return saved
+    return _joined_moments(skeleton, saved, params)
+
+
+def _ungrouped(grouped: Any, params: Any) -> Any:
+    """moments_by_size's state as its rule's, each moment one array per
+    parameter: the joined group's vector split onto the arrays the other
+    group leaves empty. A step count or hyperparameter, which both groups
+    hold, is the per-array group's."""
+
+    def merged(own: Any, joined: Any) -> Any:
+        if isinstance(own, dict) and not isinstance(joined, dict):  # a moment
+            return _per_array(joined, params, own)
+        if isinstance(own, dict):
+            return {key: merged(value, joined[key]) for key, value in own.items()}
+        return own
+
+    groups = grouped["inner_states"]
+    return merged(groups["per_array"]["inner_state"], groups["joined"]["inner_state"])
+
+
+def _grouped_like(skeleton: Any, saved: Any, params: Any) -> Any:
+    """saved, its rule's state (each moment one vector or one array per
+    parameter), as skeleton's moments_by_size groups hold it."""
+
+    def masked(arrays: Any, own: Any, keep: bool) -> Any:
+        # arrays with the entries of the other group empty.
+        if isinstance(own, dict) and own:
+            return {key: masked(arrays[key], own[key], keep) for key in own}
+        return arrays if (not isinstance(own, dict)) == keep else {}
+
+    def parts(own: Any, joined: Any, saved: Any) -> tuple[Any, Any]:
+        if isinstance(own, dict) and not isinstance(joined, dict):  # a moment
+            arrays = saved if isinstance(saved, dict) else _per_array(saved, params)
+            whole = _joined_moments(joined, masked(arrays, own, False), params)
+            return masked(arrays, own, True), whole
+        if not isinstance(own, dict):
+            return saved, saved
+        if not isinstance(saved, dict) or not own.keys() <= saved.keys():
+            raise ValueError(
+                "The checkpoint's optimiser state does not hold this agent's"
+                " moments: it was saved by an agent with another optimiser."
+            )
+        pairs = {key: parts(own[key], joined[key], saved[key]) for key in own}
+        return {k: p[0] for k, p in pairs.items()}, {k: p[1] for k, p in pairs.items()}
+
+    groups = skeleton["inner_states"]
+    own, joined = parts(
+        groups["per_array"]["inner_state"], groups["joined"]["inner_state"], saved
+    )
+    return {
+        "inner_states": {
+            "joined": {"inner_state": joined},
+            "per_array": {"inner_state": own},
+        }
+    }
+
+
+def _per_array(vector: Any, params: Any, own: Any = None) -> Any:
+    """vector's pieces as one array per parameter, behind its leading seed
+    axes, in the parameters' order; with own, a moment holding some arrays
+    and empty entries, only the empty ones taken from vector."""
+    seed_axes = np.shape(vector)[:-1]
+    out: dict = {}
+    offset = 0
+    for path, leaf in jax.tree_util.tree_flatten_with_path(params)[0]:
+        keys = [key.key for key in path]
+        entry = own
+        for key in keys:
+            entry = entry.get(key, {}) if isinstance(entry, dict) else {}
+        if own is None or (isinstance(entry, dict) and not entry):
+            if np.shape(leaf)[: len(seed_axes)] != seed_axes:
+                raise ValueError(
+                    f"The checkpoint holds {seed_axes} seeds of moments, this"
+                    f" agent {np.shape(leaf)[: len(seed_axes)]}."
+                )
+            shape = np.shape(leaf)[len(seed_axes) :]
+            size = int(np.prod(shape))
+            entry = np.reshape(
+                vector[..., offset : offset + size], (*seed_axes, *shape)
+            )
+            offset += size
+        node = out
+        for key in keys[:-1]:
+            node = node.setdefault(key, {})
+        node[keys[-1]] = entry
+    if offset != np.shape(vector)[-1]:
+        raise ValueError(
+            "The checkpoint's optimiser moments do not fit this agent's"
+            " parameters: it was saved by an agent with other networks."
+        )
     return out
 
 

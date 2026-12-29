@@ -28,6 +28,8 @@ it uses. The [user guide](../guide/extensions.md) shows how to use them and
 
 ::: ajax.extensions.ensemble
 
+::: ajax.extensions.held_members
+
 ::: ajax.extensions.annealing
 
 ::: ajax.extensions.centering
@@ -43,3 +45,5 @@ it uses. The [user guide](../guide/extensions.md) shows how to use them and
 ::: ajax.extensions.masking
 
 ::: ajax.extensions.representation
+
+::: ajax.extensions.episodes

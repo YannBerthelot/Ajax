@@ -41,6 +41,7 @@ from ajax.agents.sweep import configurations
 from ajax.extensions.annealing import MEW
 from ajax.extensions.ensemble import KernelRepulsion
 from ajax.extensions.evarest import EVarEst
+from ajax.extensions.held_members import HeldMembers
 from ajax.logging.wandb_logging import LoggingConfig
 from ajax.networks.memory import MemoryConfig
 from tests.agents.TDMPC2.common import TINY_AGENT as TDMPC2_TINY
@@ -231,8 +232,17 @@ def sac_with(extension: Any) -> Callable[..., SAC]:
         (MEW(history=101), "MEW.speed", (1e-2, 1e-1)),
         (KernelRepulsion(), "KernelRepulsion.coef", (0.0, 1.0)),
         (EVarEst(), "EVarEst.alpha", (0.0, 0.5)),
+        # 0: every env runs a member after the warm-up; 1: the agent's actor.
+        (HeldMembers(num_members=2), "HeldMembers.scored_share", (0.0, 1.0)),
+        # Slow: a separate run per prior scale compiles HeldMembers anew.
+        pytest.param(
+            HeldMembers(num_members=2),
+            "HeldMembers.critic_prior_scale",
+            (1.0, 3.0),
+            marks=pytest.mark.slow,
+        ),
     ],
-    ids=["MEW", "KernelRepulsion", "EVarEst"],
+    ids=["MEW", "KernelRepulsion", "EVarEst", "HeldMembers-share", "HeldMembers-prior"],
 )
 def test_an_extensions_field_trains_as_its_separate_runs(
     extension: Any, name: str, values: tuple[float, float]

@@ -456,6 +456,8 @@ class TrainLoop:
     #: Evaluate only in the last fifth of training
     #: (LoggingConfig.evaluate_last_fifth_only).
     evaluate_last_fifth_only: bool = False
+    #: Log each test episode's return (LoggingConfig.episode_returns).
+    episode_returns: bool = False
     #: Scores the evaluations on a device of its own while training goes on
     #: (LoggingConfig.evaluation_device); None: each evaluation runs between
     #: chunks of training.
@@ -529,6 +531,7 @@ class TrainLoop:
             evaluate_last_fifth_only=(
                 logging_config is not None and logging_config.evaluate_last_fifth_only
             ),
+            episode_returns=getattr(logging_config, "episode_returns", False),
             evaluator=evaluator,
             progress=(
                 None
@@ -872,6 +875,8 @@ class TrainLoop:
             kwargs.update({"controller": controller})
         if self.evaluate_last_fifth_only:
             kwargs.setdefault("last_fifth_only", True)
+        if self.episode_returns:
+            kwargs.setdefault("episode_returns", True)
         return evaluate_and_log(
             agent_state,
             aux,

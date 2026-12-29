@@ -25,6 +25,7 @@ from ajax.extensions import (
     cheq,
     ensemble,
     expert,
+    held_members,
     instrumentation,
     offline,
     reset_cost,
@@ -56,6 +57,7 @@ BUILD: dict[type, Callable[[], Extension]] = {
     target_mods.MCVarianceCorrection: lambda: target_mods.MCVarianceCorrection(1.0),
     centering.ValueCentering: centering.ValueCentering,
     reset_cost.ResetCost: reset_cost.ResetCost,
+    held_members.HeldMembers: held_members.HeldMembers,
     adversarial.AdversarialReward: lambda: adversarial.AdversarialReward(
         TransitionDataset([[0.0]], [[0.0]], [0.0], [True], [False], [[0.0]])
     ),

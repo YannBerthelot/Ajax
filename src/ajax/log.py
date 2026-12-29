@@ -451,12 +451,13 @@ def aux_metrics(aux: Any) -> Dict[str, Any]:
     return metrics
 
 
-def _make_no_op(num_episode_test, extra_eval_metrics=None, choosers=False):
+def _make_no_op(logged_episodes, extra_eval_metrics=None, choosers=False):
+    """logged_episodes: the episodes whose returns an evaluation logs (0: none)."""
+
     def no_op(agent_state, aux, *_args):
         fake_metrics_to_log = {
             "timestep": -1,  # must be int
             "Eval/episodic mean reward": jnp.nan,
-            "Eval/episode returns": jnp.full((num_episode_test,), jnp.nan),
             "Eval/episodic mean expert reward": jnp.nan,
             "Eval/expert bias": jnp.nan,
             "Eval/episodic entropy": jnp.nan,
@@ -467,6 +468,10 @@ def _make_no_op(num_episode_test, extra_eval_metrics=None, choosers=False):
         }
         if choosers:
             fake_metrics_to_log["Eval/expert share"] = jnp.nan
+        if logged_episodes:
+            fake_metrics_to_log["Eval/episode returns"] = jnp.full(
+                logged_episodes, jnp.nan
+            )
         aux_keys = aux_metrics(aux).keys()
         fake_metrics_to_log.update(dict.fromkeys(aux_keys, jnp.nan))
         if extra_eval_metrics is not None:
@@ -501,6 +506,7 @@ def _make_no_op(num_episode_test, extra_eval_metrics=None, choosers=False):
         "phase",
         "evaluator",
         "command",
+        "episode_returns",
     ],
 )
 def evaluate_and_log(
@@ -525,9 +531,12 @@ def evaluate_and_log(
     phase: str = "online",
     evaluator: Optional["AsyncEvaluator"] = None,
     command: Optional[Any] = None,
+    episode_returns: bool = False,
 ) -> tuple[BaseAgentState, Optional[dict]]:
     """Evaluate and log every log_frequency collected steps (offline runs
-    count updates instead, as phase says).
+    count updates instead, as phase says). With episode_returns, each
+    evaluation also logs every test episode's return, Eval/episode returns,
+    (num_episode_test,); every other evaluation metric is one number.
 
     Each evaluation draws its keys from its own timestep (evaluation_keys),
     and passes command on to a command-conditioned actor (see
@@ -570,7 +579,7 @@ def evaluate_and_log(
         eval_key: jax.Array,
         value_estimate: Optional[ValueEstimate],
     ) -> dict:
-        outputs, returns = evaluate(
+        evaluation = evaluate(
             env_args.env,
             actor_state=agent_state.actor_state,
             num_episodes=num_episode_test,
@@ -585,12 +594,11 @@ def evaluate_and_log(
             controller=controller,
             value_estimate=value_estimate,
             command=command,
-            episode_returns=True,
+            episode_returns=episode_returns,
         )
+        outputs = evaluation[0] if episode_returns else evaluation
         scored = {
             "Eval/episodic mean reward": outputs.mean_return.mean(),
-            # Each episode's, (num_episode_test,).
-            "Eval/episode returns": returns,
             "Eval/episodic mean expert reward": outputs.expert_return.mean(),
             "Eval/expert bias": (
                 outputs.mean_return.mean() - outputs.expert_return.mean()
@@ -604,6 +612,8 @@ def evaluate_and_log(
         if choosers:
             # The share of evaluated steps the choosers handed the expert.
             scored["Eval/expert share"] = outputs.expert_share
+        if episode_returns:
+            scored["Eval/episode returns"] = evaluation[1]
         return scored
 
     def run_and_log(agent_state: BaseAgentState, aux: Any, index: int):
@@ -637,7 +647,9 @@ def evaluate_and_log(
 
         return metrics_to_log
 
-    no_op_branch = _make_no_op(num_episode_test, extra_eval_metrics, choosers)
+    no_op_branch = _make_no_op(
+        num_episode_test if episode_returns else 0, extra_eval_metrics, choosers
+    )
     metrics_to_log = jax.lax.cond(
         flag, run_and_log, no_op_branch, agent_state, aux, index
     )

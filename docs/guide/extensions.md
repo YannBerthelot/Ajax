@@ -3,7 +3,7 @@
 An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships forty-nine of them,
+or measurements logged at each evaluation. Ajax ships fifty-two of them,
 listed in the [catalogue](#catalogue). This page shows how to pass them, which
 agent takes which, and what each one does.
 
@@ -247,7 +247,7 @@ given an `expert_policy`.
 | --- | --- | --- | --- |
 | `EDGEExploration` | Lets the expert act in place of the policy, step by step, as its `gate` decides: by default with probability `fixed_prob`, fading out over `decay_frac` of training ([details](expert-guidance.md#collection)). | `action`, `eval_metrics` | the off-policy actor-critics, DAgger and UDRL, with an expert and continuous actions |
 | `SUNRISEExploration` | SUNRISE's upper-confidence action choice (Lee et al., 2021): after the warm-up, executes the best of `num_candidates` policy samples by the critics' mean plus `ucb_lambda` times their standard deviation ([details](../algorithms/sac.md#ensemble-options)). | `action` | SAC, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL |
-| `PinkNoise` | Pink action noise (Eberhard et al., 2023): after the warm-up, the policy's squashed Gaussian draws its noise from a colored-noise sequence of exponent `exponent` (1 pink), one per env, renewed at each episode's start and every `horizon` steps, in place of fresh white noise ([details](../api/extensions.md#ajax.extensions.exploration.PinkNoise)). | `action`, `after_collect` | SAC, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL |
+| `PinkNoise` | Pink action noise (Eberhard et al., 2023): after the warm-up, the policy's Gaussian, squashed or not, draws its noise from a colored-noise sequence of exponent `exponent` (1 pink), one per env, renewed at each episode's start and every `horizon` steps, in place of fresh white noise ([details](../api/extensions.md#ajax.extensions.exploration.PinkNoise)). | `action`, `after_collect` | SAC, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL |
 | `GSDE` | Generalized state-dependent exploration (Raffin et al., 2021), as stable-baselines3's `use_sde=True`: the actor's noise is its last hidden layer times a learned random matrix, each env's matrix redrawn every `sample_freq` steps of a rollout and at its start ([details](../api/extensions.md#ajax.extensions.exploration.GSDE)). | `network_settings`, `action_noise_key`, `post_update` | PPO, APO and REINFORCE, with continuous actions |
 
 **Changing the critic's target** (`ajax.extensions.target_mods`)

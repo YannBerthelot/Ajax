@@ -271,8 +271,10 @@ def test_a_sweep_may_stop_before_its_first_update_however_its_ticks_run(
 
 #: Proven by tests/agents/test_sweep.py's
 #: test_an_extensions_field_trains_as_its_separate_runs, on rows where they
-#: act (MEW anneals only past its history).
-PROVEN_ELSEWHERE = {"EVarEst", "KernelRepulsion", "MEW"}
+#: act (MEW anneals only past its history; HeldMembers's share of the
+#: agent's episodes changes who acts only where it moves a draw, sure at 0
+#: and 1, not at the halved share of one env's few episodes).
+PROVEN_ELSEWHERE = {"EVarEst", "HeldMembers", "KernelRepulsion", "MEW"}
 
 
 @pytest.mark.slow

@@ -107,7 +107,9 @@ def test_each_finished_training_episode_is_logged_with_the_actions_executed():
         seed=0,
         n_timesteps=400,
         num_episode_test=2,
-        logging_config=LoggingConfig(log_frequency=400, backends=()),
+        logging_config=LoggingConfig(
+            log_frequency=400, backends=(), episode_returns=True
+        ),
     )
 
     def last(name: str) -> np.ndarray:

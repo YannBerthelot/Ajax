@@ -15,8 +15,8 @@ PyPI as `ajax-rl`.
   2023), one sequence per env and episode. `TrainingEpisodes` logs each
   finished training episode's return, length and action autocorrelations.
   The new `after_collect` phase hands extensions each collection step on the
-  replay agents, and every evaluation also logs each episode's return
-  (`Eval/episode returns`).
+  replay agents, and `LoggingConfig(episode_returns=True)` logs each
+  evaluation episode's return (`Eval/episode returns`).
 - **`hpo.confirm` resumes and reports its progress.** With `out_dir`, each
   interim's scores are written as it ends and each train call checkpoints
   itself, so a stopped confirmation resumes where it stopped; a folder

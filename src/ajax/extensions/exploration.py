@@ -17,7 +17,7 @@ best of a few candidate actions by the members' mean plus a multiple of
 their spread. SUNRISE's weighted Bellman backup is not part of it.
 
 PinkNoise (Eberhard, Hollenstein, Pinneri and Martius, ICLR 2023) replaces
-the white noise of a squashed Gaussian policy's training actions by pink
+the white noise of a Gaussian policy's training actions by pink
 noise, one sequence per env and episode, so that an action persists.
 
 The action stage (ajax.environments.action_stage) hands the gate the
@@ -35,6 +35,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any, ClassVar, Optional, Tuple
 
+import distrax
 import jax
 import jax.numpy as jnp
 from flax import struct
@@ -45,7 +46,7 @@ from ajax.extensions.base import NOT_SHOWN_TO_TRAIN, Extension, ExtensionContext
 from ajax.extensions.episodes import episode_ends
 from ajax.networks.distributions import Squash, latent
 from ajax.networks.networks import phi_star_critic_state, predict_value
-from ajax.random_keys import split_by_index
+from ajax.random_keys import derive_key, split_by_index
 from ajax.schedule import progress
 
 
@@ -632,10 +633,10 @@ def colored_noise(key: jax.Array, exponent: Any, length: int, dims: int) -> jax.
     # The theoretical standard deviation, which the sequences are divided by.
     weights = scale[1:].at[-1].multiply((1 + length % 2) / 2.0)
     sigma = 2.0 * jnp.sqrt(jnp.sum(weights**2)) / length
-    real_key, imaginary_key = jax.random.split(key)
     shape = (dims, frequencies.shape[0])
-    real = jax.random.normal(real_key, shape) * scale
-    imaginary = jax.random.normal(imaginary_key, shape) * scale
+    real = jax.random.normal(derive_key(key, "noise_real_part"), shape) * scale
+    imaginary = jax.random.normal(derive_key(key, "noise_imaginary_part"), shape)
+    imaginary = imaginary * scale
     # The constant term, and for an even length the last, are real.
     if length % 2 == 0:
         imaginary = imaginary.at[:, -1].set(0.0)
@@ -658,9 +659,9 @@ class PinkNoiseState:
 @dataclass(frozen=True)
 class PinkNoise(Extension):
     """Pink action noise (Eberhard, Hollenstein, Pinneri and Martius, ICLR
-    2023): after the warm-up, a training action is tanh(mu + sigma
-    epsilon_t), the policy's squashed Gaussian at the observation, its
-    epsilon_t the next step of a colored-noise sequence (colored_noise) in
+    2023): after the warm-up, a training action is mu + sigma epsilon_t,
+    the policy's Gaussian at the observation, squashed by tanh where the
+    policy squashes it (SAC's), its epsilon_t the next step of a colored-noise sequence (colored_noise) in
     place of fresh white noise, as the paper's ColoredNoiseDist samples
     SAC's actions. Each env draws a sequence at each episode's start, and a
     new one when an episode outlasts it; the warm-up's steps advance it.
@@ -716,16 +717,19 @@ class PinkNoise(Extension):
         rng: jax.Array,
         context: ExtensionContext,
     ) -> jax.Array:
-        """tanh(mu + sigma epsilon), epsilon each env's step of its sequence."""
+        """mu + sigma epsilon, squashed by tanh where the policy squashes its
+        Gaussian (SAC's; IQL's is not), epsilon each env's step of its
+        sequence."""
         del rng, context
         actor_state = agent_state.actor_state
         policy = actor_dist(actor_state, actor_state.params, obs["observations"])
-        if not isinstance(policy, Squash):
-            raise ValueError("PinkNoise drives a squashed Gaussian policy.")
+        gaussian = latent(policy)
+        if not isinstance(gaussian, distrax.Normal):
+            raise ValueError("PinkNoise drives a Gaussian policy, squashed or not.")
         envs = jnp.arange(ext_state.step.shape[0])
         epsilon = ext_state.noise[envs, ext_state.step]
-        gaussian = latent(policy)
-        return policy.bijector.forward(gaussian.mean() + gaussian.stddev() * epsilon)
+        noisy = gaussian.mean() + gaussian.stddev() * epsilon
+        return policy.bijector.forward(noisy) if isinstance(policy, Squash) else noisy
 
     def after_collect(
         self,

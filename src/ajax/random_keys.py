@@ -166,6 +166,21 @@ NAMES: tuple[str, ...] = (
     # The extensions' after_collect key, off the collection's stream, which
     # it does not advance (ajax.agents.loop.TrainLoop.off_policy).
     "after_collect",
+    # A colored-noise sequence's Fourier coefficients, off its key
+    # (ajax.extensions.exploration.colored_noise).
+    "noise_real_part",
+    "noise_imaginary_part",
+    # HeldMembers's members and draws (ajax.extensions.held_members): the
+    # members' networks and each env's first actor off its state's key; a
+    # member's samples off its update's key; the agent's share and the
+    # member drawn off a draw's key.
+    "member_networks",
+    "first_held_actor",
+    "member_next_action",
+    "member_actor_sample",
+    "member_temperature_sample",
+    "held_actor_share",
+    "held_actor_member",
 )
 
 TAGS: dict[str, int] = {name: make_tag(name) for name in NAMES}

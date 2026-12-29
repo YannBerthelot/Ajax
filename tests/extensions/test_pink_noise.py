@@ -5,9 +5,10 @@ pink package; the noise as Timmer and Koenig, A&A 1995, draw it):
 
 - colored_noise's sequences have colorednoise's variance and a power
   spectrum falling as 1 / f^exponent (0 white, 1 pink, 2 red);
-- after the warm-up, an env's action is tanh(mu + sigma epsilon_t), mu and
-  sigma the policy's Gaussian at the observation, epsilon_t the step of
-  the env's sequence its episode has reached;
+- after the warm-up, an env's action is mu + sigma epsilon_t, squashed by
+  tanh where the policy squashes its Gaussian, mu and sigma the policy's
+  Gaussian at the observation, epsilon_t the step of the env's sequence
+  its episode has reached;
 - each step moves every env one step further in its sequence; an env
   starts a fresh sequence when its episode ends, or when the episode
   outlasts the sequence (horizon steps), and the other envs keep theirs.
@@ -78,17 +79,26 @@ def bound(n_envs: int = 2, horizon: int = 8) -> tuple[Any, Any]:
     return extension, state.replace(ext_state=(extension.init_state(state, KEY),))
 
 
-def test_the_action_is_the_squashed_gaussian_at_the_sequences_step():
+@pytest.mark.parametrize(
+    "squash, expected",
+    [(Squash, np.tanh(0.3 + 0.5 * np.array([0.2, 1.3]))), (None, [0.4, 0.95])],
+    ids=["squashed (SAC)", "unsquashed (IQL)"],
+)
+def test_the_action_is_the_gaussian_at_the_sequences_step(
+    squash: Any, expected: Any
+) -> None:
     """Catches white noise drawn in place of the sequence's, one env's step
-    read for another, the noise added after the squashing, or sigma left
-    out. The policy is N(0.3, 0.5^2) at any observation; env 0 has reached
-    step 2 of its sequence, env 1 step 5."""
+    read for another, the noise added after the squashing, sigma left out,
+    or an unsquashed policy squashed (or refused). The policy is
+    N(0.3, 0.5^2) at any observation; env 0 has reached step 2 of its
+    sequence, env 1 step 5: 0.3 + 0.5 x 0.2 = 0.4, 0.3 + 0.5 x 1.3 = 0.95."""
     extension, state = bound()
-    actor = state.actor_state.replace(
-        apply_fn=lambda variables, obs: Squash(
-            distrax.Normal(jnp.full((obs.shape[0], 1), 0.3), 0.5)
-        )
-    )
+
+    def policy(variables: Any, obs: jax.Array) -> Any:
+        gaussian = distrax.Normal(jnp.full((obs.shape[0], 1), 0.3), 0.5)
+        return gaussian if squash is None else squash(gaussian)
+
+    actor = state.actor_state.replace(apply_fn=policy)
     state = state.replace(actor_state=actor)
     noise = jnp.arange(16.0).reshape(2, 8, 1) / 10.0
     ext_state = PinkNoiseState(noise, jnp.array([2, 5]))
@@ -96,9 +106,7 @@ def test_the_action_is_the_squashed_gaussian_at_the_sequences_step():
     context = ExtensionContext(step=jnp.asarray(0), rng=KEY)
     actions = extension.action(state, ext_state, obs, KEY, context)
     # epsilon: noise[0, 2] = 0.2, noise[1, 5] = 1.3.
-    np.testing.assert_allclose(
-        actions[:, 0], np.tanh(0.3 + 0.5 * np.array([0.2, 1.3])), rtol=1e-6
-    )
+    np.testing.assert_allclose(actions[:, 0], expected, rtol=1e-6)
 
 
 def steps(*ended: bool) -> SimpleNamespace:

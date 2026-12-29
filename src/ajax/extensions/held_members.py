@@ -39,11 +39,6 @@ from flax.training.train_state import TrainState
 
 from ajax.agents.critics import compute_q_regression_loss
 from ajax.agents.recurrent import actor_dist, q_values
-from ajax.agents.SAC.SAC import (
-    compute_soft_bellman_target,
-    compute_temperature_loss,
-    sample_next_actions,
-)
 from ajax.agents.update_steps import gradient_step
 from ajax.environments.utils import get_state_action_shapes
 from ajax.extensions.base import Extension, ExtensionContext
@@ -120,6 +115,8 @@ class HeldMembers(Extension):
     network_args: Any = None
     actor_optimizer_args: Any = None
     critic_optimizer_args: Any = None
+    soft_target_fn: Any = None
+    temperature_loss_fn: Any = None
     requires: ClassVar[frozenset[str]] = frozenset(
         {
             "actor",
@@ -137,6 +134,8 @@ class HeldMembers(Extension):
             "network_args",
             "actor_optimizer_args",
             "critic_optimizer_args",
+            "soft_target_fn",
+            "temperature_loss_fn",
         }
     )
     batch_keys: ClassVar[dict[str, frozenset[str]]] = {
@@ -154,7 +153,9 @@ class HeldMembers(Extension):
         refuse_other_choosers(self, stack, "HeldMembers")
 
     def bind_to_agent(self, **agent_context: Any) -> "HeldMembers":
-        """Copy the agent's configs: each member is built as its networks."""
+        """Copy the agent's configs, each member built as its networks, and
+        its equations: its soft Bellman target (soft_target_fn) and its
+        temperature's loss (temperature_loss_fn)."""
         if self.env_args is not None or agent_context.get("env_args") is None:
             return self
         network_args = agent_context["network_args"]
@@ -194,9 +195,8 @@ class HeldMembers(Extension):
         agent's; each env's first episode's actor."""
         if self.env_args is None:
             raise ValueError("HeldMembers acts once bound to its agent.")
-        members_key, draw_key = jax.random.split(rng)
         actor, critic, prior = jax.vmap(self.build_member)(
-            split_by_index(members_key, self.num_members)
+            split_by_index(derive_key(rng, "member_networks"), self.num_members)
         )
         if not self.member_critics:
             critic = prior = None
@@ -206,7 +206,7 @@ class HeldMembers(Extension):
         )
         return HeldMembersState(
             members=MemberState(actor, critic, prior, temperature),
-            acting=self.draw(draw_key),
+            acting=self.draw(derive_key(rng, "first_held_actor")),
             records=empty_ring(self.capacity, ("end_step", "env", "actor"), ()),
         )
 
@@ -230,7 +230,6 @@ class HeldMembers(Extension):
     ) -> tuple[MemberState, dict]:
         """One member's critic, actor, temperature and target steps on
         batch, in SAC's order (the module docstring)."""
-        next_key, actor_key, temperature_key = jax.random.split(key, 3)
         obs = batch["observations"]
         actor = member.actor.replace(
             obs_norm_info=agent_state.actor_state.obs_norm_info
@@ -242,12 +241,12 @@ class HeldMembers(Extension):
             own = critic.replace(obs_norm_info=agent_state.critic_state.obs_norm_info)
             value = partial(self.member_values, own, member.prior)
             next_obs = batch["next_observations"]
-            next_actions, next_log_probs = sample_next_actions(
-                actor, next_obs, next_key
-            )
-            target = compute_soft_bellman_target(
+            next_actions, next_log_probs = actor_dist(
+                actor, actor.params, next_obs
+            ).sample_and_log_prob(seed=derive_key(key, "member_next_action"))
+            target = self.soft_target_fn(
                 value(own.target_params, next_obs, next_actions)[0],
-                next_log_probs,
+                next_log_probs.sum(-1, keepdims=True),
                 batch["rewards"],
                 batch["dones"],
                 batch["gamma"],
@@ -278,18 +277,20 @@ class HeldMembers(Extension):
 
         def policy_loss(params: Any) -> tuple[jax.Array, jax.Array]:
             policy = actor_dist(actor, params, obs)
-            actions, log_probs = policy.sample_and_log_prob(seed=actor_key)
+            actions, log_probs = policy.sample_and_log_prob(
+                seed=derive_key(key, "member_actor_sample")
+            )
             loss = (alpha * log_probs.sum(-1, keepdims=True) - score(actions)).mean()
             return loss, loss
 
         actor, metrics["policy_loss"], _ = gradient_step(actor, policy_loss)
         # The temperature reads a fresh sample of the stepped actor, as SAC's.
         _, log_probs = actor_dist(actor, actor.params, obs).sample_and_log_prob(
-            seed=temperature_key
+            seed=derive_key(key, "member_temperature_sample")
         )
         temperature, _, _ = gradient_step(
             member.temperature,
-            lambda params: compute_temperature_loss(
+            lambda params: self.temperature_loss_fn(
                 params, log_probs.sum(-1), jnp.asarray(self.target_entropy())
             ),
         )
@@ -326,9 +327,10 @@ class HeldMembers(Extension):
         """Each env's next episode's actor: num_members (the agent's own)
         with probability scored_share, else a member drawn uniformly."""
         n_envs = self.env_args.n_envs
-        share_key, member_key = jax.random.split(key)
-        scored = jax.random.uniform(share_key, (n_envs,)) < self.scored_share
+        share = jax.random.uniform(derive_key(key, "held_actor_share"), (n_envs,))
+        member_key = derive_key(key, "held_actor_member")
         member = jax.random.randint(member_key, (n_envs,), 0, self.num_members)
+        scored = share < self.scored_share
         return jnp.where(scored, self.num_members, member).astype(jnp.int32)
 
     def action(

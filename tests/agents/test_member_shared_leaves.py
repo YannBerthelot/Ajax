@@ -177,27 +177,31 @@ def test_a_leaf_equal_on_every_seed_by_chance_resumes_in_the_same_program(caplog
 
 
 def test_a_weakly_typed_leaf_resumes_in_the_program_of_a_strong_one(caplog):
-    """The temperature's Adam moment comes out of a fresh SAC run weakly
-    typed (built from a Python number), and on a GPU, whose ticks run
-    planned, out of a resume strong: a resume from it weak runs the programs
-    of a resume from it strong. Catches the first resume of every such run
-    compiling a program of its own, apart from every later one's by a
-    conversion (SAC on Hopper, MuJoCo Warp: 7 s)."""
+    """A state whose temperature's Adam moment is weakly typed (built from a
+    Python number, as fresh SAC runs returned it before train made its states
+    strong) resumes in the programs of the same state with the moment strong.
+    Catches the first resume of every such run compiling a program of its
+    own, apart from every later one's by a conversion (SAC on Hopper, MuJoCo
+    Warp: 7 s)."""
     agent = pendulum_sac()
     state, _ = agent.train(n_timesteps=16, **SEGMENT)
     moment = ".alpha.opt_state[0].mu['log_alpha']"
 
-    def made_strong(path, leaf):
-        copied = jnp.copy(leaf)  # a resume takes its state's buffers
-        if jax.tree_util.keystr(path) != moment:
-            return copied
-        return jax.lax.convert_element_type(copied, copied.dtype)
+    def with_moment(weak: bool) -> Any:
+        def replaced(path, leaf):
+            copied = jnp.copy(leaf)  # a resume takes its state's buffers
+            if jax.tree_util.keystr(path) != moment:
+                return copied
+            zeros = jnp.full(leaf.shape, 0.0)  # weakly typed, as 0.0 is
+            return zeros if weak else jax.lax.convert_element_type(zeros, leaf.dtype)
 
-    strong = jax.tree_util.tree_map_with_path(made_strong, state)
+        return jax.tree_util.tree_map_with_path(replaced, state)
+
+    weak, strong = with_moment(weak=True), with_moment(weak=False)
 
     def at(tree):
         leaves = jax.tree_util.tree_flatten_with_path(tree)[0]
         return {jax.tree_util.keystr(path): leaf for path, leaf in leaves}[moment]
 
-    assert at(state).weak_type and not at(strong).weak_type  # the case tested
-    assert resumes_alike(agent, strong, state, caplog)
+    assert at(weak).weak_type and not at(strong).weak_type  # the case tested
+    assert resumes_alike(agent, strong, weak, caplog)

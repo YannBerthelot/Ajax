@@ -258,7 +258,7 @@ reached a study before a test:
 | a Warp run in groups, resumed | the groups' results stacked the shared contact buffer (#632) |
 | a host-replay run in groups, resumed | the groups' rows were cut onto the GPU, and their program did not compile |
 | a sweep on Warp, an agent's field and an extension's | the one-program check refused every field (#633) |
-| a resumed train call repeated | xfail on Warp: its custom calls take a new `call_id` at each trace, so each call compiles anew; Pendulum checks the count itself |
+| a resumed train call repeated, on Pendulum and on Warp | each resumed call compiled its programs anew (on Warp, about 45 s a call) |
 
 An xfail names a bug that is not fixed yet. Its fix shows as an XPASS in the
 summary (`-rxX`): the fix's pull request then removes the mark.

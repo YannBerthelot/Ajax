@@ -13,8 +13,8 @@ sweep's check):
 - a Warp run in groups resumes;
 - a run with its replay on the host resumes in groups;
 - a sweep on Warp passes the one-program check and trains each member;
-- a resumed train call repeated compiles no new program
-  (xfail on Warp: each trace of a Warp custom call takes a new call_id).
+- a resumed train call repeated compiles no new program, on Pendulum and on
+  Warp.
 
 Large tests, skipped without a GPU: ``make ci-gpu`` runs them with the other
 large tests (docs/developer/testing.md, "The GPU tier").
@@ -131,28 +131,13 @@ def test_a_sweep_on_warp_trains_its_members_in_one_program():
     np.testing.assert_array_equal(state.collector_state.timestep, [STEPS] * 2)
 
 
-@pytest.mark.parametrize(
-    "env",
-    [
-        "pendulum",
-        pytest.param(
-            "warp",
-            marks=pytest.mark.xfail(
-                reason="MuJoCo Warp's FFI custom calls take the next call_id"
-                " of a counter at each trace (mujoco/mjx/third_party/warp/_src"
-                "/jax/ffi.py), so each train call's program differs from the"
-                " last and compiles anew. A fix shows here as an XPASS.",
-                strict=False,
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("env", ["pendulum", "warp"])
 def test_a_repeated_resumed_call_compiles_no_new_program(env, tmp_path):
     """Catches a resumed call that recompiles what the same call compiled
     just before (on Warp, ~45 s per call of the EVarEst study's segments).
     In a process of its own on an empty cache: a warm one answers the
-    second call with another process's programs. Pendulum checks the count
-    itself: its repeated call compiles nothing."""
+    second call with another process's programs. The repeated call compiles
+    nothing, on either env."""
     run = subprocess.run(
         [sys.executable, "-m", "tests.gpu.repeated_call", env],
         cwd=ROOT,

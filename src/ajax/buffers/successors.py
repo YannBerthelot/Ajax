@@ -157,11 +157,14 @@ class ReplayState(TrajectoryBufferState):
             once (None: its rows keep next_obs whole).
         pixels: how a ring packs boolean observations (None: as they are).
         rounded: how a ring rounds float observations (None: float32).
+        priorities: each row's priority, a prioritised replay's
+            (ajax.buffers.priorities.SumTree; None: rows drawn uniformly).
     """
 
     finals: Optional[FinalObservations] = None
     pixels: Optional[PackedPixels] = None
     rounded: Optional[RoundedObservations] = None
+    priorities: Optional[Any] = None
 
 
 def stores_obs_once(buffer_state: Any) -> bool:

@@ -16,8 +16,8 @@ import jax.numpy as jnp
 import optax
 
 from ajax.agents.recurrent import q_values
-from ajax.buffers.utils import BEHAVIOUR_FIELDS
-from ajax.extensions.base import ExtensionStack, merge_metrics
+from ajax.buffers.utils import BEHAVIOUR_FIELDS, with_row_priorities
+from ajax.extensions.base import ExtensionStack, largest_td_error, merge_metrics
 from ajax.log import unevaluated
 from ajax.networks.convolution import MIN_MULTIPLY_ADDS, one_seed_at_a_time
 from ajax.networks.sharing import mirror_shared_encoder
@@ -62,8 +62,17 @@ CRITIC_LOSS_KEYS = frozenset(
         "actor_state",
         "return_to_go",
         "replay_slots",
+        "importance_weights",
     }
 ).union(BEHAVIOUR_FIELDS)
+
+
+#: The keys of a prioritised replay's phases' batches (weigh_rows's and
+#: reprioritise's), which an agent folding them declares.
+PRIORITY_BATCH_KEYS: dict[str, frozenset[str]] = {
+    "importance_weights": frozenset({"replay_probabilities", "replay_slots"}),
+    "replay_priority": CRITIC_LOSS_KEYS.union({"td_errors"}),
+}
 
 
 ACTOR_STEP_KEYS = frozenset({"pi_mean", "actor_params", "actor_state", "agent_loss"})
@@ -377,7 +386,20 @@ def compute_extensions_critic_loss(
     back through it), and
     their metrics: critic_step's second half, on a key derived from
     key, the step's."""
-    loss_batch = {
+    loss_batch = critic_loss_batch(agent_state, batch, params, target_q)
+    _, loss_key = jax.random.split(derive_extensions_key(key))
+    timestep = agent_state.collector_state.timestep
+    return extensions.compute_extensions_critic_loss(
+        agent_state, loss_batch, timestep, loss_key, total_timesteps
+    )
+
+
+def critic_loss_batch(
+    agent_state: Any, batch: Any, params: Any, target_q: jax.Array
+) -> dict:
+    """The critic_loss phase's batch (CRITIC_LOSS_KEYS) of batch, a
+    Transition, at the critic's params against target_q."""
+    return {
         "observations": batch.obs,
         "actions": batch.action,
         "next_observations": batch.next_obs,
@@ -387,27 +409,94 @@ def compute_extensions_critic_loss(
         "actor_state": agent_state.actor_state,
         "return_to_go": batch.return_to_go,
         "replay_slots": batch.replay_slot,
+        "importance_weights": batch.importance_weight,
         **behaviour_of(batch),
     }
-    _, loss_key = jax.random.split(derive_extensions_key(key))
-    timestep = agent_state.collector_state.timestep
-    return extensions.compute_extensions_critic_loss(
-        agent_state, loss_batch, timestep, loss_key, total_timesteps
-    )
 
 
 def bind_critic_objective(
-    extensions: ExtensionStack, agent_state: Any, key: jax.Array, total_timesteps: int
+    extensions: ExtensionStack,
+    agent_state: Any,
+    key: jax.Array,
+    total_timesteps: int,
+    weights: Optional[jax.Array] = None,
 ) -> Optional[Callable[[jax.Array, jax.Array], jax.Array]]:
     """The critics' regression loss an extension puts in place of the
     agent's (ExtensionStack.bind_critic_objective), bound before the update
     on key, so to the extension's state as the previous update left it, at
-    the collector's step; None without one."""
+    the collector's step, with the batch's importance weights, weights
+    (weigh_rows); None without one, or without weights the agent's mean
+    squared error, which they weigh."""
     objective_key = derive_key(derive_extensions_key(key), "critic_objective")
     timestep = agent_state.collector_state.timestep
     return extensions.bind_critic_objective(
-        agent_state, timestep, objective_key, total_timesteps
+        agent_state, timestep, objective_key, total_timesteps, weights
     )
+
+
+def weigh_rows(
+    extensions: ExtensionStack,
+    agent_state: Any,
+    batch: Any,
+    key: jax.Array,
+    total_timesteps: int,
+) -> Any:
+    """batch, a replay's Transition, with each row's importance weight
+    (Extension.importance_weights) at the collector's step, on a key
+    derived from key, the update's; batch itself where no extension weighs
+    the rows."""
+    if "importance_weights" not in extensions.implemented_phases():
+        return batch
+    rows = {
+        "replay_probabilities": batch.replay_probability,
+        "replay_slots": batch.replay_slot,
+    }
+    weights_key = derive_key(derive_extensions_key(key), "importance_weights")
+    timestep = agent_state.collector_state.timestep
+    weights = extensions.apply_importance_weights(
+        agent_state, rows, timestep, weights_key, total_timesteps
+    )
+    if weights is None:
+        return batch
+    return batch.replace(importance_weight=jax.lax.stop_gradient(weights))
+
+
+def reprioritise(
+    extensions: ExtensionStack,
+    agent_state: Any,
+    stepped: Any,
+    batch: Any,
+    target_q: jax.Array,
+    key: jax.Array,
+    total_timesteps: int,
+) -> Any:
+    """stepped, its replay's rows of batch given the priorities of their
+    errors at agent_state's critics, before the step (Schaul et al. 2016,
+    Algorithm 1, line 12): their largest absolute TD error
+    (largest_td_error), or an extension's (Extension.replay_priority), on
+    a key derived from key, the step's. stepped itself where the replay
+    draws its rows uniformly."""
+    prioritised = extensions.prioritised_replay
+    if prioritised is None:
+        return stepped
+    critic = agent_state.critic_state
+    predictions = q_values(critic, critic.params, batch.obs, batch.action)
+    td_errors = jax.lax.stop_gradient(predictions - target_q)
+    rows = critic_loss_batch(agent_state, batch, critic.params, target_q)
+    priority_key = derive_key(derive_extensions_key(key), "replay_priority")
+    errors = extensions.apply_replay_priority(
+        agent_state,
+        {**rows, "td_errors": td_errors},
+        agent_state.collector_state.timestep,
+        priority_key,
+        total_timesteps,
+    )
+    if errors is None:
+        errors = largest_td_error(td_errors)
+    leaves = prioritised.priority_leaves(jax.lax.stop_gradient(errors))
+    collector = stepped.collector_state
+    replay = with_row_priorities(collector.buffer_state, batch.replay_slot, leaves)
+    return stepped.replace(collector_state=collector.replace(buffer_state=replay))
 
 
 def critic_value_readers(
@@ -456,9 +545,11 @@ def critic_step(
     predictions and target_value_at, are the Q critics' at the batch's rows
     (critic_value_readers) unless target_args holds the agent's. The phases
     draw on keys derived from key, the step's, on which the agent may draw
-    too. Returns agent_state with the stepped critic and the extensions'
-    states as on_target left them, aux, the gradients' norm (gradient_step)
-    and the two phases' metrics.
+    too. A prioritised replay's rows of batch then take their new
+    priorities (reprioritise). Returns agent_state with the stepped critic,
+    the extensions' states as on_target left them and the replay's
+    priorities, aux, the gradients' norm (gradient_step) and the two phases'
+    metrics.
     """
     if "predictions" not in target_args:
         predictions, target_value_at = critic_value_readers(
@@ -488,8 +579,11 @@ def critic_step(
     metrics = merge_metrics(target_metrics, loss_metrics)
     # An actor reading the critic's encoder steps on it as this step left it
     # (SAC-AE's and DrQ's order: the critic, then the actor).
-    agent_state = mirror_shared_encoder(agent_state.replace(critic_state=critic_state))
-    return agent_state, aux, grad_norm, metrics
+    stepped = mirror_shared_encoder(agent_state.replace(critic_state=critic_state))
+    stepped = reprioritise(
+        extensions, agent_state, stepped, batch, target_q, key, total_timesteps
+    )
+    return stepped, aux, grad_norm, metrics
 
 
 def bootstrap_cuts(terminated: jax.Array, extensions: ExtensionStack) -> jax.Array:

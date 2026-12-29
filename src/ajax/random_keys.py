@@ -145,6 +145,11 @@ NAMES: tuple[str, ...] = (
     # An extension's critic objective, off its update's extensions' key
     # (ajax.agents.update_steps.bind_critic_objective).
     "critic_objective",
+    # The extensions' importance weights of a replay batch and their
+    # priorities of its rows, off the update's extensions' key
+    # (ajax.agents.update_steps.weigh_rows and reprioritise).
+    "importance_weights",
+    "replay_priority",
     # TD-JEPA's on_target folds, one per predictor, off its update's
     # extensions' key (ajax.agents.TDJEPA.adjust_predictor_targets).
     "phi_target",

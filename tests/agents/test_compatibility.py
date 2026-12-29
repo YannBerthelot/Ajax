@@ -94,6 +94,11 @@ OWN_CRITIC_LOSS = (
     " is written apart, or is distributional, expectile or Huber"
 )
 ROLLOUT_REWARD = "APG's closed-loop rollout passes the features no reward yet"
+PRIORITISED = (
+    "a prioritised replay's weights and priorities fold into SAC's and TD3's"
+    " critic steps (update_steps.weigh_rows, reprioritise); this agent's critic"
+    " step is its own, or its replay holds sequences"
+)
 ZERO_SHOT_EXPERT = "the zero-shot agents (TD-JEPA, FB) take no expert_policy yet"
 FEATURES = (
     "ExpertActionInput ExpertStateInput TrainingProgressInput PIDTermsInput"
@@ -216,6 +221,10 @@ GAPS: dict[str, dict[str, str]] = {
         "EVarEst": "TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN"
     },
     ROLLOUT_REWARD: {"PreviousReward": "APG"},
+    PRIORITISED: {
+        "PrioritisedReplay": "REDQ ASAC RVISAC CrossQ IQL DQN TDMPC2 DreamerV3"
+        " DreamerV3/discrete TDMPC2MultiTask"
+    },
     ZERO_SHOT_EXPERT: dict.fromkeys(
         "EDGEExploration ExpertPrefill ExpertStateInput JSRLCurriculum RLPD"
         " RetainedDemonstrations".split(),

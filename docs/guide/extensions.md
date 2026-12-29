@@ -3,7 +3,7 @@
 An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships fifty-two of them,
+or measurements logged at each evaluation. Ajax ships fifty-three of them,
 listed in the [catalogue](#catalogue). This page shows how to pass them, which
 agent takes which, and what each one does.
 
@@ -79,7 +79,9 @@ optimiser (a critic-only Adam `eps`). PPO, APO and REINFORCE run `GSDE`'s
 `reward`, `observe`, `on_target`, `critic_loss`, `critic_objective`,
 `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`,
 `choose_warmup_action`, `choose_replay_action`, `track_memory` and
-`after_collect`.
+`after_collect`. SAC and TD3 also run `importance_weights` and
+`replay_priority`, a prioritised replay's (`PrioritisedReplay`), which the
+table leaves out.
 
 | Agent | Other phases it runs |
 | --- | --- |
@@ -280,6 +282,12 @@ These keep their rows in a ring of their own, which nothing evicts.
 | `RetainedDemonstrations` | Keeps `n_steps` steps of the expert per copy, or a transition `dataset`, for the whole run, as a `share` of each batch (DDPGfD) ([details](../api/extensions.md#ajax.extensions.retained.RetainedDemonstrations)). | `pretrain` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN |
 | `RLPD` | The same rows as half of every batch, on critics with LayerNorm, which it checks unless `critic_layer_norm=False` ([details](../api/extensions.md#ajax.extensions.retained.RLPD)). | `pretrain`, `on_target` | SAC, TD3, REDQ, CrossQ, TQC, ASAC, RVISAC, IQL and DQN |
 
+**Prioritised replay** (`ajax.extensions.prioritised`)
+
+| Extension | What it does | Phases | Works with |
+| --- | --- | --- | --- |
+| `PrioritisedReplay` | Draws each replay row with probability `p^alpha / sum p^alpha`, `p` the row's last absolute TD error plus `eps` (new rows at the largest priority so far), and weighs each row's squared error by its importance weight, `beta` annealed from `beta0` to 1 ([details](#prioritised-replay)). | `importance_weights` | SAC and TD3; rows alone (no `memory`, `n_step=1`), in device or host memory |
+
 **Fine-tuning a clone** (`ajax.extensions.porl`)
 
 `porl(cloning, presample_steps, epsilon, features)` returns the agent's
@@ -367,8 +375,61 @@ residual RL is Johannink et al., 2019; JSRL is Uchendu et al., 2023; the
 kernel's bandwidth follows the median heuristic of SVGD (Liu and Wang, 2016);
 effective rank is Kumar et al., 2021, and dormant units Sokar et al., 2023;
 IBRL is Hu et al., *Imitation Bootstrapped Reinforcement Learning*, 2023;
-invalid-action masking is Huang and Ontañón, FLAIRS 2022 (all cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
+invalid-action masking is Huang and Ontañón, FLAIRS 2022; prioritised replay is
+Schaul, Quan, Antonoglou and Silver, ICLR 2016 (all cited in the code); EVarEst is Berthelot et al., EWRL 2025. EDGE and the LCB
 gates were developed with Ajax and have no external reference.
+
+## Prioritised replay
+
+`PrioritisedReplay` is proportional prioritised experience replay (Schaul,
+Quan, Antonoglou and Silver, ICLR 2016) on SAC and TD3:
+
+```python
+from ajax import SAC
+from ajax.extensions.prioritised import PrioritisedReplay
+
+agent = SAC("Pendulum-v1", extensions=(PrioritisedReplay(alpha=0.6, beta0=0.4),))
+```
+
+- Row `i` is drawn with probability `P(i) = p_i^alpha / sum_k p_k^alpha`,
+  with `p_i = |delta_i| + eps`, from a sum tree kept beside the replay's
+  rows (`ajax.buffers.priorities`). A new row takes the largest priority so
+  far. After each critic step, the rows the step drew take the priority of
+  their TD error, measured at the critics before the step. With twin or
+  ensemble critics, the error is the largest absolute one, as in Fujimoto,
+  Meger and Precup's PER for TD3 (NeurIPS 2020).
+- Each row's squared error is weighed by `w_i = (N P(i))^-beta / max_j w_j`,
+  the maximum over the batch, and `beta` grows linearly from `beta0` to 1
+  over the run. With `alpha=0` the draws are uniform and every weight is 1.
+- `alpha`, `beta0` and `eps` can be swept
+  (`sweep={"PrioritisedReplay.alpha": [0.4, 0.6]}`). Each seed and sweep
+  member keeps its own priorities, in device or host memory
+  (`replay_on_host`), and a checkpoint saves them. A uniform run's checkpoint
+  resumes with `PrioritisedReplay`, every row it wrote at priority 1.
+- For other extensions: the `critic_loss` batch carries `importance_weights`.
+  An extension replacing the critics' loss (`critic_objective`) declares
+  `applies_importance_weights` and weighs each row by
+  `context.importance_weights`; any other is refused. An extension
+  implementing `replay_priority` gives each drawn row its error in place of
+  the TD error, for instance a critic with a separate level head
+  ([Extension phases](../developer/extension-phases.md#the-phases)).
+- Not supported yet: windows of rows (`memory`, `n_step > 1`), the replays
+  with a second ring (`RLPD`, `RetainedDemonstrations`), and agents other
+  than SAC and TD3.
+
+The tree has 8 children per node. The table gives the time to draw 256 rows
+and update their priorities, best of five runs of 100 steps. The CPU column
+was measured on four cores of an Intel Xeon E5-2687W v4, the GPU column on a
+GTX 1080 Ti:
+
+| Rows | 8 children, CPU | 32 children, CPU | flashbax's binary tree, CPU | 8 children, GPU | 32 children, GPU | flashbax's binary tree, GPU |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10,000 | 173 µs | 204 µs | 103 µs | 110 µs | 103 µs | 445 µs |
+| 100,000 | 144 µs | 323 µs | 495 µs | 140 µs | 127 µs | 509 µs |
+| 1,000,000 | 203 µs | 298 µs | 1,667 µs | 144 µs | 126 µs | 580 µs |
+
+A cumulative sum over the rows, in place of a tree, took 3,682 µs on the CPU
+and 437 µs on the GPU at a million rows.
 
 ## Masking illegal actions
 

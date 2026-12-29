@@ -191,6 +191,10 @@ class SAC(SACWiring):
             self.burn_in,
             self.stored_state,
         )
+        # A prioritised replay's rows weigh by their importance weights.
+        batch = update_steps.weigh_rows(
+            context.extensions, agent_state, batch, sample_key, context.total_timesteps
+        )
 
         def update_critic_once(agent_state: SACState, _: Any) -> tuple:
             agent_state, value_aux, metrics = self.update_critic(
@@ -271,7 +275,11 @@ class SAC(SACWiring):
         )
 
         objective = update_steps.bind_critic_objective(
-            context.extensions, agent_state, critic_key, context.total_timesteps
+            context.extensions,
+            agent_state,
+            critic_key,
+            context.total_timesteps,
+            batch.importance_weight,
         )
 
         def critic_loss(params: FrozenDict, target_q: jax.Array) -> tuple:

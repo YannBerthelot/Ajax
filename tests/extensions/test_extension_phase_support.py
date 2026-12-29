@@ -49,6 +49,9 @@ CHOOSES_STORED = {"ASAC", "REDQ", "SAC", "TD3", "TQC", "DQN", "UDRL"}
 #: The agents whose loop hands each collection step to the extensions
 #: (after_collect): the replay family's off-policy loop.
 HANDS_EACH_STEP = {"SAC", "TD3", "REDQ", "TQC", "CrossQ", "ASAC", "RVISAC", "IQL"}
+#: The agents whose critic steps weigh their rows and reprioritise them
+#: (PrioritisedReplay): SAC's and TD3's, so far.
+PRIORITISES = {"SAC", "TD3"}
 #: The on-policy agents sampling their own Gaussian policy, whose networks
 #: and noise an extension may shape (GSDE).
 SHAPES_ITS_POLICY = {"PPO", "APO", "REINFORCE"}
@@ -112,6 +115,12 @@ class EveryPhase(Extension):
 
     def critic_objective(self, predictions, targets, ext_state, context):
         return 0.0
+
+    def importance_weights(self, agent_state, ext_state, batch, context):
+        return jnp.ones_like(batch["replay_probabilities"])
+
+    def replay_priority(self, agent_state, ext_state, batch, context):
+        return jnp.zeros(batch["td_errors"].shape[1])
 
     def actor_loss(self, agent_state, ext_state, batch, context):
         return 0.0
@@ -341,7 +350,8 @@ def test_agents_accept_only_the_phases_they_fold():
     critics score executed actions, and choose_warmup_action those whose
     collection has a uniform warm-up, choose_replay_action those whose
     collector runs the stored action's chooser, after_collect the replay
-    family's off-policy loop, network_settings and
+    family's off-policy loop, importance_weights and replay_priority the
+    critic steps of SAC and TD3, network_settings and
     action_noise_key the on-policy agents sampling their own Gaussian, and
     optimizer_settings all but those whose optimisers it cannot reach."""
     assert ActorCritic.supported_extension_phases == frozenset()
@@ -366,6 +376,8 @@ def test_agents_accept_only_the_phases_they_fold():
         assert ("choose_warmup_action" in phases) == (name in WARMUP), name
         assert ("choose_replay_action" in phases) == (name in CHOOSES_STORED), name
         assert ("after_collect" in phases) == (name in HANDS_EACH_STEP), name
+        for phase in ("importance_weights", "replay_priority"):
+            assert (phase in phases) == (name in PRIORITISES), (name, phase)
         noise = {"network_settings", "action_noise_key"}
         assert (noise <= phases) == (name in SHAPES_ITS_POLICY), name
         assert noise <= phases or not noise & phases, name

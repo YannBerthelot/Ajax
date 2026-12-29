@@ -95,6 +95,7 @@ from ajax.buffers.utils import (
     min_replay_rows,
     placed_replay,
     with_final_room,
+    with_priorities,
     with_whole_next_obs,
 )
 from ajax.controller import (
@@ -1739,6 +1740,7 @@ class ReplayAgent(
                 " 'update' repeats its whole update."
             )
         self._refuse_unrecorded_behaviour()
+        self._refuse_unprioritised_windows()
         if share == "auto" and self.final_share() and self.time_limit() is None:
             warn_user(
                 "This environment declares no time limit, so its replay keeps"
@@ -1770,6 +1772,19 @@ class ReplayAgent(
             raise ValueError(
                 f"{self.name} cannot store {asked}, the distribution of each"
                 f" row's action: {' and '.join(reasons)}."
+            )
+
+    def _refuse_unprioritised_windows(self) -> None:
+        """Refuse a prioritised replay (PrioritisedReplay) where a sample is
+        a window of rows, whose priority the replay does not define yet: a
+        window replayed through the actor's memory, or an n-step row."""
+        if self.extension_stack.prioritised_replay is None:
+            return
+        if self.network_args.memory is not None or getattr(self, "n_step", 1) > 1:
+            raise ValueError(
+                f"{self.name}'s replay draws windows of rows (memory or"
+                " n_step > 1), which a prioritised replay does not draw yet:"
+                " it draws single rows."
             )
 
     def evaluation_kwargs(self) -> dict[str, Any]:
@@ -1894,7 +1909,7 @@ class ReplayAgent(
         stored = self.stores_expert_actions and holds_expert(
             self.expert, loop.extensions
         )
-        return super().make_collector(
+        collector = super().make_collector(
             key,
             loop,
             network_args,
@@ -1916,6 +1931,10 @@ class ReplayAgent(
             replay_obs_clip=self.replay_obs_clip,
             **options,
         )
+        if loop.extensions.prioritised_replay is None:
+            return collector
+        replay = with_priorities(collector.buffer_state)
+        return collector.replace(buffer_state=replay)
 
     def make_train(self, call: TrainCall, /, offline_data: Any = None) -> Callable:
         """The train function ActorCritic.train builds: the loop

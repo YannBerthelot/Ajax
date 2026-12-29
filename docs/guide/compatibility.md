@@ -45,6 +45,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 | `PreviousAction` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet |
 | `PreviousReward` | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet |
 | `PriorData` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | yes | yes | no | no | no | no | no | no | not yet | not yet | not yet | not yet | not yet | not yet | yes | no | not yet |
+| `PrioritisedReplay` | yes | yes | not yet | not yet | not yet | no | not yet | no | not yet | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | not yet | not yet | not yet | no | not yet |
 | `RLPD` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | not yet | not yet | no | no | no | no | no | no | not yet | not yet | not yet | not yet | not yet | not yet | yes | no | not yet |
 | `RepresentationProbe` | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | no | no | no | yes | yes | yes | yes | yes | yes | not yet | not yet | yes | yes | no | no | yes | yes | no |
 | `ResetCost` | yes | yes | yes | no | no | no | yes | yes | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
@@ -255,6 +256,11 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `PinkNoise` needs policy_density: not on TD3, TDJEPA, FB, DAgger
 - `PriorData` needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete
 - `PriorData` needs replay: not on AVG, PQN
+- `PrioritisedReplay` needs off_policy, replay: not on PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete
+- `PrioritisedReplay` needs off_policy, replay, scalar_target, value_critic: not on APG
+- `PrioritisedReplay` needs replay: not on AVG, PQN
+- `PrioritisedReplay` needs scalar_target: not on TQC
+- `PrioritisedReplay` needs scalar_target, value_critic: not on TDJEPA, FB, UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `RLPD` needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete
 - `RLPD` needs replay: not on AVG, PQN
 - `RepresentationProbe` needs obs_networks: not on TDMPC2, TDJEPA, FB, DreamerV3, DreamerV3/discrete, TDMPC2MultiTask
@@ -342,6 +348,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - REINFORCE takes no expert and folds no loss phase for extensions yet: `BiasVorePenalty` on REINFORCE REINFORCE/discrete; `BumplessTracking` on REINFORCE REINFORCE/discrete; `CloningPretrain` on REINFORCE REINFORCE/discrete; `ExpertActionInput` on REINFORCE REINFORCE/discrete; `ExpertStateInput` on REINFORCE REINFORCE/discrete; `ImitationLoss` on REINFORCE REINFORCE/discrete; `ExpertGains` on REINFORCE; `OuterLoopReference` on REINFORCE; `ResidualPolicy` on REINFORCE
 - critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: `EVarEst` on TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN
 - APG's closed-loop rollout passes the features no reward yet: `PreviousReward` on APG
+- a prioritised replay's weights and priorities fold into SAC's and TD3's critic steps (update_steps.weigh_rows, reprioritise); this agent's critic step is its own, or its replay holds sequences: `PrioritisedReplay` on REDQ ASAC RVISAC CrossQ IQL DQN TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask
 - the zero-shot agents (TD-JEPA, FB) take no expert_policy yet: `EDGEExploration` on TDJEPA FB; `ExpertPrefill` on TDJEPA FB; `ExpertStateInput` on TDJEPA FB; `JSRLCurriculum` on TDJEPA FB; `RLPD` on TDJEPA FB; `RetainedDemonstrations` on TDJEPA FB
 - only the replay agents' off-policy loop folds after_collect, handing each extension the step's transition; this agent's collector does not yet: `TrainingEpisodes` on AVG APG TDMPC2 TDJEPA FB PPO APO REINFORCE UDRL DAgger DreamerV3 TDMPC2MultiTask; `PinkNoise` on AVG TDMPC2 UDRL DreamerV3 TDMPC2MultiTask
 - gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: `GSDE` on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask

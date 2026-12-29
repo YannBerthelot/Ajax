@@ -286,12 +286,15 @@ def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False)
         restored = _with_collection_stream(restored)
     # Each array goes where the skeleton keeps it (a ring the agent holds in
     # host memory is restored there, never staged on the device, and one
-    # stored after the pickle stream is copied there from the file); a field
-    # the skeleton lacks goes to the default device.
+    # stored after the pickle stream is copied there from the file), and is
+    # committed to it as the skeleton's is: a jit compiles a program per
+    # commitment of its arguments. An uncommitted array, as a fresh train
+    # call returns most, and a field the skeleton lacks go to the default
+    # device, uncommitted.
     placements = {
         path: leaf.sharding
         for path, leaf in jax.tree_util.tree_leaves_with_path(skeleton)
-        if isinstance(leaf, jax.Array)
+        if isinstance(leaf, jax.Array) and leaf.committed
     }
     return jax.tree_util.tree_map_with_path(
         lambda path, x: (

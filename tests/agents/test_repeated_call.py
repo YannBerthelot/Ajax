@@ -22,6 +22,7 @@ import pytest
 
 from ajax import PPO, SAC
 from ajax.agents import loop as loop_module
+from ajax.checkpoint import load_checkpoint, save_checkpoint
 from ajax.logging.wandb_logging import LoggingConfig
 
 #: Every program JAX traces, lowers or compiles reports one of these
@@ -194,3 +195,84 @@ def test_a_setting_changed_between_calls_trains_the_new_one() -> None:
     after = actor_params()
 
     assert any(not jnp.array_equal(a, b) for a, b in zip(before, after, strict=True))
+
+
+def first_action(agent: SAC) -> Callable[[Any], Any]:
+    """A jitted function of the agent's state, as an evaluation is: seed 0's
+    action at a zero observation."""
+
+    @jax.jit
+    def act(state: Any) -> Any:
+        policy = agent.policy(state, 0)
+        action, _ = policy.act(jnp.zeros((1, 3)), policy.reset(1))
+        return action
+
+    return act
+
+
+def test_a_call_resumed_from_a_loaded_checkpoint_builds_no_program(
+    tmp_path: Any,
+) -> None:
+    """Resuming from the state a run saved and from its file, loaded, is the
+    same call. The bug: load_checkpoint's 0-step train builds the
+    optimisers' update rules and the networks' functions anew, static fields
+    of the state that compare by identity, so the loaded state's treedef
+    differed from the saved one's and the call traced its program again
+    (ajax.agents.structure)."""
+    agent = tiny_sac(replay_on_host=True)
+    options: dict[str, Any] = {"total_timesteps": 64, "logging_config": None}
+    state, _ = agent.train(seed=[0, 1], n_timesteps=16, **options)
+    path = str(tmp_path / "run.pkl")
+    save_checkpoint(state, path)
+
+    def resume(start: Any) -> Callable[[], Any]:
+        return lambda: agent.train(
+            seed=[0, 1], n_timesteps=16, initial_state=start, **options
+        )
+
+    builds_of(resume(jax.tree.map(jnp.copy, state)))
+    loaded = load_checkpoint(agent, path, total_timesteps=64)
+
+    assert builds_of(resume(loaded)) == []
+
+
+def test_a_jitted_function_of_the_state_compiles_once_across_a_load(
+    tmp_path: Any,
+) -> None:
+    """A jit taking the state (an evaluation of agent.policy) finds its
+    program for the state a run saved and for that state loaded. The bugs:
+    the loaded state's update rules and network functions were other
+    objects than the saved state's (its treedef differed), and its arrays
+    were committed to their device where a fresh run's are not, so every
+    evaluation compiled again after a load; on bob's L40S, the five
+    per-seed evaluations of an adroithand-mjx chunk took about 30 s."""
+    agent = tiny_sac()
+    options: dict[str, Any] = {"total_timesteps": 64, "logging_config": None}
+    state, _ = agent.train(seed=[0, 1], n_timesteps=16, **options)
+    path = str(tmp_path / "run.pkl")
+    save_checkpoint(state, path)
+    act = first_action(agent)
+    builds_of(lambda: act(state))
+    loaded = load_checkpoint(agent, path, total_timesteps=64)
+
+    assert builds_of(lambda: act(loaded)) == []
+
+
+def test_a_jitted_function_of_the_state_compiles_once_across_a_resume() -> None:
+    """The state of a fresh call and of the call resuming it take the same
+    jitted program. The bug: a fresh call returned its counters (the
+    networks' steps, the timestep) weakly typed, a resumed call strong, so
+    a jitted evaluation compiled again after the first resume."""
+    agent = tiny_sac()
+    options: dict[str, Any] = {"total_timesteps": 64, "logging_config": None}
+    state, _ = agent.train(seed=[0, 1], n_timesteps=16, **options)
+    act = first_action(agent)
+    builds_of(lambda: act(state))
+    resumed, _ = agent.train(
+        seed=[0, 1],
+        n_timesteps=16,
+        initial_state=jax.tree.map(jnp.copy, state),
+        **options,
+    )
+
+    assert builds_of(lambda: act(resumed)) == []

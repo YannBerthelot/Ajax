@@ -17,8 +17,19 @@ PyPI as `ajax-rl`.
   `critic_objective`. The head is a pytree on the critic's train state, so a
   later head may hold state (PopArt's statistics) that `post_update`
   updates and every reader of Q then sees. CHEQ takes a head with
-  `mask_rate=1.0` only, as it takes EVarEst. Without the extension nothing
-  changes.
+  `mask_rate=1.0` only, as it takes EVarEst, and HeldMembers with
+  `member_critics=False` only. Without the extension nothing changes.
+- **Exploration options for SAC's ensembles.** `HeldMembers` trains
+  `num_members` member actors beside SAC, each with its own temperature and,
+  by default, a critic with a fixed random prior (`critic_prior_scale`,
+  sweepable); each training episode runs SAC's actor with probability
+  `scored_share`, else one member, for the whole episode. `PinkNoise`
+  replaces SAC's white action noise with colored noise (Eberhard et al.,
+  2023), one sequence per env and episode. `TrainingEpisodes` logs each
+  finished training episode's return, length and action autocorrelations.
+  The new `after_collect` phase hands extensions each collection step on the
+  replay agents, and `LoggingConfig(episode_returns=True)` logs each
+  evaluation episode's return (`Eval/episode returns`).
 - **`hpo.confirm` resumes and reports its progress.** With `out_dir`, each
   interim's scores are written as it ends and each train call checkpoints
   itself, so a stopped confirmation resumes where it stopped; a folder

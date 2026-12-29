@@ -56,10 +56,12 @@ class SACWiring(SoftActorCriticWiring):
         {"discounted", "replay", "target_critic", "warmup"}
     )
     # MCPretrain's and PhiRefresh's (the expert critic phi*, SACState's
-    # fields), and BellmanPretrain's.
-    extension_context = RecurrentReplayAgent.extension_context.union(
-        BELLMAN_CONTEXT
-    ).union({"critic_optimizer_args", "extensions", "network_args", "num_critics"})
+    # fields), BellmanPretrain's, and HeldMembers's (SAC's equations).
+    extension_context = (
+        RecurrentReplayAgent.extension_context.union(BELLMAN_CONTEXT)
+        .union({"critic_optimizer_args", "extensions", "network_args", "num_critics"})
+        .union({"soft_target_fn", "temperature_loss_fn"})
+    )
     supported_buffer_fields = SoftActorCriticWiring.supported_buffer_fields.union(
         {"return_to_go"}
     )

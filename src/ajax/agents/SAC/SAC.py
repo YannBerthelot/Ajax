@@ -156,6 +156,22 @@ class SAC(SACWiring):
             collector_state=collector_state,
         )
 
+    def temperature_loss(self) -> Callable:
+        """The temperature's loss; Ni et al.'s recurrent SAC steps alpha,
+        not log alpha."""
+        if self.memory is not None:
+            return compute_alpha_temperature_loss
+        return compute_temperature_loss
+
+    def extension_values(self, configs: dict[str, Any]) -> dict[str, Any]:
+        """The family's, and SAC's equations, which extensions training
+        soft actor-critics of their own read (HeldMembers): its soft Bellman
+        target and its temperature's loss."""
+        values = super().extension_values(configs)
+        values["soft_target_fn"] = compute_soft_bellman_target
+        values["temperature_loss_fn"] = self.temperature_loss()
+        return values
+
     def update(
         self, agent_state: SACState, context: TrainContext
     ) -> tuple[SACState, AuxiliaryLogs]:
@@ -201,12 +217,7 @@ class SAC(SACWiring):
                 (policy_aux, policy_metrics),
                 log_probs,
                 context.extensions,
-                # Ni et al.'s recurrent SAC steps alpha, not log alpha.
-                (
-                    compute_alpha_temperature_loss
-                    if self.memory is not None
-                    else compute_temperature_loss
-                ),
+                self.temperature_loss(),
                 self.fixed_alpha,
             )
         )

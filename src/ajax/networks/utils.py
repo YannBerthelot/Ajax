@@ -27,6 +27,10 @@ SHARED_ENCODER_MODULES = ("encoder", "memory_cell")
 #: The critic's value-layer bias (Critic.model), (num, 1) in a MultiCritic:
 #: a path suffix for OptimizerConfig.rate_scales.
 CRITIC_OUTPUT_BIAS = "model/bias"
+#: An ensemble array of s elements keeps its own optimiser moments, outside
+#: the one vector, when s times the members a program trains at once
+#: reaches this (moments_by_size).
+OWN_MOMENTS_FROM = 1 << 18
 
 
 def shared_by_members(path: Any) -> bool:
@@ -127,6 +131,7 @@ def get_adam_tx(
     optimizer: str = "adam",
     vector_learning_rate: Optional[float] = None,
     rate_scales: Sequence[tuple[str, float]] = (),
+    members: int = 1,
 ) -> GradientTransformationExtraArgs:
     """Return the optimizer that the optimizer argument names, Adam by default, clipping
     the gradients' global norm to max_grad_norm when one is given; with
@@ -149,10 +154,15 @@ def get_adam_tx(
             them at learning_rate.
         rate_scales: (path suffix, scale) pairs multiplying the rate of the
             parameters at those paths (scale_by_path).
+        members: The members (seeds times sweep configurations) the
+            program trains at once, on one device; with per_member and two
+            or more, an ensemble's large arrays keep their own moments
+            (moments_by_size).
 
     The state holds each of the rule's moments as one vector over every
-    parameter (optax.flatten); a checkpoint saved with a moment per
-    array restores into it (ajax.checkpoint.restore_into).
+    parameter (optax.flatten), but for moments_by_size's arrays; a
+    checkpoint saved in another of these layouts restores into it
+    (ajax.checkpoint.restore_into).
     """
     if weight_decay < 0:
         raise ValueError(f"weight_decay must be non-negative, got {weight_decay}")
@@ -176,13 +186,62 @@ def get_adam_tx(
     # the array's rank.
     # Only when given: the state keeps its layout, as checkpoints saved it.
     by_path = [scale_by_path(rate_scales)] if rate_scales else []
-    tx = optax.chain(optax.flatten(rules[optimizer]()), *decay, scale, *by_path)
+    if per_member and members >= 2:
+        moments = moments_by_size(rules[optimizer], members)
+    else:
+        moments = optax.flatten(rules[optimizer]())
+    tx = optax.chain(moments, *decay, scale, *by_path)
     if max_grad_norm is not None:
         # On the arrays: the member clip needs them, and the global norm
         # keeps its order of summation.
         clip = clip_by_member_norm if per_member else optax.clip_by_global_norm
         return optax.chain(kept(clip, max_norm=max_grad_norm), tx)
     return tx
+
+
+def moments_by_size(
+    rule: Callable[[], optax.GradientTransformation], members: int
+) -> optax.GradientTransformation:
+    """rule on an ensemble's parameters raveled into one vector
+    (optax.flatten), but for each member array (its leading axis the
+    ensemble's, of two or more) whose elements times members reach
+    OWN_MOMENTS_FROM: rule on that array alone. Without such an array, the
+    one vector's state; with only such arrays, rule's own.
+
+    On a GPU the one vector costs a concatenate whose output the update
+    reads again; an array alone is stepped in place. With one member, or a
+    member axis of size one, XLA lays the weight gradients out transposed and
+    an array alone costs copies instead (L40S, 2026-12-28: per-array moments
+    +18% to +60% slower at one member; the rule, measured on five ensembles
+    it was not found on, -7.2% median from two members, worst +4.0%;
+    ajax-scratch 2026-12-28-pallas-profile, test T10)."""
+
+    def labels(params: optax.Params) -> Any:
+        def label(path: Any, leaf: Any) -> str:
+            ensemble = np.ndim(leaf) >= 1 and np.shape(leaf)[0] >= 2
+            large = np.size(leaf) * members >= OWN_MOMENTS_FROM
+            own = ensemble and large and not shared_by_members(path)
+            return "per_array" if own else "joined"
+
+        return jax.tree_util.tree_map_with_path(label, params)
+
+    def layout(params: optax.Params) -> optax.GradientTransformation:
+        kinds = set(jax.tree.leaves(labels(params)))
+        if kinds == {"joined"}:
+            return optax.flatten(rule())
+        if kinds == {"per_array"}:  # optax.flatten of no array fails
+            return rule()
+        return optax.multi_transform(
+            {"joined": optax.flatten(rule()), "per_array": rule()}, labels
+        )
+
+    def init_fn(params: optax.Params) -> optax.OptState:
+        return layout(params).init(params)
+
+    def update_fn(updates: optax.Updates, state: optax.OptState, params=None):
+        return layout(updates).update(updates, state, params)
+
+    return optax.GradientTransformation(init_fn, update_fn)
 
 
 def tx_from_config(config: Any, **extra: Any) -> GradientTransformationExtraArgs:
@@ -252,12 +311,17 @@ def map_optimizer_moments(
 
     get_adam_tx holds each moment as one vector over every parameter, in
     the order optax.flatten ravels them (jax's leaf order, each array in C
-    order); another optimiser may hold a tree shaped as params. Both are
-    found. The state and params are one seed's (vmap over several).
+    order), or in moments_by_size's two groups (one vector over some
+    arrays, the others alone); another optimiser may hold a tree shaped as
+    params. All are found. The state and params are one seed's (vmap over
+    several).
     """
     leaves = jax.tree.leaves(params)
     structure: Any = jax.tree.structure(params)
     sizes = [np.size(leaf) for leaf in leaves]
+
+    def is_masked(node: Any) -> bool:
+        return isinstance(node, optax.MaskedNode)
 
     def is_joined(node: Any) -> bool:
         return isinstance(node, jax.Array) and node.shape == (sum(sizes),)
@@ -265,21 +329,57 @@ def map_optimizer_moments(
     def is_shaped_as_params(node: Any) -> bool:
         return bool(structure == jax.tree.structure(node))
 
-    def is_moment(node: Any) -> bool:
-        return is_joined(node) or is_shaped_as_params(node)
+    def is_grouped(node: Any) -> bool:  # moments_by_size's groups
+        groups = getattr(node, "inner_states", None)
+        return isinstance(groups, dict) and groups.keys() == {"joined", "per_array"}
+
+    def is_own_moment(node: Any) -> bool:  # params-shaped, the joined arrays masked
+        return not isinstance(node, jax.Array) and bool(
+            structure == jax.tree.structure(node, is_leaf=is_masked)
+        )
+
+    def edited_moment(arrays: list, vector: Any) -> tuple[list, Any]:
+        # The arrays, those masked taken from vector, edited as one tree.
+        joined = [i for i, array in enumerate(arrays) if is_masked(array)]
+        pieces = jnp.split(vector, np.cumsum([sizes[i] for i in joined])[:-1])
+        full = list(arrays)
+        for i, piece in zip(joined, pieces, strict=True):
+            full[i] = piece.reshape(np.shape(leaves[i]))
+        moment = jax.tree.leaves(edit(jax.tree.unflatten(structure, full)))
+        own = [optax.MaskedNode() if i in joined else m for i, m in enumerate(moment)]
+        return own, jnp.concatenate([jnp.ravel(moment[i]) for i in joined])
+
+    def edited_groups(node: Any) -> Any:
+        own_group, joined_group = (
+            node.inner_states[k] for k in ("per_array", "joined")
+        )
+        own, treedef = jax.tree.flatten(own_group.inner_state, is_leaf=is_own_moment)
+        own_def: Any = treedef  # PyTreeDef's flatten_up_to, untyped in jax
+        joined = own_def.flatten_up_to(joined_group.inner_state)
+        for position, part in enumerate(own):
+            if is_own_moment(part):
+                arrays, moment_def = jax.tree.flatten(part, is_leaf=is_masked)
+                arrays, joined[position] = edited_moment(arrays, joined[position])
+                own[position] = jax.tree.unflatten(moment_def, arrays)
+        return node._replace(
+            inner_states={
+                "per_array": own_group._replace(inner_state=own_def.unflatten(own)),
+                "joined": joined_group._replace(inner_state=own_def.unflatten(joined)),
+            }
+        )
 
     def edited(node: Any) -> Any:
+        if is_grouped(node):
+            return edited_groups(node)
         if is_shaped_as_params(node):
             return edit(node)
         if not is_joined(node):
             return node
-        pieces = jnp.split(node, np.cumsum(sizes)[:-1])
-        shaped = [
-            piece.reshape(np.shape(leaf))
-            for piece, leaf in zip(pieces, leaves, strict=True)
-        ]
-        moment = edit(jax.tree.unflatten(structure, shaped))
-        return jnp.concatenate([jnp.ravel(leaf) for leaf in jax.tree.leaves(moment)])
+        masked = [optax.MaskedNode()] * len(leaves)
+        return edited_moment(masked, node)[1]
+
+    def is_moment(node: Any) -> bool:
+        return is_grouped(node) or is_joined(node) or is_shaped_as_params(node)
 
     return jax.tree.map(edited, opt_state, is_leaf=is_moment)
 

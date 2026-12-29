@@ -734,3 +734,27 @@ def test_a_chooser_leaves_the_rollouts_keys(monkeypatch) -> None:
     np.testing.assert_array_equal(
         np.stack(stepped["plain"]), np.stack(stepped["chosen"])
     )
+
+
+def _either_end(key, state, params):
+    return state.replace(c=jnp.where(jax.random.bernoulli(key), 0.5, -0.5))
+
+
+def test_the_evaluation_gives_each_episodes_return_when_asked():
+    """Catches the mean broadcast to every episode, or one episode's return
+    repeated: on the identity task with c drawn per episode, an episode
+    either terminates after 3 steps, paid 0 + 0.2 + 0.4, or is truncated
+    after 5, paid 0 + ... + 0.8; the returns' mean is the result's."""
+    env = InitialStateWrapper(IdentityEnv(), _either_end)
+    out, returns = evaluate(
+        env,
+        _LinearActor(),
+        8,
+        jax.random.PRNGKey(0),
+        env.default_params,
+        episode_returns=True,
+    )
+    assert returns.shape == (8,)
+    rounded = set(np.round(np.asarray(returns, np.float64), 4).tolist())
+    assert rounded == {0.6, 2.0}
+    np.testing.assert_allclose(np.mean(returns), out.mean_return, rtol=1e-5)

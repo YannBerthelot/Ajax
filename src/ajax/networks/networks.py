@@ -1269,6 +1269,7 @@ def get_initialized_actor_critic(
     num_critics: int = 4,
     extra_obs_dim: int = 0,
     actor: Optional[nn.Module] = None,
+    members: int = 1,
 ) -> Tuple[LoadedTrainState, LoadedTrainState]:
     """
     Create actor and critic networks, their initializers and log-std head
@@ -1409,7 +1410,11 @@ def get_initialized_actor_critic(
     )
 
     actor_tx = tx_from_config(actor_optimizer_config)
-    critic_tx = tx_from_config(critic_optimizer_config, per_member=True)
+    # The critics' optimiser, an ensemble's, is laid out for the members
+    # trained at once (moments_by_size); the actor is one network.
+    critic_tx = tx_from_config(
+        critic_optimizer_config, per_member=True, members=members
+    )
     actor_key, critic_key = jax.random.split(key)
 
     observation_shape, action_shape = get_state_action_shapes(env_config.env)

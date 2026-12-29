@@ -125,6 +125,7 @@ PHASES: tuple[str, ...] = (
     "network_settings",
     "optimizer_settings",
     "action_noise_key",
+    "after_collect",
     "post_update",
     "eval_metrics",
 )
@@ -607,6 +608,22 @@ class Extension:
         return key
 
     # -- state-threading + logging --------------------------------------
+    def after_collect(
+        self,
+        agent_state: Any,
+        ext_state: Any,
+        transition: Any,
+        context: ExtensionContext,
+    ) -> Any:
+        """Its state after a collection step: transition is the step's, one
+        row per env (its executed_action the action each env executed,
+        warm-up and the action stage's included), agent_state the state the
+        step left (its collector's episodic_return_state.last_return holds
+        the return of each episode that ended there). context.rng is the
+        phase's own key, which no other draw reads. Unchanged by default."""
+        del agent_state, transition, context
+        return ext_state
+
     def post_update(
         self, agent_state: Any, ext_state: Any, context: ExtensionContext
     ) -> tuple[Any, Any]:
@@ -920,6 +937,29 @@ class ExtensionStack:
                 rng=updates_key, ext_state=tuple(ext_states)
             )
         return agent_state
+
+    def apply_after_collect(
+        self, agent_state: Any, transition: Any, rng: jax.Array, total_steps: int
+    ) -> Any:
+        """agent_state with the states every after_collect returns, in
+        list order, each extension on its own key off rng."""
+        collecting = [
+            index
+            for index, ext in enumerate(self.extensions)
+            if "after_collect" in ext.implemented_phases()
+        ]
+        if not collecting:
+            return agent_state
+        keys, ext_states = self._keys(rng), list(agent_state.ext_state)
+        step = agent_state.collector_state.timestep
+        for index in collecting:
+            context = ExtensionContext(
+                step=step, rng=keys[index], total_steps=total_steps
+            )
+            ext_states[index] = self.extensions[index].after_collect(
+                agent_state, ext_states[index], transition, context
+            )
+        return agent_state.replace(ext_state=tuple(ext_states))
 
     def apply_reward(
         self,

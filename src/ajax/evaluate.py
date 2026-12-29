@@ -754,6 +754,7 @@ def _start_rollout(
         "controller",
         "eval_expert_policy",
         "command",
+        "episode_returns",
     ],
 )
 def evaluate(
@@ -773,7 +774,8 @@ def evaluate(
     eval_expert_policy: Optional[Callable] = None,
     value_estimate: Optional[ValueEstimate] = None,
     command: Optional[Any] = None,
-) -> EvaluationResult | ControlledEvaluationResult:
+    episode_returns: bool = False,
+) -> Any:
     """Evaluate the actor's deterministic policy on num_episodes
     episodes; with expert_policy (the training expert, which builds the
     actor's input) the expert's return too, that of eval_expert_policy
@@ -801,7 +803,8 @@ def evaluate(
     (normalised_reward) and scaled. A recurrent critic's memory is
     not run here: NaN then. A controller with choosers (step_environment)
     returns a ControlledEvaluationResult instead, whose seventh value is the
-    share of the evaluated steps they handed the expert.
+    share of the evaluated steps they handed the expert. With episode_returns
+    it returns (result, returns), returns each episode's, (num_episodes,).
     """
     expert_policy = ExpertInAgentUnits.wrap(expert_policy, env, env_params)
     eval_expert_policy = ExpertInAgentUnits.wrap(eval_expert_policy, env, env_params)
@@ -892,10 +895,11 @@ def evaluate(
         episode_length=step_count.mean(),
         expert_return=expert_reward,
     )
-    if not controller.choosers:
-        return result
-    handed = final_carry.expert_steps / jnp.maximum(step_count, 1.0)
-    return ControlledEvaluationResult(*result, expert_share=handed.mean())
+    out: EvaluationResult | ControlledEvaluationResult = result
+    if controller.choosers:
+        handed = final_carry.expert_steps / jnp.maximum(step_count, 1.0)
+        out = ControlledEvaluationResult(*result, expert_share=handed.mean())
+    return (out, rewards) if episode_returns else out
 
 
 def _fresh_tally(num_episodes: int) -> _EpisodeTally:

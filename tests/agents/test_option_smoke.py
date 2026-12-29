@@ -37,9 +37,11 @@ from ajax.extensions import (
     centering,
     cheq,
     ensemble,
+    episodes,
     evarest,
     expert,
     exploration,
+    held_members,
     instrumentation,
     masking,
     observe,
@@ -220,6 +222,15 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
         "SAC REDQ ASAC RVISAC CrossQ TQC IQL",
     ),
     "GSDE": (lambda: exploration.GSDE(sample_freq=4), "PPO"),
+    "PinkNoise": (
+        lambda: exploration.PinkNoise(horizon=16),
+        "SAC REDQ ASAC RVISAC CrossQ TQC IQL",
+    ),
+    "HeldMembers": (lambda: held_members.HeldMembers(num_members=2), "SAC"),
+    "TrainingEpisodes": (
+        lambda: episodes.TrainingEpisodes(lags=(1, 4), horizon=16),
+        "SAC TD3 REDQ ASAC RVISAC CrossQ TQC IQL",
+    ),
     "JSRLCurriculum": (
         lambda: expert.JSRLCurriculum(episode_length=8, schedule="time"),
         "SAC DQN PQN UDRL",
@@ -279,6 +290,7 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
 }
 ACTING = {"ValueBox", "EDGEExploration", "JSRLCurriculum", "ResidualPolicy"}
 ACTING.update({"EpsilonGreedyPresample", "SUNRISEExploration"})
+ACTING.update({"PinkNoise", "HeldMembers"})
 PHI_STAR = (
     "OnlineBC ValueBox CriticBlend MCVarianceCorrection PhiRefresh EDGEExploration"
 )
@@ -368,14 +380,18 @@ EXCLUSIVE = [
     ({"CHEQ"}, {"EVarEst"}),
     # The actor's mean is not what a residual executes (check_stack).
     ({"EpsilonGreedyPresample"}, {"ResidualPolicy"}),
-    # SUNRISE executes the policy's own samples, the only chooser of its
-    # slot (check_stack).
+    # SUNRISE, pink noise and the held members execute the policy's own
+    # samples, each the only chooser of its slot (check_stack).
     (
-        {"SUNRISEExploration"},
+        {"SUNRISEExploration", "PinkNoise", "HeldMembers"},
         {"ResidualPolicy", "EDGEExploration", "JSRLCurriculum", "IBRL"}.union(
             {"EpsilonGreedyPresample", "BumplessTracking"}
         ),
     ),
+    ({"SUNRISEExploration"}, {"PinkNoise", "HeldMembers"}),
+    ({"PinkNoise"}, {"HeldMembers"}),
+    # Each reads a continuous action: CartPole's are discrete.
+    ({"PinkNoise", "HeldMembers", "TrainingEpisodes"}, {"CartPole-v1"}),
     # Cal-QL is CQL's term with a floor: a stack holds one of them.
     ({"ConservativeQ"}, {"CalQL"}),
     ({"AdversarialReward"}, {"fast", "CartPole-v1"}),

@@ -56,6 +56,11 @@ class LoggingConfig:
         use_wandb, the W&B run gets no steps (WandbBackend(steps=False)).
     sweep: deprecated, the earlier name of evaluate_last_fifth_only (not
         train's sweep, which trains several configurations in one program).
+    episode_returns: each evaluation also logs every test episode's
+        return, Eval/episode returns, (num_episode_test,), so train's
+        evaluations hold it as (members, evaluations, num_episode_test);
+        every other evaluation metric is one number. On the agents
+        evaluating through the shared loop (ajax.agents.loop).
     evaluation_device: a JAX device, such as jax.devices("cpu")[0] or a
         second GPU, to evaluate on in a thread while training goes on
         (ajax.async_evaluation); None: training waits for each evaluation.
@@ -85,6 +90,7 @@ class LoggingConfig:
     use_tensorboard: Optional[bool] = None
     use_wandb: Optional[bool] = None
     evaluate_last_fifth_only: bool = False
+    episode_returns: bool = False
     # Deprecated for evaluate_last_fifth_only.
     sweep: bool = False
     # None: not given, so the flags decide; () names no backend at all.

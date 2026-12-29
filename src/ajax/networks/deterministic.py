@@ -158,6 +158,7 @@ def get_initialized_td3_actor_critic(
     critic_optimizer_config: OptimizerConfig,
     network_config: NetworkConfig,
     num_critics: int = 2,
+    members: int = 1,
 ) -> Tuple[LoadedTrainState, LoadedTrainState]:
     """TD3-specific init: deterministic actor + standard MultiCritic ensemble
     (a plain MLP, as Fujimoto's critic -- sfujim/TD3, TD3.py, Critic: Linear
@@ -201,4 +202,5 @@ def get_initialized_td3_actor_critic(
         squash=True,
         num_critics=num_critics,
         actor=actor,
+        members=members,
     )

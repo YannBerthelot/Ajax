@@ -34,6 +34,7 @@ from ajax.agents.devices import (
     joined_rows,
     member_batched,
     member_parts,
+    members_at_once,
     train_in_groups,
     train_on_devices,
     usable_cores,
@@ -714,6 +715,9 @@ class TrainCall:
     #: Where the program's callbacks report (ajax.agents.loop.CallHooks):
     #: train sets them for each call. None: the call's own, as given here.
     hooks: Any = None
+    #: The members one program trains at once, on one device: their
+    #: optimisers' layout depends on it (networks.utils.moments_by_size).
+    members_at_once: int = 1
 
 
 class ActorCritic:
@@ -1682,6 +1686,9 @@ class ActorCritic:
             num_episode_test=num_episode_test,
             start_timestep=start,
             end_timestep=None if end == horizon else end,
+            members_at_once=members_at_once(
+                len(pairs), in_python, runs_at_once, devices
+            ),
         )
         # The agent's own options for its train function: train's other
         # keywords and those the call's preparation adds.

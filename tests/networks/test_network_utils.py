@@ -549,3 +549,147 @@ def test_dense_takes_the_default_kernel_and_a_zero_bias():
     np.testing.assert_array_equal(params["kernel"], 1.0)
     np.testing.assert_array_equal(params["bias"], 0.0)
     assert layer.name == "head"
+
+
+# moments_by_size's contract (T10, ajax-scratch 2026-12-28-pallas-profile): in
+# a program training n >= 2 members at once, each member array of an ensemble
+# (leading axis of two or more, outside a shared encoder) of s elements keeps
+# its own moments when s x n >= 2^18; the rest stay in one vector. Members
+# 2**15 put that threshold at 8 elements, so tiny arrays show it.
+SPLIT_AT_8 = 2**15
+
+
+def _ensemble_params():
+    """A two-member critic's arrays (one seed's) beside a shared encoder:
+    the hidden kernel (12 elements) is the only member array of 8 or more."""
+    return {
+        "encoder": {"kernel": jnp.ones((3, 3))},
+        "ensemble": {
+            "hidden": {"kernel": jnp.ones((2, 3, 2)), "bias": jnp.ones((2, 2))},
+            "out": {"kernel": jnp.ones((2, 2, 1))},
+        },
+    }
+
+
+def _large_member_array():
+    """A two-member array of 2^18 elements (2 x 512 x 256), and its bias."""
+    return {"ensemble": {"w": jnp.ones((2, 512, 256)), "b": jnp.ones((2, 256))}}
+
+
+def _held_alone(state, params):
+    """The parameters whose moments state holds as arrays of their own shape."""
+    shapes = {np.shape(leaf) for leaf in jax.tree.leaves(state)}
+    return {
+        "/".join(str(key.key) for key in path)
+        for path, leaf in jax.tree_util.tree_flatten_with_path(params)[0]
+        if np.ndim(leaf) >= 2 and np.shape(leaf) in shapes
+    }
+
+
+@pytest.mark.parametrize(
+    "params, options, alone",
+    [
+        (
+            _ensemble_params(),
+            {"per_member": True, "members": SPLIT_AT_8},
+            {"ensemble/hidden/kernel"},
+        ),
+        (_large_member_array(), {"per_member": True, "members": 2}, {"ensemble/w"}),
+        (_large_member_array(), {"per_member": True, "members": 1}, set()),
+        (_ensemble_params(), {"per_member": True, "members": SPLIT_AT_8 // 2}, set()),
+        (_ensemble_params(), {"per_member": False, "members": SPLIT_AT_8}, set()),
+        (
+            {"ensemble": {"w": jnp.ones((1, 8, 8))}},
+            {"per_member": True, "members": SPLIT_AT_8},
+            set(),
+        ),
+    ],
+    ids=[
+        "large-member-array",
+        "two-members",
+        "one-member",
+        "below-threshold",
+        "one-network",
+        "member-axis-of-one",
+    ],
+)
+def test_only_an_ensembles_large_arrays_keep_their_own_moments(params, options, alone):
+    """An array alone is faster only for an ensemble trained two or more
+    members at a time (T10: -7.2% median); at one member, for one network or
+    a member axis of one it is slower (T8: up to +60%, +13% to +47%). Catches
+    the rule applied there, a shared encoder or a small array kept alone,
+    and any change of the one-vector state where no array qualifies (the
+    layout every earlier checkpoint holds)."""
+    state = get_adam_tx(1e-2, **options).init(params)
+    assert _held_alone(state, params) == alone
+    if not alone:
+        flat = get_adam_tx(1e-2, per_member=options["per_member"]).init(params)
+        assert jax.tree.structure(state) == jax.tree.structure(flat)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"max_grad_norm": 0.5}, {"weight_decay": 0.1}, {"eps": jnp.asarray(1e-5)}],
+    ids=["adam", "member-clip", "decay", "swept-eps"],
+)
+def test_moments_by_size_steps_as_the_one_vector_does(options):
+    """The layout changes no update: each coordinate's arithmetic is the
+    rule's, the member clip and the decay stay on the arrays, and a sweep
+    member's traced number reaches both groups. Catches a group stepped by
+    another rule, a lost clip or decay, or a traced hyperparameter frozen in
+    one group. rtol: as test_each_update_rule_is_optaxs, an ulp or two."""
+    params = _ensemble_params()
+
+    def steps(tx):
+        p, state, updates = params, tx.init(params), []
+        for key in jax.random.split(jax.random.PRNGKey(0), 3):
+            leaves, structure = jax.tree.flatten(p)
+            keys = jax.random.split(key, len(leaves))
+            grads = jax.tree.unflatten(
+                structure,
+                [
+                    jax.random.normal(k, x.shape)
+                    for k, x in zip(keys, leaves, strict=False)
+                ],
+            )
+            step, state = tx.update(grads, state, p)
+            p = optax.apply_updates(p, step)
+            updates.append(step)
+        return updates
+
+    split = steps(get_adam_tx(1e-2, per_member=True, members=SPLIT_AT_8, **options))
+    joined = steps(get_adam_tx(1e-2, per_member=True, **options))
+    jax.tree.map(partial(np.testing.assert_allclose, rtol=1e-6), split, joined)
+
+
+def test_a_moment_edit_reaches_both_groups_of_moments_by_size():
+    """A per-unit edit (ReDo's reset) lands on that unit in the arrays kept
+    alone and in the joined vector, and nowhere else. Catches an edit that
+    skips a group, or splits the joined vector at another layout's offsets.
+    rtol: per-array and joined steps differ by an ulp or two."""
+    params = _ensemble_params()
+    grads = jax.tree.map(
+        lambda leaf: jnp.arange(1.0, leaf.size + 1.0).reshape(leaf.shape), params
+    )
+
+    def reset_unit_one(moment):
+        hidden = moment["ensemble"]["hidden"]
+        edited = {
+            "kernel": hidden["kernel"].at[..., 1].set(0.0),
+            "bias": hidden["bias"].at[..., 1].set(0.0),
+        }
+        return {**moment, "ensemble": {**moment["ensemble"], "hidden": edited}}
+
+    def read(state):
+        seen = []
+        map_optimizer_moments(state, params, lambda m: seen.append(m) or m)
+        return seen
+
+    tx = get_adam_tx(1e-2, per_member=True, members=SPLIT_AT_8)
+    _, state = tx.update(grads, tx.init(params), params)
+    edited = map_optimizer_moments(state, params, reset_unit_one)
+    _, reference = optax.adam(1e-2).update(grads, optax.adam(1e-2).init(params))
+    want = [reset_unit_one(reference[0].mu), reset_unit_one(reference[0].nu)]
+    got = read(edited)
+    assert len(got) == 2  # mu and nu, each read once as one tree
+    jax.tree.map(partial(np.testing.assert_allclose, rtol=1e-6), got, want)

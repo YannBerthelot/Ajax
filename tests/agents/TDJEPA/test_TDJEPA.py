@@ -207,3 +207,48 @@ def test_the_actor_climbs_its_value():
     stepped = jax.tree.map(lambda p, g: p - 1e-2 * g, params, jax.grad(loss)(params))
 
     assert value(stepped) > value(params)
+
+
+def test_the_predictors_optimisers_are_laid_out_for_the_members_one_program_trains():
+    """With two members (seeds) trained at once, each predictor ensemble's
+    arrays of 2^17 elements or more keep moments of their own
+    (networks.utils.moments_by_size): the trunk kernels (2 predictors x 512
+    x 256), and psi's head (2 x 256 x 256); the rest of each ensemble stays
+    in one vector, as do the encoders and the policy, one network each,
+    whatever their size (phi's and the policy's 512 x 256), and everything
+    at one member.
+    Catches the members never reaching the predictors' optimisers (no
+    speed-up), or a single network or a one-member program laid out apart
+    (both measured slower: T8, T10)."""
+    wide = {
+        **SMALL,
+        "phi_architecture": ("512", "relu", "256", "sphere"),
+        "embedding_architecture": ("8", TORCH_LAYER_NORM, "tanh", "256", "relu"),
+        "predictor_architecture": ("256", "relu"),
+        "actor_architecture": ("256", "relu"),
+    }
+    agent = TDJEPA("Pendulum-v1", **wide)
+
+    def held_alone(members):
+        """Each network's moment shapes of two or more axes, for members."""
+        _, context = agent.make_context(1, offline_data=rows(), members_at_once=members)
+        state = agent.init(jax.random.PRNGKey(0), context)
+        return {
+            name: {
+                np.shape(leaf)
+                for leaf in jax.tree.leaves(getattr(state, name).opt_state)
+                if np.ndim(leaf) >= 2
+            }
+            for name in ("critic_state", "task_state", "actor_state")
+        }
+
+    assert held_alone(2) == {
+        "critic_state": {(2, 512, 256)},
+        "task_state": {(2, 512, 256), (2, 256, 256)},
+        "actor_state": set(),
+    }
+    assert held_alone(1) == {
+        "critic_state": set(),
+        "task_state": set(),
+        "actor_state": set(),
+    }

@@ -29,7 +29,7 @@ import os
 import pickle
 import struct
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
@@ -792,7 +792,9 @@ def _with_flat_moments(skeleton: Any, saved: Any) -> Any:
     some arrays and the others alone. They are read as flax reads a state:
     by the parameters' keys, any other ignored, a missing one refused; an
     empty entry is a parameter another transformation steps (an
-    optax.multi_transform group).
+    optax.multi_transform group). A group labelled by the module it steps
+    (FB's and TD-JEPA's parts) converts on that module's arrays alone
+    (_part_views).
 
     Expand-then-contract shim (CLAUDE.md, refactoring rule 10), and the
     conversion between moments_by_size's layouts, which change with the
@@ -817,9 +819,47 @@ def _grouped(node: Any) -> bool:
     return isinstance(groups, dict) and groups.keys() == {"joined", "per_array"}
 
 
+def _part_views(node: Any, params: Any) -> Optional[dict]:
+    """For an optax.multi_transform's state whose labels name the module
+    each part steps (path[1] in FB's and TD-JEPA's), each part's params as
+    optax.masked hands them to it: another part's arrays empty, so a
+    moment's vector is split over the part's arrays alone. None for any
+    other state, whose groups convert on every array as before."""
+    groups = node.get("inner_states") if isinstance(node, dict) else None
+    if not isinstance(groups, dict) or _grouped(node):
+        return None
+    flat, structure = jax.tree_util.tree_flatten_with_path(params)
+    names = [[getattr(key, "key", None) for key in path] for path, _ in flat]
+    owners = [next((name for name in path if name in groups), None) for path in names]
+    if not flat or None in owners:
+        return None
+    return {
+        label: jax.tree_util.tree_unflatten(
+            structure,
+            [
+                leaf if owner == label else {}
+                for (_, leaf), owner in zip(flat, owners, strict=False)
+            ],
+        )
+        for label in groups
+    }
+
+
 def _moments_like(skeleton: Any, saved: Any, params: Any) -> Any:
     """saved with its moments laid out as skeleton lays them
     (_with_flat_moments)."""
+    views = _part_views(skeleton, params)
+    if views is not None and isinstance(saved, dict) and "inner_states" in saved:
+        groups = skeleton["inner_states"]
+        return {
+            **saved,
+            "inner_states": {
+                label: _moments_like(groups[label], value, views[label])
+                if label in groups
+                else value
+                for label, value in saved["inner_states"].items()
+            },
+        }
     if _grouped(saved) and not _same_keys(skeleton, saved):
         saved = _ungrouped(saved, params)
     if _grouped(skeleton) and not _grouped(saved):
@@ -899,16 +939,19 @@ def _grouped_like(skeleton: Any, saved: Any, params: Any) -> Any:
 def _per_array(vector: Any, params: Any, own: Any = None) -> Any:
     """vector's pieces as one array per parameter, behind its leading seed
     axes, in the parameters' order; with own, a moment holding some arrays
-    and empty entries, only the empty ones taken from vector."""
+    and empty entries, only the empty ones taken from vector. An empty
+    parameter, another part's (_part_views), stays empty."""
     seed_axes = np.shape(vector)[:-1]
     out: dict = {}
     offset = 0
-    for path, leaf in jax.tree_util.tree_flatten_with_path(params)[0]:
+    for path, leaf in jax.tree_util.tree_flatten_with_path(params, is_leaf=_empty)[0]:
         keys = [key.key for key in path]
         entry = own
         for key in keys:
             entry = entry.get(key, {}) if isinstance(entry, dict) else {}
-        if own is None or (isinstance(entry, dict) and not entry):
+        if _empty(leaf):
+            entry = {}
+        elif own is None or (isinstance(entry, dict) and not entry):
             if np.shape(leaf)[: len(seed_axes)] != seed_axes:
                 raise ValueError(
                     f"The checkpoint holds {seed_axes} seeds of moments, this"
@@ -930,6 +973,10 @@ def _per_array(vector: Any, params: Any, own: Any = None) -> Any:
             " parameters: it was saved by an agent with other networks."
         )
     return out
+
+
+def _empty(node: Any) -> bool:
+    return isinstance(node, dict) and not node
 
 
 def _joined_moments(skeleton: Any, saved: Any, params: Any) -> Any:

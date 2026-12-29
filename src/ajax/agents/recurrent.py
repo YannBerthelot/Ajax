@@ -421,6 +421,7 @@ def sample_replay(
         policy_action=sampled.policy_action,
         bootstrap_discount=sampled.bootstrap_discount,
         replay_slot=sampled.replay_slot,
+        replay_probability=sampled.replay_probability,
         behaviour_loc=sampled.behaviour_loc,
         behaviour_log_scale=sampled.behaviour_log_scale,
         behaviour_log_prob=sampled.behaviour_log_prob,

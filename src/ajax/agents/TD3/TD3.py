@@ -160,6 +160,10 @@ class TD3(TD3Wiring):
             self.stored_state,
             burn_target_actor=True,
         )
+        # A prioritised replay's rows weigh by their importance weights.
+        batch = update_steps.weigh_rows(
+            context.extensions, agent_state, batch, sample_key, context.total_timesteps
+        )
         agent_state, value_aux, value_metrics = self.update_critic(
             agent_state, batch, carries, context
         )
@@ -209,7 +213,11 @@ class TD3(TD3Wiring):
             context.executed_action_maps(batch).at_next_obs,
         )
         objective = update_steps.bind_critic_objective(
-            context.extensions, agent_state, critic_key, context.total_timesteps
+            context.extensions,
+            agent_state,
+            critic_key,
+            context.total_timesteps,
+            batch.importance_weight,
         )
         compute_critic_loss_on_batch = partial(
             compute_critic_loss,

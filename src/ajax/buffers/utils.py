@@ -13,6 +13,7 @@ from flashbax.buffers.trajectory_buffer import init as init_ring
 from jax.tree_util import Partial as partial
 
 from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
+from ajax.buffers.priorities import draw_leaves, empty_tree, grown_tree, set_leaves
 from ajax.buffers.successors import (
     FINAL_SLOT,
     FLOAT16_MAX,
@@ -79,7 +80,7 @@ def empty_ring_like(buffer_state: Any, rows_per_env: int) -> Any:
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
     if isinstance(state, ReplayState):
-        state = state.replace(finals=None, pixels=None, rounded=None)
+        state = state.replace(finals=None, pixels=None, rounded=None, priorities=None)
     return state
 
 
@@ -232,7 +233,14 @@ def add_rows(buffer_state: Any, rows: Any) -> Any:
     advances as flashbax's does. A ring storing each observation once takes
     the rows' next_obs apart, and one packing pixels packs the rows'
     observations, and one rounding them rounds them and counts the values its
-    clamp changed (ajax.buffers.successors)."""
+    clamp changed (ajax.buffers.successors). A prioritised replay gives the
+    rows the largest priority so far (Schaul et al. 2016, Algorithm 1, line 6)."""
+    if prioritises(buffer_state):
+        length = jax.tree.leaves(rows)[0].shape[1]
+        stored = add_rows(buffer_state.replace(priorities=None), rows)
+        return stored.replace(
+            priorities=_new_rows_at_max_priority(buffer_state, length)
+        )
     buffer_state = count_clipped(buffer_state, rows)
     rows = pack_rows(buffer_state, rows)
     if stores_obs_once(buffer_state):
@@ -265,6 +273,43 @@ def _add_stored_rows(buffer_state: Any, rows: Any) -> Any:
     )
 
 
+def prioritises(buffer_state: Any) -> bool:
+    """Whether a replay draws its rows by priority (with_priorities)."""
+    return getattr(buffer_state, "priorities", None) is not None
+
+
+def with_priorities(buffer_state: Any) -> ReplayState:
+    """buffer_state, its rows drawn by priority from now on: a leaf per
+    slot of its ring (ajax.buffers.priorities), every one empty, as the ring
+    holds no row yet."""
+    if not isinstance(buffer_state, ReplayState):  # flashbax's own: rows only
+        buffer_state = ReplayState(
+            experience=buffer_state.experience,
+            current_index=buffer_state.current_index,
+            is_full=buffer_state.is_full,
+        )
+    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+    return buffer_state.replace(priorities=empty_tree(n_envs * held))
+
+
+def _new_rows_at_max_priority(buffer_state: Any, length: int) -> Any:
+    """buffer_state's priorities with the leaves of the length rows per env
+    written after each env's last at the largest leaf so far."""
+    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+    slots = (buffer_state.current_index + jnp.arange(length)) % held
+    leaves = (slots[:, None] * n_envs + jnp.arange(n_envs)).reshape(-1)
+    tree = buffer_state.priorities
+    return set_leaves(tree, leaves, jnp.full(leaves.shape, tree.max_leaf))
+
+
+def with_row_priorities(buffer_state: Any, slots: jax.Array, leaves: jax.Array) -> Any:
+    """buffer_state, the rows at REPLAY_SLOT slots given the leaves leaves
+    (their priorities to the power alpha)."""
+    return buffer_state.replace(
+        priorities=set_leaves(buffer_state.priorities, slots, leaves)
+    )
+
+
 def drawn_rows(
     buffer_state: Any, key: jax.Array, batch_size: int, length: int
 ) -> jax.Array:
@@ -290,6 +335,10 @@ def drawn_rows(
 #: round to. A ring's growth (size_ring) keeps it; after a wrap, the row
 #: written over the slot takes it. A draw per row seeds on it (CHEQ's masks).
 REPLAY_SLOT = "replay_slot"
+
+#: The field a prioritised replay's sample adds: the probability P(i) each
+#: row was drawn with (Schaul et al. 2016, eq. 1).
+REPLAY_PROBABILITY = "replay_probability"
 
 
 def ring_slots(buffer_state: Any) -> jax.Array:
@@ -361,7 +410,7 @@ def get_buffer(
             return value
 
         row = jax.tree.map(kept, row, row_schema(state))
-        if rows_on_host(state) or has_own_layout(state):
+        if rows_on_host(state) or has_own_layout(state) or prioritises(state):
             return add_rows(state, jax.tree.map(lambda x: jnp.expand_dims(x, 1), row))
         return add_with_time_axis(state, row)
 
@@ -370,6 +419,17 @@ def get_buffer(
     ) -> TrajectoryBufferSample:
         # numbered: each row also holds its REPLAY_SLOT, read by the draw
         # that reads the row (a second draw would reuse the key).
+        if prioritises(state):  # Schaul et al.'s proportional draw
+            if (sequence_length or n_step) != 1:
+                raise ValueError("A prioritised replay draws single rows.")
+            leaves, probability = draw_leaves(state.priorities, key, batch_size)
+            n_envs, held = jax.tree.leaves(state.experience)[0].shape[:2]
+            rows = ((leaves % n_envs) * held + leaves // n_envs)[:, None]
+            experience = read_rows(state, rows)
+            experience[REPLAY_PROBABILITY] = probability[:, None, None]
+            if numbered:  # the leaf is the slot (ajax.buffers.priorities)
+                experience[REPLAY_SLOT] = leaves[:, None]
+            return TrajectoryBufferSample(experience=experience)
         if has_own_layout(state):  # flashbax's draws, read back as stored
             rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
             experience = read_rows(state, rows)
@@ -500,6 +560,10 @@ def grow_replay(
         current_index=jnp.where(buffer_state.is_full, held, index).astype(index.dtype),
         is_full=jnp.zeros_like(buffer_state.is_full),
     )
+    if prioritises(grown):  # a slot's leaf follows the slots before it
+        n_envs = jax.tree.leaves(buffer_state.experience)[0].shape[axis - 1]
+        tree = grown_tree(grown.priorities, n_envs * rows, n_envs * held)
+        grown = grown.replace(priorities=tree)
     return with_final_room(grown, final_share)
 
 
@@ -796,6 +860,12 @@ class ReplayBatch(NamedTuple):
     behaviour_loc: Optional[jax.Array] = None
     behaviour_log_scale: Optional[jax.Array] = None
     behaviour_log_prob: Optional[jax.Array] = None
+    # The probability each row was drawn with (REPLAY_PROBABILITY), a
+    # prioritised replay's, and each row's weight in the critics' loss, None
+    # here: the agent's update sets it (update_steps.weigh_rows). Last, so a
+    # batch built by position keeps its fields.
+    replay_probability: Optional[jax.Array] = None
+    importance_weight: Optional[jax.Array] = None
 
 
 def mean_of_written_rows(buffer_state: Any, field: str) -> jax.Array:
@@ -875,6 +945,7 @@ def as_replay_batch(
         policy_action=rows.get("policy_action"),
         bootstrap_discount=rows.get("bootstrap_discount"),
         replay_slot=rows.get(REPLAY_SLOT),
+        replay_probability=rows.get(REPLAY_PROBABILITY),
         behaviour_loc=rows.get("behaviour_loc"),
         behaviour_log_scale=rows.get("behaviour_log_scale"),
         behaviour_log_prob=rows.get("behaviour_log_prob"),

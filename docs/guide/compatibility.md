@@ -28,6 +28,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 | `ExpertValueMetrics` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | not yet |
 | `ExpertWarmup` | yes | yes | yes | yes | yes | no | yes | no | no | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
 | `GSDE` | not yet | no | not yet | not yet | not yet | not yet | not yet | not yet | not yet | no | not yet | no | no | yes | no | yes | no | yes | no | not yet | no | no | no | not yet | no | no | no | not yet |
+| `HeldMembers` | yes | no | not yet | not yet | not yet | no | not yet | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | `IBRL` | yes | yes | yes | no | no | no | no | yes | yes | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet |
 | `ImitationLoss` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | yes | yes | yes | not yet | yes | not yet | not yet | not yet | yes | not yet | yes | not yet | not yet | not yet | no | no | not yet |
 | `JSRLCurriculum` | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | not yet | not yet | not yet | no | no | no | no | no | no | yes | yes | yes | yes | not yet | not yet | yes | yes | not yet |
@@ -40,6 +41,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 | `OuterLoopReference` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no | yes | no | yes | no | not yet | no | yes | no | no | no | no | no | no | no | no |
 | `PIDTermsInput` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet |
 | `PhiRefresh` | yes | not yet | not yet | no | no | no | not yet | not yet | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet | no | no |
+| `PinkNoise` | yes | no | yes | yes | yes | not yet | yes | yes | yes | no | not yet | no | no | no | no | no | no | no | no | not yet | no | no | no | not yet | no | no | no | not yet |
 | `PreviousAction` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet |
 | `PreviousReward` | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet |
 | `PriorData` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | yes | yes | no | no | no | no | no | no | not yet | not yet | not yet | not yet | not yet | not yet | yes | no | not yet |
@@ -52,6 +54,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 | `StorePolicyAction` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | no | no | no | no | no | no | no | no | yes | yes | no | no | not yet | not yet | yes | no | not yet |
 | `TD3BC` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet |
 | `TargetBC` | yes | yes | yes | no | no | no | yes | yes | no | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet |
+| `TrainingEpisodes` | yes | yes | yes | yes | yes | not yet | yes | yes | yes | not yet | not yet | not yet | not yet | not yet | no | not yet | no | not yet | no | not yet | no | not yet | no | not yet | no | no | no | not yet |
 | `TrainingProgressInput` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet |
 | `ValueBox` | yes | not yet | not yet | no | no | not yet | not yet | not yet | not yet | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet | not yet | not yet |
 | `ValueCentering` | yes | yes | yes | no | no | yes | yes | yes | yes | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
@@ -157,6 +160,21 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `GSDE` needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DreamerV3/discrete
 - `GSDE` needs continuous_actions, policy_density: not on DAgger/discrete
 - `GSDE` needs policy_density: not on TD3, APG, TDJEPA, FB, DAgger
+- `HeldMembers` needs actor, continuous_actions, critic_ensemble, entropy_temperature, policy_density: not on DQN
+- `HeldMembers` needs actor, continuous_actions, critic_ensemble, entropy_temperature, policy_density, replay: not on PQN
+- `HeldMembers` needs continuous_actions, critic, critic_ensemble, entropy_temperature, policy_density, q_critic: not on DAgger/discrete
+- `HeldMembers` needs continuous_actions, critic, critic_ensemble, entropy_temperature, q_critic: not on UDRL/discrete
+- `HeldMembers` needs continuous_actions, critic_ensemble, entropy_temperature, off_policy, q_critic, replay: not on PPO/discrete, APO/discrete, REINFORCE/discrete
+- `HeldMembers` needs continuous_actions, critic_ensemble, entropy_temperature, q_critic: not on DreamerV3/discrete
+- `HeldMembers` needs critic, critic_ensemble, entropy_temperature, off_policy, policy_density, q_critic, replay: not on APG
+- `HeldMembers` needs critic, critic_ensemble, entropy_temperature, policy_density, q_critic: not on FB, DAgger
+- `HeldMembers` needs critic, critic_ensemble, entropy_temperature, q_critic: not on UDRL
+- `HeldMembers` needs critic_ensemble, entropy_temperature, off_policy, q_critic, replay: not on PPO, APO, REINFORCE
+- `HeldMembers` needs critic_ensemble, entropy_temperature, policy_density, q_critic: not on TDJEPA
+- `HeldMembers` needs critic_ensemble, entropy_temperature, q_critic: not on DreamerV3
+- `HeldMembers` needs critic_ensemble, replay: not on AVG
+- `HeldMembers` needs entropy_temperature: not on IQL, TDMPC2, TDMPC2MultiTask
+- `HeldMembers` needs entropy_temperature, policy_density: not on TD3
 - `IBRL` needs actor: not on DQN
 - `IBRL` needs actor, target_critic: not on PQN
 - `IBRL` needs critic, discounted, off_policy, q_critic, target_critic: not on APG
@@ -228,6 +246,13 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `PhiRefresh` needs one_step_target, q_critic, value_critic: not on TDJEPA, FB
 - `PhiRefresh` needs one_step_target, replay: not on PQN
 - `PhiRefresh` needs replay: not on AVG
+- `PinkNoise` needs actor, continuous_actions, policy_density: not on DQN, PQN
+- `PinkNoise` needs continuous_actions: not on UDRL/discrete, DreamerV3/discrete
+- `PinkNoise` needs continuous_actions, off_policy: not on PPO/discrete, APO/discrete, REINFORCE/discrete
+- `PinkNoise` needs continuous_actions, policy_density: not on DAgger/discrete
+- `PinkNoise` needs off_policy: not on PPO, APO, REINFORCE
+- `PinkNoise` needs off_policy, policy_density: not on APG
+- `PinkNoise` needs policy_density: not on TD3, TDJEPA, FB, DAgger
 - `PriorData` needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete
 - `PriorData` needs replay: not on AVG, PQN
 - `RLPD` needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete
@@ -286,6 +311,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `TargetBC` needs next_action_target, q_critic: not on TDJEPA, DreamerV3
 - `TargetBC` needs next_action_target, q_critic, replay: not on PPO, REINFORCE
 - `TargetBC` needs replay: not on AVG
+- `TrainingEpisodes` needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DAgger/discrete, DreamerV3/discrete, DQN, PQN
 - `ValueBox` needs discounted: not on ASAC, RVISAC
 - `ValueBox` needs discounted, off_policy, q_critic: not on APO, APO/discrete
 - `ValueBox` needs discounted, off_policy, q_critic, value_critic: not on APG
@@ -303,7 +329,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 ## Not yet wired
 
 - MCPretrain binds only on SAC: `CriticBlend` on TD3 REDQ CrossQ AVG DQN PQN IQL; `MCPretrain` on TD3 REDQ TQC CrossQ AVG PPO PPO/discrete DQN PQN IQL REINFORCE REINFORCE/discrete; `MCVarianceCorrection` on TD3 REDQ CrossQ IQL; `OnlineBC` on TD3 REDQ TQC CrossQ AVG IQL; `PhiRefresh` on TD3 REDQ TQC CrossQ DQN IQL; `ValueBox` on TD3 REDQ TQC CrossQ AVG DQN PQN IQL
-- the agent binds no context for it yet: `BellmanPretrain` on ASAC RVISAC DQN IQL; `CloningPretrain` on APG PPO UDRL; `RepresentationProbe` on APG UDRL UDRL/discrete
+- the agent binds no context for it yet: `BellmanPretrain` on ASAC RVISAC DQN IQL; `HeldMembers` on REDQ TQC CrossQ ASAC RVISAC; `CloningPretrain` on APG PPO UDRL; `RepresentationProbe` on APG UDRL UDRL/discrete
 - its collector steps the env itself, with no track_memory phase yet: `BumplessTracking` on APG UDRL UDRL/discrete
 - no form for this agent yet (cross-entropy for discrete actors; a policy's encoder): `CloningPretrain` on PPO/discrete APO/discrete UDRL/discrete DAgger/discrete DreamerV3/discrete; `ImitationLoss` on PPO/discrete APO/discrete UDRL/discrete DAgger/discrete DreamerV3/discrete; `CriticDiagnostics` on UDRL UDRL/discrete DAgger DAgger/discrete TDJEPA FB
 - world models fold no loss phase for extensions and build their own encoders: `CriticBlend` on TDMPC2 TDMPC2MultiTask; `IBRL` on TDMPC2 TDMPC2MultiTask; `KernelRepulsion` on TDMPC2 TDMPC2MultiTask; `LCBGatedBootstrap` on TDMPC2 TDMPC2MultiTask; `MCVarianceCorrection` on TDMPC2 TDMPC2MultiTask; `OnlineBC` on TDMPC2 TDMPC2MultiTask; `ValueBox` on TDMPC2 TDMPC2MultiTask; `ExpertValueMetrics` on TDMPC2 TDMPC2MultiTask; `ImitationLoss(q_filter=True)` on TDMPC2 TDMPC2MultiTask; `ImitationLoss(target='replay', alpha=2.5)` on TDMPC2 TDMPC2MultiTask; `ConservativeQ` on TDMPC2 TDMPC2MultiTask; `CalQL` on TDMPC2 TDMPC2MultiTask; `TargetBC` on TDMPC2 TDMPC2MultiTask; `TD3BC` on TDMPC2 TDMPC2MultiTask; `JSRLCurriculum` on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `MCPretrain` on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `BiasVorePenalty` on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `EVarEst` on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `cnn` on TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `EDGEExploration` on TDMPC2 DreamerV3 TDMPC2MultiTask; `EpsilonGreedyPresample` on TDMPC2 DreamerV3 TDMPC2MultiTask; `SUNRISEExploration` on TDMPC2 TDMPC2MultiTask; `BellmanPretrain` on TDMPC2 TDMPC2MultiTask; `CloningPretrain` on TDMPC2 DreamerV3 TDMPC2MultiTask; `ImitationLoss` on TDMPC2 DreamerV3 TDMPC2MultiTask
@@ -317,6 +343,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: `EVarEst` on TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN
 - APG's closed-loop rollout passes the features no reward yet: `PreviousReward` on APG
 - the zero-shot agents (TD-JEPA, FB) take no expert_policy yet: `EDGEExploration` on TDJEPA FB; `ExpertPrefill` on TDJEPA FB; `ExpertStateInput` on TDJEPA FB; `JSRLCurriculum` on TDJEPA FB; `RLPD` on TDJEPA FB; `RetainedDemonstrations` on TDJEPA FB
+- only the replay agents' off-policy loop folds after_collect, handing each extension the step's transition; this agent's collector does not yet: `TrainingEpisodes` on AVG APG TDMPC2 TDJEPA FB PPO APO REINFORCE UDRL DAgger DreamerV3 TDMPC2MultiTask; `PinkNoise` on AVG TDMPC2 UDRL DreamerV3 TDMPC2MultiTask
 - gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: `GSDE` on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask
 - only PPO folds the reward phase (GAIL's AdversarialReward): `AdversarialReward` on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask TDJEPA FB
 - the agent's own collector does not run choose_replay_action yet: `StorePolicyAction` on DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask

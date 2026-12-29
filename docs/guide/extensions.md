@@ -78,17 +78,18 @@ optimiser (a critic-only Adam `eps`). PPO, APO and REINFORCE run `GSDE`'s
 `network_settings` and `action_noise_key`. The table gives the others:
 `reward`, `observe`, `on_target`, `critic_loss`, `critic_objective`,
 `actor_loss`, `action`, `eval_action`, `transform_action`, `actuate`,
-`choose_warmup_action`, `choose_replay_action` and `track_memory`.
+`choose_warmup_action`, `choose_replay_action`, `track_memory` and
+`after_collect`.
 
 | Agent | Other phases it runs |
 | --- | --- |
 | SAC, TD3, CrossQ, RVISAC | all but `reward` |
 | REDQ, ASAC, IQL | all but `reward` and `critic_objective` |
 | TQC | all but `reward`, `critic_objective` and `choose_warmup_action` |
-| AVG | all but `reward`, `critic_objective` and `choose_replay_action` |
-| PPO | all but `choose_warmup_action` and `choose_replay_action` |
-| APO | all but `reward`, `critic_objective`, `choose_warmup_action` and `choose_replay_action` |
-| DQN | all but `reward`, `critic_objective`, `actor_loss`, `transform_action` and `actuate` |
+| AVG | all but `reward`, `critic_objective`, `choose_replay_action` and `after_collect` |
+| PPO | all but `choose_warmup_action`, `choose_replay_action` and `after_collect` |
+| APO | all but `reward`, `critic_objective`, `choose_warmup_action`, `choose_replay_action` and `after_collect` |
+| DQN | all but `reward`, `critic_objective`, `actor_loss`, `transform_action`, `actuate` and `after_collect` |
 | PQN | `observe`, `on_target`, `critic_loss`, `action`, `eval_action`, `track_memory` |
 | DAgger | `observe`, `actor_loss`, `action`, `eval_action`, `track_memory` |
 | TD-JEPA | `observe`, `on_target` and `critic_objective` (at its predictors, [Extension phases](../developer/extension-phases.md#td-jepas-predictors)), `actor_loss`, `action`, `eval_action`, `track_memory` |
@@ -246,6 +247,7 @@ given an `expert_policy`.
 | --- | --- | --- | --- |
 | `EDGEExploration` | Lets the expert act in place of the policy, step by step, as its `gate` decides: by default with probability `fixed_prob`, fading out over `decay_frac` of training ([details](expert-guidance.md#collection)). | `action`, `eval_metrics` | the off-policy actor-critics, DAgger and UDRL, with an expert and continuous actions |
 | `SUNRISEExploration` | SUNRISE's upper-confidence action choice (Lee et al., 2021): after the warm-up, executes the best of `num_candidates` policy samples by the critics' mean plus `ucb_lambda` times their standard deviation ([details](../algorithms/sac.md#ensemble-options)). | `action` | SAC, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL |
+| `PinkNoise` | Pink action noise (Eberhard et al., 2023): after the warm-up, the policy's squashed Gaussian draws its noise from a colored-noise sequence of exponent `exponent` (1 pink), one per env, renewed at each episode's start and every `horizon` steps, in place of fresh white noise ([details](../api/extensions.md#ajax.extensions.exploration.PinkNoise)). | `action`, `after_collect` | SAC, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL |
 | `GSDE` | Generalized state-dependent exploration (Raffin et al., 2021), as stable-baselines3's `use_sde=True`: the actor's noise is its last hidden layer times a learned random matrix, each env's matrix redrawn every `sample_freq` steps of a rollout and at its start ([details](../api/extensions.md#ajax.extensions.exploration.GSDE)). | `network_settings`, `action_noise_key`, `post_update` | PPO, APO and REINFORCE, with continuous actions |
 
 **Changing the critic's target** (`ajax.extensions.target_mods`)
@@ -317,6 +319,12 @@ expert needs its memory in `features` (`ExpertStateInput`, or
 | --- | --- | --- | --- |
 | `KernelRepulsion` | Adds `coef` times the similarity of the critics' predictions to the critic loss, pushing an ensemble's critics apart ([details](../api/extensions.md#ajax.extensions.ensemble.KernelRepulsion)). | `critic_loss` | the off-policy actor-critics with two critics or more |
 
+**Ensemble members held for whole episodes** (`ajax.extensions.held_members`)
+
+| Extension | What it does | Phases | Works with |
+| --- | --- | --- | --- |
+| `HeldMembers` | `num_members` member actors beside the agent, each with its own temperature and, by default, a critic of its own with a fixed random prior scaled by `critic_prior_scale`, all learning from the agent's batches; each training episode runs the agent's actor with probability `scored_share`, else a member drawn uniformly, for the whole episode, as bootstrapped DQN acts (Osband et al., 2016) ([details](../api/extensions.md#ajax.extensions.held_members.HeldMembers)). | `on_target`, `action`, `after_collect`, `eval_metrics` | SAC |
+
 **Continuing tasks** (`ajax.extensions.centering`, `ajax.extensions.reset_cost`)
 
 | Extension | What it does | Phases | Works with |
@@ -338,6 +346,12 @@ expert needs its memory in `features` (`ExpertStateInput`, or
 | `BiasVoreDecomposition` | Splits the critic's squared one-step error into squared bias and variance ([details](#measuring-a-replay-agents-critic)). | `eval_metrics` | as `CriticDiagnostics` |
 | `BiasVorePenalty` | Adds a penalty on the variance of the critic's residual, set by `alpha` (0.5 adds nothing) ([details](../api/extensions.md#ajax.extensions.instrumentation.BiasVorePenalty)). | `critic_loss` | PPO, APO, DQN, PQN and the off-policy actor-critics but TQC |
 | `EVarEst` | The critics regress by EVarEst's loss in place of their mean squared error: `alpha` weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), `scaling` sets `2 L(alpha)`, the authors' code, or `L(alpha) / alpha`, the paper's eq. 6 ([details](../api/extensions.md#ajax.extensions.evarest.EVarEst)). | `critic_objective` | SAC, TD3, REDQ, RVI-SAC, CrossQ, DQN (in place of its TD loss) and PPO (with `clip_value_loss=False`) |
+
+**Recording training episodes** (`ajax.extensions.episodes`)
+
+| Extension | What it does | Phases | Works with |
+| --- | --- | --- | --- |
+| `TrainingEpisodes` | Records each finished training episode, its end step, env, length, return and its executed actions' autocorrelation at `lags`, and logs the last `capacity` records at each evaluation ([details](../api/extensions.md#ajax.extensions.episodes.TrainingEpisodes)). | `after_collect`, `eval_metrics` | SAC, TD3, REDQ, ASAC, RVISAC, CrossQ, TQC and IQL |
 
 **Recording representations** (`ajax.extensions.representation`)
 

@@ -111,6 +111,11 @@ LOGGED = (
     " inherent, refused as unwired"
 )
 WORLD_ROWS = "TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask"
+AFTER_COLLECT = (
+    "only the replay agents' off-policy loop folds after_collect, handing"
+    " each extension the step's transition; this agent's collector does not"
+    " yet"
+)
 GSDE_OFF_POLICY = (
     "gSDE's noise periods are wired into the on-policy collector only; SB3's"
     " off-policy form (noise redrawn every sde_sample_freq env steps across"
@@ -139,6 +144,8 @@ GAPS: dict[str, dict[str, str]] = {
     },
     CONTEXT: {
         "BellmanPretrain": "ASAC RVISAC DQN IQL",
+        # Its members are SAC's own networks, built from the agent's configs.
+        "HeldMembers": "REDQ TQC CrossQ ASAC RVISAC",
         "CloningPretrain": "APG PPO UDRL",
         # UDRL's networks read a command the env's rollouts cannot give, and
         # APG's controller may keep a state between steps.
@@ -214,6 +221,11 @@ GAPS: dict[str, dict[str, str]] = {
         " RetainedDemonstrations".split(),
         "TDJEPA FB",
     ),
+    AFTER_COLLECT: {
+        "TrainingEpisodes": "AVG APG TDMPC2 TDJEPA FB PPO APO REINFORCE UDRL DAgger"
+        " DreamerV3 TDMPC2MultiTask",
+        "PinkNoise": "AVG TDMPC2 UDRL DreamerV3 TDMPC2MultiTask",
+    },
     GSDE_OFF_POLICY: {
         "GSDE": "SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2"
         " TDMPC2MultiTask"

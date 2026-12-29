@@ -186,6 +186,25 @@ def train_on_devices(
     return joined([put(result, devices[0]) for result in results])
 
 
+def members_at_once(
+    n_members: int,
+    in_python: bool,
+    runs_at_once: Optional[int],
+    devices: Optional[Sequence[Any]],
+) -> int:
+    """The most members one program trains at once: one where an env steps
+    in Python (seed by seed), a group of runs_at_once, each device's largest
+    slice (member_slices), else all."""
+    if in_python:
+        return 1
+    if runs_at_once is not None:
+        return min(runs_at_once, n_members)
+    if devices is not None:
+        first = member_slices(n_members, len(devices))[0]
+        return first.stop - first.start
+    return n_members
+
+
 def checked_runs_at_once(
     runs_at_once: Optional[int], devices: Optional[list], in_python: bool
 ) -> Optional[int]:

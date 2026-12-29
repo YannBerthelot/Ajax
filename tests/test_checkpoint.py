@@ -1417,3 +1417,53 @@ def test_load_checkpoint_refuses_a_file_holding_no_state(tmp_path):
 
     with pytest.raises(ValueError, match="restore_into"):
         load_checkpoint(object(), path)
+
+
+# moments_by_size's layouts (networks.utils): one vector (one member), the
+# hidden kernel alone (members 2**15: arrays of 8 elements or more), every
+# array alone (members 2**16: 4 or more). A run resumes with another layout
+# when a program trains another number of members (runs_at_once, devices),
+# and every checkpoint saved before holds the one vector.
+MOMENT_LAYOUTS = {"one-vector": 1, "kernel-alone": 2**15, "every-array-alone": 2**16}
+
+
+def _two_seeds_after_a_step(members):
+    """Two seeds' critic-like arrays, and their optimiser's state after one
+    step of fixed gradients, in members' layout."""
+    from ajax.networks.utils import get_adam_tx
+
+    one = {
+        "ensemble": {
+            "hidden": {"kernel": jnp.ones((2, 3, 2)), "bias": jnp.ones((2, 2))},
+            "out": {"kernel": jnp.ones((2, 2, 1))},
+        }
+    }
+    params = jax.tree.map(lambda leaf: jnp.stack([leaf, 2.0 * leaf]), one)
+    grads = jax.tree.map(
+        lambda leaf: jnp.arange(1.0, leaf.size + 1.0).reshape(leaf.shape), params
+    )
+    tx = get_adam_tx(1e-2, per_member=True, members=members)
+    fresh = jax.vmap(tx.init)(params)
+    stepped = jax.vmap(lambda g, s, p: tx.update(g, s, p)[1])(grads, fresh, params)
+    return {"params": params, "opt_state": fresh}, {
+        "params": params,
+        "opt_state": stepped,
+    }
+
+
+@pytest.mark.parametrize("saved", sorted(MOMENT_LAYOUTS))
+@pytest.mark.parametrize("restored", sorted(MOMENT_LAYOUTS))
+def test_moments_restore_into_every_layout_of_moments_by_size(
+    saved, restored, tmp_path
+):
+    """Every moment and step count, saved in one layout, restores into
+    another's skeleton as that layout holds it. Catches a pre-change
+    checkpoint that cannot resume a run of two or more members, and moments
+    moved to another array or seed. rtol: the layouts step an ulp apart."""
+    _, state = _two_seeds_after_a_step(MOMENT_LAYOUTS[saved])
+    skeleton, want = _two_seeds_after_a_step(MOMENT_LAYOUTS[restored])
+    path = str(tmp_path / "moments.pkl")
+    save_checkpoint(state, path)
+    got = restore_into(skeleton, path)
+    assert jax.tree.structure(got) == jax.tree.structure(want)
+    jax.tree.map(lambda g, w: np.testing.assert_allclose(g, w, rtol=1e-6), got, want)

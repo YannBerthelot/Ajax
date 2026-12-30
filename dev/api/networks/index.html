@@ -10795,7 +10795,8 @@ is scaled as before, its state unchanged.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">vector_learning_rate</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">rate_scales</span><span class="o">=</span><span class="p">(),</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">members</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">ensemble</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -10901,13 +10902,32 @@ parameters at those paths (scale_by_path).</p>
             <td>
               <div class="doc-md-description">
                 <p>The members (seeds times sweep configurations) the
-program trains at once, on one device; with per_member and two
-or more, an ensemble's large arrays keep their own moments
+program trains at once, on one device; with two or more, an
+ensemble's large arrays keep their own moments
 (moments_by_size).</p>
               </div>
             </td>
             <td>
                   <code>1</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ensemble</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The parameters are an ensemble's, as per_member's are:
+each array's leading axis indexes the members, but a shared
+encoder's (shared_by_members). The ensemble's gradients are
+clipped together, as one network's.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
             </td>
           </tr>
       </tbody>

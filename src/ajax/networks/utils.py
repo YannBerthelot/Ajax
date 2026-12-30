@@ -132,6 +132,7 @@ def get_adam_tx(
     vector_learning_rate: Optional[float] = None,
     rate_scales: Sequence[tuple[str, float]] = (),
     members: int = 1,
+    ensemble: bool = False,
 ) -> GradientTransformationExtraArgs:
     """Return the optimizer that the optimizer argument names, Adam by default, clipping
     the gradients' global norm to max_grad_norm when one is given; with
@@ -155,9 +156,13 @@ def get_adam_tx(
         rate_scales: (path suffix, scale) pairs multiplying the rate of the
             parameters at those paths (scale_by_path).
         members: The members (seeds times sweep configurations) the
-            program trains at once, on one device; with per_member and two
-            or more, an ensemble's large arrays keep their own moments
+            program trains at once, on one device; with two or more, an
+            ensemble's large arrays keep their own moments
             (moments_by_size).
+        ensemble: The parameters are an ensemble's, as per_member's are:
+            each array's leading axis indexes the members, but a shared
+            encoder's (shared_by_members). The ensemble's gradients are
+            clipped together, as one network's.
 
     The state holds each of the rule's moments as one vector over every
     parameter (optax.flatten), but for moments_by_size's arrays; a
@@ -186,7 +191,7 @@ def get_adam_tx(
     # the array's rank.
     # Only when given: the state keeps its layout, as checkpoints saved it.
     by_path = [scale_by_path(rate_scales)] if rate_scales else []
-    if per_member and members >= 2:
+    if (per_member or ensemble) and members >= 2:
         moments = moments_by_size(rules[optimizer], members)
     else:
         moments = optax.flatten(rules[optimizer]())

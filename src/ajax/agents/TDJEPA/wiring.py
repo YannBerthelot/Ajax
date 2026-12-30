@@ -134,11 +134,14 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
         prediction_dim: int,
         encoder_learning_rate: float,
         predictor_settings: Mapping[str, Any],
+        members: int,
     ) -> LoadedTrainState:
         """An encoder and its ensemble of predictors, each part on its own
         Adam (the reference's optimisers), with an EMA target. The
         predictor's takes predictor_settings, get_adam_tx's arguments over
-        its own (an extension's critic optimiser settings)."""
+        its own (an extension's critic optimiser settings), and is laid out
+        for the members a program trains at once (moments_by_size): every
+        predictor array leads with the ensemble's axis."""
         network = EncoderAndPredictor(
             encoder_architecture,
             self.embedding_architecture,
@@ -153,6 +156,8 @@ class TDJEPAWiring(GradientClipping, ReplayAgent):
             "predictor": {
                 "learning_rate": self.predictor_learning_rate,
                 **own,
+                "ensemble": True,
+                "members": members,
                 **predictor_settings,
             },
         }

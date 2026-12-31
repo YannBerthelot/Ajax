@@ -126,10 +126,8 @@ own frozen-dataclass fields and (when they need agent context) carry a
 If you find yourself adding a per-extension kwarg to an agent's
 ``__init__`` to make a new feature work, **stop**: make the feature
 an Extension instead. The agent surface is closed — it accepts only
-the algorithm's own hyperparameters plus ``extensions=()``. Past
-violations (the SAC legacy back-compat shim that grew ``__init__`` to
-~100 kwargs) were the worst offender; Phase 5 of the architecture
-rework deleted them. Don't reintroduce that pattern.
+the algorithm's own hyperparameters plus ``extensions=()``. (A back-compat shim once grew SAC's ``__init__``
+to ~100 kwargs this way.)
 
 ### Performance no-regression guardrail
 

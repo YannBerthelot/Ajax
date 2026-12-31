@@ -116,10 +116,12 @@ RUNS: dict[str, tuple[Any, int, int]] = {
     ),
 }
 #: The fields only logging writes: the count of evaluations made,
-#: DreamerV3's training-metric means, which restart after each log, and the
+#: DreamerV3's training-metric means, which restart after each log, the
 #: last update's metrics, which a run logging nothing leaves unwritten
-#: (TrainLoop.maybe_update).
-LOGGING_ONLY = frozenset({"n_logs", "train_metrics", "last_update_metrics"})
+#: (TrainLoop.maybe_update), and the window of a run logging means.
+LOGGING_ONLY = frozenset(
+    {"n_logs", "train_metrics", "last_update_metrics", "metrics_window"}
+)
 
 
 def training_leaves(state: Any) -> dict[str, np.ndarray]:

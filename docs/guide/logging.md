@@ -26,6 +26,7 @@ logging = LoggingConfig(
 | `config` | `{}` | a dictionary stored with each run, with the agent's run configuration added ([below](#the-run-configuration)) |
 | `run_name` | `None` | each run's name prefix: a run is named `<run_name>_<run id>`, or `<run id>` alone when `run_name` is `None` |
 | `folder` | `None` | where the default TensorBoard backend writes, `<folder>/tensorboard/<run id>/` (the working directory when `None`) |
+| `training_metrics` | `"last"` | what an evaluation logs of each training metric: `"last"`, the update just before it, or `"mean"`, the mean over the updates since the last log ([below](#window-means)) |
 | `evaluate_last_fifth_only` | `False` | evaluate only in the last 20% of training, for hyperparameter searches that read the final scores |
 | `evaluation_device` | `None` | a JAX device to evaluate on while training goes on ([below](#evaluating-on-another-device)); `None`: training waits for each evaluation |
 | `on_evaluation` | `None` | a function called in the training process with each seed's evaluation, `on_evaluation(metrics, index)`: the metrics as NumPy arrays, and `index` says which seed; within one evaluation the seeds trained side by side come in their order, seeds on other devices in no fixed order |
@@ -112,6 +113,75 @@ metrics. The world models log their own sets: see their pages.
   update whose actor step is skipped (TD3's and CrossQ's `policy_delay`,
   any agent's `policy_update_start`), the actor's metrics are those of its
   last step that ran: NaN before its first.
+  `LoggingConfig(training_metrics="mean")` logs means instead
+  ([below](#window-means)).
+
+### Window means
+
+One update's loss is a noisy reading of how training goes. With
+`LoggingConfig(training_metrics="mean")`, each training metric an
+evaluation logs is its mean over the updates since the last log, the
+agent's metrics and the extensions' alike:
+
+```python
+logging = LoggingConfig(log_frequency=5_000, training_metrics="mean")
+```
+
+- A step without an update counts for nothing; a window without any update
+  logs NaN.
+- With `gradient_steps`, each iteration counts once, with its last update.
+- An actor metric counts the value of the actor's last step on the updates
+  that skip the actor (`policy_delay`).
+- The evaluation's own metrics (`Eval/...`, an extension's evaluation
+  metrics) are unchanged, and so is the state training reads: a run trains
+  the same under either convention.
+- The agents that keep their own metrics are unchanged: DreamerV3 already
+  logs means, TD-MPC2 and TD-JEPA their last update.
+- It costs the metrics at every update where the default computes them at
+  the last update before each log: 4 to 12% of the throughput on the
+  standard CPU benchmark, nothing measurable where the update is heavy
+  ([PERFORMANCE_REPORT.md](../../PERFORMANCE_REPORT.md), "Window means
+  and the research set").
+
+### The research set
+
+`ResearchDiagnostics` is the one switch for a study's run: added to an
+agent's extensions, it logs the diagnostics below, logs every training
+metric as a [window mean](#window-means), and logs each test episode's
+return (`Eval/episode returns`).
+
+```python
+from ajax import SAC
+from ajax.extensions.diagnostics import ResearchDiagnostics
+from ajax.extensions.instrumentation import CriticDiagnostics
+
+agent = SAC(
+    "Pendulum-v1",
+    extensions=[ResearchDiagnostics(), CriticDiagnostics(every=10)],
+)
+```
+
+| Name | Agents | Meaning |
+| --- | --- | --- |
+| `diagnostics/target_mean`, `diagnostics/target_std` | every agent with value targets an extension can read | the mean and the standard deviation of the batch's value targets: the scale the critic regresses to |
+| `diagnostics/terminal_rate` | the same | the share of the batch's steps that end an episode by termination (a time limit is not one) |
+| `diagnostics/critic_output_bias` | those with an ensemble critic | the bias of the critic's value layer, averaged over the critics: the constant every value estimate carries |
+| `diagnostics/actor_update_norm` | those whose policy is a network of its own | the norm of the change of the actor's parameters since the targets were last computed: the previous update's step on a replay agent, the previous iteration's on PPO and APO |
+| `diagnostics/sqrt_second_moment/<network>/<path>` | every agent whose optimiser keeps moments | per parameter array of the `critic` and the `actor`, the mean root of the optimiser's second-moment estimate (Adam's `sqrt(v)`): the scale its step divides the gradient by. A snapshot at each evaluation; `ResearchDiagnostics(second_moments=False)` leaves these out |
+
+The measures read the update's values and change none: a run trains the
+same with and without them. The costly measures stay apart, in
+`CriticDiagnostics` (the critic's effective rank, dormant units and
+norms), which measures at one evaluation in `every` (`every=10`: the
+first, the eleventh, ...) and logs NaN at the others.
+
+### What a run cost
+
+After `train`, `agent.run_stats` holds what the call cost, for sizing the
+next job: `seconds` (wall time, compilation and evaluations included),
+`steps` (environment steps, summed over the seeds), `seconds_per_step`,
+and the process's memory peaks so far, `peak_host_gb` and `peak_device_gb`
+(`None` on a device that keeps no count, such as the CPU).
 
 ### Training diagnostics
 

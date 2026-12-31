@@ -28,8 +28,10 @@ and compiling (:func:`compile_spans`). ``--compare`` judges
 ``--n-seeds N`` trains N seeds at once, the vmapped program experiments
 run; steps/s then count every seed's steps. ``--logging default`` times
 train's default run, ten evaluations between chunks of training, as off a
-terminal; ``--logging bar`` the same with the progress bar's reports, as on
-a terminal (LoggingConfig.on_progress: a report after each piece of training).
+terminal; ``--logging mean`` the same logging window means
+(LoggingConfig.training_metrics); ``--research-set`` adds ResearchDiagnostics
+to each agent; ``--logging bar`` the default with the progress bar's
+reports, as on a terminal (LoggingConfig.on_progress: a report after each piece of training).
 """
 
 from __future__ import annotations
@@ -270,6 +272,10 @@ def _logging_config(logging: str, agent, timesteps: int):
     frequency = default_log_frequency(timesteps, agent.smallest_evaluation_spacing())
     if logging == "default":
         return LoggingConfig(log_frequency=frequency, backends=())
+    if logging == "mean":
+        return LoggingConfig(
+            log_frequency=frequency, backends=(), training_metrics="mean"
+        )
     return LoggingConfig(
         log_frequency=frequency, backends=(), on_progress=lambda *_: None
     )
@@ -359,6 +365,7 @@ def capture(
     only: list[str] | None,
     logging: str = "none",
     checkpoint: bool = False,
+    research_set: bool = False,
 ) -> None:
     import jax
 
@@ -374,6 +381,10 @@ def capture(
             print(f"  {name}: unknown agent, skipped", flush=True)
             continue
         env_id, kw = AGENTS[name]
+        if research_set:
+            from ajax.extensions.diagnostics import ResearchDiagnostics
+
+            kw = {**kw, "extensions": (ResearchDiagnostics(),)}
         try:
             rows = _time_agent(
                 name,
@@ -484,10 +495,18 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument(
         "--logging",
-        choices=("none", "default", "bar"),
+        choices=("none", "default", "mean", "bar"),
         default="none",
         help="none: logging_config=None (the baseline); default: train's"
-        " evaluations between chunks; bar: with the progress bar's reports",
+        " evaluations between chunks; mean: those logging each training"
+        " metric's mean since the last log; bar: default with the progress"
+        " bar's reports",
+    )
+    ap.add_argument(
+        "--research-set",
+        action="store_true",
+        help="add ResearchDiagnostics to each agent's extensions (the"
+        " agents built from their class; use with --logging default)",
     )
     ap.add_argument(
         "--checkpoint",
@@ -535,6 +554,7 @@ def main(argv: list[str] | None = None) -> None:
         only=args.only,
         logging=args.logging,
         checkpoint=args.checkpoint,
+        research_set=args.research_set,
     )
 
 

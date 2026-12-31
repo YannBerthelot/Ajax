@@ -111,6 +111,7 @@ from ajax.logging.wandb_logging import (
 from ajax.networks.memory import MemoryConfig, parse_memory_config
 from ajax.networks.networks import CNNSpec
 from ajax.precision import resolve_precision
+from ajax.run_stats import records_run_stats
 from ajax.schedule import Schedule
 from ajax.state import (
     LOG_STD_BOUNDS,
@@ -675,6 +676,8 @@ KEPT_RUNNERS = 4
 #: other attribute a different value forgets them.
 CALL_ATTRIBUTES = frozenset(
     {"run_ids", "members", "stops_on", "unrolls_ticks", "call_end_tick", "_predicting"}
+    # What a call cost, written after it: no part of the program.
+    | {"run_stats"}
 )
 
 
@@ -870,6 +873,9 @@ class ActorCritic:
     #: The last train call's run ids, one per member in that order (empty
     #: without a LoggingConfig).
     run_ids: list[str]
+    #: What the last train call cost (ajax.run_stats.records_run_stats):
+    #: seconds, steps, seconds_per_step, peak_host_gb, peak_device_gb.
+    run_stats: dict[str, Any]
     # Set, before this initialiser, by the agents that take an expert.
     expert_policy: Any
     #: The agent's train module's make_train (get_make_train).
@@ -1550,6 +1556,7 @@ class ActorCritic:
         run can evaluate: one step in each env."""
         return self.env_args.n_envs
 
+    @records_run_stats
     def train(
         self,
         seed: int | Sequence[int] = 42,

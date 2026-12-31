@@ -16,7 +16,7 @@ import optax
 import pytest
 from flax.training.train_state import TrainState
 
-from ajax import DQN, PPO, SAC
+from ajax import DQN, PPO, SAC, TD3
 from ajax.extensions.base import ExtensionContext
 from ajax.extensions.diagnostics import ResearchDiagnostics, second_moment_roots
 from ajax.extensions.instrumentation import COND_METRIC_KEYS, CriticDiagnostics
@@ -252,6 +252,17 @@ def test_an_optimiser_without_moments_has_no_second_moment_root() -> None:
 
 BUILDS = {
     "SAC": lambda *extensions: tiny_sac(*extensions),
+    # A delayed actor: its kept metrics are a slot on the state too.
+    "TD3": lambda *extensions: TD3(
+        "Pendulum-v1",
+        n_envs=1,
+        actor_architecture=NET,
+        critic_architecture=NET,
+        learning_starts=11,
+        batch_size=8,
+        buffer_size=64,
+        extensions=extensions,
+    ),
     "PPO": lambda *extensions: PPO(
         "Pendulum-v1",
         n_envs=2,
@@ -271,7 +282,8 @@ def test_a_run_logging_the_research_set_trains_as_the_plain_run_unlogged(
 ) -> None:
     """Catches a diagnostic that writes into what training reads (a target
     changed on its way through, a key drawn from the training stream), and a
-    window that changes which updates run."""
+    window that changes which updates run. TD3: a window built before the
+    slot a delayed actor keeps its metrics in, which fails to compile."""
     plain, _ = BUILDS[name]().train(seed=0, n_timesteps=64, logging_config=None)
     logging = LoggingConfig(log_frequency=32, backends=())
     research, rows = BUILDS[name](ResearchDiagnostics(), CriticDiagnostics()).train(

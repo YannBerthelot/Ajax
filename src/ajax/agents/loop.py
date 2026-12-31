@@ -1066,12 +1066,13 @@ class TrainLoop:
             )
 
         def with_slot(agent_state: Any) -> Any:
-            agent_state = with_window(agent_state)
             if update_metrics is not None:
                 agent_state = with_update_metrics_slot(agent_state, update_metrics)
-            if one_update is None:
-                return agent_state
-            return with_actor_metrics_slot(agent_state, one_update)
+            if one_update is not None:
+                agent_state = with_actor_metrics_slot(agent_state, one_update)
+            # Last: the window's structure is read from a tick of the state
+            # as it trains, its slots in place.
+            return with_window(agent_state)
 
         context = {"env_args": self.env_args, "update": update, "buffer": buffer}
 

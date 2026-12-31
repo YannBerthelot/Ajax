@@ -8,6 +8,9 @@ Contract (the option's docstring: "the same batches for the same keys"):
   rows on the device: rows alone, a sequence replay's windows, n-step rows;
 - a resumed run's replay goes where the agent keeps it and grows there,
   keeping its rows;
+- a checkpoint restores its rows as the agent keeps them, one ring of words
+  in host memory (ajax.buffers.packed) or a ring per field on the device,
+  whichever layout it was saved in (a ring per field before the words);
 - an agent trained with the option ends in the state its device run does,
   its ring in pinned host memory;
 - a sampled field reads as any device array: on a GPU, a [B, 1] field
@@ -27,6 +30,7 @@ import pytest
 
 from ajax import SAC
 from ajax.buffers.host import HOST, host_gather, is_on_host
+from ajax.buffers.packed import PackedRows
 from ajax.buffers.utils import (
     BEHAVIOUR_FIELDS,
     add_rows,
@@ -73,7 +77,15 @@ def _filled(buffer, n_envs: int, steps: int) -> tuple:
     return device, host
 
 
+def _by_field(tree):
+    """tree with a host ring of words (ajax.buffers.packed) read as its
+    fields, as a device ring holds them."""
+    packed = lambda x: isinstance(x, PackedRows)  # noqa: E731
+    return jax.tree.map(lambda x: dict(x) if packed(x) else x, tree, is_leaf=packed)
+
+
 def _assert_same(ours, theirs) -> None:
+    ours, theirs = _by_field(ours), _by_field(theirs)
     for got, want in zip(jax.tree.leaves(ours), jax.tree.leaves(theirs), strict=True):
         np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
 
@@ -126,6 +138,9 @@ def test_a_resumed_replay_moves_where_it_is_kept_and_grows_there():
     back = placed_replay(grown, on_host=False)
     assert all(is_on_host(ring) for ring in jax.tree.leaves(grown.experience))
     assert not any(is_on_host(ring) for ring in jax.tree.leaves(back.experience))
+    # In host memory, one ring of words, which the add and sample read.
+    assert isinstance(moved.experience, PackedRows)
+    assert isinstance(grown.experience, PackedRows)
     for name, ring in device.experience.items():
         for state in (moved, grown, back):
             stored = np.asarray(state.experience[name])
@@ -173,11 +188,7 @@ def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
     def ring(state):
         return state.collector_state.buffer_state.experience["obs"]
 
-    def assert_same(ours, theirs):
-        for got, want in zip(
-            jax.tree.leaves(ours), jax.tree.leaves(theirs), strict=True
-        ):
-            np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
+    assert_same = _assert_same
 
     host, _ = on_host.train(n_timesteps=40, **first)
     device, _ = on_device.train(n_timesteps=40, **first)
@@ -192,6 +203,51 @@ def test_sac_with_its_replay_on_the_host_trains_as_on_the_device():
     moved, _ = on_host.train(n_timesteps=40, initial_state=device, **run)
     assert is_on_host(ring(moved))
     assert jnp.shape(ring(moved)) == (2, 2, 100, 3)  # buffer_size // n_envs
+
+
+@pytest.mark.parametrize(
+    "saved_on_host, resumed_on_host",
+    [(False, True), (True, False), (True, True)],
+    ids=["fields-to-words", "words-to-device", "words-to-words"],
+)
+def test_a_checkpoint_restores_its_rows_as_the_agent_keeps_them(
+    tmp_path, saved_on_host, resumed_on_host
+):
+    """A ring per field is what a host replay saved before the ring of words
+    (or any device replay) holds on disk. Catches it restored as it was into
+    an agent keeping its replay in host memory, whose add and sample read
+    one ring of words, or restored onto the device; a ring of words restored
+    as words into an agent keeping its replay on the device (replay_on_host
+    changed on resume); and a row changed on the way. The resumed call
+    trains on it."""
+    from ajax.checkpoint import load_checkpoint, save_checkpoint
+
+    options = {
+        "n_envs": 2,
+        "buffer_size": 200,
+        "batch_size": 8,
+        "learning_starts": 20,
+        "actor_architecture": ("8",),
+        "critic_architecture": ("8",),
+    }
+    call = {"seed": [0, 1], "logging_config": None}
+    saver = SAC("Pendulum-v1", replay_on_host=saved_on_host, **options)
+    state, _ = saver.train(n_timesteps=40, **call)
+    path = str(tmp_path / "run.pkl")
+    save_checkpoint(state, path)
+    agent = SAC("Pendulum-v1", replay_on_host=resumed_on_host, **options)
+
+    restored = load_checkpoint(agent, path)
+
+    replay = restored.collector_state.buffer_state
+    kind = "pinned_host" if resumed_on_host else "device"
+    assert isinstance(replay.experience, PackedRows) == resumed_on_host
+    assert {x.sharding.memory_kind for x in jax.tree.leaves(replay.experience)} == {
+        kind
+    }
+    _assert_same(replay, state.collector_state.buffer_state)
+    resumed, _ = agent.train(n_timesteps=20, initial_state=restored, **call)
+    assert int(resumed.collector_state.buffer_state.current_index[0]) == 30
 
 
 #: Ways an agent or an extension reads a [B, 1] field: as [B], by its one

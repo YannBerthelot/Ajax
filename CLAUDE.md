@@ -2,6 +2,10 @@
 
 Guidance for Claude Code (and any agent) working in the Ajax repository.
 
+Before writing, changing or reviewing a test, read `~/.claude/TESTING.md`.
+Before preparing a release, read `~/.claude/RELEASING.md`. Both are the
+owner's protocols, kept outside the repository; skip a file that is absent.
+
 ## Commit requirement
 
 **Nothing merges into main unless every check below is green.** They
@@ -26,9 +30,12 @@ reports on the same branch. The checks:
    original implementation.
 4. **Docs** (`make docs`) — `uv run --group docs mkdocs build --strict`.
 
-`make ci` runs all four locally when you do want them, with the GPU
+`make ci` runs all four on one machine when you do want them, with the GPU
 hidden (`CUDA_VISIBLE_DEVICES=""`, `JAX_PLATFORMS=cpu`) so they never
-compete with a running experiment. `.github/workflows/ci.yml` runs the
+compete with a running experiment. Run it on a server (on bob, `lab run --
+make ci`), never on a laptop shared with other sessions: the full suite
+takes more memory than a laptop has to spare, and the same holds for `make
+ci-test` and `make ci-slow`. `.github/workflows/ci.yml` runs the
 same commands on CPU as parallel jobs. Its *Lint and Test* job, the one
 check branch protection requires, passes only when all of them passed.
 Never merge while any of them is red. If a failure is
@@ -119,10 +126,8 @@ own frozen-dataclass fields and (when they need agent context) carry a
 If you find yourself adding a per-extension kwarg to an agent's
 ``__init__`` to make a new feature work, **stop**: make the feature
 an Extension instead. The agent surface is closed — it accepts only
-the algorithm's own hyperparameters plus ``extensions=()``. Past
-violations (the SAC legacy back-compat shim that grew ``__init__`` to
-~100 kwargs) were the worst offender; Phase 5 of the architecture
-rework deleted them. Don't reintroduce that pattern.
+the algorithm's own hyperparameters plus ``extensions=()``. (A back-compat shim once grew SAC's ``__init__``
+to ~100 kwargs this way.)
 
 ### Performance no-regression guardrail
 

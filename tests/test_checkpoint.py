@@ -1427,9 +1427,11 @@ def test_load_checkpoint_refuses_a_file_holding_no_state(tmp_path):
 MOMENT_LAYOUTS = {"one-vector": 1, "kernel-alone": 2**15, "every-array-alone": 2**16}
 
 
-def _two_seeds_after_a_step(members):
+def _two_seeds_after_a_step(members, beside_an_encoder=False):
     """Two seeds' critic-like arrays, and their optimiser's state after one
-    step of fixed gradients, in members' layout."""
+    step of fixed gradients, in members' layout; beside_an_encoder, the
+    ensemble's optimiser one part of an optax.multi_transform whose other
+    part steps an encoder (FB's and TD-JEPA's optimisers)."""
     from ajax.networks.utils import get_adam_tx
 
     one = {
@@ -1438,11 +1440,24 @@ def _two_seeds_after_a_step(members):
             "out": {"kernel": jnp.ones((2, 2, 1))},
         }
     }
+    if beside_an_encoder:  # 12 elements: alone, were it an ensemble's
+        one = {"encoder": {"kernel": jnp.ones((3, 4))}, **one}
     params = jax.tree.map(lambda leaf: jnp.stack([leaf, 2.0 * leaf]), one)
     grads = jax.tree.map(
         lambda leaf: jnp.arange(1.0, leaf.size + 1.0).reshape(leaf.shape), params
     )
     tx = get_adam_tx(1e-2, per_member=True, members=members)
+    if beside_an_encoder:
+        tx = optax.multi_transform(
+            {
+                "encoder": get_adam_tx(1e-3),
+                "ensemble": get_adam_tx(1e-2, ensemble=True, members=members),
+            },
+            lambda p: {
+                part: jax.tree.map(lambda _, label=part: label, tree)
+                for part, tree in p.items()
+            },
+        )
     fresh = jax.vmap(tx.init)(params)
     stepped = jax.vmap(lambda g, s, p: tx.update(g, s, p)[1])(grads, fresh, params)
     return {"params": params, "opt_state": fresh}, {
@@ -1451,17 +1466,22 @@ def _two_seeds_after_a_step(members):
     }
 
 
+@pytest.mark.parametrize("beside_an_encoder", [False, True], ids=["alone", "a-part"])
 @pytest.mark.parametrize("saved", sorted(MOMENT_LAYOUTS))
 @pytest.mark.parametrize("restored", sorted(MOMENT_LAYOUTS))
 def test_moments_restore_into_every_layout_of_moments_by_size(
-    saved, restored, tmp_path
+    saved, restored, beside_an_encoder, tmp_path
 ):
     """Every moment and step count, saved in one layout, restores into
-    another's skeleton as that layout holds it. Catches a pre-change
-    checkpoint that cannot resume a run of two or more members, and moments
-    moved to another array or seed. rtol: the layouts step an ulp apart."""
-    _, state = _two_seeds_after_a_step(MOMENT_LAYOUTS[saved])
-    skeleton, want = _two_seeds_after_a_step(MOMENT_LAYOUTS[restored])
+    another's skeleton as that layout holds it, the ensemble's optimiser
+    alone or one part of several. Catches a pre-change checkpoint that
+    cannot resume a run of two or more members, moments moved to another
+    array or seed, or a part's vector split over another part's arrays.
+    rtol: the layouts step an ulp apart."""
+    _, state = _two_seeds_after_a_step(MOMENT_LAYOUTS[saved], beside_an_encoder)
+    skeleton, want = _two_seeds_after_a_step(
+        MOMENT_LAYOUTS[restored], beside_an_encoder
+    )
     path = str(tmp_path / "moments.pkl")
     save_checkpoint(state, path)
     got = restore_into(skeleton, path)

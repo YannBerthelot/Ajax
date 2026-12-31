@@ -177,6 +177,7 @@ class TDJEPA(TDJEPAWiring):
             task_dim,
             self.phi_learning_rate,
             predictor_settings,
+            context.members_at_once,
         )
         psi_state = None
         if not symmetric:
@@ -187,6 +188,7 @@ class TDJEPA(TDJEPAWiring):
                 output_width(self.phi_architecture),
                 self.psi_learning_rate,
                 predictor_settings,
+                context.members_at_once,
             )
         actor = TaskConditionedActor(
             self.phi_architecture,

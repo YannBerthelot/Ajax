@@ -105,6 +105,40 @@ def test_separate_members_are_whole_networks_initialised_apart():
     assert jax.tree.map(jnp.shape, backward_map) == jax.tree.map(jnp.shape, shared)
 
 
+def test_fs_optimiser_is_laid_out_for_the_members_one_program_trains_when_apart():
+    """With two members (seeds) trained at once, F's members apart lead
+    every array of F, so its arrays of 2^17 elements or more keep moments of
+    their own (networks.utils.moments_by_size): the embeddings' second
+    kernels (3 members x 512 x 256). With shared embeddings, one network's,
+    F keeps one vector, as B, the policy, and every network at one member
+    do. Catches the members never reaching F's optimiser (no speed-up), or a
+    shared embedding or a one-member program laid out apart (both measured
+    slower: T8, T10)."""
+    wide = {**SMALL, "embedding_architecture": ("512", "relu", "256", "relu")}
+
+    def held_alone(members, **options):
+        """Each network's moment shapes of two or more axes, for members."""
+        agent = FB("Pendulum-v1", **{**wide, **options})
+        _, context = agent.make_context(1, offline_data=rows(), members_at_once=members)
+        state = agent.init(jax.random.PRNGKey(0), context)
+        return {
+            name: {
+                np.shape(leaf)
+                for leaf in jax.tree.leaves(getattr(state, name).opt_state)
+                if np.ndim(leaf) >= 2
+            }
+            for name in ("critic_state", "actor_state")
+        }
+
+    nothing = {"critic_state": set(), "actor_state": set()}
+    assert held_alone(2, **APART) == {
+        "critic_state": {(3, 512, 256)},
+        "actor_state": set(),
+    }
+    assert held_alone(2) == nothing
+    assert held_alone(1, **APART) == nothing
+
+
 # -- The ensemble's target ----------------------------------------------------
 def test_the_target_measure_is_the_members_mean_or_each_members_own():
     """Catches "mean" or "own" reduced as the minimum, or "own" collapsed to

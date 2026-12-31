@@ -603,6 +603,11 @@ def _held_alone(state, params):
             {"per_member": True, "members": SPLIT_AT_8},
             set(),
         ),
+        (
+            _ensemble_params(),
+            {"ensemble": True, "members": SPLIT_AT_8},
+            {"ensemble/hidden/kernel"},
+        ),
     ],
     ids=[
         "large-member-array",
@@ -611,6 +616,7 @@ def _held_alone(state, params):
         "below-threshold",
         "one-network",
         "member-axis-of-one",
+        "ensemble-clipped-together",
     ],
 )
 def test_only_an_ensembles_large_arrays_keep_their_own_moments(params, options, alone):
@@ -627,17 +633,21 @@ def test_only_an_ensembles_large_arrays_keep_their_own_moments(params, options, 
         assert jax.tree.structure(state) == jax.tree.structure(flat)
 
 
+@pytest.mark.parametrize("kind", ["per_member", "ensemble"])
 @pytest.mark.parametrize(
     "options",
     [{}, {"max_grad_norm": 0.5}, {"weight_decay": 0.1}, {"eps": jnp.asarray(1e-5)}],
-    ids=["adam", "member-clip", "decay", "swept-eps"],
+    ids=["adam", "clip", "decay", "swept-eps"],
 )
-def test_moments_by_size_steps_as_the_one_vector_does(options):
+def test_moments_by_size_steps_as_the_one_vector_does(options, kind):
     """The layout changes no update: each coordinate's arithmetic is the
-    rule's, the member clip and the decay stay on the arrays, and a sweep
-    member's traced number reaches both groups. Catches a group stepped by
-    another rule, a lost clip or decay, or a traced hyperparameter frozen in
-    one group. rtol: as test_each_update_rule_is_optaxs, an ulp or two."""
+    rule's, the clip (each member's norm with per_member, the global norm
+    with ensemble, as FB's and TD-JEPA's optimisers clipped before) and the
+    decay stay on the arrays, and a sweep member's traced number reaches
+    both groups. Catches a group stepped by another rule, a lost clip or
+    decay, ensemble clipping each member alone (another algorithm), or a
+    traced hyperparameter frozen in one group. rtol: as
+    test_each_update_rule_is_optaxs, an ulp or two."""
     params = _ensemble_params()
 
     def steps(tx):
@@ -657,8 +667,8 @@ def test_moments_by_size_steps_as_the_one_vector_does(options):
             updates.append(step)
         return updates
 
-    split = steps(get_adam_tx(1e-2, per_member=True, members=SPLIT_AT_8, **options))
-    joined = steps(get_adam_tx(1e-2, per_member=True, **options))
+    split = steps(get_adam_tx(1e-2, members=SPLIT_AT_8, **{kind: True}, **options))
+    joined = steps(get_adam_tx(1e-2, per_member=kind == "per_member", **options))
     jax.tree.map(partial(np.testing.assert_allclose, rtol=1e-6), split, joined)
 
 

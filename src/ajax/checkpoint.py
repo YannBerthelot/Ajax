@@ -29,7 +29,7 @@ import os
 import pickle
 import struct
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
@@ -272,6 +272,7 @@ def restore_into(skeleton: Any, path: str, replay_rounding_change: bool = False)
     state_dict = _with_replay_next_obs(skeleton, state_dict)
     state_dict = _with_replay_rounding(skeleton, state_dict, replay_rounding_change)
     state_dict = _with_obs_once_replay(skeleton, state_dict)
+    state_dict = _with_packed_replay_rows(skeleton, state_dict)
     state_dict = _with_replay_priorities(skeleton, state_dict)
     state_dict = _with_new_empty_fields(skeleton_dict, state_dict)
     if _took_a_joint_clip(skeleton):
@@ -576,6 +577,40 @@ def _with_obs_once_replay(skeleton: Any, state_dict: Any) -> Any:
     return _with_replay_layout(buffer, state_dict, saved, experience, finals, rounded)
 
 
+def _with_packed_replay_rows(skeleton: Any, state_dict: Any) -> Any:
+    """state_dict, its replay's rows laid out as the skeleton keeps them: in
+    one ring of words where it keeps them in host memory
+    (ajax.buffers.packed), a ring per field otherwise, the bits unchanged.
+    The shims before it read and write a ring per field, a ring of words
+    reading as one.
+
+    Deliberate expand-then-contract shim (CLAUDE.md, refactoring rule 10):
+    a checkpoint from before the ring of words keeps a ring per field, and
+    a resume may change replay_on_host; delete the per-field case once no
+    checkpoint from before it remains.
+    """
+    from ajax.buffers.packed import PackedRows, host_fields, layout_of, pack
+
+    collector = getattr(skeleton, "collector_state", None)
+    buffer: Any = getattr(collector, "buffer_state", None)
+    if not hasattr(buffer, "experience"):
+        return state_dict
+    saved = state_dict["collector_state"]["buffer_state"]
+    want = isinstance(buffer.experience, PackedRows)
+    have = isinstance(saved.experience, PackedRows)
+    if want == have:
+        return state_dict
+    fields = host_fields(saved.experience)
+    if want:  # the rows' axes: the seeds', the envs' and the slots'
+        layout = layout_of(fields, np.ndim(saved.current_index) + 2)
+        experience: Any = PackedRows(pack(fields, layout), layout)
+    else:
+        experience = fields
+    saved = saved.replace(experience=experience)
+    saved_collector = {**state_dict["collector_state"], "buffer_state": saved}
+    return {**state_dict, "collector_state": saved_collector}
+
+
 def _with_replay_rounding(skeleton: Any, state_dict: Any, change: bool) -> Any:
     """state_dict, its replay's observations (rows and final ones) in the
     skeleton's rounding (RoundedObservations): refused unless change, which
@@ -832,7 +867,9 @@ def _with_flat_moments(skeleton: Any, saved: Any) -> Any:
     some arrays and the others alone. They are read as flax reads a state:
     by the parameters' keys, any other ignored, a missing one refused; an
     empty entry is a parameter another transformation steps (an
-    optax.multi_transform group).
+    optax.multi_transform group). A group labelled by the module it steps
+    (FB's and TD-JEPA's parts) converts on that module's arrays alone
+    (_part_views).
 
     Expand-then-contract shim (CLAUDE.md, refactoring rule 10), and the
     conversion between moments_by_size's layouts, which change with the
@@ -857,9 +894,47 @@ def _grouped(node: Any) -> bool:
     return isinstance(groups, dict) and groups.keys() == {"joined", "per_array"}
 
 
+def _part_views(node: Any, params: Any) -> Optional[dict]:
+    """For an optax.multi_transform's state whose labels name the module
+    each part steps (path[1] in FB's and TD-JEPA's), each part's params as
+    optax.masked hands them to it: another part's arrays empty, so a
+    moment's vector is split over the part's arrays alone. None for any
+    other state, whose groups convert on every array as before."""
+    groups = node.get("inner_states") if isinstance(node, dict) else None
+    if not isinstance(groups, dict) or _grouped(node):
+        return None
+    flat, structure = jax.tree_util.tree_flatten_with_path(params)
+    names = [[getattr(key, "key", None) for key in path] for path, _ in flat]
+    owners = [next((name for name in path if name in groups), None) for path in names]
+    if not flat or None in owners:
+        return None
+    return {
+        label: jax.tree_util.tree_unflatten(
+            structure,
+            [
+                leaf if owner == label else {}
+                for (_, leaf), owner in zip(flat, owners, strict=False)
+            ],
+        )
+        for label in groups
+    }
+
+
 def _moments_like(skeleton: Any, saved: Any, params: Any) -> Any:
     """saved with its moments laid out as skeleton lays them
     (_with_flat_moments)."""
+    views = _part_views(skeleton, params)
+    if views is not None and isinstance(saved, dict) and "inner_states" in saved:
+        groups = skeleton["inner_states"]
+        return {
+            **saved,
+            "inner_states": {
+                label: _moments_like(groups[label], value, views[label])
+                if label in groups
+                else value
+                for label, value in saved["inner_states"].items()
+            },
+        }
     if _grouped(saved) and not _same_keys(skeleton, saved):
         saved = _ungrouped(saved, params)
     if _grouped(skeleton) and not _grouped(saved):
@@ -939,16 +1014,19 @@ def _grouped_like(skeleton: Any, saved: Any, params: Any) -> Any:
 def _per_array(vector: Any, params: Any, own: Any = None) -> Any:
     """vector's pieces as one array per parameter, behind its leading seed
     axes, in the parameters' order; with own, a moment holding some arrays
-    and empty entries, only the empty ones taken from vector."""
+    and empty entries, only the empty ones taken from vector. An empty
+    parameter, another part's (_part_views), stays empty."""
     seed_axes = np.shape(vector)[:-1]
     out: dict = {}
     offset = 0
-    for path, leaf in jax.tree_util.tree_flatten_with_path(params)[0]:
+    for path, leaf in jax.tree_util.tree_flatten_with_path(params, is_leaf=_empty)[0]:
         keys = [key.key for key in path]
         entry = own
         for key in keys:
             entry = entry.get(key, {}) if isinstance(entry, dict) else {}
-        if own is None or (isinstance(entry, dict) and not entry):
+        if _empty(leaf):
+            entry = {}
+        elif own is None or (isinstance(entry, dict) and not entry):
             if np.shape(leaf)[: len(seed_axes)] != seed_axes:
                 raise ValueError(
                     f"The checkpoint holds {seed_axes} seeds of moments, this"
@@ -970,6 +1048,10 @@ def _per_array(vector: Any, params: Any, own: Any = None) -> Any:
             " parameters: it was saved by an agent with other networks."
         )
     return out
+
+
+def _empty(node: Any) -> bool:
+    return isinstance(node, dict) and not node
 
 
 def _joined_moments(skeleton: Any, saved: Any, params: Any) -> Any:

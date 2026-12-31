@@ -220,10 +220,20 @@ class FB(FBWiring):
         params: FrozenDict[str, Any] = FrozenDict(
             network.init(fb_key, obs, action, task)
         )
+        # F's members lead every array of forward_map only when they share no
+        # embedding (shared embeddings are one network's): only then is F's
+        # optimiser laid out as an ensemble's, for the members a program
+        # trains at once (moments_by_size).
+        layout = (
+            {}
+            if self.share_forward_embeddings
+            else {"ensemble": True, "members": context.members_at_once}
+        )
         parts = {
             "forward_map": {
                 "learning_rate": self.forward_learning_rate,
                 **own,
+                **layout,
                 **settings.get("critic", {}),
             },
             "backward_map": {"learning_rate": self.backward_learning_rate, **own},

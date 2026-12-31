@@ -1,8 +1,9 @@
 # Hyperparameter search
 
 !!! warning "Experimental"
-    `ajax.hpo` has been validated on PPO CartPole only, and its API may
-    change in any release. Check what it finds with `hpo.confirm`.
+    `ajax.hpo` has been validated on PPO CartPole and on SAC Hopper (below),
+    and its API may change in any release. Check what it finds with
+    `hpo.confirm`.
 
 `ajax.hpo` searches an agent's hyperparameters on few, wide processes. It
 cuts weak settings early, and it treats what it finds as a lead to confirm
@@ -96,7 +97,12 @@ result = hpo.search_funnel(make_ppo, space, funnel, "hpo-funnel", eval_every=32)
 
 For SAC on a MuJoCo task, a funnel could be 5 seeds of 100,000 steps
 (`keep=10`), then 10 seeds of 300,000 (`keep=5`), then 30 seeds, over 200
-configurations in blocks of 100 runs.
+configurations in blocks of 250 runs. On Hopper (MuJoCo Warp, one GPU),
+this funnel searched both learning rates and `tau` in 184 million
+environment steps. On 20 fresh seeds, `hpo.confirm` found its pick better
+than SAC's defaults at 300,000 steps: a paired IQM difference of +398
+return (+16%, 95% CI 96 to 745). The pick's score on its tuning seeds was
+about 9% higher than on the fresh ones.
 
 **Few seeds are enough to screen, not to choose.** A good configuration has
 only to reach the top of the first stage; the later stages measure it

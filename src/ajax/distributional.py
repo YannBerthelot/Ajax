@@ -275,8 +275,9 @@ class HLGauss:
     transform's listing).
 
     The support [v_min, v_max] is cut into num_bins bins of width
-    w = (v_max - v_min) / num_bins, their edges at linspace(v_min, v_max,
-    num_bins + 1) as in the paper's listing; a value is the expectation of
+    w = (v_max - v_min) / num_bins: v_min and v_max are the outer edges, the
+    edges sit at linspace(v_min, v_max, num_bins + 1) and the centres midway
+    between them, as in the paper's listings (Appendix A); a value is the expectation of
     the bins' centres under softmax(logits) (decode). A scalar target y
     becomes the mass of N(y, sigma^2), sigma = sigma_ratio * w, in each bin,
     renormalised over the support (encode): the paper's differences of erf at

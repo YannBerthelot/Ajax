@@ -28,7 +28,8 @@ _STRUCTURE = "it shapes the critics' network and their bins when the program is 
 class HLGaussCritic(Extension):
     """The critics classify their values over num_bins bins of [v_min,
     v_max], with Gaussian targets of standard deviation sigma_ratio times a
-    bin's width (HLGauss; the paper's defaults, 101 bins and 0.75)."""
+    bin's width (HLGauss; the paper's defaults, 101 bins and 0.75). v_min and
+    v_max are the bins' outer edges, not the centres of the end bins."""
 
     v_min: float
     v_max: float

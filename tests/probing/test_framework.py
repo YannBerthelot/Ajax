@@ -10,7 +10,6 @@ import importlib
 import math
 import os
 import subprocess
-import sys
 import types
 from typing import Any
 
@@ -151,9 +150,10 @@ CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/":
 # of the policy's action: faults/ + 4, this + 4.
 # Prioritised replay's three faults: faults/ + 3, this + 2.
 # A loaded state's structure, commitment or weak counters (four faults): faults/ + 4, this + 2.
+# The tests listed in this process, not in two child pytests: this + 16.
 CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 425, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 441, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -171,6 +171,24 @@ def _modules() -> list:
 def _lines(path: str) -> int:
     paths = [f"{path}/{f}" for f in os.listdir(path)] if os.path.isdir(path) else [path]
     return sum(sum(1 for _ in open(p)) for p in paths if os.path.isfile(p))
+
+
+class _Listing:
+    """A pytest plugin keeping what a collection found: node id, whether slow."""
+
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
+        self.slow = {
+            i.nodeid: bool(i.get_closest_marker("slow")) for i in session.items
+        }
+
+
+def _listed(files: list[str]) -> dict[str, bool]:
+    """The files' tests, listed in this process: a child pytest would load JAX
+    and every test file a second time."""
+    args = ["--collect-only", "-q", f"--rootdir={faults.REPO}"]
+    listing = _Listing()
+    assert pytest.main([*args, *files], plugins=[listing]) == 0, "collection failed"
+    return listing.slow
 
 
 def test_every_calibrated_case_lies_within_its_wrong_answers() -> None:
@@ -196,9 +214,7 @@ def test_choose_takes_the_first_budget_twice_whose_worst_error_fits() -> None:
 
 def test_every_planted_fault_applies_once_and_names_live_nodes() -> None:
     files = [m.__file__ for m in _modules()]
-    cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", *files]
-    out = subprocess.run(cmd, cwd=faults.REPO, capture_output=True, text=True)
-    nodes = {n.removeprefix("tests/probing/") for n in out.stdout.split("\n")}
+    nodes = {n.removeprefix("tests/probing/") for n in _listed(files)}
     for fault in faults.load().values():
         with open(os.path.join(faults.REPO, fault.file)) as fh:
             assert fh.read().count(fault.old) == 1, fault.id
@@ -391,14 +407,15 @@ def test_the_directory_keeps_to_its_budget() -> None:
     and these notes. 6 for a loaded state's structure, placement and weak
     counters: four faults, two notes.
     5 for prioritised replay's three faults, this line and its cap's note.
-    7 for the host replay's ring of words: six faults, and this line."""
+    7 for the host replay's ring of words: six faults, and this line.
+    16 for listing the tests in this process, not in child pytests."""
     cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
     out = subprocess.run(
         [*cmd, "tests/probing"], cwd=faults.REPO, capture_output=True, text=True
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9739, total
+    assert total <= 9755, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:
@@ -410,9 +427,8 @@ def test_every_fault_names_the_fast_tests_that_catch_it() -> None:
     assert "pytest tests/probing" not in ci
     catalogue = faults.load().values()
     files = sorted({node.split("::")[0] for fault in catalogue for node in fault.fast})
-    cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "not slow"]
-    out = subprocess.run(cmd + files, cwd=faults.REPO, capture_output=True, text=True)
-    live = {node for node in out.stdout.splitlines() if "::" in node}
+    listed = _listed([os.path.join(faults.REPO, f) for f in files])
+    live = {node for node, slow in listed.items() if not slow}
     for fault in catalogue:
         assert fault.fast, f"{fault.id} lists no fast catch"
         dead = [n for n in fault.fast if "tests/probing/" in n or n not in live]

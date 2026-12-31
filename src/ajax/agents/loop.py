@@ -90,6 +90,7 @@ from ajax.environments.utils import raw_obs_columns, steps_in_python
 from ajax.extensions.base import Extension, ExtensionStack
 from ajax.interrupt import StopRequest
 from ajax.log import (
+    MetricsWindow,
     compose_eval_metrics,
     evaluate_and_log,
     maybe_eval_and_log,
@@ -242,6 +243,38 @@ def fresh_state(
     return mirror_shared_encoder(state)
 
 
+def summed_in_window(iteration: Callable[..., tuple[Any, Any]]) -> Callable:
+    """iteration, its aux also added to the state's window
+    (BaseAgentState.metrics_window) where the state has one."""
+
+    def summed(agent_state: Any, *args: Any, **kwargs: Any) -> tuple[Any, Any]:
+        agent_state, aux = iteration(agent_state, *args, **kwargs)
+        window = agent_state.metrics_window
+        if window is None:
+            return agent_state, aux
+        return agent_state.replace(metrics_window=window.add(aux)), aux
+
+    return summed
+
+
+def logging_means(log: Log) -> Log:
+    """log reading the window's means in place of the last tick's aux, and
+    the window emptied once a log is written (n_logs moved)."""
+
+    def log_means(
+        agent_state: Any, aux: Any, index: Any, tick: Any
+    ) -> tuple[Any, Optional[dict]]:
+        window = agent_state.metrics_window
+        if window is None:
+            return log(agent_state, aux, index, tick)
+        logs = agent_state.n_logs
+        agent_state, metrics = log(agent_state, window.mean(), index, tick)
+        window = window.reset_where(agent_state.n_logs != logs)
+        return agent_state.replace(metrics_window=window), metrics
+
+    return log_means
+
+
 def with_actor_metrics_slot(agent_state: Any, one_update: Callable[[Any], Any]) -> Any:
     """agent_state with the slot its update keeps the actor's last metrics
     in (BaseAgentState.last_actor_metrics, update_steps.run_actor_if):
@@ -267,6 +300,20 @@ def with_update_metrics_slot(
         return agent_state
     metrics = jax.eval_shape(first_metrics, agent_state)
     return agent_state.replace(last_update_metrics=unevaluated(metrics))
+
+
+def with_metrics_window(agent_state: Any, tick_metrics: Callable[[Any], Any]) -> Any:
+    """agent_state with the window a run logging means sums its training
+    metrics in (BaseAgentState.metrics_window), empty: their structure is
+    read from the trace of tick_metrics (a state to a tick's metrics). A
+    state that has the window keeps it, and one whose ticks hand no metrics
+    (an agent keeping its own) gets none."""
+    if agent_state.metrics_window is not None:
+        return agent_state
+    shapes = jax.eval_shape(tick_metrics, agent_state)
+    if not jax.tree.leaves(shapes):
+        return agent_state
+    return agent_state.replace(metrics_window=MetricsWindow.zeros(shapes))
 
 
 def with_horizon(agent_state: Any, env_args: Any, total_steps: int) -> Any:
@@ -458,6 +505,9 @@ class TrainLoop:
     evaluate_last_fifth_only: bool = False
     #: Log each test episode's return (LoggingConfig.episode_returns).
     episode_returns: bool = False
+    #: Log each training metric's mean over the updates since the last log,
+    #: not the last update's value (LoggingConfig.training_metrics).
+    window_means: bool = False
     #: Scores the evaluations on a device of its own while training goes on
     #: (LoggingConfig.evaluation_device); None: each evaluation runs between
     #: chunks of training.
@@ -531,7 +581,13 @@ class TrainLoop:
             evaluate_last_fifth_only=(
                 logging_config is not None and logging_config.evaluate_last_fifth_only
             ),
-            episode_returns=getattr(logging_config, "episode_returns", False),
+            episode_returns=getattr(logging_config, "episode_returns", False)
+            or any(extension.logs_episode_returns for extension in extensions),
+            window_means=logging_config is not None
+            and (
+                getattr(logging_config, "training_metrics", "last") == "mean"
+                or any(extension.logs_window_means for extension in extensions)
+            ),
             evaluator=evaluator,
             progress=(
                 None
@@ -775,6 +831,10 @@ class TrainLoop:
             return run_if(gate, do_update, agent_state)
         if trains is True or agent_state.last_update_metrics is None:
             return run_if(gate, do_update, agent_state)
+        # A run logging window means counts each update once: a tick without
+        # one hands NaN, which the window leaves out.
+        if self.window_means:
+            return run_if(gate, do_update, agent_state)
         kept = agent_state.last_update_metrics
 
         # Between two updates an evaluation logs the last one's metrics, as a
@@ -836,6 +896,24 @@ class TrainLoop:
         if plans is None:
             plans = jax.default_backend() != "cpu"
         return planned if plans else None
+
+    def in_window(
+        self, iteration: Iteration, log: Optional[Log], records: bool
+    ) -> tuple[Iteration, Optional[Log], Callable[[Any], Any]]:
+        """For a run logging window means: iteration summing its aux in the
+        state's window, log reading the window's means, and the function
+        giving a state its window. Any other run: the three as they are."""
+        if not (self.window_means and records) or log is None:
+            return iteration, log, lambda agent_state: agent_state
+
+        def tick_metrics(agent_state: Any) -> Any:
+            return iteration(agent_state, jnp.asarray(0), jnp.asarray(0))[1]
+
+        return (
+            summed_in_window(iteration),
+            logging_means(log),
+            partial(with_metrics_window, tick_metrics=tick_metrics),
+        )
 
     def repeat_update(
         self, agent_state: Any, n: Any, update: Callable[[Any], tuple[Any, Any]]
@@ -972,11 +1050,15 @@ class TrainLoop:
         returns_iterations, iteration evaluates itself and the train
         function returns every iteration's output, stacked, logging or not,
         instead of the rows. planned (planned_ticks) runs the ticks with
-        their updates decided before the run, where plans_ticks says.
+        their updates decided before the run, where plans_ticks says. A run
+        logging window means (window_means) sums each tick's aux on the
+        state and logs the means since the last log; its planned ticks sum
+        theirs (off_policy).
         """
         rows = self.n_evaluations if evaluations is None else evaluations
         planned = self.used_plan(planned)
         records = self.log and not returns_iterations
+        iteration, log, with_window = self.in_window(iteration, log, records)
         if self.evaluator is not None and returns_iterations:
             raise ValueError(
                 "An agent returning every iteration's output evaluates inside"
@@ -984,6 +1066,7 @@ class TrainLoop:
             )
 
         def with_slot(agent_state: Any) -> Any:
+            agent_state = with_window(agent_state)
             if update_metrics is not None:
                 agent_state = with_update_metrics_slot(agent_state, update_metrics)
             if one_update is None:
@@ -1256,8 +1339,13 @@ class TrainLoop:
         skips = n_updates is None and update_every > self.env_args.n_envs
         planned = None
         if n_updates is None and collect is None:
+            # Planned ticks run in place of train's: they sum their own aux
+            # in the window of a run logging means.
             planned = self.planned_ticks(
-                iteration, learning_starts, update_every, learns_from_its_step
+                summed_in_window(iteration) if self.window_means else iteration,
+                learning_starts,
+                update_every,
+                learns_from_its_step,
             )
         return self.train(
             init,

@@ -399,6 +399,13 @@ class Extension:
         default appends none."""
         return jnp.zeros((*inputs.raw_obs.shape[:-1], 0)), state
 
+    #: A logged run of it logs every test episode's return, as
+    #: LoggingConfig.episode_returns asks for.
+    logs_episode_returns: ClassVar[bool] = False
+    #: A logged run of it logs the training metrics' means over the updates
+    #: since the last log, as LoggingConfig.training_metrics="mean" asks for.
+    logs_window_means: ClassVar[bool] = False
+
     # -- lifecycle -------------------------------------------------------
     def init_state(self, agent_state: Any, rng: jax.Array) -> Any:
         """Return this extension's initial pytree state.

@@ -386,10 +386,14 @@ class BaseAgentState(Replaceable):
     # training loop gives it its structure, NaN, before the first update,
     # and a run that logs nothing leaves it so.
     last_update_metrics: Optional[Any] = None
+    # The training metrics summed since the last log (ajax.log.MetricsWindow),
+    # in a run that logs their means (LoggingConfig.training_metrics): None
+    # for every other run; the training loop gives it its structure.
+    metrics_window: Optional[Any] = None
     # A checkpoint saved before the fields were added restores them as NaN
     # (ajax.checkpoint).
     added_fields: ClassVar[frozenset[str]] = frozenset(
-        {"last_actor_metrics", "last_update_metrics"}
+        {"last_actor_metrics", "last_update_metrics", "metrics_window"}
     )
 
     def get_keys_and_new_state(self, n: int = 1) -> tuple:

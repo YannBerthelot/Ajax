@@ -395,6 +395,60 @@ class MetricsAccumulator(Replaceable):
         return jax.tree.map(lambda x: jnp.where(flag, jnp.zeros_like(x), x), self)
 
 
+@struct.dataclass
+class MetricsWindow(Replaceable):
+    """The sums of an agent's training metrics over the updates since the
+    last log, and how many values each sum holds: the window a run logging
+    means reads (LoggingConfig.training_metrics). Unlike MetricsAccumulator
+    it takes any metrics tree and counts each leaf's values apart, leaving
+    out the NaN a tick without an update hands (TrainLoop.maybe_update)."""
+
+    total: Any
+    count: Any
+
+    @classmethod
+    def zeros(cls, shapes: Any) -> "MetricsWindow":
+        """An empty window over metrics of the structure shapes (a
+        jax.eval_shape result)."""
+        return cls(
+            total=jax.tree.map(lambda s: jnp.zeros(s.shape, jnp.float32), shapes),
+            count=jax.tree.map(lambda s: jnp.zeros(s.shape, jnp.int32), shapes),
+        )
+
+    def add(self, metrics: Any) -> "MetricsWindow":
+        def held(value: Any) -> jax.Array:
+            # A skipped update's value (unevaluated): NaN, -1 in an integer.
+            value = jnp.asarray(value)
+            if jnp.issubdtype(value.dtype, jnp.integer):
+                return value != -1
+            return ~jnp.isnan(value)
+
+        def summed(total: jax.Array, value: Any) -> jax.Array:
+            return total + jnp.where(held(value), value, 0).astype(jnp.float32)
+
+        def counted(count: jax.Array, value: Any) -> jax.Array:
+            return count + held(value)
+
+        return self.replace(
+            total=jax.tree.map(summed, self.total, metrics),
+            count=jax.tree.map(counted, self.count, metrics),
+        )
+
+    def mean(self) -> Any:
+        """Each metric's mean (NaN where the window holds no value of it)."""
+        return jax.tree.map(
+            lambda total, count: jnp.where(
+                count > 0, total / jnp.maximum(count, 1), jnp.nan
+            ),
+            self.total,
+            self.count,
+        )
+
+    def reset_where(self, flag: jax.Array) -> "MetricsWindow":
+        """Emptied where flag (a log was written), unchanged otherwise."""
+        return jax.tree.map(lambda x: jnp.where(flag, jnp.zeros_like(x), x), self)
+
+
 def eval_norm_info(agent_state: Any, mode: str) -> Optional[Any]:
     """The statistics the training env's normaliser holds now, None without
     one: its reward statistics alone, with which the evaluation reads its

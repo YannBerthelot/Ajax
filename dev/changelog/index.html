@@ -3819,6 +3819,10 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>A run names its process after its job.</strong> When <code>$LAB_NAME</code> (set by the
+  labd scheduler to <code>&lt;project&gt;/&lt;job id&gt;</code>) or <code>$AJAX_PROCESS_TITLE</code> is set,
+  <code>train()</code> sets the process title to it, so htop and nvidia-smi show it
+  instead of the interpreter's path. New dependency: <code>setproctitle</code>.</li>
 <li><strong>Prioritised experience replay on SAC and TD3.</strong>
   <code>PrioritisedReplay(alpha=0.6, beta0=0.4, eps=1e-6)</code>
   (<code>ajax.extensions.prioritised</code>) draws each replay row with probability

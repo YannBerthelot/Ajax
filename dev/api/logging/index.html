@@ -5183,6 +5183,12 @@ episode_returns: each evaluation also logs every test episode's
     evaluations hold it as (members, evaluations, num_episode_test);
     every other evaluation metric is one number. On the agents
     evaluating through the shared loop (ajax.agents.loop).
+training_metrics: what an evaluation logs of the training metrics (the
+    losses, the gradient norms, the extensions' training metrics):
+    "last", the update just before it, or "mean", each metric's mean
+    over the updates since the last log, which computes the metrics on
+    every update (docs/guide/logging.md gives the cost). On the agents
+    training through the shared loop's ticks (ajax.agents.loop).
 evaluation_device: a JAX device, such as jax.devices("cpu")[0] or a
     second GPU, to evaluate on in a thread while training goes on
     (ajax.async_evaluation); None: training waits for each evaluation.

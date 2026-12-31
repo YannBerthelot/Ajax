@@ -4488,6 +4488,37 @@
 <td>no</td>
 </tr>
 <tr>
+<td><code>ResearchDiagnostics</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>not yet</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>not yet</td>
+<td>not yet</td>
+<td>yes</td>
+<td>yes</td>
+<td>not yet</td>
+</tr>
+<tr>
 <td><code>ResetCost</code></td>
 <td>yes</td>
 <td>yes</td>
@@ -5154,6 +5185,7 @@
 <li><code>RLPD</code> needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete</li>
 <li><code>RLPD</code> needs replay: not on AVG, PQN</li>
 <li><code>RepresentationProbe</code> needs obs_networks: not on TDMPC2, TDJEPA, FB, DreamerV3, DreamerV3/discrete, TDMPC2MultiTask</li>
+<li><code>ResearchDiagnostics</code> needs critic: not on APG, FB, UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>ResetCost</code> needs critic, discounted, next_action_target, one_step_target: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete</li>
 <li><code>ResetCost</code> needs critic, discounted, next_action_target, one_step_target, replay: not on APG</li>
 <li><code>ResetCost</code> needs critic, next_action_target, one_step_target: not on FB</li>
@@ -5243,6 +5275,7 @@
 <li>only the replay agents' off-policy loop folds after_collect, handing each extension the step's transition; this agent's collector does not yet: <code>TrainingEpisodes</code> on AVG APG TDMPC2 TDJEPA FB PPO APO REINFORCE UDRL DAgger DreamerV3 TDMPC2MultiTask; <code>PinkNoise</code> on AVG TDMPC2 UDRL DreamerV3 TDMPC2MultiTask</li>
 <li>gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: <code>GSDE</code> on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask</li>
 <li>only PPO folds the reward phase (GAIL's AdversarialReward): <code>AdversarialReward</code> on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask TDJEPA FB</li>
+<li>the agent computes its targets in its own loss, with no on_target phase for extensions yet: <code>ResearchDiagnostics</code> on REINFORCE REINFORCE/discrete DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask</li>
 <li>the agent's own collector does not run choose_replay_action yet: <code>StorePolicyAction</code> on DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask</li>
 <li>the agent's own replay is not handed to its pretraining yet: <code>PriorData</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>ExpertPrefill</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>RLPD</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; <code>RetainedDemonstrations</code> on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask</li>
 </ul>

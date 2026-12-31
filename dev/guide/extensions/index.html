@@ -3349,7 +3349,7 @@
 <p>An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships fifty-three of them,
+or measurements logged at each evaluation. Ajax ships fifty-four of them,
 listed in the <a href="#catalogue">catalogue</a>. This page shows how to pass them, which
 agent takes which, and what each one does.</p>
 <h2 id="using-extensions">Using extensions<a class="headerlink" href="#using-extensions" title="Permanent link">&para;</a></h2>
@@ -4268,6 +4268,25 @@ expert needs its memory in <code>features</code> (<code>ExpertStateInput</code>,
 <td>The critics regress by EVarEst's loss in place of their mean squared error: <code>alpha</code> weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), <code>scaling</code> sets <code>2 L(alpha)</code>, the authors' code, or <code>L(alpha) / alpha</code>, the paper's eq. 6 (<a href="../../api/extensions/#ajax.extensions.evarest.EVarEst">details</a>).</td>
 <td><code>critic_objective</code></td>
 <td>SAC, TD3, REDQ, RVI-SAC, CrossQ, DQN (in place of its TD loss) and PPO (with <code>clip_value_loss=False</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The research set</strong> (<code>ajax.extensions.diagnostics</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Extension</th>
+<th>What it does</th>
+<th>Phases</th>
+<th>Works with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ResearchDiagnostics</code></td>
+<td>Logs a study's general measurements: the critic target's mean and spread, the share of terminal transitions, the critic's output bias, the actor's change per update and the optimiser's second moments, with training metrics as means since the last log and per-episode test returns (<a href="../logging/#the-research-set">details</a>).</td>
+<td><code>on_target</code>, <code>eval_metrics</code></td>
+<td>TD-JEPA and every agent with a critic but REINFORCE, DreamerV3, TDMPC2 and TDMPC2MultiTask</td>
 </tr>
 </tbody>
 </table>

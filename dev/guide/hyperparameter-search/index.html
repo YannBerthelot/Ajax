@@ -3238,8 +3238,9 @@
 <h1 id="hyperparameter-search">Hyperparameter search<a class="headerlink" href="#hyperparameter-search" title="Permanent link">&para;</a></h1>
 <div class="admonition warning">
 <p class="admonition-title">Experimental</p>
-<p><code>ajax.hpo</code> has been validated on PPO CartPole only, and its API may
-change in any release. Check what it finds with <code>hpo.confirm</code>.</p>
+<p><code>ajax.hpo</code> has been validated on PPO CartPole and on SAC Hopper (below),
+and its API may change in any release. Check what it finds with
+<code>hpo.confirm</code>.</p>
 </div>
 <p><code>ajax.hpo</code> searches an agent's hyperparameters on few, wide processes. It
 cuts weak settings early, and it treats what it finds as a lead to confirm
@@ -3317,7 +3318,12 @@ best. It works in blocks of runs, shared by one worker per GPU:</p>
 </code></pre></div>
 <p>For SAC on a MuJoCo task, a funnel could be 5 seeds of 100,000 steps
 (<code>keep=10</code>), then 10 seeds of 300,000 (<code>keep=5</code>), then 30 seeds, over 200
-configurations in blocks of 100 runs.</p>
+configurations in blocks of 250 runs. On Hopper (MuJoCo Warp, one GPU),
+this funnel searched both learning rates and <code>tau</code> in 184 million
+environment steps. On 20 fresh seeds, <code>hpo.confirm</code> found its pick better
+than SAC's defaults at 300,000 steps: a paired IQM difference of +398
+return (+16%, 95% CI 96 to 745). The pick's score on its tuning seeds was
+about 9% higher than on the fresh ones.</p>
 <p><strong>Few seeds are enough to screen, not to choose.</strong> A good configuration has
 only to reach the top of the first stage; the later stages measure it
 better. This is successive halving (Karnin et al., ICML 2013) with seeds as

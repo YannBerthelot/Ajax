@@ -20,6 +20,7 @@ from typing import Any, Callable, Optional
 
 import jax
 import numpy as np
+import setproctitle
 
 from ajax.logging.backends import TensorBoardBackend, WandbBackend
 from ajax.logging.wandb_logging import LoggingConfig
@@ -467,6 +468,24 @@ def progress_file_path(environ: Mapping[str, str] = os.environ) -> Optional[str]
         if path:
             return path
     return None
+
+
+#: The environment variables naming a run for its process title, the first set
+#: wins. labd sets LAB_NAME to <project>/<job id>, so htop and nvidia-smi show
+#: it rather than the interpreter's path; AJAX_PROCESS_TITLE is the
+#: scheduler-neutral one.
+PROCESS_TITLE_VARIABLES = ("AJAX_PROCESS_TITLE", "LAB_NAME")
+
+
+def title_process(environ: Mapping[str, str] = os.environ) -> None:
+    """Sets this process's title to the name environ gives it, if any. A
+    scheduler cannot set it at launch: renaming argv[0] makes Python lose
+    its virtual environment."""
+    for variable in PROCESS_TITLE_VARIABLES:
+        title = environ.get(variable)
+        if title:
+            setproctitle.setproctitle(title)
+            return
 
 
 def with_progress_file(

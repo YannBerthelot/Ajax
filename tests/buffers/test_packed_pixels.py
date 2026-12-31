@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from ajax import DQN
-from ajax.buffers.utils import get_buffer, init_buffer, whole_rows
+from ajax.buffers.utils import get_buffer, init_buffer, placed_replay, whole_rows
 
 RING = 8
 
@@ -46,7 +46,8 @@ def _rings(buffer, env_id: str, on_host: bool, share) -> tuple:
         zeros = jnp.zeros((*plain.finals.pending.shape[:-1], width), jnp.bool_)
         values = jnp.zeros((*plain.finals.values.shape[:-1], width), jnp.bool_)
         plain = plain.replace(finals=plain.finals.replace(pending=zeros, values=values))
-    return packed, plain, width
+    # In host memory, the bool fields in a ring of words as the packed ones.
+    return packed, placed_replay(plain, on_host), width
 
 
 def _row(key: jax.Array, n_envs: int, width: int, end: bool) -> dict:

@@ -30,8 +30,10 @@ from ajax.buffers.utils import (
     get_buffer,
     grow_replay,
     init_buffer,
+    rows_on_host,
     whole_rows,
     with_final_room,
+    with_whole_next_obs,
 )
 from ajax.environments.create import build_env_from_id
 from ajax.state import EnvironmentConfig
@@ -177,16 +179,33 @@ def test_a_training_step_needs_no_more_memory_for_a_longer_ring(n_envs, on_host)
     assert scratch_bytes(100_000) - scratch_bytes(10_000) < 90_000
 
 
-def test_a_ring_grown_for_a_resumed_run_keeps_its_next_observations():
+@pytest.mark.parametrize("on_host", [False, True], ids=["device", "host"])
+def test_a_ring_grown_for_a_resumed_run_keeps_its_next_observations(on_host):
     """Host-side, as a resume does before it trains: catches a growth that
     pads the rows' final-observation slots with a value naming one, or
     loses the pending next observation."""
     buffer = get_buffer(RING * 2, 4, 2)
-    stored, once = _filled(buffer, 2, 6, ends=(1, 3), on_host=False)
+    stored, once = _filled(buffer, 2, 6, ends=(1, 3), on_host=on_host)
     _assert_same(
         whole_rows(grow_replay(once, 2 * RING, SHARE)),
         dict(grow_replay(stored, 2 * RING).experience),
     )
+
+
+@pytest.mark.parametrize("on_host", [False, True], ids=["device", "host"])
+def test_a_ring_given_its_next_observations_back_holds_the_stored_rows(on_host):
+    """Host-side, as a resume by an agent keeping no final observations does
+    (replay_final_share=None): catches a final observation put on another
+    row, the pending one lost, and rows moved off where the replay keeps
+    them."""
+    buffer = get_buffer(RING * 3, 4, 3)
+    stored, once = _filled(buffer, 3, 13, ends=(1, 6, 11), on_host=on_host)
+
+    whole = with_whole_next_obs(once)
+
+    assert whole.finals is None
+    assert rows_on_host(whole) == on_host
+    _assert_same(dict(whole.experience), dict(stored.experience))
 
 
 def _ending_rows(n: int, key: jax.Array) -> dict:
@@ -233,7 +252,8 @@ def test_a_small_ring_keeps_a_final_observation_for_every_row():
     check_final_observations(once)
 
 
-def test_a_wrapped_store_given_more_room_goes_on_where_it_writes(monkeypatch):
+@pytest.mark.parametrize("on_host", [False, True], ids=["device", "host"])
+def test_a_wrapped_store_given_more_room_goes_on_where_it_writes(monkeypatch, on_host):
     """A replay saved at one share resumes at a larger one once its store of
     final observations has wrapped: catches room added at the store's end,
     not where it writes next, whose next final observations overwrite the
@@ -242,8 +262,11 @@ def test_a_wrapped_store_given_more_room_goes_on_where_it_writes(monkeypatch):
         monkeypatch.setattr(f"ajax.buffers.successors.{floor}", 0)
     rows = 40
     buffer = get_buffer(rows, 4, 1)
-    stored = init_buffer(buffer, _env_args(1), rows_per_env=rows)
-    once = init_buffer(buffer, _env_args(1), rows_per_env=rows, final_share=0.1)
+    args = _env_args(1)
+    stored = init_buffer(buffer, args, rows_per_env=rows, on_host=on_host)
+    once = init_buffer(
+        buffer, args, rows_per_env=rows, on_host=on_host, final_share=0.1
+    )
     add = jax.jit(buffer.add)
     # An end every 10 rows: 6 in 65 rows, the ring and the store of 4 wrapped.
     for row in _stream(1, 65, tuple(range(9, 65, 10)), jax.random.PRNGKey(6)):

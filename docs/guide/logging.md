@@ -138,8 +138,10 @@ logging = LoggingConfig(log_frequency=5_000, training_metrics="mean")
 - The agents that keep their own metrics are unchanged: DreamerV3 already
   logs means, TD-MPC2 and TD-JEPA their last update.
 - It costs the metrics at every update where the default computes them at
-  the last update before each log
-  ([Performance](../../PERFORMANCE_REPORT.md)).
+  the last update before each log: 4 to 12% of the throughput on the
+  standard CPU benchmark, nothing measurable where the update is heavy
+  ([PERFORMANCE_REPORT.md](../../PERFORMANCE_REPORT.md), "Window means
+  and the research set").
 
 ### The research set
 

@@ -244,7 +244,9 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "BellmanPretrain": (lambda: pre.BellmanPretrain(n_steps=4), "SAC"),
     "PriorData": (prior_data, "SAC TD3 REDQ ASAC"),
     "RetainedDemonstrations": (lambda: retained.RetainedDemonstrations(8), "SAC TD3"),
-    "PrioritisedReplay": (prioritised.PrioritisedReplay, "SAC TD3"),
+    # An eps that halving moves a priority by more than float32's rounding
+    # (test_sweepable_by_default): the default 1e-6 moves none at these errors.
+    "PrioritisedReplay": (lambda: prioritised.PrioritisedReplay(eps=0.01), "SAC TD3"),
     # Critics without LayerNorm: the rows' options leave the architecture.
     "RLPD": (lambda: retained.RLPD(8, critic_layer_norm=False), "SAC REDQ"),
     "CHEQ": (lambda: cheq.CHEQ(adaptation_start=0), "SAC"),

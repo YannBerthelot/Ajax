@@ -2,6 +2,10 @@
 
 Guidance for Claude Code (and any agent) working in the Ajax repository.
 
+Before writing, changing or reviewing a test, read `~/.claude/TESTING.md`.
+Before preparing a release, read `~/.claude/RELEASING.md`. Both are the
+owner's protocols, kept outside the repository; skip a file that is absent.
+
 ## Commit requirement
 
 **Nothing merges into main unless every check below is green.** They

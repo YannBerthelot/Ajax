@@ -30,9 +30,12 @@ reports on the same branch. The checks:
    original implementation.
 4. **Docs** (`make docs`) — `uv run --group docs mkdocs build --strict`.
 
-`make ci` runs all four locally when you do want them, with the GPU
+`make ci` runs all four on one machine when you do want them, with the GPU
 hidden (`CUDA_VISIBLE_DEVICES=""`, `JAX_PLATFORMS=cpu`) so they never
-compete with a running experiment. `.github/workflows/ci.yml` runs the
+compete with a running experiment. Run it on a server (on bob, `lab run --
+make ci`), never on a laptop shared with other sessions: the full suite
+takes more memory than a laptop has to spare, and the same holds for `make
+ci-test` and `make ci-slow`. `.github/workflows/ci.yml` runs the
 same commands on CPU as parallel jobs. Its *Lint and Test* job, the one
 check branch protection requires, passes only when all of them passed.
 Never merge while any of them is red. If a failure is

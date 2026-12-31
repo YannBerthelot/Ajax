@@ -6,6 +6,10 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **A run names its process after its job.** When `$LAB_NAME` (set by the
+  labd scheduler to `<project>/<job id>`) or `$AJAX_PROCESS_TITLE` is set,
+  `train()` sets the process title to it, so htop and nvidia-smi show it
+  instead of the interpreter's path. New dependency: `setproctitle`.
 - **Prioritised experience replay on SAC and TD3.**
   `PrioritisedReplay(alpha=0.6, beta0=0.4, eps=1e-6)`
   (`ajax.extensions.prioritised`) draws each replay row with probability

@@ -23,6 +23,7 @@ from ajax.extensions import (
     adversarial,
     centering,
     cheq,
+    diagnostics,
     ensemble,
     expert,
     held_members,
@@ -42,6 +43,7 @@ def _expert(obs: jax.Array) -> jax.Array:
 #: Each extension configured to act (BiasVorePenalty's default coefficient is 0).
 BUILD: dict[type, Callable[[], Extension]] = {
     cheq.CHEQ: cheq.CHEQ,
+    diagnostics.ResearchDiagnostics: diagnostics.ResearchDiagnostics,
     retained.RLPD: lambda: retained.RLPD(1, critic_subset=2),
     ensemble.KernelRepulsion: ensemble.KernelRepulsion,
     offline.ConservativeQ: offline.ConservativeQ,

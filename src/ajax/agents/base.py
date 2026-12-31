@@ -676,6 +676,8 @@ KEPT_RUNNERS = 4
 #: other attribute a different value forgets them.
 CALL_ATTRIBUTES = frozenset(
     {"run_ids", "members", "stops_on", "unrolls_ticks", "call_end_tick", "_predicting"}
+    # What a call cost, written after it: no part of the program.
+    | {"run_stats"}
 )
 
 

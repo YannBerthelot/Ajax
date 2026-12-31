@@ -171,6 +171,7 @@ LOGGING_DEFAULTS: dict[str, Any] = {
     "evaluation_device": None,
     "evaluate_last_fifth_only": False,
     "episode_returns": False,
+    "training_metrics": "last",
     "on_evaluation": None,
     "on_progress": None,
 }

@@ -3,7 +3,7 @@
 An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships fifty-three of them,
+or measurements logged at each evaluation. Ajax ships fifty-four of them,
 listed in the [catalogue](#catalogue). This page shows how to pass them, which
 agent takes which, and what each one does.
 
@@ -354,6 +354,12 @@ expert needs its memory in `features` (`ExpertStateInput`, or
 | `BiasVoreDecomposition` | Splits the critic's squared one-step error into squared bias and variance ([details](#measuring-a-replay-agents-critic)). | `eval_metrics` | as `CriticDiagnostics` |
 | `BiasVorePenalty` | Adds a penalty on the variance of the critic's residual, set by `alpha` (0.5 adds nothing) ([details](../api/extensions.md#ajax.extensions.instrumentation.BiasVorePenalty)). | `critic_loss` | PPO, APO, DQN, PQN and the off-policy actor-critics but TQC |
 | `EVarEst` | The critics regress by EVarEst's loss in place of their mean squared error: `alpha` weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), `scaling` sets `2 L(alpha)`, the authors' code, or `L(alpha) / alpha`, the paper's eq. 6 ([details](../api/extensions.md#ajax.extensions.evarest.EVarEst)). | `critic_objective` | SAC, TD3, REDQ, RVI-SAC, CrossQ, DQN (in place of its TD loss) and PPO (with `clip_value_loss=False`) |
+
+**The research set** (`ajax.extensions.diagnostics`)
+
+| Extension | What it does | Phases | Works with |
+| --- | --- | --- | --- |
+| `ResearchDiagnostics` | Logs a study's general measurements: the critic target's mean and spread, the share of terminal transitions, the critic's output bias, the actor's change per update and the optimiser's second moments, with training metrics as means since the last log and per-episode test returns ([details](logging.md#the-research-set)). | `on_target`, `eval_metrics` | TD-JEPA and every agent with a critic but REINFORCE, DreamerV3, TDMPC2 and TDMPC2MultiTask |
 
 **Recording training episodes** (`ajax.extensions.episodes`)
 

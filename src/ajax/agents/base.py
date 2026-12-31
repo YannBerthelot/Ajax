@@ -98,6 +98,7 @@ from ajax.logging.progress import (
     finished,
     run_logging,
     stopped,
+    title_process,
     with_progress_file,
 )
 from ajax.logging.wandb_logging import (
@@ -2236,6 +2237,7 @@ class ActorCritic:
             iteration_steps=self.smallest_evaluation_spacing(),
             groups=[configuration_label(configuration) for configuration, _ in pairs],
         )
+        title_process()
         if n_timesteps >= 1:
             all_at_once = runs_at_once is None or runs_at_once >= len(pairs)
             logging_config = with_progress_file(

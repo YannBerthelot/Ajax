@@ -32,7 +32,8 @@ import numpy as np
 from flashbax.buffers.trajectory_buffer import TrajectoryBufferState
 from flax import struct
 
-from ajax.buffers.host import host_gather, host_scatter, is_on_host
+from ajax.buffers.host import is_on_host
+from ajax.buffers.packed import PackedRows
 from ajax.user_warnings import warn_user
 
 #: The ring field naming each row's final observation (0: none).
@@ -275,31 +276,42 @@ def _same_bits(a: jax.Array, b: jax.Array) -> jax.Array:
 
 
 def _read(ring: jax.Array, rows: jax.Array) -> jax.Array:
-    """ring's rows at flat indices env * C + slot, on the device."""
-    if is_on_host(ring):
-        return host_gather(ring, rows)
+    """A device ring's rows at flat indices env * C + slot."""
     return ring.reshape(-1, *ring.shape[2:])[rows]
 
 
-def _write(ring: jax.Array, envs: jax.Array, slots: jax.Array, values: jax.Array):
-    """ring with values at (envs, slots), each pair distinct; a slot past
-    the ring writes nothing."""
-    if is_on_host(ring):
-        return host_scatter(ring, envs, slots, values)
-    return ring.at[envs, slots].set(values, mode="drop", unique_indices=True)
-
-
 def record_successors(before: Any, after: Any, rows: dict) -> Any:
-    """after, the replay before with rows [n_envs, T, ...] written after
-    each env's newest row (all but their final_slot), given the rows' next
-    observations: those that are not their successor's observation (the
+    """after, the device replay before with rows [n_envs, T, ...] written
+    after each env's newest row (all but their final_slot), given the rows'
+    next observations: those that are not their successor's observation (the
     newest row's before them included) kept as final observations, the last
-    one pending. final_slot is read once, then written once, from what was
-    read: XLA copies the whole column at every step otherwise, not knowing
-    that the read comes first."""
+    one pending (successor_names). final_slot is read once, then written
+    once, from what was read: XLA copies the whole column at every step
+    otherwise, not knowing that the read comes first."""
+    final_slot = before.experience[FINAL_SLOT]
+    n_envs, length = rows["obs"].shape[:2]
+    finals, positions, names = successor_names(
+        before, rows, lambda at: _read(final_slot, at)[..., 0]
+    )
+    final_slot = final_slot.at[
+        jnp.repeat(jnp.arange(n_envs), length + 1), positions.reshape(-1)
+    ].set(
+        names.reshape(-1, 1).astype(final_slot.dtype), mode="drop", unique_indices=True
+    )
+    experience = {**after.experience, FINAL_SLOT: final_slot}
+    return after.replace(experience=experience, finals=finals)
+
+
+def successor_names(before: Any, rows: dict, read_names: Any) -> tuple:
+    """The final observations of the replay before once rows [n_envs, T,
+    ...] are written after each env's newest row, and the final_slot to
+    write, [n_envs, T + 1] each: positions, the row before them (or past
+    the ring, writing nothing, where it keeps its name) then the new rows,
+    and their names. read_names(at) reads before's final_slot at flat
+    rows at [n_envs, T + 1], once, before any write."""
     finals: FinalObservations = before.finals
     obs, nexts = rows["obs"], rows["next_obs"]  # [n_envs, T, dim]
-    n_envs, held = jax.tree.leaves(after.experience)[0].shape[:2]
+    n_envs, held = jax.tree.leaves(before.experience)[0].shape[:2]
     length = obs.shape[1]
     # Each candidate: a next observation, the row it belongs to, and the
     # observation that follows it. The first is the newest row before the add.
@@ -317,13 +329,12 @@ def record_successors(before: Any, after: Any, rows: dict) -> Any:
     places = (finals.head[:, None] + rank) % kept
     envs = jnp.broadcast_to(jnp.arange(n_envs)[:, None], (n_envs, length))
     # A place is still in use where its row is in the replay and names it.
-    final_slot = before.experience[FINAL_SLOT]
     previous_owner = jnp.take_along_axis(finals.owner, places, axis=1)
     owner_rows = envs * held + jnp.maximum(previous_owner, 0)
     # The first one twice: XLA repeats a read of a single value in each of its
     # uses whatever the barrier below (jaxlib 0.10.2), one env's case.
     owner_rows = jnp.concatenate([owner_rows, owner_rows[:, :1]], axis=1)
-    named = _read(final_slot, owner_rows)[..., 0]
+    named = read_names(owner_rows)
     written_over = (previous_owner - before.current_index) % held < length
     # One read, not one fused into each of its uses, some after the write.
     named = jax.lax.optimization_barrier(named)[:, :length]
@@ -331,7 +342,7 @@ def record_successors(before: Any, after: Any, rows: dict) -> Any:
     added = jnp.sum(differs, axis=1)
     overflow = jnp.any(differs & in_use) | jnp.any(added > kept)
     # A place in use keeps its final observation (the run is refused), which
-    # makes the write below depend on the read above.
+    # makes the write of the names depend on the read above.
     recorded = differs & ~in_use
     # Each new row names its final observation, or none (0). The row before
     # them is written only where it has one now, else past the ring: nothing
@@ -340,12 +351,6 @@ def record_successors(before: Any, after: Any, rows: dict) -> Any:
     names = jnp.concatenate([names, jnp.zeros_like(names[:, :1])], axis=1)
     before_them = jnp.where(recorded[:, :1] & (length < held), previous_slot, held)
     new = jnp.broadcast_to(slots, (n_envs, length))
-    final_slot = _write(
-        final_slot,
-        jnp.repeat(jnp.arange(n_envs), length + 1),
-        jnp.concatenate([before_them, new], axis=1).reshape(-1),
-        names.reshape(-1, 1).astype(final_slot.dtype),
-    )
     drop = jnp.where(recorded, places, kept)  # past the ring: dropped
     finals = finals.replace(
         pending=nexts[:, -1],
@@ -354,23 +359,35 @@ def record_successors(before: Any, after: Any, rows: dict) -> Any:
         head=(finals.head + added) % kept,
         overflow=finals.overflow | overflow,
     )
-    experience = {**after.experience, FINAL_SLOT: final_slot}
-    return after.replace(experience=experience, finals=finals)
+    return finals, jnp.concatenate([before_them, new], axis=1), names
 
 
 def read_rows(buffer_state: Any, rows: jax.Array) -> dict:
     """The fields of the rows at flat indices env * C + slot (any shape),
-    with each row's next observation as it was written."""
+    with each row's next observation as it was written. A ring of words in
+    host memory (ajax.buffers.packed) is read in one gather, the rows' next
+    ones included."""
     experience = buffer_state.experience
-    fields = {k: _read(v, rows) for k, v in experience.items() if k != FINAL_SLOT}
+    packed = isinstance(experience, PackedRows)
     if not stores_obs_once(buffer_state):
-        return unpack_rows(buffer_state, fields)
+        if packed:
+            return unpack_rows(buffer_state, dict(experience.gathered(rows)))
+        return unpack_rows(
+            buffer_state, {k: _read(v, rows) for k, v in experience.items()}
+        )
     finals: FinalObservations = buffer_state.finals
     held = jax.tree.leaves(experience)[0].shape[1]
     env, slot = rows // held, rows % held
-    following = _read(experience["obs"], env * held + (slot + 1) % held)
+    after = env * held + (slot + 1) % held
+    if packed:
+        both = experience.gathered(jnp.stack([rows, after]))
+        fields = {k: v[0] for k, v in both.items()}
+        following = both["obs"][1]
+    else:
+        fields = {k: _read(v, rows) for k, v in experience.items()}
+        following = _read(experience["obs"], after)
+    named = fields.pop(FINAL_SLOT)[..., 0]
     newest = slot == (buffer_state.current_index - 1) % held
-    named = _read(experience[FINAL_SLOT], rows)[..., 0]
     final = finals.values[env, jnp.maximum(named - 1, 0)]
     pending = finals.pending[env]
     expand = lambda m: m.reshape(m.shape + (1,) * (following.ndim - m.ndim))  # noqa: E731

@@ -12,7 +12,8 @@ from flashbax.buffers.trajectory_buffer import (
 from flashbax.buffers.trajectory_buffer import init as init_ring
 from jax.tree_util import Partial as partial
 
-from ajax.buffers.host import HOST, host_gather, host_scatter, host_zeros, is_on_host
+from ajax.buffers.host import HOST, is_on_host
+from ajax.buffers.packed import PackedRows, empty_packed_rows, host_fields, packed_like
 from ajax.buffers.priorities import draw_leaves, empty_tree, grown_tree, set_leaves
 from ajax.buffers.successors import (
     FINAL_SLOT,
@@ -31,6 +32,7 @@ from ajax.buffers.successors import (
     record_successors,
     rounds_obs,
     stores_obs_once,
+    successor_names,
 )
 from ajax.controller import feature_width
 from ajax.environments.utils import check_env_is_gymnax, get_state_action_shapes
@@ -110,7 +112,10 @@ def row_schema(buffer_state: Any) -> dict:
     and dtype: its ring's, with next_obs where the ring takes it from
     the next row and observations unpacked where it packs them
     (ajax.buffers.successors)."""
-    experience: dict = dict(buffer_state.experience)
+    experience = buffer_state.experience
+    if isinstance(experience, PackedRows):  # its shapes: no row is read
+        experience = experience.schema()
+    experience = dict(experience)
     if FINAL_SLOT in experience:
         del experience[FINAL_SLOT]
         experience["next_obs"] = experience["obs"]
@@ -229,12 +234,13 @@ def rows_on_host(buffer_state: Any) -> bool:
 def add_rows(buffer_state: Any, rows: Any) -> Any:
     """flashbax's trajectory add of rows [n_envs, T, ...] after each env's
     last row, on a ring in device or host memory. On the host, the rows are
-    scattered there at the slots flashbax writes, and the write position
-    advances as flashbax's does. A ring storing each observation once takes
-    the rows' next_obs apart, and one packing pixels packs the rows'
-    observations, and one rounding them rounds them and counts the values its
-    clamp changed (ajax.buffers.successors). A prioritised replay gives the
-    rows the largest priority so far (Schaul et al. 2016, Algorithm 1, line 6)."""
+    scattered into its ring of words (ajax.buffers.packed) at the slots
+    flashbax writes, and the write position advances as flashbax's does. A
+    ring storing each observation once takes the rows' next_obs apart, and
+    one packing pixels packs the rows' observations, and one rounding them
+    rounds them and counts the values its clamp changed
+    (ajax.buffers.successors). A prioritised replay gives the rows the
+    largest priority so far (Schaul et al. 2016, Algorithm 1, line 6)."""
     if prioritises(buffer_state):
         length = jax.tree.leaves(rows)[0].shape[1]
         stored = add_rows(buffer_state.replace(priorities=None), rows)
@@ -243,34 +249,50 @@ def add_rows(buffer_state: Any, rows: Any) -> Any:
         )
     buffer_state = count_clipped(buffer_state, rows)
     rows = pack_rows(buffer_state, rows)
+    if isinstance(buffer_state.experience, PackedRows):
+        return _add_packed_rows(buffer_state, rows)
     if stores_obs_once(buffer_state):
         stored = {k: v for k, v in rows.items() if k != "next_obs"}
         fields = {k: v for k, v in buffer_state.experience.items() if k != FINAL_SLOT}
-        after = _add_stored_rows(buffer_state.replace(experience=fields), stored)
+        after = trajectory_buffer.add(buffer_state.replace(experience=fields), stored)
         return record_successors(buffer_state, after, rows)
-    return _add_stored_rows(buffer_state, rows)
+    return trajectory_buffer.add(buffer_state, rows)
 
 
-def _add_stored_rows(buffer_state: Any, rows: Any) -> Any:
-    """add_rows of rows holding the ring's own fields."""
-    if not rows_on_host(buffer_state):
-        return trajectory_buffer.add(buffer_state, rows)
-    chex.assert_trees_all_equal_dtypes(rows, buffer_state.experience)
-    n_envs, held = jax.tree.leaves(buffer_state.experience)[0].shape[:2]
+def _add_packed_rows(buffer_state: Any, rows: dict) -> Any:
+    """add_rows on a ring of words in host memory: the rows in one scatter.
+    A ring storing each observation once first reads the final observations'
+    names in use (successor_names) in one gather, then writes the new rows'
+    names with their rows, and the name of the row before them in a scatter
+    of its own, made first: it depends on the read, so that both writes
+    follow it (a write XLA may order before the read copies the whole ring;
+    one row's own name is a constant 0)."""
+    packed: PackedRows = buffer_state.experience
+    n_envs, held = packed.words.shape[:2]
     length = jax.tree.leaves(rows)[0].shape[1]
     slots = (jnp.arange(length) + buffer_state.current_index) % held
     envs = jnp.repeat(jnp.arange(n_envs), length)
-
-    def write(ring: jax.Array, values: jax.Array) -> jax.Array:
-        values = values.reshape(n_envs * length, *values.shape[2:])
-        return host_scatter(ring, envs, jnp.tile(slots, n_envs), values)
-
+    once = stores_obs_once(buffer_state)
+    if once:
+        finals, positions, names = successor_names(
+            buffer_state, rows, lambda at: packed.gathered(at)[FINAL_SLOT][..., 0]
+        )
+        before = positions[:, 0]  # past the ring where it keeps its name
+        packed = packed.word_written(
+            FINAL_SLOT, jnp.arange(n_envs), before, names[:, 0]
+        )
+        rows = {k: v for k, v in rows.items() if k != "next_obs"}
+        name_dtype = packed.schema()[FINAL_SLOT].dtype
+        rows[FINAL_SLOT] = names[:, 1:, None].astype(name_dtype)
+    flat = jax.tree.map(lambda x: x.reshape(n_envs * length, *x.shape[2:]), rows)
+    packed = packed.written(envs, jnp.tile(slots, n_envs), flat)
     index = buffer_state.current_index + length
-    return buffer_state.replace(
-        experience=jax.tree.map(write, buffer_state.experience, rows),
+    after = buffer_state.replace(
+        experience=packed,
         current_index=index % held,
         is_full=buffer_state.is_full | (index >= held),
     )
+    return after.replace(finals=finals) if once else after
 
 
 def prioritises(buffer_state: Any) -> bool:
@@ -436,16 +458,14 @@ def get_buffer(
             if numbered:
                 experience[REPLAY_SLOT] = slots_of(state, rows)
             return TrajectoryBufferSample(experience=experience)
-        if not rows_on_host(state):
+        if not isinstance(state.experience, PackedRows):
             if numbered:  # a field of the slots, gathered with the rows
                 slots = {REPLAY_SLOT: ring_slots(state)}
                 state = state.replace(experience={**state.experience, **slots})
             return buffer.sample(state, key)
-        # A ring in host memory: flashbax's draws, the rows read there.
+        # A ring in host memory: flashbax's draws, read in one gather.
         rows = drawn_rows(state, key, batch_size, sequence_length or n_step)
-        experience = jax.tree.map(
-            lambda ring: host_gather(ring, rows), state.experience
-        )
+        experience = dict(state.experience.gathered(rows))
         if numbered:
             experience[REPLAY_SLOT] = slots_of(state, rows)
         return TrajectoryBufferSample(experience=experience)
@@ -593,16 +613,36 @@ def with_final_room(buffer_state: Any, final_share: Optional[float]) -> Any:
         moved = jnp.take_along_axis(values, source.reshape(wide), axis=axis)
         return jnp.where(free.reshape(wide), jnp.asarray(fill, values.dtype), moved)
 
-    names = buffer_state.experience[FINAL_SLOT]  # 1 + the place, 0: none
-    renamed = np.asarray(names)
-    renamed = renamed + extra * (renamed > np.asarray(head)[..., None])
-    renamed = jax.device_put(renamed.astype(names.dtype), names.sharding)
+    fields = _fields(buffer_state.experience)
+    names = np.asarray(fields[FINAL_SLOT])  # 1 + the place, 0: none
+    renamed = names + extra * (names > np.asarray(head)[..., None])
+    fields[FINAL_SLOT] = renamed.astype(names.dtype)
     return buffer_state.replace(
-        experience={**buffer_state.experience, FINAL_SLOT: renamed},
+        experience=_with_fields(buffer_state.experience, fields),
         finals=finals.replace(
             values=lengthen(finals.values, 0), owner=lengthen(finals.owner, -1)
         ),
     )
+
+
+def _fields(experience: Any) -> dict:
+    """A ring's fields, by name: a ring of words' as NumPy arrays. Host-side."""
+    if isinstance(experience, PackedRows):
+        return host_fields(experience)
+    return dict(experience)
+
+
+def _with_fields(experience: Any, fields: dict) -> Any:
+    """fields, experience's own arrays or NumPy ones, kept as experience
+    keeps its rows: a ring of words packed anew, or a ring per field, the
+    NumPy ones placed beside the others. Host-side."""
+    placement = jax.tree.leaves(experience)[0].sharding
+    if isinstance(experience, PackedRows):
+        return packed_like(fields, experience.words.ndim - 1, placement)
+    return {
+        k: v if isinstance(v, jax.Array) else jax.device_put(v, placement)
+        for k, v in fields.items()
+    }
 
 
 def with_whole_next_obs(buffer_state: Any) -> Any:
@@ -611,7 +651,7 @@ def with_whole_next_obs(buffer_state: Any) -> Any:
     agent keeps no final observations."""
     if not stores_obs_once(buffer_state):
         return buffer_state
-    experience, finals = dict(buffer_state.experience), buffer_state.finals
+    experience, finals = _fields(buffer_state.experience), buffer_state.finals
     names = np.asarray(experience.pop(FINAL_SLOT))[..., 0]
     obs = np.asarray(experience["obs"])  # [..., n_envs, C, dim]
     nexts = np.roll(obs, -1, axis=-2)
@@ -621,8 +661,10 @@ def with_whole_next_obs(buffer_state: Any) -> Any:
     *envs, slots = np.nonzero(names)
     places = names[(*envs, slots)] - 1
     nexts[(*envs, slots)] = np.asarray(finals.values)[(*envs, places)]
-    experience["next_obs"] = jax.device_put(nexts, experience["obs"].sharding)
-    return buffer_state.replace(experience=experience, finals=None)
+    experience["next_obs"] = nexts
+    return buffer_state.replace(
+        experience=_with_fields(buffer_state.experience, experience), finals=None
+    )
 
 
 def placed_replay(buffer_state: Any, on_host: bool) -> Any:
@@ -631,9 +673,13 @@ def placed_replay(buffer_state: Any, on_host: bool) -> Any:
     when they already are there. Host-side. Where they are is read off the
     arrays' placement too: a host ring indexed (a seed picked out of a state)
     is on the device under a type that says host (ajax.buffers.host.rows_of).
+    In host memory, the rows are one ring of words (ajax.buffers.packed),
+    packed in NumPy, never staged on the device; on it, a ring per field.
     """
-    sharding = getattr(jax.tree.leaves(buffer_state.experience)[0], "sharding", None)
-    there = rows_on_host(buffer_state) == on_host
+    experience = buffer_state.experience
+    sharding = getattr(jax.tree.leaves(experience)[0], "sharding", None)
+    packed = isinstance(experience, PackedRows)
+    there = rows_on_host(buffer_state) == on_host and packed == on_host
     if sharding is None:  # a state copied to NumPy: it has no placement
         target = HOST if on_host else jax.memory.Space.Device
     else:
@@ -642,8 +688,15 @@ def placed_replay(buffer_state: Any, on_host: bool) -> Any:
         target = sharding.with_memory_kind(kind)
     if there:
         return buffer_state
+    if packed == on_host:  # laid out as it is kept: only moved
+        return buffer_state.replace(experience=jax.device_put(experience, target))
+    if on_host:
+        axes = jnp.ndim(buffer_state.current_index) + 2  # the seeds', envs', slots'
+        return buffer_state.replace(
+            experience=packed_like(host_fields(experience), axes, target)
+        )
     return buffer_state.replace(
-        experience=jax.device_put(buffer_state.experience, target)
+        experience=jax.device_put(host_fields(experience), target)
     )
 
 
@@ -719,8 +772,9 @@ def init_buffer(
       row's action was drawn from.
     rows_per_env: the ring's length, the rows a run writes to it
       (ajax.buffers.ring); None: the buffer's capacity.
-    on_host: keep the rows in pinned host memory (ajax.buffers.host); the
-      replay's add and sample then write and read them there.
+    on_host: keep the rows in pinned host memory (ajax.buffers.host), in
+      one ring of words (ajax.buffers.packed); the replay's add and sample
+      then write and read them there, in one scatter and one gather.
     final_share: store each observation once (ajax.buffers.successors), a
       row's next observation read off the next row's, with final
       observations kept for this share of the ring's rows; None: each row
@@ -811,8 +865,9 @@ def init_buffer(
     # since JAX 0.11: the rows never written (which nothing samples) then
     # differed from one run to the next, and with them a saved state's bytes.
     # Its ring, replaced unread, leaves the program (init runs jitted).
-    zeros = (lambda x: host_zeros(x.shape, x.dtype)) if on_host else jnp.zeros_like
-    state = state.replace(experience=jax.tree.map(zeros, state.experience))
+    # In host memory, one ring of words (ajax.buffers.packed).
+    zeros = empty_packed_rows if on_host else partial(jax.tree.map, jnp.zeros_like)
+    state = state.replace(experience=zeros(state.experience))
     if final_share is None and pixels is None and rounded is None:
         return state
     finals = None

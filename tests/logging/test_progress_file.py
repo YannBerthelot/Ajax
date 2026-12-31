@@ -14,8 +14,10 @@ from __future__ import annotations
 import json
 import os
 
+import setproctitle
+
 from ajax import PPO
-from ajax.logging.progress import ProgressFile, with_progress_file
+from ajax.logging.progress import ProgressFile, title_process, with_progress_file
 from ajax.logging.wandb_logging import LoggingConfig
 
 
@@ -151,3 +153,17 @@ def test_a_run_in_two_calls_reports_its_share_of_the_whole_run(tmp_path, monkeyp
         shares.append(read(path)["done"])
     assert shares == [0.5, 1.0]
     assert reports and reports[-1] == 1.0
+
+
+def test_a_run_takes_the_name_its_scheduler_gives_it_as_its_process_title():
+    """Owner 12-31: htop and nvidia-smi showed every labd job as a venv's
+    python path. Bug caught: LAB_NAME is ignored, or the neutral variable
+    does not win over it."""
+    before = setproctitle.getproctitle()
+    try:
+        title_process({"LAB_NAME": "evarest/panda-dct-seed3"})
+        assert setproctitle.getproctitle() == "evarest/panda-dct-seed3"
+        title_process({"AJAX_PROCESS_TITLE": "mine", "LAB_NAME": "theirs"})
+        assert setproctitle.getproctitle() == "mine"
+    finally:
+        setproctitle.setproctitle(before)

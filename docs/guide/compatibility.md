@@ -49,6 +49,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 | `PrioritisedReplay` | yes | yes | not yet | not yet | not yet | no | not yet | no | not yet | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | not yet | not yet | not yet | no | not yet |
 | `RLPD` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | not yet | not yet | no | no | no | no | no | no | not yet | not yet | not yet | not yet | not yet | not yet | yes | no | not yet |
 | `RepresentationProbe` | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | no | no | no | yes | yes | yes | yes | yes | yes | not yet | not yet | yes | yes | no | no | yes | yes | no |
+| `ResearchDiagnostics` | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | not yet | yes | no | yes | yes | yes | yes | not yet | not yet | no | no | no | no | not yet | not yet | yes | yes | not yet |
 | `ResetCost` | yes | yes | yes | no | no | no | yes | yes | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
 | `ResidualPolicy` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no | yes | no | yes | no | not yet | no | yes | no | no | no | no | no | no | no | no |
 | `RetainedDemonstrations` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | not yet | not yet | no | no | no | no | no | no | not yet | not yet | not yet | not yet | not yet | not yet | yes | no | not yet |
@@ -268,6 +269,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `RLPD` needs off_policy, replay: not on APG, PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete
 - `RLPD` needs replay: not on AVG, PQN
 - `RepresentationProbe` needs obs_networks: not on TDMPC2, TDJEPA, FB, DreamerV3, DreamerV3/discrete, TDMPC2MultiTask
+- `ResearchDiagnostics` needs critic: not on APG, FB, UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `ResetCost` needs critic, discounted, next_action_target, one_step_target: not on UDRL, UDRL/discrete, DAgger, DAgger/discrete
 - `ResetCost` needs critic, discounted, next_action_target, one_step_target, replay: not on APG
 - `ResetCost` needs critic, next_action_target, one_step_target: not on FB
@@ -358,5 +360,6 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - only the replay agents' off-policy loop folds after_collect, handing each extension the step's transition; this agent's collector does not yet: `TrainingEpisodes` on AVG APG TDMPC2 TDJEPA FB PPO APO REINFORCE UDRL DAgger DreamerV3 TDMPC2MultiTask; `PinkNoise` on AVG TDMPC2 UDRL DreamerV3 TDMPC2MultiTask
 - gSDE's noise periods are wired into the on-policy collector only; SB3's off-policy form (noise redrawn every sde_sample_freq env steps across updates, the actor's own sample in the losses) is not written yet: `GSDE` on SAC REDQ TQC CrossQ ASAC RVISAC AVG IQL UDRL DreamerV3 TDMPC2 TDMPC2MultiTask
 - only PPO folds the reward phase (GAIL's AdversarialReward): `AdversarialReward` on SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger IQL DreamerV3 REINFORCE TDMPC2 TDMPC2MultiTask TDJEPA FB
+- the agent computes its targets in its own loss, with no on_target phase for extensions yet: `ResearchDiagnostics` on REINFORCE REINFORCE/discrete DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask
 - the agent's own collector does not run choose_replay_action yet: `StorePolicyAction` on DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask
 - the agent's own replay is not handed to its pretraining yet: `PriorData` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `ExpertPrefill` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `RLPD` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask; `RetainedDemonstrations` on UDRL UDRL/discrete DAgger DAgger/discrete TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask

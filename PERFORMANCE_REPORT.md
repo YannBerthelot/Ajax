@@ -1873,6 +1873,51 @@ agents with a critic ensemble) moved no agent by more than 10%: REDQ
 -2.7% in all three trials (its ten members' input copies cost a little on
 a CPU), PPO -6.3% with trials overlapping main's, the rest within 2%.
 
+## Window means and the research set (2026-12-31)
+
+What the two opt-in logging features cost, on the standard benchmark
+(`benchmarks/agent_bench.py`, 4 envs, one seed) with train's default
+logging, ten evaluations a run. Three arms on the same code: the default
+(each metric is the last update's value), window means (`--logging mean`,
+`LoggingConfig(training_metrics="mean")`) and the research set
+(`--research-set`, `ResearchDiagnostics`, which logs window means too).
+CPU, 4 threads of a shared server, arms in rotating order; medians of
+steps per second, compile time left out.
+
+| Agent | steps | default | window means | research set |
+|---|---:|---:|---:|---:|
+| SAC | 8,000 | 916 | 818 (-11%) | 778 (-15%) |
+| PPO | 8,000 | 9,242 | 7,064 (-24%) | 5,388 (-42%) |
+| DQN | 8,000 | 5,557 | 4,980 (-10%) | 4,509 (-19%) |
+| PQN | 8,000 | 6,670 | 5,874 (-12%) | 5,187 (-22%) |
+| APO | 8,000 | 6,733 | 5,725 (-15%) | 4,718 (-30%) |
+| TQC | 8,000 | 82 | 80 (-1%) | 82 (0%) |
+| SAC | 80,000 | 1,068 | 1,014 (-5%) | 1,013 (-5%) |
+| PPO | 80,000 | 30,528 | 28,762 (-6%) | 23,964 (-22%) |
+| DQN | 80,000 | 13,800 | 13,284 (-4%) | 13,083 (-5%) |
+| TD3 | 80,000 | 1,512 | 1,422 (-6%) | 1,389 (-8%) |
+| PQN | 80,000 | 25,497 | 23,639 (-7%) | 23,384 (-8%) |
+| APO | 80,000 | 34,371 | 30,475 (-11%) | 27,567 (-20%) |
+
+The 8,000-step rows are twelve runs an arm (six for TQC), the 80,000-step
+rows six. The 8,000-step runs last one to nine seconds, so a cost paid
+once per run weighs on them; the 80,000-step rows are closer to the cost
+per step. That cost has a known source: a run logging the last update's
+value computes its metrics only on the tick before a log, and a run
+logging means computes and sums them at every update. With these 64-unit
+networks on a CPU an update is cheap, so the share is visible; on TQC,
+whose update is heavier, it is not measurable. The research set adds its
+own metrics at each update (target statistics, the actor's parameter
+change, which keeps a copy of the actor's parameters), which PPO and APO,
+the fastest loops here, show most. CrossQ and REDQ were not measured.
+
+Both are opt-in: a run that asks for neither logs as before. Main
+against the branch on such runs (40,000 steps, nine runs an arm, same
+machine): with train's default logging SAC -4.0%, PPO +2.5%, DQN +0.5%,
+TD3 -0.2%, PQN -3.1%, APO -0.8%; without logging SAC -0.2%, PPO -5.6%,
+DQN -1.6%, TD3 -0.6%, PQN -0.1%, APO -4.0%. No agent past the 10%
+guardrail, and no consistent sign.
+
 ## JAX 0.11 and flax 0.12 (PR #199, 2026-10-19)
 
 The lock moves from JAX 0.7.2 / flax 0.10.7 to JAX 0.11.2 / flax 0.12.10;

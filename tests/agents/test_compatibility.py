@@ -87,6 +87,10 @@ WARMUP = (
     "TD-MPC2's own collector does not run the choose_warmup_action phase in its"
     " seed phase yet, and it takes no expert_policy"
 )
+NO_TARGET_PHASE = (
+    "the agent computes its targets in its own loss, with no on_target phase"
+    " for extensions yet"
+)
 OWN_STORE = "the agent's own collector does not run choose_replay_action yet"
 OWN_CRITIC_LOSS = (
     "critic_objective is folded where the critics regress by mean squared"
@@ -251,6 +255,10 @@ GAPS: dict[str, dict[str, str]] = {
         "AdversarialReward": "SAC TD3 REDQ TQC CrossQ ASAC RVISAC AVG APG APO UDRL DAgger"
         " IQL DreamerV3 REINFORCE"
         " TDMPC2 TDMPC2MultiTask TDJEPA FB"
+    },
+    NO_TARGET_PHASE: {
+        "ResearchDiagnostics": "REINFORCE REINFORCE/discrete DreamerV3"
+        " DreamerV3/discrete TDMPC2 TDMPC2MultiTask"
     },
     OWN_STORE: {
         "StorePolicyAction": "DreamerV3 DreamerV3/discrete TDMPC2 TDMPC2MultiTask"

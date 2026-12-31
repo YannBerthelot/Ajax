@@ -61,6 +61,12 @@ class LoggingConfig:
         evaluations hold it as (members, evaluations, num_episode_test);
         every other evaluation metric is one number. On the agents
         evaluating through the shared loop (ajax.agents.loop).
+    training_metrics: what an evaluation logs of the training metrics (the
+        losses, the gradient norms, the extensions' training metrics):
+        "last", the update just before it, or "mean", each metric's mean
+        over the updates since the last log, which computes the metrics on
+        every update (docs/guide/logging.md gives the cost). On the agents
+        training through the shared loop's ticks (ajax.agents.loop).
     evaluation_device: a JAX device, such as jax.devices("cpu")[0] or a
         second GPU, to evaluate on in a thread while training goes on
         (ajax.async_evaluation); None: training waits for each evaluation.
@@ -91,6 +97,7 @@ class LoggingConfig:
     use_wandb: Optional[bool] = None
     evaluate_last_fifth_only: bool = False
     episode_returns: bool = False
+    training_metrics: str = struct.field(pytree_node=False, default="last")
     # Deprecated for evaluate_last_fifth_only.
     sweep: bool = False
     # None: not given, so the flags decide; () names no backend at all.
@@ -105,6 +112,11 @@ class LoggingConfig:
                 f"log_frequency={self.log_frequency}: pass the number of"
                 " environment steps between two evaluations, 1 or more. A run"
                 " without evaluations is train(logging_config=None)."
+            )
+        if self.training_metrics not in ("last", "mean"):
+            raise ValueError(
+                "LoggingConfig's training_metrics is 'last' or 'mean', got"
+                f" {self.training_metrics!r}."
             )
         if self.sweep:
             warn_user(

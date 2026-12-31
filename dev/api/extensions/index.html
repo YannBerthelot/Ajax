@@ -2926,6 +2926,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.base.Extension.critic_head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.base.Extension.actor_loss" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6104,6 +6115,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.held_members.HeldMembers.check_stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.held_members.HeldMembers.bind_to_agent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6452,6 +6474,34 @@
     <span class="md-ellipsis">
       
         evarest_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ajax.extensions.classification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        classification
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="classification">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.classification.HLGaussCritic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HLGaussCritic
       
     </span>
   </a>
@@ -7561,6 +7611,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.base.Extension.critic_head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        critic_head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.base.Extension.actor_loss" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -10739,6 +10800,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ajax.extensions.held_members.HeldMembers.check_stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ajax.extensions.held_members.HeldMembers.bind_to_agent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11087,6 +11159,34 @@
     <span class="md-ellipsis">
       
         evarest_objective
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ajax.extensions.classification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        classification
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="classification">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ajax.extensions.classification.HLGaussCritic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HLGaussCritic
       
     </span>
   </a>
@@ -12121,6 +12221,34 @@ context the update's (the collector's step). The agent keeps its
 own factors around it (PPO's vf_coef * 0.5, TD3's sum over its
 critics). The default is that mean squared error; one extension of a
 stack at most overrides it (ExtensionStack.bind_critic_objective).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="ajax.extensions.base.Extension.critic_head" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">critic_head</span>
+
+
+<a href="#ajax.extensions.base.Extension.critic_head" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">critic_head</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The Q-critics' output head in place of one value (HLGauss): a
+pytree with a static outputs, the critics' width; decode(raw), the Q
+that every reader sees (networks.values.decode_head); and
+loss(raw, targets) per row, which replaces the critics' mean squared
+error. Its leaves, if any, are state that the head's methods read and
+that post_update may replace on the critic's train state
+(critic_state.replace(critic_head=...)), with the critics' params,
+as PopArt would. None by default; one extension of a stack at most
+sets one, and none of its others then sets a critic_objective.</p>
 
 
     </div>
@@ -13166,7 +13294,8 @@ actor-loss term and the extensions' metrics.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The NetworkConfig fields its extensions set, in stack order; two
+        <p>The NetworkConfig fields its extensions set, in stack order, and
+the critics' output head (critic_head) its extension sets; two
 setting one field differently raise.</p>
 
 
@@ -18045,7 +18174,7 @@ them with them; each seed and sweep member keeps its own.</p>
         <p>The agent's replay draws its rows by priority and its critics weigh
 each row's squared error by its importance weight (the module
 docstring). An extension replacing the critics' loss
-(critic_objective) applies the weights itself and says so
+(critic_objective, critic_head) applies the weights itself and says so
 (applies_importance_weights); one setting the priorities from its own
 error implements replay_priority.</p>
 
@@ -18329,7 +18458,8 @@ carried along the episode. Masks seed on a row's slot in the replay
 (row_masks), not a stored mask: the row written over the slot once the
 replay wraps takes them. Each critic's loss keeps the batch's size as its
 divisor. The masks subtract rows' squared errors from that loss, so with
-another critic objective in the stack (EVarEst) CHEQ needs mask_rate=1.
+another critic loss in the stack (EVarEst, HLGaussCritic) CHEQ needs
+mask_rate=1.
 The warm-up's band is walked per episode, not per step. Inherited from the
 shared backbone, and gone on REDQ: SAC's actor loss reads the critics'
 minimum (theirs, the mean), its target every critic (theirs, a random
@@ -18373,7 +18503,7 @@ paper's E = 5.</p>
     <div class="doc doc-contents ">
 
         <p>CHEQ's masks subtract rows from the critics' mean squared error,
-so they cannot mask another extension's critic objective.</p>
+so they cannot mask another extension's critic objective or head.</p>
 
 
     </div>
@@ -21160,6 +21290,27 @@ False: the members' actors ascend the agent's critics' mean.</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="ajax.extensions.held_members.HeldMembers.check_stack" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">check_stack</span>
+
+
+<a href="#ajax.extensions.held_members.HeldMembers.check_stack" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">check_stack</span><span class="p">(</span><span class="n">stack</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The member critics are built as the agent's but regress by the mean
+squared error of their values, so they cannot follow a critic head.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="ajax.extensions.held_members.HeldMembers.bind_to_agent" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">bind_to_agent</span>
 
@@ -22148,6 +22299,120 @@ batch, scaled (the module docstring), then averaged over the members.</p>
     </div>
 
 </div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="ajax.extensions.classification" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">ajax.extensions.classification</span>
+
+
+<a href="#ajax.extensions.classification" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>HL-Gauss: Q-critics trained by classification (Farebrother et al., "Stop
+Regressing: Training Value Functions via Classification for Scalable Deep
+RL", ICML 2024).</p>
+<p>Each critic outputs logits over num_bins bins of [v_min, v_max]; its Q is the
+expectation of the bins' centres under their softmax, which every reader of Q
+sees (the actor's loss, the twin minimum of the target, evaluation, the
+extensions). The critics train on the cross-entropy against the histogram of
+N(y, sigma^2) over the bins for each TD target y, in place of their mean
+squared error. The transform is ajax.distributional.HLGauss.</p>
+<p>The support should hold the task's returns: a target off it is clipped to its
+edge. Its bins' width is the loss's scale, fixed whatever the rewards' scale.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="ajax.extensions.classification.HLGaussCritic" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">HLGaussCritic</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#ajax.extensions.classification.HLGaussCritic" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">HLGaussCritic</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">v_min</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">v_max</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">num_bins</span><span class="o">=</span><span class="mi">101</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">sigma_ratio</span><span class="o">=</span><span class="mf">0.75</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">&quot;hl_gauss_critic&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="Extension (ajax.extensions.base.Extension)" href="#ajax.extensions.base.Extension">Extension</a></code></p>
+
+
+
+        <p>The critics classify their values over num_bins bins of [v_min,
+v_max], with Gaussian targets of standard deviation sigma_ratio times a
+bin's width (HLGauss; the paper's defaults, 101 bins and 0.75). v_min and
+v_max are the bins' outer edges, not the centres of the end bins.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
 
 
 

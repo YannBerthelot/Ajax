@@ -3819,6 +3819,21 @@ the minor version. Each release is tagged <code>vX.Y.Z</code> on main and publis
 PyPI as <code>ajax-rl</code>.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>HL-Gauss critics on SAC, TD3 and REDQ</strong> (Farebrother et al., ICML
+  2024): <code>extensions=(HLGaussCritic(v_min, v_max, num_bins=101,
+  sigma_ratio=0.75),)</code> from <code>ajax.extensions.classification</code>. Each critic
+  outputs logits over the bins of <code>[v_min, v_max]</code>, every reader of Q reads
+  the expected bin centre, and the critics train on the cross-entropy
+  against a Gaussian histogram of each TD target. The transform is
+  <code>ajax.distributional.HLGauss</code>; the extension fills a new phase,
+  <code>critic_head</code>, which a stack holds at most once and never beside a
+  <code>critic_objective</code>. The head is a pytree on the critic's train state, so a
+  later head may hold state (PopArt's statistics) that <code>post_update</code>
+  updates and every reader of Q then sees. CHEQ takes a head with
+  <code>mask_rate=1.0</code> only, as it takes EVarEst, HeldMembers with
+  <code>member_critics=False</code> only, and PrioritisedReplay not yet, as it
+  refuses an objective that would drop its importance weights. Without the
+  extension nothing changes.</li>
 <li><strong>A run names its process after its job.</strong> When <code>$LAB_NAME</code> (set by the
   labd scheduler to <code>&lt;project&gt;/&lt;job id&gt;</code>) or <code>$AJAX_PROCESS_TITLE</code> is set,
   <code>train()</code> sets the process title to it, so htop and nvidia-smi show it

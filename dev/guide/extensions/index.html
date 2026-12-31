@@ -3349,7 +3349,7 @@
 <p>An extension adds a research feature to an agent's training without changing
 the agent: an extra loss term, a change to the critic's target, another way to
 choose actions while collecting, an expert to learn from, a pre-training step,
-or measurements logged at each evaluation. Ajax ships fifty-four of them,
+or measurements logged at each evaluation. Ajax ships fifty-five of them,
 listed in the <a href="#catalogue">catalogue</a>. This page shows how to pass them, which
 agent takes which, and what each one does.</p>
 <h2 id="using-extensions">Using extensions<a class="headerlink" href="#using-extensions" title="Permanent link">&para;</a></h2>
@@ -3415,7 +3415,7 @@ all but the world models <code>optimizer_settings</code>, which sets a network's
 optimiser (a critic-only Adam <code>eps</code>). PPO, APO and REINFORCE run <code>GSDE</code>'s
 <code>network_settings</code> and <code>action_noise_key</code>. The table gives the others:
 <code>reward</code>, <code>observe</code>, <code>on_target</code>, <code>critic_loss</code>, <code>critic_objective</code>,
-<code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>transform_action</code>, <code>actuate</code>,
+<code>critic_head</code>, <code>actor_loss</code>, <code>action</code>, <code>eval_action</code>, <code>transform_action</code>, <code>actuate</code>,
 <code>choose_warmup_action</code>, <code>choose_replay_action</code>, <code>track_memory</code> and
 <code>after_collect</code>. SAC and TD3 also run <code>importance_weights</code> and
 <code>replay_priority</code>, a prioritised replay's (<code>PrioritisedReplay</code>), which the
@@ -3429,32 +3429,36 @@ table leaves out.</p>
 </thead>
 <tbody>
 <tr>
-<td>SAC, TD3, CrossQ, RVISAC</td>
+<td>SAC, TD3, REDQ</td>
 <td>all but <code>reward</code></td>
 </tr>
 <tr>
-<td>REDQ, ASAC, IQL</td>
-<td>all but <code>reward</code> and <code>critic_objective</code></td>
+<td>CrossQ, RVISAC</td>
+<td>all but <code>reward</code> and <code>critic_head</code></td>
+</tr>
+<tr>
+<td>ASAC, IQL</td>
+<td>all but <code>reward</code>, <code>critic_objective</code> and <code>critic_head</code></td>
 </tr>
 <tr>
 <td>TQC</td>
-<td>all but <code>reward</code>, <code>critic_objective</code> and <code>choose_warmup_action</code></td>
+<td>all but <code>reward</code>, <code>critic_objective</code>, <code>critic_head</code> and <code>choose_warmup_action</code></td>
 </tr>
 <tr>
 <td>AVG</td>
-<td>all but <code>reward</code>, <code>critic_objective</code>, <code>choose_replay_action</code> and <code>after_collect</code></td>
+<td>all but <code>reward</code>, <code>critic_objective</code>, <code>critic_head</code>, <code>choose_replay_action</code> and <code>after_collect</code></td>
 </tr>
 <tr>
 <td>PPO</td>
-<td>all but <code>choose_warmup_action</code>, <code>choose_replay_action</code> and <code>after_collect</code></td>
+<td>all but <code>critic_head</code>, <code>choose_warmup_action</code>, <code>choose_replay_action</code> and <code>after_collect</code></td>
 </tr>
 <tr>
 <td>APO</td>
-<td>all but <code>reward</code>, <code>critic_objective</code>, <code>choose_warmup_action</code>, <code>choose_replay_action</code> and <code>after_collect</code></td>
+<td>all but <code>reward</code>, <code>critic_objective</code>, <code>critic_head</code>, <code>choose_warmup_action</code>, <code>choose_replay_action</code> and <code>after_collect</code></td>
 </tr>
 <tr>
 <td>DQN</td>
-<td>all but <code>reward</code>, <code>critic_objective</code>, <code>actor_loss</code>, <code>transform_action</code>, <code>actuate</code> and <code>after_collect</code></td>
+<td>all but <code>reward</code>, <code>critic_head</code>, <code>actor_loss</code>, <code>transform_action</code>, <code>actuate</code> and <code>after_collect</code></td>
 </tr>
 <tr>
 <td>PQN</td>
@@ -4268,6 +4272,12 @@ expert needs its memory in <code>features</code> (<code>ExpertStateInput</code>,
 <td>The critics regress by EVarEst's loss in place of their mean squared error: <code>alpha</code> weighs each critic's squared bias against the variance of its residuals (0.5 is the mean squared error, 0 AVEC's variance alone), <code>scaling</code> sets <code>2 L(alpha)</code>, the authors' code, or <code>L(alpha) / alpha</code>, the paper's eq. 6 (<a href="../../api/extensions/#ajax.extensions.evarest.EVarEst">details</a>).</td>
 <td><code>critic_objective</code></td>
 <td>SAC, TD3, REDQ, RVI-SAC, CrossQ, DQN (in place of its TD loss) and PPO (with <code>clip_value_loss=False</code>)</td>
+</tr>
+<tr>
+<td><code>HLGaussCritic</code></td>
+<td>The critics classify their values (HL-Gauss, Farebrother et al., ICML 2024): each outputs logits over <code>num_bins</code> bins of <code>[v_min, v_max]</code> (101 by default), its Q is the expected bin centre, which every reader of Q reads, and it trains on the cross-entropy against a Gaussian histogram of each TD target, of standard deviation <code>sigma_ratio</code> (0.75) bin widths, in place of its mean squared error. Targets off the support are clipped to its edges (<a href="../../api/extensions/#ajax.extensions.classification.HLGaussCritic">details</a>).</td>
+<td><code>critic_head</code></td>
+<td>SAC, TD3 and REDQ</td>
 </tr>
 </tbody>
 </table>

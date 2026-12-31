@@ -117,6 +117,7 @@ PHASES: tuple[str, ...] = (
     "on_target",
     "critic_loss",
     "critic_objective",
+    "critic_head",
     "actor_loss",
     "action",
     "eval_action",
@@ -481,6 +482,18 @@ class Extension:
         del ext_state, context
         return jnp.mean((predictions - targets) ** 2)
 
+    def critic_head(self) -> Any:
+        """The Q-critics' output head in place of one value (HLGauss): a
+        pytree with a static outputs, the critics' width; decode(raw), the Q
+        that every reader sees (networks.values.decode_head); and
+        loss(raw, targets) per row, which replaces the critics' mean squared
+        error. Its leaves, if any, are state that the head's methods read and
+        that post_update may replace on the critic's train state
+        (critic_state.replace(critic_head=...)), with the critics' params,
+        as PopArt would. None by default; one extension of a stack at most
+        sets one, and none of its others then sets a critic_objective."""
+        return None
+
     def actor_loss(
         self, agent_state: Any, ext_state: Any, batch: Any, context: ExtensionContext
     ) -> Any:
@@ -806,8 +819,19 @@ class ExtensionStack:
                 f" extensions=({type(extensions).__name__}(...),)"
             )
         self.extensions: tuple[Extension, ...] = tuple(extensions)
+        objectives = [
+            e.name
+            for e in self.extensions
+            if "critic_objective" in e.implemented_phases()
+        ]
+        heads = [e.name for e in self.extensions if e.critic_head() is not None]
+        if len(objectives) + len(heads) > 1:
+            raise ValueError(
+                f"The extensions {objectives + heads} each replace the critics'"
+                " loss (critic_objective, critic_head); a stack holds one of"
+                " them at most."
+            )
         for phase, does in (
-            ("critic_objective", "replace the critics' loss"),
             ("importance_weights", "weigh the replay's rows"),
             ("replay_priority", "set the replay's priorities"),
         ):
@@ -1184,9 +1208,13 @@ class ExtensionStack:
         return total, metrics
 
     def network_settings(self) -> dict[str, Any]:
-        """The NetworkConfig fields its extensions set, in stack order; two
+        """The NetworkConfig fields its extensions set, in stack order, and
+        the critics' output head (critic_head) its extension sets; two
         setting one field differently raise."""
-        settings: dict[str, Any] = {}
+        # At most one head (__init__).
+        heads = [e.critic_head() for e in self.extensions]
+        heads = [head for head in heads if head is not None]
+        settings: dict[str, Any] = {"critic_head": heads[0]} if heads else {}
         for ext in self.extensions:
             for name, value in ext.network_settings().items():
                 if name in settings and settings[name] != value:

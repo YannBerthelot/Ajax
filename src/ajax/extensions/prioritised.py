@@ -44,7 +44,7 @@ class PrioritisedReplay(Extension):
     """The agent's replay draws its rows by priority and its critics weigh
     each row's squared error by its importance weight (the module
     docstring). An extension replacing the critics' loss
-    (critic_objective) applies the weights itself and says so
+    (critic_objective, critic_head) applies the weights itself and says so
     (applies_importance_weights); one setting the priorities from its own
     error implements replay_priority."""
 
@@ -87,8 +87,9 @@ class PrioritisedReplay(Extension):
                     f"{type(other).__name__} keeps rows in a ring of its own,"
                     " which PrioritisedReplay does not prioritise yet."
                 )
-            objective = "critic_objective" in other.implemented_phases()
-            if objective and not other.applies_importance_weights:
+            # A critic head (HLGaussCritic) replaces the loss as an objective does.
+            loss = {"critic_objective", "critic_head"} & other.implemented_phases()
+            if loss and not other.applies_importance_weights:
                 raise ValueError(
                     f"{type(other).__name__} replaces the critics' loss and does"
                     " not apply PrioritisedReplay's importance weights"

@@ -135,7 +135,7 @@ CAPS = {"verdict.py": 255, "envs.py": 255, "agents.py": 195, "runs.py": 250}
 # Rounded replay observations read at the wrong scale: faults/ + 1, this + 2.
 # float16 replay observations stored without their clamp: faults/ + 1, this + 2.
 # The research set's two faults and the window means' reset: faults/ + 3, this + 1.
-CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 631})
+CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/": 632})
 # A host replay split or joined out of its one copy: faults/ + 2, this + 2.
 # DQN's target refreshed one update late (its CleanRL conformance): faults/ + 1, this + 1.
 # A save timer counting a resumed call's compile: faults/ + 1, this + 3.
@@ -148,13 +148,14 @@ CAPS.update({"readouts.py": 220, "oracles.py": 198, "faults.py": 152, "faults/":
 # Invalid-action masking: its logits, columns and raw mask (three faults): faults/ + 3, this + 2.
 # A confirmation retraining its interims, or writing each call's progress: faults/ + 3, this + 2.
 # Held members drawn each step or without their prior, white pink noise, a record
-# of the policy's action: faults/ + 4, this + 4.
+# of the policy's action: faults/ + 4, this + 4. A critic head's loss dropped
+# (HL-Gauss): faults/ + 1, this + 2.
 # Prioritised replay's three faults: faults/ + 3, this + 2.
 # A loaded state's structure, commitment or weak counters (four faults): faults/ + 4, this + 2.
 # The tests listed in this process, not in two child pytests: this + 16.
 CAPS["agents.py"] = 209
 CAPS.update({"test_average_reward.py": 186})
-CAPS.update({"test_framework.py": 442, "test_value_chains.py": 1163})
+CAPS.update({"test_framework.py": 444, "test_value_chains.py": 1163})
 CAPS.update({"test_episode_ends.py": 1138, "test_bookkeeping.py": 1013})
 CAPS.update({"test_extensions.py": 859, "test_p4_split_run.py": 360})
 CAPS.update({"test_memory.py": 522, "test_world_models.py": 452})
@@ -407,6 +408,7 @@ def test_the_directory_keeps_to_its_budget() -> None:
     8 for the held members', pink noise's and training episodes' four faults
     and these notes. 6 for a loaded state's structure, placement and weak
     counters: four faults, two notes.
+    3 for a critic head's loss dropped (HL-Gauss): a fault, its cap note, this.
     5 for prioritised replay's three faults, this line and its cap's note.
     7 for the host replay's ring of words: six faults, and this line.
     16 for listing the tests in this process, not in child pytests."""
@@ -416,7 +418,7 @@ def test_the_directory_keeps_to_its_budget() -> None:
     )
     files = [f for f in out.stdout.split() if f.count("/") == 2 or "/faults/" in f]
     total = sum(_lines(os.path.join(faults.REPO, f)) for f in files)
-    assert total <= 9759, total
+    assert total <= 9762, total
 
 
 def test_every_fault_names_the_fast_tests_that_catch_it() -> None:

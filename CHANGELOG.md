@@ -6,6 +6,21 @@ PyPI as `ajax-rl`.
 
 ## Unreleased
 
+- **HL-Gauss critics on SAC, TD3 and REDQ** (Farebrother et al., ICML
+  2024): `extensions=(HLGaussCritic(v_min, v_max, num_bins=101,
+  sigma_ratio=0.75),)` from `ajax.extensions.classification`. Each critic
+  outputs logits over the bins of `[v_min, v_max]`, every reader of Q reads
+  the expected bin centre, and the critics train on the cross-entropy
+  against a Gaussian histogram of each TD target. The transform is
+  `ajax.distributional.HLGauss`; the extension fills a new phase,
+  `critic_head`, which a stack holds at most once and never beside a
+  `critic_objective`. The head is a pytree on the critic's train state, so a
+  later head may hold state (PopArt's statistics) that `post_update`
+  updates and every reader of Q then sees. CHEQ takes a head with
+  `mask_rate=1.0` only, as it takes EVarEst, HeldMembers with
+  `member_critics=False` only, and PrioritisedReplay not yet, as it
+  refuses an objective that would drop its importance weights. Without the
+  extension nothing changes.
 - **A run names its process after its job.** When `$LAB_NAME` (set by the
   labd scheduler to `<project>/<job id>`) or `$AJAX_PROCESS_TITLE` is set,
   `train()` sets the process title to it, so htop and nvidia-smi show it

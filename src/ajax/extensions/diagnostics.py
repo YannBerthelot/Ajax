@@ -131,7 +131,11 @@ class ResearchDiagnostics(Extension):
                 jnp.asarray(batch["terminated"], jnp.float32)
             ),
         }
-        bias = critic_output_bias(critic_train_state(agent_state).params)
+        critic = critic_train_state(agent_state)
+        # Under a critic head (HL-Gauss) the value layer's outputs are logits:
+        # their bias is no constant of the values.
+        has_head = getattr(critic, "critic_head", None) is not None
+        bias = None if has_head else critic_output_bias(critic.params)
         if bias is not None:
             metrics[f"{PREFIX}/critic_output_bias"] = bias
         if not has_own_actor(agent_state):

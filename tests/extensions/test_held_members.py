@@ -38,6 +38,7 @@ from ajax.controller import ActingState
 from ajax.environments.action_stage import apply_action_extensions
 from ajax.environments.interaction import ActionPipelineResult
 from ajax.extensions.base import ExtensionContext
+from ajax.extensions.classification import HLGaussCritic
 from ajax.extensions.held_members import HeldMembers
 from ajax.networks.distributions import Deterministic, Squash, latent
 
@@ -281,6 +282,18 @@ def test_without_member_critics_the_members_ascend_the_agents_critics(sign: floa
         return np.asarray(jax.vmap(mean)(members.actor)).ravel()
 
     assert np.all(sign * (means(after.members) - means(before.members)) > 0)
+
+
+def test_member_critics_beside_a_critic_head_are_refused():
+    """Catches member critics built with HL-Gauss's logits as the agent's yet
+    regressing by the squared error of their decoded values, the loss the
+    head replaces. Without member critics the members score by the agent's."""
+    head = HLGaussCritic(v_min=-10.0, v_max=10.0, num_bins=11)
+    agent = SAC("Pendulum-v1", **TINY, extensions=(HeldMembers(num_members=2), head))
+    with pytest.raises(ValueError, match="member_critics=False"):
+        agent.make_context(1)
+    members = HeldMembers(num_members=2, member_critics=False)
+    SAC("Pendulum-v1", **TINY, extensions=(members, head)).make_context(1)
 
 
 # -- Resuming -------------------------------------------------------------------

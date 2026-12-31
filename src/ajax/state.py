@@ -295,6 +295,12 @@ class LoadedTrainState(TrainState):
     # reads them. None: no prior.
     prior_variables: Optional[flax.core.FrozenDict] = None
     prior_scale: float = struct.field(pytree_node=False, default=0.0)
+    # The critic's output head (NetworkConfig.critic_head): the value readers
+    # apply its decode to the network's raw outputs (networks.values), the
+    # critics' regression trains through its loss (ajax.agents.critics). A
+    # pytree, so a head may hold state that an extension updates in
+    # post_update (PopArt's statistics), which every reader then sees.
+    critic_head: Optional[Any] = None
 
     def soft_update(self, tau):
         new_target_params = optax.incremental_update(
@@ -471,6 +477,10 @@ class NetworkConfig(Replaceable):
     # A distributional critic's quantiles per value head (Critic.n_quantiles);
     # 1: one value.
     critic_quantiles: int = 1
+    # The Q-critics' output head (Extension.critic_head: HL-Gauss's bins), a
+    # pytree whose static outputs is the critics' width; the critic's train
+    # state holds it (LoadedTrainState.critic_head). None: one value.
+    critic_head: Optional[Any] = None
     tanh_mean: bool = False
     # Opt-in LayerNorm on the shared encoder's output (Encoder in
     # networks.py), for every network built from this config. Off by

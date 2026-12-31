@@ -116,6 +116,9 @@ class EveryPhase(Extension):
     def critic_objective(self, predictions, targets, ext_state, context):
         return 0.0
 
+    def critic_head(self):
+        return None
+
     def importance_weights(self, agent_state, ext_state, batch, context):
         return jnp.ones_like(batch["replay_probabilities"])
 

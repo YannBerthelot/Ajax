@@ -38,7 +38,11 @@ import jax.numpy as jnp
 from flax.core import FrozenDict
 
 from ajax.agents import update_steps
-from ajax.agents.critics import compute_q_regression_loss, ensemble_members
+from ajax.agents.critics import (
+    compute_q_regression_loss,
+    ensemble_members,
+    regression_predictions,
+)
 from ajax.agents.families import TrainContext
 from ajax.agents.recurrent import RecurrentCarries, q_values, sample_replay
 from ajax.agents.REDQ.presets import MBPO_TARGET_ENTROPY as MBPO_TARGET_ENTROPY
@@ -410,8 +414,11 @@ def compute_critic_loss(
     Adam optimizers each see their critic's own error. A recurrent critic's
     error is its mean over time and batch. objective, an extension's
     (update_steps.bind_critic_objective), replaces the critics' mean
-    squared error inside that sum: num_critics times objective."""
-    q_preds = q_values(critic_states, critic_params, observations, actions, carries)
+    squared error inside that sum: num_critics times objective, as does
+    the critics' output head's loss (regression_predictions)."""
+    q_preds, objective = regression_predictions(
+        critic_states, critic_params, observations, actions, carries, objective
+    )
     mean_loss, _ = compute_q_regression_loss(q_preds, target_q, objective)
     loss = q_preds.shape[0] * mean_loss
     q_std, mean_pairwise_q_dist = q_ensemble_divergence(q_preds)

@@ -33,6 +33,7 @@ from ajax.buffers.utils import (
 from ajax.checkpoint import load_checkpoint, save_checkpoint
 from ajax.extensions.base import Extension, ExtensionContext, largest_td_error
 from ajax.extensions.capabilities import NotWired
+from ajax.extensions.classification import HLGaussCritic
 from ajax.extensions.evarest import EVarEst
 from ajax.extensions.prioritised import PrioritisedReplay
 from ajax.extensions.retained import RLPD
@@ -305,6 +306,13 @@ def test_the_critics_loss_weighs_each_row(objective: tuple) -> None:
             lambda: SAC(IdentityEnv(), extensions=(PrioritisedReplay(), EVarEst())),
             ValueError,
         ),
+        (
+            lambda: SAC(
+                IdentityEnv(),
+                extensions=(PrioritisedReplay(), HLGaussCritic(v_min=-1, v_max=1)),
+            ),
+            ValueError,
+        ),
         (lambda: SAC(IdentityEnv(), extensions=(OwnPriority(),)), ValueError),
     ],
     ids=[
@@ -313,13 +321,14 @@ def test_the_critics_loss_weighs_each_row(objective: tuple) -> None:
         "memory",
         "RLPD",
         "objective-without-weights",
+        "head-without-weights",
         "priority-alone",
     ],
 )
 def test_what_it_cannot_prioritise_is_refused(make: Any, error: type) -> None:
     """Each would run with PER silently off or wrong: an agent whose critic
     step does not reprioritise, windows of rows with no defined priority, a
-    kept ring with no priorities, an objective dropping the weights, a
-    priority with no prioritised replay to set."""
+    kept ring with no priorities, an objective or a critic head dropping
+    the weights, a priority with no prioritised replay to set."""
     with pytest.raises(error):
         make().make_context(16)

@@ -77,7 +77,8 @@ def predict_value_sequence(
     quantiles: bool = False,
 ) -> Tuple[jax.Array, Carry]:
     """Run a recurrent critic over a time-major sequence (quantiles: a
-    distributional critic's quantiles, last axis, in place of the values).
+    distributional critic's quantiles, or an output head's raw outputs, last
+    axis, in place of the values).
 
     Args:
         x: (T, B, features) critic input (obs, or concat(obs, action)).
@@ -91,13 +92,14 @@ def predict_value_sequence(
         carry after consuming the whole sequence.
     """
     x = _apply_critic_obs_norm(critic_state, x)
-    return critic_state.apply_fn(
+    values, final_hidden = critic_state.apply_fn(
         network_variables(critic_state, critic_params),
         x,
         hidden_state=initial_hidden,
         done=resets,
         method="quantiles" if quantiles else None,
     )
+    return decode_head(critic_state, values, quantiles), final_hidden
 
 
 def phi_star_critic_state(critic_state: LoadedTrainState) -> LoadedTrainState:
@@ -123,7 +125,8 @@ def predict_value(
     """The critic's values at x: obs, or concat(obs, action) with the
     agent's [-1, 1] action, which a critic with action_units reads in its
     units (TD3's, in the env's). quantiles: a distributional critic's
-    quantiles (last axis) in place of their mean, the value."""
+    quantiles (last axis) in place of their mean, the value, or an output
+    head's raw outputs in place of their decoding (decode_head)."""
     x = critic_input(critic_state, x)
 
     def apply(variables: Any) -> jax.Array:
@@ -131,9 +134,21 @@ def predict_value(
             return critic_state.apply_fn(variables, x, method="quantiles")
         return critic_state.apply_fn(variables, x)
 
-    return add_prior(
+    values = add_prior(
         critic_state, apply, apply(network_variables(critic_state, critic_params))
     )
+    return decode_head(critic_state, values, quantiles)
+
+
+def decode_head(critic_state: Any, outputs: jax.Array, raw: bool) -> jax.Array:
+    """outputs as values: the train state's output head (critic_state.
+    critic_head) decodes them, reading its own state if it has any; without
+    a head, or raw, they stay as they are. Every Q reader goes through
+    predict_value or predict_value_sequence, so all read the same Q."""
+    head = getattr(critic_state, "critic_head", None)
+    if head is None or raw:
+        return outputs
+    return head.decode(outputs)[..., None]
 
 
 def add_prior(
@@ -174,7 +189,10 @@ def predict_value_updating_batch_statistics(
     normalisation's running statistics after this pass
     (LoadedTrainState.apply_train); see get_policy_updating_batch_statistics
     for what training mode changes."""
-    return critic_state.apply_train(critic_params, critic_input(critic_state, x))
+    outputs, batch_stats = critic_state.apply_train(
+        critic_params, critic_input(critic_state, x)
+    )
+    return decode_head(critic_state, outputs, raw=False), batch_stats
 
 
 def state_value(agent_state: Any, obs: jax.Array, action: jax.Array) -> jax.Array:

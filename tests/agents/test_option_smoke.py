@@ -36,6 +36,7 @@ from ajax.extensions import (
     annealing,
     centering,
     cheq,
+    classification,
     diagnostics,
     ensemble,
     episodes,
@@ -263,6 +264,10 @@ EXTENSIONS: dict[str, tuple[Callable[[], Extension], str]] = {
     "KernelRepulsion": (ensemble.KernelRepulsion, "REDQ"),
     "BiasVorePenalty": (instrumentation.BiasVorePenalty, "AVG"),
     "EVarEst": (evarest.EVarEst, "SAC"),
+    "HLGaussCritic": (
+        lambda: classification.HLGaussCritic(v_min=-100.0, v_max=100.0, num_bins=21),
+        "SAC TD3 REDQ",
+    ),
     "CriticDiagnostics": (instrumentation.CriticDiagnostics, "PQN"),
     "BiasVoreDecomposition": (instrumentation.BiasVoreDecomposition, "PPO"),
     "ResearchDiagnostics": (diagnostics.ResearchDiagnostics, "TD3 PPO DQN"),
@@ -387,6 +392,12 @@ EXCLUSIVE = [
     # CHEQ's masks subtract rows from the critics' mean squared error, which
     # EVarEst replaces (check_stack).
     ({"CHEQ"}, {"EVarEst"}),
+    # The stack holds one loss of the critics (ExtensionStack); the held
+    # members' critics regress by the mean squared error (check_stack), and
+    # MCPretrain's phi* is a plain critic read through the online network's.
+    ({"HLGaussCritic"}, {"EVarEst", "CHEQ", "HeldMembers", "MCPretrain"}),
+    # It applies no importance weights (PrioritisedReplay.check_stack).
+    ({"HLGaussCritic"}, {"PrioritisedReplay"}),
     # The actor's mean is not what a residual executes (check_stack).
     ({"EpsilonGreedyPresample"}, {"ResidualPolicy"}),
     # SUNRISE, pink noise and the held members execute the policy's own

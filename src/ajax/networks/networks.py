@@ -841,6 +841,10 @@ class Critic(Trunk):
     # The head's outputs: one value, or a distributional critic's quantiles
     # of the return (TQC's), whose mean __call__ returns.
     n_quantiles: int = 1
+    # An output head's width in place of those (NetworkConfig.critic_head's
+    # outputs): __call__ returns its raw outputs, which the value readers
+    # decode with the train state's head (networks.values.predict_value).
+    head_outputs: Optional[int] = None
     # A member of a MultiCritic sharing its encoder (share_encoder): it reads
     # the encoder's features and is its value layer alone, or, for a
     # Q-critic (query_dim), the features with the action through a head of
@@ -861,7 +865,7 @@ class Critic(Trunk):
                     layer_norm=self.encoder_layer_norm,
                 )
             self.model = dense(
-                self.n_quantiles,
+                self.outputs,
                 self.value_kernel_init,
                 self.bias_init,
                 orthogonal(1.0),
@@ -878,13 +882,21 @@ class Critic(Trunk):
             self.shortcut = shortcut_layer(self)
         self.encoder = observation_encoder(self)
         self.model = dense(
-            self.n_quantiles, self.value_kernel_init, self.bias_init, orthogonal(1.0)
+            self.outputs, self.value_kernel_init, self.bias_init, orthogonal(1.0)
         )
 
+    @property
+    def outputs(self) -> int:
+        """The head's width: its quantiles, or an output head's."""
+        if self.head_outputs is None:
+            return self.n_quantiles
+        return self.head_outputs
+
     def __call__(self, x: jax.Array, hidden_state=None, done=None):
-        """The value: the head's output, or the mean of its quantiles."""
+        """The value: the head's output or the mean of its quantiles; an
+        output head's raw outputs (head_outputs)."""
         out = self.quantiles(x, hidden_state, done)
-        if self.n_quantiles == 1:
+        if self.outputs == 1 or self.head_outputs is not None:
             return out
         if self.memory is None:
             return out.mean(-1, keepdims=True)
@@ -923,6 +935,7 @@ class MultiCritic(Trunk):
     query_dim: int = 0  # see Critic.query_dim
     value_kernel_init: Optional[Union[str, InitializationFunction]] = None
     n_quantiles: int = 1  # see Critic.n_quantiles
+    head_outputs: Optional[int] = None  # see Critic.head_outputs
     # One encoder and memory block for every member, outside the ensemble
     # (NetworkConfig.share_encoder), its parameters under "encoder" and
     # "memory_cell" as the actor's would be; the members are value layers
@@ -970,6 +983,7 @@ class MultiCritic(Trunk):
             query_dim=self.query_dim,
             value_kernel_init=self.value_kernel_init,
             n_quantiles=self.n_quantiles,
+            head_outputs=self.head_outputs,
             reads_features=self.share_encoder,
             **trunk_options(
                 self,
@@ -1389,6 +1403,7 @@ def get_initialized_actor_critic(
         ),
         value_kernel_init=network_config.value_kernel_init,
         n_quantiles=network_config.critic_quantiles,
+        head_outputs=getattr(network_config.critic_head, "outputs", None),
         share_encoder=members_share,
         encoder_architecture=shared_architecture,
         **trunk,
@@ -1445,6 +1460,7 @@ def get_initialized_actor_critic(
         n_envs=env_config.n_envs,
     )
     critic_state = critic_state.replace(
+        critic_head=network_config.critic_head,
         previous_action_in_observation=in_observation,
         previous_step_columns=(
             previous_step_columns(env_config) if memory is not None else ()

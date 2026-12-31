@@ -150,7 +150,16 @@ class HeldMembers(Extension):
             )
 
     def check_stack(self, stack: Any) -> None:
+        """The member critics are built as the agent's but regress by the mean
+        squared error of their values, so they cannot follow a critic head."""
         refuse_other_choosers(self, stack, "HeldMembers")
+        heads = [e.name for e in stack if "critic_head" in e.implemented_phases()]
+        if heads and self.member_critics:
+            raise ValueError(
+                f"HeldMembers' member critics regress by the mean squared error,"
+                f" and {heads[0]} replaces that loss: set member_critics=False to"
+                " score the members by the agent's critics."
+            )
 
     def bind_to_agent(self, **agent_context: Any) -> "HeldMembers":
         """Copy the agent's configs, each member built as its networks, and

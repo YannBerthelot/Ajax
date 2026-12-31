@@ -661,6 +661,7 @@ class MCPretrain(Extension):
                 network_args, "critics_share_encoder", False
             ),
             "critic_quantiles": getattr(network_args, "critic_quantiles", 1) > 1,
+            "critic_head": getattr(network_args, "critic_head", None),
             "memory": getattr(network_args, "memory", None),
         }
         set_here = [name for name, value in unreadable.items() if value]

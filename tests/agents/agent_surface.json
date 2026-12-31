@@ -450,6 +450,7 @@
 "ajax.agents.critics:make_huber_td_loss",
 "ajax.agents.critics:q_gradient_step",
 "ajax.agents.critics:q_network_value_readers",
+"ajax.agents.critics:regression_predictions",
 "ajax.agents.diagnostics:approximate_kl",
 "ajax.agents.diagnostics:explained_variance",
 "ajax.agents.diagnostics:mean_policy_std",

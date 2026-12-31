@@ -97,6 +97,11 @@ OWN_CRITIC_LOSS = (
     " error (ajax.agents.critics, PPO's value loss); this agent's critic loss"
     " is written apart, or is distributional, expectile or Huber"
 )
+OWN_CRITIC_HEAD = (
+    "critic_head is folded where the critics regress through ajax.agents.critics'"
+    " shared Q regression, tested there with a head (SAC, TD3, REDQ); this"
+    " agent's critic loss is written apart, or not tested with a head yet"
+)
 ROLLOUT_REWARD = "APG's closed-loop rollout passes the features no reward yet"
 PRIORITISED = (
     "a prioritised replay's weights and priorities fold into SAC's and TD3's"
@@ -224,6 +229,9 @@ GAPS: dict[str, dict[str, str]] = {
     OWN_CRITIC_LOSS: {
         "EVarEst": "TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN"
     },
+    OWN_CRITIC_HEAD: {
+        "HLGaussCritic": "ASAC AVG CrossQ DQN IQL PQN RVISAC TDMPC2 TDMPC2MultiTask"
+    },
     ROLLOUT_REWARD: {"PreviousReward": "APG"},
     PRIORITISED: {
         "PrioritisedReplay": "REDQ ASAC RVISAC CrossQ IQL DQN TDMPC2 DreamerV3"
@@ -333,6 +341,9 @@ def field_values(env: str) -> dict[str, Any]:
         "target_idx": (1,),
         # Every one of CartPole's two actions legal at every observation.
         "legal_actions": _both_actions_legal,
+        # HLGaussCritic's support.
+        "v_min": -1.0,
+        "v_max": 1.0,
     }
 
 

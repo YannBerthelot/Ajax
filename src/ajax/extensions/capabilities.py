@@ -89,6 +89,8 @@ PHASE_NEEDS: Mapping[str, frozenset[str]] = {
     "on_target": frozenset({"critic"}),
     "critic_loss": frozenset({"critic"}),
     "critic_objective": frozenset({"critic"}),
+    # Bins of one value per row, read and trained as a Q-critic's.
+    "critic_head": frozenset({"q_critic", "scalar_target"}),
     "actor_loss": frozenset({"actor"}),
     # The executed action becomes one the policy did not choose.
     "action": frozenset({"off_policy"}),

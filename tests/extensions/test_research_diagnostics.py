@@ -166,6 +166,18 @@ def test_an_agent_without_an_actor_of_its_own_logs_no_actor_or_bias_metric() -> 
     assert not any("sqrt_second_moment/actor/" in name for name in rows)
 
 
+def test_beside_a_critic_head_no_output_bias_is_logged() -> None:
+    """Catches the mean bias of HL-Gauss's logits logged as the constant
+    every value carries: under a critic head the value layer outputs logits."""
+    from ajax.extensions.classification import HLGaussCritic
+
+    head = HLGaussCritic(v_min=-100.0, v_max=100.0, num_bins=21)
+    rows = logged(tiny_sac(ResearchDiagnostics(), head), 32, 16)
+
+    assert "diagnostics/target_mean" in rows
+    assert "diagnostics/critic_output_bias" not in rows
+
+
 ITERATION = 2 * 16  # PPO's env steps per iteration below
 
 

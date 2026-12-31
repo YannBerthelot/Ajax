@@ -46,9 +46,10 @@ class SACWiring(SoftActorCriticWiring):
     """SAC's base: the families it belongs to and its declarations."""
 
     #: The replay family's phases, its critics' loss in place of their mean
-    #: squared error (critic_objective), and a prioritised replay's.
+    #: squared error (critic_objective, critic_head), and a prioritised
+    #: replay's.
     supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
-        {"critic_objective"}, PRIORITY_BATCH_KEYS
+        {"critic_objective", "critic_head"}, PRIORITY_BATCH_KEYS
     )
     phase_batch_keys = {  # noqa: RUF012
         **RecurrentReplayAgent.phase_batch_keys,
@@ -168,6 +169,13 @@ class SACWiring(SoftActorCriticWiring):
             raise ValueError(
                 "SAC's critic prior (critic_prior_scale) is read by a"
                 " feedforward critic only; this run has memory."
+            )
+        heads = [e.name for e in self.extensions if e.critic_head() is not None]
+        if self.critic_prior_scale and heads:
+            raise ValueError(
+                f"SAC's critic prior (critic_prior_scale) adds to the critics'"
+                f" values, and {heads} trains their logits: a prior added to"
+                " the logits would not add to Q. Leave critic_prior_scale at 0."
             )
         if self.ensemble_target == "own":
             reading = [

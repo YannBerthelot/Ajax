@@ -28,6 +28,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 | `ExpertValueMetrics` | yes | yes | yes | yes | yes | no | yes | yes | yes | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | not yet |
 | `ExpertWarmup` | yes | yes | yes | yes | yes | no | yes | no | no | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
 | `GSDE` | not yet | no | not yet | not yet | not yet | not yet | not yet | not yet | not yet | no | not yet | no | no | yes | no | yes | no | yes | no | not yet | no | no | no | not yet | no | no | no | not yet |
+| `HLGaussCritic` | yes | yes | yes | not yet | not yet | not yet | not yet | no | not yet | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet | not yet | not yet |
 | `HeldMembers` | yes | no | not yet | not yet | not yet | no | not yet | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | `IBRL` | yes | yes | yes | no | no | no | no | yes | yes | no | not yet | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | not yet |
 | `ImitationLoss` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not yet | yes | yes | yes | not yet | yes | not yet | not yet | not yet | yes | not yet | yes | not yet | not yet | not yet | no | no | not yet |
@@ -162,6 +163,9 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - `GSDE` needs continuous_actions: not on PPO/discrete, APO/discrete, REINFORCE/discrete, UDRL/discrete, DreamerV3/discrete
 - `GSDE` needs continuous_actions, policy_density: not on DAgger/discrete
 - `GSDE` needs policy_density: not on TD3, APG, TDJEPA, FB, DAgger
+- `HLGaussCritic` needs q_critic: not on PPO, PPO/discrete, APO, APO/discrete, REINFORCE, REINFORCE/discrete, DreamerV3, DreamerV3/discrete
+- `HLGaussCritic` needs q_critic, scalar_target: not on APG, TDJEPA, FB, UDRL, UDRL/discrete, DAgger, DAgger/discrete
+- `HLGaussCritic` needs scalar_target: not on TQC
 - `HeldMembers` needs actor, continuous_actions, critic_ensemble, entropy_temperature, policy_density: not on DQN
 - `HeldMembers` needs actor, continuous_actions, critic_ensemble, entropy_temperature, policy_density, replay: not on PQN
 - `HeldMembers` needs continuous_actions, critic, critic_ensemble, entropy_temperature, policy_density, q_critic: not on DAgger/discrete
@@ -349,6 +353,7 @@ Which module runs on which agent: every [extension](extensions.md) and network o
 - TD-MPC2's own collector does not run the choose_warmup_action phase in its seed phase yet, and it takes no expert_policy: `ExpertWarmup` on TDMPC2
 - REINFORCE takes no expert and folds no loss phase for extensions yet: `BiasVorePenalty` on REINFORCE REINFORCE/discrete; `BumplessTracking` on REINFORCE REINFORCE/discrete; `CloningPretrain` on REINFORCE REINFORCE/discrete; `ExpertActionInput` on REINFORCE REINFORCE/discrete; `ExpertStateInput` on REINFORCE REINFORCE/discrete; `ImitationLoss` on REINFORCE REINFORCE/discrete; `ExpertGains` on REINFORCE; `OuterLoopReference` on REINFORCE; `ResidualPolicy` on REINFORCE
 - critic_objective is folded where the critics regress by mean squared error (ajax.agents.critics, PPO's value loss); this agent's critic loss is written apart, or is distributional, expectile or Huber: `EVarEst` on TQC ASAC AVG IQL APO APO/discrete REINFORCE REINFORCE/discrete PQN
+- critic_head is folded where the critics regress through ajax.agents.critics' shared Q regression, tested there with a head (SAC, TD3, REDQ); this agent's critic loss is written apart, or not tested with a head yet: `HLGaussCritic` on ASAC AVG CrossQ DQN IQL PQN RVISAC TDMPC2 TDMPC2MultiTask
 - APG's closed-loop rollout passes the features no reward yet: `PreviousReward` on APG
 - a prioritised replay's weights and priorities fold into SAC's and TD3's critic steps (update_steps.weigh_rows, reprioritise); this agent's critic step is its own, or its replay holds sequences: `PrioritisedReplay` on REDQ ASAC RVISAC CrossQ IQL DQN TDMPC2 DreamerV3 DreamerV3/discrete TDMPC2MultiTask
 - the zero-shot agents (TD-JEPA, FB) take no expert_policy yet: `EDGEExploration` on TDJEPA FB; `ExpertPrefill` on TDJEPA FB; `ExpertStateInput` on TDJEPA FB; `JSRLCurriculum` on TDJEPA FB; `RLPD` on TDJEPA FB; `RetainedDemonstrations` on TDJEPA FB

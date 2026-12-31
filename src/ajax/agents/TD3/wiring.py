@@ -48,9 +48,10 @@ class TD3Wiring(
     exposes at their usual defaults, and its declarations."""
 
     #: The replay family's phases, its critics' loss in place of their mean
-    #: squared error (critic_objective), and a prioritised replay's.
+    #: squared error (critic_objective, critic_head), and a prioritised
+    #: replay's.
     supported_extension_phases = RecurrentReplayAgent.supported_extension_phases.union(
-        {"critic_objective"}, PRIORITY_BATCH_KEYS
+        {"critic_objective", "critic_head"}, PRIORITY_BATCH_KEYS
     )
     phase_batch_keys = {  # noqa: RUF012
         **RecurrentReplayAgent.phase_batch_keys,

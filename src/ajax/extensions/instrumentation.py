@@ -37,6 +37,7 @@ import jax.numpy as jnp
 from ajax.agents.recurrent import actor_dist
 from ajax.buffers.utils import as_read
 from ajax.extensions.base import Extension, ExtensionContext
+from ajax.log import unevaluated
 from ajax.networks.networks import action_value_input, predict_value
 from ajax.state import network_variables
 from ajax.user_warnings import warn_user
@@ -265,10 +266,16 @@ class CriticDiagnostics(Extension):
     A replay agent's measurements sample its own replay, unless buffer
     names another; on-policy and incremental agents keep their last rollout
     for them.
+
+    every: measure at one evaluation in every (the first, then each
+    every-th), the others logging NaN, which the logger drops: the forward
+    pass and the singular values cost more than an update, so a run with
+    frequent evaluations measures at a sparse interval.
     """
 
     buffer: Any = None
     on_policy_batch: int = 256
+    every: int = 1
     critic_loc: str = "auto"  # 'auto' | 'critic' | 'actor'
     concat_action: Any = "auto"  # bool | 'auto'
     name: str = "conditioning_metrics"
@@ -282,6 +289,10 @@ class CriticDiagnostics(Extension):
             raise ValueError(
                 "CriticDiagnostics' critic_loc is 'auto', 'critic' or 'actor',"
                 f" got {self.critic_loc!r}."
+            )
+        if self.every < 1:
+            raise ValueError(
+                f"CriticDiagnostics' every is 1 or more, got {self.every}."
             )
         if self.concat_action not in ("auto", True, False):
             raise ValueError(
@@ -333,18 +344,30 @@ class CriticDiagnostics(Extension):
             # the first rollout populates last_rollout), emit an empty
             # dict so the eval log still completes.
             return {}
-        feats = self._features(agent_state, obs, act, rng)
-        return dict(
-            zip(
-                COND_METRIC_KEYS,
-                (
-                    jax.vmap(srank)(feats).mean(),
-                    jax.vmap(dormant_fraction)(feats).mean(),
-                    jnp.linalg.norm(feats, axis=-1).mean(),
-                    _global_l2(self._critic_params(agent_state)),
-                ),
-                strict=False,
+
+        def measure() -> dict:
+            feats = self._features(agent_state, obs, act, rng)
+            return dict(
+                zip(
+                    COND_METRIC_KEYS,
+                    (
+                        jax.vmap(srank)(feats).mean(),
+                        jax.vmap(dormant_fraction)(feats).mean(),
+                        jnp.linalg.norm(feats, axis=-1).mean(),
+                        _global_l2(self._critic_params(agent_state)),
+                    ),
+                    strict=False,
+                )
             )
+
+        if self.every == 1:
+            return measure()
+        # n_logs, the evaluations before this one, is the same on every seed:
+        # the cond stays one branch under the seed vmap.
+        return jax.lax.cond(
+            agent_state.n_logs % self.every == 0,
+            measure,
+            lambda: unevaluated(jax.eval_shape(measure)),
         )
 
 
